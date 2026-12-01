@@ -571,12 +571,9 @@ writes:
 
 # HUB.md, the hub coordination policy
 
-The client is dumb and this file is the brain. A `hub` client (`doctor`,
-`ready`, `claim`, `beat`, `release`, `done`, `reconcile`, `fresh`) does the
-mechanics; every rule it enforces is written here, once, and nowhere else. Every
-number those rules use lives in `queue/config.yaml`, as `constants_live_in`
-says. The dated history and the reasoning behind these rules are in
-[`.hub/policy-history.md`](.hub/policy-history.md), which is not operative.
+Use the [queue quick commands](queue/README.md#quick-commands) to find work or check one ID. To take an item, start with [the seven steps](#the-seven-steps); before a handoff or merge, see [which pull requests need Brett](#which-pull-requests-need-brett). The client implements the mechanics. This file holds the rules; [queue/config.yaml](queue/config.yaml) holds their constants and [policy history](.hub/policy-history.md) explains earlier decisions.
+
+**Where does a new finding go?** A dataset question (“did a blank mean not sampled?”) stays with that dataset's evidence and custodian. A product idea is not a claim: when there is a concrete improvement to evaluate, use an existing [queue item type](queue/README.md#what-one-item-file-means), with an owner repository and an observable trigger (example: [SDK locators for omitted cells](queue/items/B-448.yaml)). A dependency is different: use `blocked_by` for an existing item that must finish first, not for a hypothetical event or an unanswered source question. If a product choice needs Brett, the [questions log](knowledge/questions.md) holds the reasoning and the queue holds its state.
 
 The design this file implements is section 9 of the Salmon Science Foundry plan
 (`knowledge/plans/2026-09-04-salmon-science-foundry-concrete-plan.md`). **The

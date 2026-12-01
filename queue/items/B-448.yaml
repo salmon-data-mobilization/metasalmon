@@ -1,0 +1,12 @@
+id: B-448
+kind: defect
+title: Decide whether logical observations need SDK-native package-cell locators and omitted-measure lineage
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'Evaluate when a second independent real supported package needs cell lineage, or when a missing rights or selection receipt makes a downstream reread unsafe or unverifiable. The first trigger was observed. The hub SDK maintainer records a disposition after replaying the pinned fixture and comparing both SDKs on the independent package: can an allowed keyed reread recover every contributing packaged cell and explicit omission without guessing upstream missingness? If sufficient, document its limits; otherwise specify a minimal opt-in native receipt, preserve existing defaults, and link separate R and Python follow-ups with a common parity fixture. Evaluation is not approval to change either SDK.'
