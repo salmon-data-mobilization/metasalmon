@@ -1,6 +1,8 @@
 metasalmon (development version)
 --------------------------------
 
+* When raw units in a `Value` column's paired `Unit` column tie for most frequent, `suggest_semantics()` searches for the first by Unicode codepoint order, as metasalmonpy does. The choice no longer depends on the session locale (B-449).
+
 * **The Fraser coho gold standard ships as a complete Salmon Data Package**
   (hub stream S12). `system.file("extdata", "nuseds-fraser-coho-2023-2024-sdp",
   package = "metasalmon")` is the 173-row NuSEDS example with its own
