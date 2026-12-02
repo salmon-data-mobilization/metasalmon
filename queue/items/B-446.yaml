@@ -1,7 +1,7 @@
 id: B-446
 kind: defect
 title: 'metasalmonpy never had R''s measurement-header unit readers, so suggest_semantics() forms different queries for header shapes R has read since its first commit'
-state: review
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
