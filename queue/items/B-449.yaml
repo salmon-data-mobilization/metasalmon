@@ -1,7 +1,7 @@
 id: B-449
 kind: defect
 title: R and Python search for different units when raw paired units tie
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
