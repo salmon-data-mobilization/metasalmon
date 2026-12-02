@@ -516,8 +516,10 @@
       return("")
     }
 
-    sibling_values <- sort(table(sibling_values), decreasing = TRUE)
-    normalized <- normalize_measurement_unit_query(names(sibling_values)[[1]])
+    counts <- table(sibling_values)
+    # UTF-8 byte order matches codepoint order, independent of the locale.
+    winner <- order(-as.integer(counts), enc2utf8(names(counts)), method = "radix")[[1]]
+    normalized <- normalize_measurement_unit_query(names(counts)[[winner]])
     if (!nzchar(normalized)) {
       return("")
     }
