@@ -94,8 +94,8 @@ now produce the same variable and unit queries in both packages.
   a missing minus sign is likely (hub item B-440). The note keeps the inferred
   extent and never changes its sign, because the same numbers are correct for
   data from Japan or the Russian Far East. Strict validation refuses the note
-  until you replace it with the confirmed extent. A metasalmonpy port of these
-  three changes is owed as hub item B-441.
+  until you replace it with the confirmed extent. metasalmonpy 0.6.1 makes the
+  same three changes (B-441, its pull request 120).
 
 * Unknown `find_terms()` source names now produce `unsupported` diagnostics
   and an incomplete-lookup warning instead of a successful empty search,
