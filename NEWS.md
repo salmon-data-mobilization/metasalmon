@@ -1,6 +1,13 @@
 metasalmon (development version)
 --------------------------------
 
+metasalmon 0.6.1
+----------------
+
+Joint patch with metasalmonpy 0.6.1. `find_terms()` reports unsupported sources
+without hiding supported hits. Measurement names such as `fish_length_in_metres`
+now produce the same variable and unit queries in both packages.
+
 * When raw units in a `Value` column's paired `Unit` column tie for most frequent, `suggest_semantics()` searches for the first by Unicode codepoint order, as metasalmonpy does. The choice no longer depends on the session locale (B-449).
 
 * **The Fraser coho gold standard ships as a complete Salmon Data Package**
