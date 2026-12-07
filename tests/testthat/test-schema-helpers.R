@@ -10,7 +10,7 @@ test_that("SDP schema loader falls back loudly to vendored schema", {
     "using vendored schemas"
   )
 
-  expect_equal(schema$version, "sdp-0.3.2")
+  expect_equal(schema$version, "sdp-0.3.3")
   # The contract is that the bundle agrees with itself, not that it matches a
   # constant compiled into metasalmon.
   expect_equal(schema$profile_uri, schema$rules$profile)
@@ -53,12 +53,12 @@ test_that("remote schema source and SDP profile identifier remain distinct", {
 
   # The base URL is pinned to the spec release tag this package implements,
   # never `main`, because advancing the pin is part of implementing a new spec
-  # version. sdp-0.3.2 is the first release carrying the Q-51 ruling, and Brett
-  # ruled on 2026-09-23 that the pin names a tag rather than a commit (hub item
-  # B-198). The reasoning is beside the pin in R/schema-helpers.R.
+  # version. Brett ruled on 2026-09-23 that the pin names a tag rather than a
+  # commit (hub item B-198), and it names sdp-0.3.3 since hub item B-443. The
+  # reasoning is beside the pin in R/schema-helpers.R.
   expect_identical(
     metasalmon:::.ms_default_sdp_schema_base_url(),
-    "https://raw.githubusercontent.com/salmon-data-mobilization/smn-data-pkg/sdp-0.3.2"
+    "https://raw.githubusercontent.com/salmon-data-mobilization/smn-data-pkg/sdp-0.3.3"
   )
   expect_identical(
     metasalmon:::.ms_sdp_profile_url(),
@@ -327,7 +327,9 @@ test_that("the pinned upstream ref serves the vendored SDP bundle byte for byte"
   # Measured again 2026-09-27, when the pin moved to the sdp-0.3.2 tag: with
   # either half done without the other, three files differed here (the dataset
   # schema, the v0.3 profile and sdp.rules.yaml). The manifest test above now
-  # catches both halves offline.
+  # catches both halves offline. At the sdp-0.3.3 move (hub item B-443,
+  # 2026-12-07), the bundle re-vendored with the pin unmoved failed four files
+  # here, the tables schema as well, and six expectations in the manifest test.
   #
   # Every path the remote loader fetches is compared. The list comes from the
   # same functions `.ms_fetch_remote_sdp_schema()` reads, so a resource added
