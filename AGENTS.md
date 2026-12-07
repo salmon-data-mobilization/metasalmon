@@ -59,20 +59,20 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   plugin's `skills/` at `v0.2.0` on 2026-11-24; that directory is the
   authority). *Retires when:* the plugin's CI fails on a skill pinning a
   version older than the ecosystem's current release.
-- **LLM review is strictly opt-in.** Supplying `llm_context_files` /
-  `llm_context_text` never triggers a network or LLM call; review runs only when
-  `llm_assess = TRUE` (and, for `infer_dictionary()`, `seed_semantics = TRUE`).
-  Options that will be ignored warn rather than silently no-op (the 0.1.4 fix).
-  - **The model call leaves both packages** (Brett, 2026-09-25, hub Q67;
-    [S16 card](knowledge/sequences/s16-model-call-leaves-the-packages.md)).
-    This contract governs every release still carrying the call. B-326
-    deprecates it: `llm_assess = TRUE`, the eleven `llm_*` arguments and
-    `chat_decomposition()` warn once per top-level call (class
-    `metasalmon_llm_deprecated`, silenced suite-wide by the option
-    `metasalmon.llm_deprecation_quiet`) and are removed in 0.7.0. B-329
-    deletes it, after which the packages make no model call at all, so
-    provider-path work matters only until then.
-  - **Judgement runs in the user's harness against a file**:
+- **The packages make no model call** (Brett, 2026-09-25, hub Q67;
+  [S16 card](knowledge/sequences/s16-model-call-leaves-the-packages.md)).
+  metasalmon holds no model client: no provider configuration, no read of a
+  provider key, no chat-completions request, no retry stack, no
+  `llm_request_fn`, no `llm_*` or `chat_*` arguments and no
+  `chat_decomposition()`. The package reaches the network for semantic work
+  only through `search_fn` (retrieval, not a model call). Do not add a model
+  call back: a change that wants judgement inside the package goes to Brett as
+  a design question, because it reverses Q67. metasalmonpy's half of the
+  removal is B-330; until it lands, its in-package call is a port owed, not a
+  registered difference.
+  - **Judgement runs in the user's harness against a file** (the
+    `sdp-semantic-review` skill of the public
+    `salmon-data-mobilization/smn-sci-plgn` plugin is the documented route):
     `write_semantic_review_packet()` writes `review/semantic-review-packet.json`
     and `ingest_semantic_assessments()` reads
     `review/semantic-assessments-pass-<n>.csv`. The file contract is the schema
@@ -93,20 +93,22 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
     `tests/test_semantic_review_parity.py`; changing any needs the same change
     there.
 - **Context inputs are file paths or inline text, never parsed objects.**
-  Passing a tibble, XML or data frame to `llm_context_files` errors early.
+  Passing a tibble, XML or data frame to
+  `write_semantic_review_packet(context_files = )` errors early.
 - **Preserve public signatures and return-value attributes** of exported
   functions (`create_sdp()`, `infer_salmon_datapackage_artifacts()`,
   `infer_dictionary()`, `suggest_semantics()`, etc.): `infer_dictionary()`'s
-  `inferred_*` (multi-table) / `seed_*` (single-table) and
-  `suggest_semantics()`'s `semantic_suggestions` (plus
-  `semantic_llm_assessments` when `llm_assess`). Other modules and tests read
-  them.
+  `inferred_*` (multi-table) / `seed_*` (single-table),
+  `suggest_semantics()`'s `semantic_suggestions` and `semantic_targets`, and
+  the `semantic_llm_assessments` that `ingest_semantic_assessments()` attaches
+  to the dictionary it returns. Other modules and tests read them.
 - **Frozen column contracts:** the 19-column semantic target row
   (`.ms_semantic_target_cols()`) and the 30-column LLM assessment row
   (`R/llm-review-adapter.R`), whose row builders read target columns
   positionally, so a rename or reorder breaks them; empty and success rows keep
-  identical column sets. The assessment row stays frozen after the model call
-  is gone, as the contract a harness writes and the ingester reads (Q67). Every
+  identical column sets. The assessment row stayed frozen when the model call
+  was removed, `llm_*` column names included, as the contract a harness writes
+  and the ingester reads (Q67). Every
   row comes from the two builders and leaves through the one normalizer,
   persisted in `review/semantic-llm-assessments.csv` under
   `.ms_llm_assessment_cols()`.
@@ -116,8 +118,9 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   role (`variable`, `property`, `entity`, `unit`, `constraint`,
   `statistical_modifier`; `method` for code values only) touches: **(1)** the
   target/role maps (`semantic-suggestions.R`, `role_to_field` in
-  `semantics-helpers.R`); **(2)** bundle roles and slot fields, prompt included
-  (`semantic-bundle-review.R`); **(3)** role hints (`.smn_role_flags` and its
+  `semantics-helpers.R`); **(2)** bundle roles and slot fields
+  (`semantic-bundle-review.R`) and the judgement sentence of the vendored
+  review instructions (`inst/extdata/semantic-review/`); **(3)** role hints (`.smn_role_flags` and its
   emitter in `term_search_smn.R`, the RDF/XML hint builder in
   `term_search.R`); **(4)** retrieval filters (`sources_for_role()`,
   `.gcdfo_filter_for_role()`); **(5)** validators
@@ -164,14 +167,15 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   not, because the baseline decides, not the type. Name a new renderer's
   baseline first; `tests/testthat/test-canonical-date-render.R` pins the
   difference.
-- **External text is never a cli template.** LLM output, HTTP responses,
-  ontology labels and users' CSV text go through `.ms_cli_escape()` /
+- **External text is never a cli template.** A harness's assessment file, HTTP
+  responses, ontology labels and users' CSV text go through `.ms_cli_escape()` /
   `.ms_cli_bullets()` (`R/cli-safety.R`) before `cli_abort`/`cli_warn`/
   `cli_inform`, because cli evaluates braces as code. Redact secrets where text
   is captured, not where it is displayed. Enforced by
   `tests/testthat/test-cli-safety-guard.R`.
-- **LLM review decisions:** `accept`, `review`, `retry_search`,
-  `request_new_term`, `reject_shortlist`; keep the last two distinct. Any final
+- **Review decisions** (a harness's `llm_decision`): `accept`, `review`,
+  `retry_search`, `request_new_term`, `reject_shortlist`; keep the last two
+  distinct. Any final
   `reject_shortlist` escalates to `request_new_term`, surfacing an ontology gap,
   whatever the decision before a retry (B-361, ruled 2026-09-25); in the packet
   contract it earns no second pass, and only `retry_search` widens a
@@ -228,13 +232,13 @@ deps (`pdftools`, `readxl`, `openxlsx`, `frictionless`) or network
   `.ms_`-prefixed, in topic files under `R/`. R code is ASCII (comments
   exempt).
 - Core files run to thousands of lines (`package-helpers.R`,
-  `knb-publication.R`, `eml-export.R`, `term_search.R`,
-  `llm-semantic-helpers.R`): delegate broad reads.
+  `knb-publication.R`, `eml-export.R`, `term_search.R`): delegate broad reads.
 - `create_sdp()` calls `infer_dictionary()` with `seed_semantics = FALSE`, so
-  the latter's LLM/option blocks run only when it is called directly.
-- Test hooks: inject `search_fn` / `llm_request_fn` (a `stop()`ing function
-  proves the LLM was not called); mock `find_terms` with `with_mocked_bindings`
-  on the `create_sdp` / `infer_dictionary` paths.
+  the latter's seeding block runs only when it is called directly.
+- Test hooks: inject `search_fn` (a `stop()`ing function proves no search ran);
+  mock `find_terms` with `with_mocked_bindings` on the `create_sdp` /
+  `infer_dictionary` paths. `tests/testthat/test-semantic-review-packet.R`
+  proves the package holds no model client.
 
 ## Planning artifacts: the `knowledge/` OKF bundle
 

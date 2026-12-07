@@ -132,13 +132,41 @@ repo up to date with the ecosystem of tools you coordinate."* The plugin's
 skills tell users which release to install and which functions and workflows to
 run, which is why a release, a rename or a workflow change can make one stale.
 
-## LLM review is strictly opt-in
+## The packages make no model call (until B-329: LLM review is strictly opt-in)
 
 The opt-in rule is the contract behind the 0.1.4 fix. The model call's removal
 was ruled 2026-09-25 (Brett, hub Q67) and is stream S16; the additive release is
 hub item B-326 and the removal release B-329. metasalmonpy vendored the review
 packet's schema, instructions and fixtures byte-identically when hub item B-327
 landed there, in its pull request 72.
+
+**Until hub item B-329 the contract was "LLM review is strictly opt-in"**:
+supplying `llm_context_files` / `llm_context_text` never triggered a network or
+LLM call, review ran only when `llm_assess = TRUE` (and, for
+`infer_dictionary()`, `seed_semantics = TRUE`), and options that would be
+ignored warned rather than silently no-op. The additive release, 0.6.0 (B-326),
+deprecated the call: `llm_assess = TRUE`, the eleven `llm_*` arguments and
+`chat_decomposition()` warned once per top-level call, class
+`metasalmon_llm_deprecated`, silenced suite-wide by the option
+`metasalmon.llm_deprecation_quiet`. B-329 deleted all of it, the deprecation
+included, and the contract became the stronger one the ruling named. Four other
+`AGENTS.md` lines moved with it:
+
+- the context-input rule named `llm_context_files`, removed with the model
+  call; the context readers and the rule moved to
+  `write_semantic_review_packet(context_files = )` unchanged;
+- the signature rule listed `suggest_semantics()`'s `semantic_llm_assessments`
+  attribute, which only `llm_assess = TRUE` attached. B-329 removed it under the
+  ruled S16 execplan (section 9); `infer_salmon_datapackage_artifacts()` keeps
+  its `semantic_llm_assessments` list element as `NULL` for one release
+  (decision 19);
+- the second test hook was `llm_request_fn`, whose `stop()`ing stand-in proved
+  the model was not called; it went with the model call, and
+  `tests/testthat/test-semantic-review-packet.R` now proves the package holds no
+  model client at all;
+- role-contract surface 2 named the in-package review prompt, which B-329
+  deleted; the judgement sentence of the vendored review instructions
+  (`inst/extdata/semantic-review/`) replaced it.
 
 ## Semantic roles: seven surfaces
 
@@ -278,9 +306,12 @@ there was no warning to escalate.
 
 ## Conventions
 
-Core file sizes as last recounted, 2026-08-17: `package-helpers.R` ~3.8k lines,
+Core file sizes as recounted 2026-08-17: `package-helpers.R` ~3.8k lines,
 `knb-publication.R` ~3.7k, `eml-export.R` ~3.0k, `term_search.R` ~2.8k,
-`llm-semantic-helpers.R` ~2.2k.
+`llm-semantic-helpers.R` ~2.2k. Recounted 2026-11-24, when B-329 cut
+`llm-semantic-helpers.R` from ~2.4k lines to under 800 and it left the list of
+core files: `package-helpers.R` ~4.2k, `knb-publication.R` ~3.8k,
+`eml-export.R` ~3.1k, `term_search.R` ~3.1k.
 
 ## Planning artifacts and the commons
 
