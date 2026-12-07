@@ -79,7 +79,14 @@ metasalmon (development version)
   changelog. metasalmonpy removes the same paths under hub item B-330; until
   it does, it still carries its in-package call.
 
-### Changed
+metasalmon 0.6.1
+----------------
+
+Joint patch with metasalmonpy 0.6.1. `find_terms()` reports unsupported sources
+without hiding supported hits. Measurement names such as `fish_length_in_metres`
+now produce the same variable and unit queries in both packages.
+
+* When raw units in a `Value` column's paired `Unit` column tie for most frequent, `suggest_semantics()` searches for the first by Unicode codepoint order, as metasalmonpy does. The choice no longer depends on the session locale (B-449).
 
 * **The Fraser coho gold standard ships as a complete Salmon Data Package**
   (hub stream S12). `system.file("extdata", "nuseds-fraser-coho-2023-2024-sdp",
@@ -165,8 +172,8 @@ metasalmon (development version)
   a missing minus sign is likely (hub item B-440). The note keeps the inferred
   extent and never changes its sign, because the same numbers are correct for
   data from Japan or the Russian Far East. Strict validation refuses the note
-  until you replace it with the confirmed extent. A metasalmonpy port of these
-  three changes is owed as hub item B-441.
+  until you replace it with the confirmed extent. metasalmonpy 0.6.1 makes the
+  same three changes (B-441, its pull request 120).
 
 * Unknown `find_terms()` source names now produce `unsupported` diagnostics
   and an incomplete-lookup warning instead of a successful empty search,
@@ -179,6 +186,26 @@ metasalmon (development version)
 * Accept the canonical SEMAPV `AgentBasedMatching` justification in SSSOM
   readers and writers. Unknown justifications remain invalid; this does not
   accept or review a mapping. Mirrored with metasalmonpy.
+
+* The hub client's concurrency cap holds again where `mkdir` is the Rust
+  coreutils, as on Ubuntu 26.04 and the hosted CI runners built from it (hub
+  item B-445). Up to version 0.10.0 that `mkdir` reports success when it loses
+  a race to create a directory. So two `hub claim` calls made at the same
+  moment by one agent could both take the local claim lock, and both claims
+  landed against a `max_concurrent_claims` of one. The lock now belongs to the
+  process that creates its pid file, which the shell does with an exclusive
+  open, and the break lock is such a file too. What `mkdir` reports no longer
+  decides who holds either lock. This changes only the client in `scripts/`,
+  not the package.
+
+* `hub claim` asks `origin` for the item's state again once its claim push has
+  landed, and releases the claim and exits with the lost-the-race code if the
+  item has left `ready` in the meantime. That is the client's half of
+  `HUB.md` § *Orchestrated work*, where a session dispatching workers inside
+  itself claims for them by committing `state: claimed` to `main` and then
+  reads the locks repository, so an independent session's claim can no longer
+  slip between the two. This changes only the client in `scripts/`, not the
+  package.
 
 metasalmon 0.6.0
 ----------------

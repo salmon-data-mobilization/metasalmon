@@ -1,0 +1,14 @@
+id: B-449
+kind: defect
+title: R and Python search for different units when raw paired units tie
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S2
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: R/semantic-suggestions.R
+# Brett, 2026-12-02: "Fix R in this release (Recommended): R breaks ties by the same fixed character order as Python, with a test run under two locales. No difference remains, so B-446 closes with no register row. A small R change; it changes R's pick only on exact ties."
+retires_when: R breaks equal-frequency ties between trimmed raw paired units by Unicode codepoint order before unit normalization, as metasalmonpy PR 122 does. Tests under C and a UTF-8 locale give kilogram for g/KG, meter for °C/m, and the same pick as Python for a three-way tie. No change to counting or non-tied picks is needed.

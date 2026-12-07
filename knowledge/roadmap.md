@@ -1,7 +1,7 @@
 ---
 type: InformationObject
 title: "ROADMAP — salmon data ecosystem hub"
-description: "The single sequencing authority for metasalmon and the ten-repo salmon data ecosystem: what next, in what order, blocked by what — plus the cross-repo release index."
+description: "The single sequencing authority for metasalmon and the salmon data ecosystem: what next, in what order, blocked by what — plus the cross-repo release index."
 status: draft
 tags: [roadmap, sequencing, releases]
 psc:
@@ -13,24 +13,16 @@ psc:
 
 **This is the single sequencing document for metasalmon and the salmon-data
 ecosystem around it** — the coordinating hub for the repos in the
-[domain card](domains/salmon-data-ecosystem.md).
+[domain card](domains/salmon-data-ecosystem.md), whose member count and member
+list are generated from `members:` in `queue/config.yaml`, their single source.
 
-<!-- hub:generated:member-count -->
-<!-- Generated from the hub queue. Edit the queue file, not this block; regenerate with `python3 scripts/hub_queue.py render`. -->
-
-The salmon data ecosystem has **ten** member repositories.
-<!-- /hub:generated:member-count -->
-
-The membership test was ruled 2026-08-24 (Brett) and the count was an open
-decision here until then; the ninth member, `salmon-science-foundry`, was
-admitted 2026-09-05 on Brett's Q19 ruling. **That is the one generated block in
-this card, and it is the proof of the mechanism rather than the whole of it.**
-The count is derived from the allowlist in the domain card, so a hand edit here
-fails the freshness check instead of waiting for a reader to notice, which is
-exactly how the count drifted before. The remaining restated state facts follow
-in a later change, one block at a time. *Retires when:* the membership count
-stops being restated in prose anywhere in this bundle, at which point the block
-and this paragraph go together.
+The membership test was ruled 2026-08-24 (Brett). *(A generated member-count
+block stood here from 2026-09-09 as the proof of the mechanism, beside prose
+that still restated the count by hand. It retired on 2026-11-24, as its own
+condition said it would, when no prose in this bundle restated the count any
+more: the count and the list now render together in the domain card, and
+lint's `member-count-in-prose` rule catches the shapes a hand-written count has
+taken, within the scope the domain card states.)*
 
 It answers *what order, what blocks what, and what is the current state*, and it
 carries the cross-repo **release index**. It deliberately does **not** carry
@@ -60,9 +52,8 @@ Rules that keep this from decaying:
   against the repos' own version sources and fixes drift.
 - **Mirror rule:** metasalmonpy mirrors metasalmon — same functionality, same
   version numbers, bumped only when parity actually lands. Stated firmly in
-  both repos' `AGENTS.md`. **Both packages read 0.6.0 on `main` as of
-  2026-10-15, so no window is open**: 0.6.0 was ruled a joint release, so both
-  bumps landed together, and the `v0.6.0` tags are Brett's. The `0.4.0→0.5.0`
+  both repos' `AGENTS.md`. **Both packages read 0.6.1 for the joint patch, so
+  no window is open.** The bumps merge Python first. The `0.4.0→0.5.0`
   window metasalmon's `v0.5.0` opened on
   2026-08-25 closed in two halves: **B-126** ported the S5 behaviour
   (metasalmonpy pull request #28) and **B-153** wrote the documentation half and
@@ -81,8 +72,9 @@ Rules that keep this from decaying:
   is correct, so each divergence is a question about which side is right, and
   R changing is a normal answer rather than an exception. See
   [parity-deviations](parity-deviations.md) row 32 for the first application.
-- **Domain allowlist:** the **ten** rows in the
-  [domain card](domains/salmon-data-ecosystem.md) are exhaustive. **The
+- **Domain allowlist:** the generated member list in the
+  [domain card](domains/salmon-data-ecosystem.md) is exhaustive, and its source
+  is `members:` in `queue/config.yaml`. **The
   membership test, ruled 2026-08-24 (Brett): a repository is a member when this
   hub sequences that repository's work.** That is the domain card's test, and it
   is now the only one — the competing *input* test this card used to state ("a
@@ -140,7 +132,7 @@ decision, at which point it is deleted rather than maintained.
   released mapping products and decisions remain authoritative in their owning
   semantic-asset repository, not here.
 - This hub retains technical sequencing, mirror coordination, and the release
-  index for the ten-repository ecosystem. The bounded consumer plan is
+  index for the ecosystem's member repositories. The bounded consumer plan is
   [governed mapping products](plans/2026-08-14-governed-mapping-products.md).
 - Brett will coordinate identification of the competent CTC/domain and
   application authorities; that coordination is not their approval. Until
@@ -318,34 +310,34 @@ against their tags, `DESCRIPTION`/`pyproject.toml`, and their GitHub Release
 objects, when both reached **0.4.0**.
 
 **Read every row's tag line, not just its version heading.**
-**Five of the ten** members have `main` ahead of their newest tag
-(metasalmon, metasalmonpy, salmon-domain-ontology, dfo-salmon-ontology,
-smn-data-pkg), PSC's alpha.3 is merged and untagged, neither the commons nor
-the workshop has a tag at all, and the ninth member has no repository yet, so
-it cannot be ahead of anything. The tenth, `smn-sci-plgn`, had `main` at its
-`v0.2.0` tag when it was admitted (measured 2026-11-24). Ahead-of-tag is the ecosystem's normal state
-rather than an anomaly worth flagging per row, so **cite a commit unless you
-have checked that the thing you mean is inside the tag.**
+`main` is ahead of the newest tag in metasalmon, metasalmonpy,
+salmon-domain-ontology, dfo-salmon-ontology and smn-data-pkg, PSC's alpha.3 is
+merged and untagged, neither the commons nor the workshop has a tag at all, and
+the Foundry has no repository yet, so it cannot be ahead of anything.
+`smn-sci-plgn` had `main` at its `v0.2.0` tag when it was admitted (measured
+2026-11-24). Ahead-of-tag is the ecosystem's normal state rather than an anomaly
+worth flagging per row, so **cite a commit unless you have checked that the
+thing you mean is inside the tag.**
 
-The index carries **ten sections for ten members**. The mismatch it used to
-carry ("eight sections for seven members", the workshop recorded here while
-absent from the allowlist) was closed by the 2026-08-24 membership ruling, which
-made the workshop the eighth member, and its section is a member row now rather
-than a courtesy record. The ninth section was added 2026-09-09 in the same
+The index carries one section per member of the domain card's generated list.
+The mismatch it used to carry ("eight sections for seven members", the workshop
+recorded here while absent from the allowlist) was closed by the 2026-08-24
+membership ruling, which made the workshop the eighth member, and its section is
+a member row now rather than a courtesy record. The ninth section was added 2026-09-09 in the same
 change as the domain-card row, on Brett's Q19 ruling of 2026-09-05, so the index
 never carried "nine sections for eight members" either. The tenth section,
 `smn-sci-plgn`, was added 2026-11-24 in the same change as its domain-card
 row, on Brett's word admitting it.
 
-### metasalmon (R) — current **0.6.0**
+### metasalmon (R) — current **0.6.1**
 
 *0.6.0 was ruled on 2026-09-25 (decision 3 of the S16 execplan) to ship in both
 packages together, so both bumps landed with no window. The removal is 0.7.0,
-after at least one tagged 0.6.x. `v0.6.0` is tagged by Brett on the bump merge;
-until it exists, cite a commit.*
+after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`.*
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.1 | Approved 2026-12-02 | Joint patch: `find_terms()` reports unsupported sources; measurement vocabulary queries agree with Python, including paired-unit ties. The complete Fraser coho example is R-only (parity row 46). |
 | 0.6.0 | 2026-10-15 (bump merge) | S16 step 1: model judgement leaves the package. `write_semantic_review_packet()` / `ingest_semantic_assessments()` and a review-packet contract shared byte for byte with metasalmonpy; the in-package model call is deprecated and leaves in 0.7.0. `find_terms()` and `fetch_salmon_ontology()` can read a pinned smn or gcdfo release (tern M-12). Breaking: Theme A keeps only offline `replay`/`compare`; no implicit smn fallback for a custom ontology URL; `find_terms()` with a role and no sources searches `sources_for_role(role)`; the shared `.sdp-package` sentinel |
 | 0.5.0 | 2026-08-25 | S5 R-native review and editing — `review_semantics()` / `accept_suggestion()` / `reject_suggestion()` / `apply_sdp_semantics()` / `review_metadata()` and the four `set_sdp_*()` setters, plus the `semantic_suggestions()` / `semantic_llm_assessments()` accessors. A package reaches `validate_salmon_datapackage(require_iris = TRUE)` **without a spreadsheet**; closes #74, #118 and #60's accessor clause |
 | 0.4.0 | 2026-08-24 | KNB environments (S3) — a deposit can be rehearsed against the test node; plus the post-0.3.0 fix stream: transactional package writer, platform-independent calendar text, both shipped examples validate, `smn` ranked above `gcdfo`, dual-provenance manifest validation |
@@ -366,11 +358,9 @@ historical gap remains an S6 governance note, not a task.
 current R release on main at merge `5a37b11` — which is the only valid port
 baseline for [S10](sequences/s10-metasalmonpy-parity.md); no intermediate
 review-round commit is. The spec-tag schema pin from PR #37 shipped inside it.
-**Tag state, measured 2026-10-15**: `v0.5.0` (2026-08-25) is the newest tag.
+**Tag state, measured 2026-12-02**: `v0.6.0` points to the joint bump in each package.
 `v0.4.0` (2026-08-24) closed the 153-commit post-0.3.0 gap per Q7, and `v0.5.0`
-released S5's 35 commits one day later. `main` has carried unreleased S16 work
-since then and reads 0.6.0 from its bump merge, so it stays ahead of the newest
-tag until Brett tags `v0.6.0` on that merge. Details under *metasalmon current
+released S5's 35 commits one day later. Details under *metasalmon current
 state* below. **Q7's other half fell due and was
 discharged** at 0.4.0: its ruling is a two-step — metasalmon releases first,
 then metasalmonpy's bump claims that number — and both steps happened on
@@ -380,7 +370,7 @@ port had landed there and been documented (B-126, then B-153). 0.6.0 skips the
 two-step: it was ruled a joint release (decision 3 of the S16 execplan), so both
 packages bumped together.
 
-### metasalmonpy (Python mirror) — current **0.6.0** (= metasalmon 0.6.0 parity; released together)
+### metasalmonpy (Python mirror) — current **0.6.1** (= metasalmon 0.6.1 parity; joint patch)
 
 **Strict IRI-shape port landed, 2026-10-01.** `B-343` landed as metasalmonpy
 pull request **#92**, merged as `feb724a2809a808c32ffad1ba0e5844b389c6012`;
@@ -470,6 +460,7 @@ recorded in the same form as later port landings.
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.1 | Approved 2026-12-02 | Joint patch: unsupported term sources, measurement and coverage inference, and the R measurement-query port, `B-446`, which **landed 2026-12-02 as metasalmonpy #122**, `47bd244`. |
 | 0.6.0 | 2026-10-15 (bump merge; `v0.6.0` through the Release workflow on Brett's word) | Released together with metasalmon 0.6.0 (S16 step 1): B-327's packet writer and ingester on metasalmon's vendored contract, then the 0.6.0 ports (#75's ontology-fetch family, #80, #108 to #113) and the pinned smn/gcdfo release reads (#114, tern M-12). No window opened, so no row in either register records one |
 | 0.5.0 | 2026-09-16 (tagged `v0.5.0` at `67fb486` on 2026-09-24, GitHub Release published) | Closes the `0.4.0→0.5.0` window in two halves: **B-126** / #28 ported metasalmon 0.5.0's S5 review-and-edit surface — the nine functions, the two accessors, `decision_reason` with decision replay on queue rebuild, the first `constraints.required` consumer, the #118 auto-apply exemption — and **B-153** wrote the documentation half and moved the number. `guides/semantic-review.qmd` is now built around `create_sdp()` → `review_semantics()` → `accept_suggestion()` / `reject_suggestion()` → `apply_sdp_semantics()` → `review_metadata()` → `set_sdp_*()` → strict validation, with the spreadsheet named as the fallback. **the version turned out to live in six places, not the four `AGENTS.md` enumerated** — `_quarto.yml`'s `quartodoc.version` was still reading 0.4.0 while the other four moved, and a Codex review caught `guides/parity.qmd` as a sixth that the same paragraph claimed was already listed — so four new tests pin `uv.lock`, `_quarto.yml`, `guides/parity.qmd` and the guide's coverage of the review surface against `__version__`, and the checklist now pairs each entry with a guard. Two prose copies claiming metasalmon **0.1.6** parity (`index.qmd`, `README.md`) were deleted rather than updated. Both dependency legs green (951 extras / 810 core, 1 and 142 skipped), and CI's docs job rendered the site with Quarto |
 | 0.4.0 | 2026-08-24 (tagged `v0.4.0` at `3b587e6`, GitHub Release published) | The terminal S10 bump: chunks A–H released as one number, plus the two gaps an entry-by-entry audit of metasalmon 0.4.0's NEWS found genuinely absent and ported for it — `knb_environment` on `publish_sdp_to_knb()`/`write_eml_from_sdp()` (the S3 mirror, whose R original landed after every chunk was written) and the `statistical_modifier` `role_boost`. Five further differences were **registered rather than ported**, each with its retirement condition (register rows 54–58). Verified against a pristine `git archive` of metasalmon `v0.4.0` (`4e2bbb6`), never a working checkout; both dependency legs green (795 extras / 682 core, 116 skipped), production KNB identifiers pinned against metasalmon's own fixture |
@@ -1516,9 +1507,10 @@ Three consequences, all applied in the same change:
 
 - **`salmon-data-standards-workshop` is the eighth member.** Its release-index
   section below is a member row. The allowlist was eight rows when this was
-  ruled and is **ten** now, `salmon-science-foundry` having been admitted
-  2026-09-05 under this same test (Q19) and `smn-sci-plgn` on 2026-11-24; the ordinal here is the workshop's
-  position, not a live count.
+  ruled; `salmon-science-foundry` was admitted 2026-09-05 under this same test
+  (Q19) and `smn-sci-plgn` on 2026-11-24, and the live list is the generated
+  one in the domain card. The ordinal here is the workshop's position, not a
+  live count.
 - **`psc-data-transformations` stays external**, as a typed *requirements-driving
   consumer* edge. Its pin on metasalmon 0.1.8 at `886e01d` is a compatibility
   constraint this package should know about — **not an obligation on it** — and
@@ -1529,13 +1521,16 @@ Three consequences, all applied in the same change:
   Option B said that restatement would be required, and it is the weakest link
   in the ruling — the place to re-examine if any part of it is wrong.
 
-**And "seven repositories" is no longer a count anyone maintains** — it is
-**ten** since 2026-11-24 (nine from 2026-09-05), in the domain card, this card's frontmatter and body,
-the hub-coordination context, and the S6 card. That list of places is itself the
-argument for the generated block at the top of this card: the count went seven
-to eight to nine between 2026-08-24 and 2026-09-05, and to ten on 2026-11-24, and each move had to be made
-by hand in every one of those places. *Retires when:* those restatements are
-derived rather than written, and this sentence names one place instead of five.
+**And "seven repositories" is no longer a count anyone maintains.** The count
+went seven to eight to nine between 2026-08-24 and 2026-09-05, and to ten on
+2026-11-24, and each move was made by hand in the domain card, this card's
+frontmatter and body, the hub-coordination context, and the S6 card. Since
+2026-11-24 the count and the list are generated from `queue/config.yaml` into
+the domain card, which is the one place, and lint's `member-count-in-prose`
+rule catches the shapes those copies took. That met this paragraph's
+retirement condition (the restatements derived rather than written, and one
+place named instead of five); it stays as the record of why the count is
+generated.
 
 The original four candidate rulings, and what each one
 would have cost, are in this file's history; they are not reproduced here,
@@ -1590,9 +1585,8 @@ S4's only remaining hard blocker. Ruling A holds the arrow as drawn.
 
 ## metasalmon current state
 
-**Shipped: 0.5.0** (tagged `v0.5.0`, GitHub Release published 2026-08-25).
-**Bumped: 0.6.0** (`main` reads 0.6.0 from 2026-10-15; `v0.6.0` is Brett's to
-tag on the bump merge). The release sequence, all reviewed and CI-green:
+**Tagged: 0.6.0** (`v0.6.0` at `ab496ac`). **Bumped: 0.6.1** together with
+metasalmonpy. The release sequence:
 
 | Release | What |
 |---|---|
@@ -1606,7 +1600,8 @@ tag on the bump merge). The release sequence, all reviewed and CI-green:
 | 0.3.0 | #76 sdp-0.3.0 method placement model — dictionary swaps `method_iri` for `statistical_modifier_iri`, registry removed, `migrate_sdp_methods()`, placement validation, spec-tag schema pin |
 | 0.4.0 | S3 KNB environments (a deposit can be rehearsed) and the post-0.3.0 fix stream — #93 item 2, #94, #96–#102, #85, #88 — plus two S11 vignettes |
 | 0.5.0 | S5 R-native review and editing — #74, #118, #60's accessor clause; nine new exports and the two accessors, and the spreadsheet leaves the documented path |
-| 0.6.0 | S16 step 1 — model judgement leaves the package: the review-packet writer and ingester on a contract shared with metasalmonpy, the in-package model call deprecated; plus tern M-12's pinned smn and gcdfo release reads. Bumped 2026-10-15; tag pending |
+| 0.6.0 | S16 step 1 — model judgement leaves the package: the review-packet writer and ingester on a contract shared with metasalmonpy, the in-package model call deprecated; plus tern M-12's pinned smn and gcdfo release reads. Bumped 2026-10-15 |
+| 0.6.1 | Joint patch — unsupported-source reporting, measurement queries and paired-unit ties; the complete Fraser coho example ships in R. |
 
 S8's 0.3.0 merged 2026-08-15 (PR #39, merge `5a37b11`, five review rounds)
 and is tagged and released per the 0.3.0-forward tagging policy.
