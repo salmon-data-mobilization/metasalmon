@@ -329,7 +329,7 @@ test_that("the pinned upstream ref serves the vendored SDP bundle byte for byte"
   # schema, the v0.3 profile and sdp.rules.yaml). The manifest test above now
   # catches both halves offline. At the sdp-0.3.3 move (hub item B-443,
   # 2026-12-07), the bundle re-vendored with the pin unmoved failed four files
-  # here, the tables schema as well, and six expectations in the manifest test.
+  # here, the tables schema as well, and five expectations in the manifest test.
   #
   # Every path the remote loader fetches is compared. The list comes from the
   # same functions `.ms_fetch_remote_sdp_schema()` reads, so a resource added

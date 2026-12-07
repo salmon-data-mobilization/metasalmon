@@ -85,7 +85,7 @@
 }
 
 # TRUE when two SDP version labels differ at most in the patch number, e.g.
-# `sdp-0.3.0` and `sdp-0.3.2`: a patch release keeps the profile path, so both
+# `sdp-0.3.2` and `sdp-0.3.3`: a patch release keeps the profile path, so both
 # name the same profile. Anything that is not `sdp-<major>.<minor>.<patch>` is
 # FALSE, so an unrecognised label is treated as a real difference.
 .ms_sdp_same_minor_version <- function(a, b) {
