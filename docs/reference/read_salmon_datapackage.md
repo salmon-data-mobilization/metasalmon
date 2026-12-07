@@ -38,7 +38,7 @@ A list with components:
 # Read the bundled example package without a network call.
 example_path <- system.file("extdata", package = "metasalmon")
 pkg <- read_salmon_datapackage(example_path)
-#> ✔ Loaded Salmon Data Package from /tmp/RtmpWv6aab/temp_libpath3b3b537d313d/metasalmon/extdata
+#> ✔ Loaded Salmon Data Package from /tmp/RtmpQ5Wo4X/temp_libpath2c34e65352c/metasalmon/extdata
 names(pkg$resources)
 #> [1] "nuseds_fraser_coho"
 ```

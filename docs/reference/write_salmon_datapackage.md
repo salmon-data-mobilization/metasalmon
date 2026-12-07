@@ -127,5 +127,5 @@ write_salmon_datapackage(
   path = tempfile("sdp-example-")
 )
 #> ✔ Dictionary validation passed
-#> ✔ Created Salmon Data Package at /tmp/RtmpWv6aab/sdp-example-3b3b56d00699
+#> ✔ Created Salmon Data Package at /tmp/RtmpQ5Wo4X/sdp-example-2c346e157651
 ```
