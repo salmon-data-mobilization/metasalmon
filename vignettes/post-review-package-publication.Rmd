@@ -206,7 +206,7 @@ with a dictionary, suggestions or SDP-only filters.
 Only an open gap with an explicit SMN or GCDFO target and no hold reaches the
 issue preview. Proposed/rejected and do-not-mint records, unresolved blockers,
 conflicts, contested meanings, evidence needs and deprecated cards remain
-visible with `commons_hold_reason`. PSC CV, new-scheme and undecided targets
+visible with `commons_hold_reason`. A profile gap stays visible as `profile-target` because profile concepts are minted in `salmon-domain-ontology`, not requested through a gap. PSC CV, new-scheme and undecided targets
 are held because this pipeline has no defined route for them. `scope`,
 `scope_overrides` and `ask` cannot reopen or redirect these source declarations.
 Draft/unverified cards can produce drafts; they do not establish approval.
