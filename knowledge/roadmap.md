@@ -52,7 +52,7 @@ Rules that keep this from decaying:
   against the repos' own version sources and fixes drift.
 - **Mirror rule:** metasalmonpy mirrors metasalmon — same functionality, same
   version numbers, bumped only when parity actually lands. Stated firmly in
-  both repos' `AGENTS.md`. **Both packages read 0.6.1 for the joint patch, so
+  both repos' `AGENTS.md`. **Both packages read 0.6.2 for the joint patch, so
   no window is open.** The bumps merge Python first. The `0.4.0→0.5.0`
   window metasalmon's `v0.5.0` opened on
   2026-08-25 closed in two halves: **B-126** ported the S5 behaviour
@@ -329,14 +329,15 @@ never carried "nine sections for eight members" either. The tenth section,
 `smn-sci-plgn`, was added 2026-11-24 in the same change as its domain-card
 row, on Brett's word admitting it.
 
-### metasalmon (R) — current **0.6.1**
+### metasalmon (R) — current **0.6.2**
 
 *0.6.0 was ruled on 2026-09-25 (decision 3 of the S16 execplan) to ship in both
 packages together, so both bumps landed with no window. The removal is 0.7.0,
-after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`.*
+after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`, and `v0.6.1` to `324956b`.*
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target`, outside the term-request route (#296). |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: `find_terms()` reports unsupported sources; measurement vocabulary queries agree with Python, including paired-unit ties. The complete Fraser coho example is R-only (parity row 46). |
 | 0.6.0 | 2026-10-15 (bump merge) | S16 step 1: model judgement leaves the package. `write_semantic_review_packet()` / `ingest_semantic_assessments()` and a review-packet contract shared byte for byte with metasalmonpy; the in-package model call is deprecated and leaves in 0.7.0. `find_terms()` and `fetch_salmon_ontology()` can read a pinned smn or gcdfo release (tern M-12). Breaking: Theme A keeps only offline `replay`/`compare`; no implicit smn fallback for a custom ontology URL; `find_terms()` with a role and no sources searches `sources_for_role(role)`; the shared `.sdp-package` sentinel |
 | 0.5.0 | 2026-08-25 | S5 R-native review and editing — `review_semantics()` / `accept_suggestion()` / `reject_suggestion()` / `apply_sdp_semantics()` / `review_metadata()` and the four `set_sdp_*()` setters, plus the `semantic_suggestions()` / `semantic_llm_assessments()` accessors. A package reaches `validate_salmon_datapackage(require_iris = TRUE)` **without a spreadsheet**; closes #74, #118 and #60's accessor clause |
@@ -358,7 +359,7 @@ historical gap remains an S6 governance note, not a task.
 current R release on main at merge `5a37b11` — which is the only valid port
 baseline for [S10](sequences/s10-metasalmonpy-parity.md); no intermediate
 review-round commit is. The spec-tag schema pin from PR #37 shipped inside it.
-**Tag state, measured 2026-12-02**: `v0.6.0` points to the joint bump in each package.
+**Tag state, measured 2026-12-08**: `v0.6.1` points to the joint bump in each package.
 `v0.4.0` (2026-08-24) closed the 153-commit post-0.3.0 gap per Q7, and `v0.5.0`
 released S5's 35 commits one day later. Details under *metasalmon current
 state* below. **Q7's other half fell due and was
@@ -370,7 +371,7 @@ port had landed there and been documented (B-126, then B-153). 0.6.0 skips the
 two-step: it was ruled a joint release (decision 3 of the S16 execplan), so both
 packages bumped together.
 
-### metasalmonpy (Python mirror) — current **0.6.1** (= metasalmon 0.6.1 parity; joint patch)
+### metasalmonpy (Python mirror) — current **0.6.2** (= metasalmon 0.6.2 parity; joint patch)
 
 **Strict IRI-shape port landed, 2026-10-01.** `B-343` landed as metasalmonpy
 pull request **#92**, merged as `feb724a2809a808c32ffad1ba0e5844b389c6012`;
@@ -460,6 +461,7 @@ recorded in the same form as later port landings.
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target` (#124), mirroring metasalmon #296. |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: unsupported term sources, measurement and coverage inference, and the R measurement-query port, `B-446`, which **landed 2026-12-02 as metasalmonpy #122**, `47bd244`. |
 | 0.6.0 | 2026-10-15 (bump merge; `v0.6.0` through the Release workflow on Brett's word) | Released together with metasalmon 0.6.0 (S16 step 1): B-327's packet writer and ingester on metasalmon's vendored contract, then the 0.6.0 ports (#75's ontology-fetch family, #80, #108 to #113) and the pinned smn/gcdfo release reads (#114, tern M-12). No window opened, so no row in either register records one |
 | 0.5.0 | 2026-09-16 (tagged `v0.5.0` at `67fb486` on 2026-09-24, GitHub Release published) | Closes the `0.4.0→0.5.0` window in two halves: **B-126** / #28 ported metasalmon 0.5.0's S5 review-and-edit surface — the nine functions, the two accessors, `decision_reason` with decision replay on queue rebuild, the first `constraints.required` consumer, the #118 auto-apply exemption — and **B-153** wrote the documentation half and moved the number. `guides/semantic-review.qmd` is now built around `create_sdp()` → `review_semantics()` → `accept_suggestion()` / `reject_suggestion()` → `apply_sdp_semantics()` → `review_metadata()` → `set_sdp_*()` → strict validation, with the spreadsheet named as the fallback. **the version turned out to live in six places, not the four `AGENTS.md` enumerated** — `_quarto.yml`'s `quartodoc.version` was still reading 0.4.0 while the other four moved, and a Codex review caught `guides/parity.qmd` as a sixth that the same paragraph claimed was already listed — so four new tests pin `uv.lock`, `_quarto.yml`, `guides/parity.qmd` and the guide's coverage of the review surface against `__version__`, and the checklist now pairs each entry with a guard. Two prose copies claiming metasalmon **0.1.6** parity (`index.qmd`, `README.md`) were deleted rather than updated. Both dependency legs green (951 extras / 810 core, 1 and 142 skipped), and CI's docs job rendered the site with Quarto |
@@ -1573,7 +1575,7 @@ S4's only remaining hard blocker. Ruling A holds the arrow as drawn.
 
 ## metasalmon current state
 
-**Tagged: 0.6.0** (`v0.6.0` at `ab496ac`). **Bumped: 0.6.1** together with
+**Tagged: 0.6.1** (`v0.6.1` at `324956b`). **Bumped: 0.6.2** together with
 metasalmonpy. The release sequence:
 
 | Release | What |
@@ -1590,6 +1592,7 @@ metasalmonpy. The release sequence:
 | 0.5.0 | S5 R-native review and editing — #74, #118, #60's accessor clause; nine new exports and the two accessors, and the spreadsheet leaves the documented path |
 | 0.6.0 | S16 step 1 — model judgement leaves the package: the review-packet writer and ingester on a contract shared with metasalmonpy, the in-package model call deprecated; plus tern M-12's pinned smn and gcdfo release reads. Bumped 2026-10-15 |
 | 0.6.1 | Joint patch — unsupported-source reporting, measurement queries and paired-unit ties; the complete Fraser coho example ships in R. |
+| 0.6.2 | Joint patch — the Commons gap reader holds `mint_target: profile` gaps as `profile-target`. |
 
 S8's 0.3.0 merged 2026-08-15 (PR #39, merge `5a37b11`, five review rounds)
 and is tagged and released per the 0.3.0-forward tagging policy.
