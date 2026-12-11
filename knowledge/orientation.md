@@ -26,7 +26,7 @@ preservation, cli message safety, and C collation).
 
 `metasalmon` is an R package that scaffolds, standardizes, validates, transforms,
 and packages salmon datasets using the **DFO Salmon Ontology** and **Salmon Data
-Package (SDP)** conventions. License MIT. R >= 4.1.0. **For the current
+Package (SDP)** conventions. License CC BY 4.0 since 2026-12-10; releases up to 0.6.2 stay MIT. R >= 4.1.0. **For the current
 released version, read the release index in the
 [roadmap](roadmap.md)** — this card deliberately does not restate it, having
 carried "Released 0.3.0" for the fifteen days after 0.5.0 shipped.
