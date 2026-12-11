@@ -6,7 +6,7 @@ Authors@R: c(person(given = "Brett", family = "Johnson", role = c("aut", "cre"),
 Description: Tools to scaffold, standardize, validate, transform, and package
     salmon datasets using the DFO Salmon Ontology and Salmon Data Package
     conventions.
-License: MIT + file LICENSE
+License: CC BY 4.0
 URL: https://salmon-data-mobilization.github.io/metasalmon/
 BugReports: https://github.com/salmon-data-mobilization/metasalmon/issues
 Encoding: UTF-8
