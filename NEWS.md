@@ -1,6 +1,9 @@
 metasalmon (development version)
 --------------------------------
 
+* metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
+* `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
+
 metasalmon 0.6.2
 ----------------
 
