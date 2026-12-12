@@ -169,9 +169,12 @@ items already over it on 2026-11-24 listed in
 shrink. See `validate_retires_when_length`.
 
 `lint` fails on a present-tense claim, outside the `sdp-pins` block, about which
-SDP spec tag a package pins or vendors (`validate_sdp_pin_in_prose`), an
-instance of one `AGENTS.md` rule (Brett, 2026-12-12): a present-tense fact about
-the current state of something else has one home.
+SDP spec tag a package pins or vendors (`validate_sdp_pin_in_prose`), and on
+any new "development version after <version>" (`validate_dev_version_after`,
+with today's occurrences counted per file in
+`scripts/hub-dev-version-after-baseline.txt`). Both are instances of one
+`AGENTS.md` rule (Brett, 2026-12-12): a present-tense fact about the current
+state of something else has one home.
 """
 
 from __future__ import annotations
@@ -3072,6 +3075,131 @@ def validate_sdp_pin_in_prose(root: Path) -> list[Problem]:
     return problems
 
 
+# --------------------------------------------------------------------------
+# "The development version after <version>" (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. A port passage dated 2026-12-07 opened "The development
+# version after 0.6.1 adds to what the port owes", and 0.6.2 then shipped
+# without the change, so the phrase named a release the change was not in. The
+# phrase forecasts which release carries a change, and only the release can
+# say. A change's release is named by its item id and left to `NEWS.md`'s
+# development heading, which `scripts/check-changelog-window.py` already keeps
+# honest.
+#
+# WHY A COUNT AND NOT A HISTORY TEST. Every occurrence on 2026-12-12 sat in a
+# dated sentence, including the one that went wrong, so no history test can
+# tell a correct use from that one. A date exemption would pass the defect, and
+# no exemption flags every dated record in the port passages. So today's
+# occurrences are counted per file in `DEV_VERSION_AFTER_BASELINE_FILE` and the
+# count may only fall: lint fails on a file over its count, on one under it
+# (lower the line), and on a line for a file that no longer has any.
+#
+# WHAT IT DOES NOT SEE: a new occurrence added in the same change that removes
+# an old one from the same file, which leaves the count unchanged; the phrase
+# in double quotes, fenced code, a generated block, an amended or corrected
+# bracket, or a file whose name carries a date; and anything outside
+# `knowledge/`, `AGENTS.md` and `HUB.md`.
+#
+# RETIRES WHEN: the baseline is empty. The file and its exemption go then, and
+# the phrase stays refused.
+
+DEV_VERSION_AFTER_BASELINE_FILE = "scripts/hub-dev-version-after-baseline.txt"
+DEV_VERSION_AFTER_RE = re.compile(
+    r"development" + _MC_SPACE + r"version" + _MC_SPACE + r"after" + _MC_SPACE
+    + r"[*_`]*v?\d+\.\d+(?:\.\d+)?\b",
+    re.IGNORECASE,
+)
+_BASELINE_COUNT_LINE_RE = re.compile(r"^(?P<path>\S+)[ \t]+(?P<count>\d+)$")
+
+
+def read_dev_version_after_baseline(root: Path) -> tuple[dict | None, list[Problem]]:
+    """Return ({path: (count, line)}, problems) from the per-file count baseline.
+
+    None when the file is missing or a line is malformed, because a count that
+    cannot be read allows nothing reliably.
+    """
+    path = root / DEV_VERSION_AFTER_BASELINE_FILE
+    if not path.is_file():
+        return None, [Problem(
+            DEV_VERSION_AFTER_BASELINE_FILE, 0, "dev-version-after-baseline-unreadable",
+            "the file is missing, so lint cannot tell which occurrences of \"the "
+            "development version after <version>\" predate the rule. Restore it; there "
+            "is deliberately no default",
+        )]
+    listed: dict[str, tuple[int, int]] = {}
+    problems: list[Problem] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        match = _BASELINE_COUNT_LINE_RE.match(text)
+        if not match:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-unreadable",
+                f"{text!r} is not `<path> <count>`; each line that is neither blank nor a "
+                "`#` comment is one file and its count",
+            ))
+            continue
+        if match.group("path") in listed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{match.group('path')} is listed again (first at line "
+                f"{listed[match.group('path')][1]}); keep one line",
+            ))
+            continue
+        listed[match.group("path")] = (int(match.group("count")), number)
+    if any(p.rule == "dev-version-after-baseline-unreadable" for p in problems):
+        return None, problems
+    return listed, problems
+
+
+def validate_dev_version_after(root: Path) -> list[Problem]:
+    """Refuse a new "development version after <version>"; see the comment above."""
+    listed, problems = read_dev_version_after_baseline(root)
+    if listed is None:
+        return problems
+    found: dict[str, list[int]] = {}
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        lines = [prose.count("\n", 0, m.start()) + 1 for m in DEV_VERSION_AFTER_RE.finditer(prose)]
+        if lines:
+            found[relative(path, root)] = lines
+    advice = (
+        "names a change's release by the version before it, which is wrong as soon as "
+        "a release ships without the change (0.6.2 did, 2026-12-12). Name the change "
+        "by its item id and leave its release to NEWS.md's development heading"
+    )
+    for display, lines in sorted(found.items()):
+        allowed = listed.get(display, (0, 0))[0]
+        if allowed == 0:
+            for line in lines:
+                problems.append(Problem(
+                    display, line, "dev-version-after-in-prose",
+                    f"\"the development version after <version>\" {advice}",
+                ))
+        elif len(lines) > allowed:
+            problems.append(Problem(
+                display, 0, "dev-version-after-in-prose",
+                f"\"the development version after <version>\" occurs {len(lines)} times "
+                f"(lines {', '.join(str(n) for n in lines)}) and "
+                f"{DEV_VERSION_AFTER_BASELINE_FILE} allows the {allowed} that predate "
+                f"the rule. The new one {advice}",
+            ))
+    for display, (allowed, number) in sorted(listed.items()):
+        have = len(found.get(display, []))
+        if have < allowed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{display} is listed with {allowed} but has {have}; "
+                + ("delete the line" if have == 0 else f"lower it to {have}")
+                + ", so the count only falls",
+            ))
+    return problems
+
+
 def find_prose_files(root: Path, roots: tuple[str, ...]) -> list[Path]:
     found: list[Path] = []
     for entry in roots:
@@ -3137,6 +3265,7 @@ def command_lint(args, root: Path, queue_dir: Path, out) -> int:
         + validate_port_pair_presence(root, items)
         + validate_member_count_in_prose(root)
         + validate_sdp_pin_in_prose(root)
+        + validate_dev_version_after(root)
         + validate_retires_when_length(root, items)
     )
 

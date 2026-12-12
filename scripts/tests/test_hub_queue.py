@@ -158,7 +158,8 @@ class QueueTestCase(unittest.TestCase):
 
     Every fixture also gets a retirement-debt baseline file, because the client
     has no built-in default and refuses to guess one, an empty `retires_when`
-    length baseline for the same reason, and the evidence files the
+    length baseline and an empty "development version after" count baseline
+    for the same reason, and the evidence files the
     base fixtures point at, because `evidence` must resolve from the repository
     root. Creating them here rather than inside `write_item` is deliberate: a
     fixture that conjured its own evidence file would make the dangling-pointer
@@ -183,6 +184,8 @@ class QueueTestCase(unittest.TestCase):
         self.write_baseline(0)
         self.length_baseline_path = self.root / hub_queue.RETIRES_WHEN_BASELINE_FILE
         self.write_length_baseline([])
+        self.dev_version_baseline_path = self.root / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE
+        self.write_dev_version_baseline([])
         for relpath in self.BASE_EVIDENCE:
             self.write_evidence(relpath)
         self.addCleanup(self._tmp.cleanup)
@@ -197,6 +200,13 @@ class QueueTestCase(unittest.TestCase):
     def write_length_baseline(self, lines) -> Path:
         """Write the `retires_when` length baseline: a comment, then `lines`."""
         path = self.length_baseline_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+        return path
+
+    def write_dev_version_baseline(self, lines) -> Path:
+        """Write the per-file count baseline for "development version after"."""
+        path = self.dev_version_baseline_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
         return path
@@ -2317,12 +2327,15 @@ class TestQueueFactsInProse(QueueTestCase):
 # The two passages B-202 reads, in the shapes they really have. B-124 is the
 # fourth instance: set done while the register read "Queued as B-124, blocked by
 # B-49" (a592c23, line 190) and the roadmap listed it with no landed marker.
+# One change from the real shape: an entry opened "The development version
+# after 0.5.0 adds ...", which lint now refuses in a new entry (2026-12-12), so
+# the fixture opens with the item id, the form a new entry takes.
 REGISTER_HEAD = (
     "# Parity deviations\n\n| # | Kind |\n|---|---|\n| 1 | Idiom |\n\n"
     "## What metasalmon 0.5.0 owes the mirror (2026-08-25) -- a port\n\n"
 )
 REGISTER_OWED = (
-    "**The development version after 0.5.0 adds to what the port owes "
+    "**B-124 adds to what the port owes "
     "(2026-09-12): validation.** Queued as **B-124**, blocked by B-49.\n"
 )
 REGISTER_CLOSED = (
@@ -2646,6 +2659,111 @@ class TestSdpPinInProse(QueueTestCase):
         if not (REPO_ROOT / "knowledge").is_dir():
             self.skipTest("the real bundle is not in this checkout")
         self.assertEqual(hub_queue.validate_sdp_pin_in_prose(REPO_ROOT), [])
+
+
+class TestDevVersionAfter(QueueTestCase):
+    """A new "development version after <version>" fails; the old ones are counted.
+
+    Brett, 2026-12-12. "The development version after 0.6.1" went wrong when
+    0.6.2 shipped without the change. A change's release is named by its item
+    id and left to `NEWS.md`'s development heading. The occurrences that
+    predate the rule are counted per file and the count only falls.
+
+    RETIRES WHEN: the baseline is empty and deleted; the phrase stays refused,
+    and these tests lose their baseline halves.
+    """
+
+    PHRASE = "**The development version after 0.6.1 adds to what the port owes (2026-12-07).**\n"
+    REWORDED = "**B-443 adds to what the port owes (2026-12-07).**\n"
+
+    def test_a_new_occurrence_fails_and_the_item_id_form_passes(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("knowledge/parity.md:3:", output)
+        self.assertIn("item id", output)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.REWORDED)
+        self.assert_accepts()
+
+    def test_the_wrapped_and_decorated_forms_are_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in (
+            "The development\nversion after 0.5.0 adds a test twin.\n",
+            "the development version after `v0.6.0` adds to it.\n",
+            "The Development Version After 0.6 adds one.\n",
+        ):
+            with self.subTest(text=text):
+                self.write_prose("knowledge/card.md", text)
+                self.assert_rejects("dev-version-after-in-prose")
+                self.write_prose("knowledge/card.md", "B-440 adds to it.\n")
+                self.assert_accepts()
+
+    def test_quotes_brackets_fences_and_other_wordings_pass(self):
+        self.write_item(BASE_DEFECT)
+        passing = (
+            'The header read "the development version after 0.6.1" until 0.6.2 shipped.\n',
+            "Fixed [corrected 2026-12-12: this read the development version after 0.6.1].\n",
+            "```text\nThe development version after 0.6.1 adds\n```\n",
+            "Never write the development version after <tag>.\n",
+            "It is in the development version, under NEWS.md's development heading.\n",
+        )
+        body = "\n".join(passing)
+        self.write_prose("knowledge/card.md", body + "\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertEqual(output.count("[dev-version-after-in-prose]"), 1, output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_a_listed_file_may_keep_its_count_and_no_more(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE * 3)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("occurs 3 times", output)
+        self.assertIn("lines 1, 2, 3", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE * 2)
+        self.assert_accepts()
+
+    def test_a_count_that_fell_must_be_lowered(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE + self.REWORDED)
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("lower it to 1", output)
+        self.assertIn(f"{hub_queue.DEV_VERSION_AFTER_BASELINE_FILE}:2:", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_line_for_a_file_with_none_or_listed_twice_is_stale(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/gone.md 3"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("delete the line", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.write_dev_version_baseline(["knowledge/parity.md 1", "knowledge/parity.md 1"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("listed again", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_missing_or_malformed_baseline_fails_rather_than_allowing_nothing(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.dev_version_baseline_path.unlink()
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("missing", output)
+        self.write_dev_version_baseline(["knowledge/parity.md one"])
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("is not `<path> <count>`", output)
+        # An unreadable baseline reports itself, not every occurrence on top.
+        self.assertNotIn("[dev-version-after-in-prose]", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_the_real_baseline_matches_the_real_bundle(self):
+        if not (REPO_ROOT / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE).is_file():
+            self.skipTest("the real baseline is not in this checkout")
+        self.assertEqual(hub_queue.validate_dev_version_after(REPO_ROOT), [])
 
 
 class TestExternalBlocks(QueueTestCase):
