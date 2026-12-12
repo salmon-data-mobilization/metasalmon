@@ -167,11 +167,17 @@ for what it does not check.
 items already over it on 2026-11-24 listed in
 `scripts/hub-retires-when-length-baseline.txt` so that the list can only
 shrink. See `validate_retires_when_length`.
+
+`lint` fails on a present-tense claim, outside the `sdp-pins` block, about which
+SDP spec tag a package pins or vendors (`validate_sdp_pin_in_prose`), an
+instance of one `AGENTS.md` rule (Brett, 2026-12-12): a present-tense fact about
+the current state of something else has one home.
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import os
 import re
 import sys
@@ -2879,21 +2885,30 @@ def _blank(match: re.Match) -> str:
     return "".join("\n" if char == "\n" else " " for char in match.group(0))
 
 
+def unquoted_visible_prose(text: str) -> str:
+    """`visible_prose` with every double-quoted span blanked as well.
+
+    A double-quoted span is how the bundle quotes a former sentence when it
+    records a correction, so it states nothing current. Front matter is YAML,
+    where the double quotes delimit the value rather than quoting anyone, so the
+    quote exemption starts after it.
+    """
+    prose = visible_prose(text)
+    body_start = 0
+    if prose.startswith("---\n"):
+        end = prose.find("\n---", 4)
+        if end != -1:
+            body_start = end + 4
+    return prose[:body_start] + QUOTED_SPAN_RE.sub(_blank, prose[body_start:])
+
+
 def validate_member_count_in_prose(root: Path) -> list[Problem]:
     """Fail on a hand-written member count in the bundle; see the comment above."""
     problems = []
     for path in find_prose_files(root, MEMBER_COUNT_PROSE_ROOTS):
         if DATED_FILE_NAME_RE.search(path.name):
             continue
-        prose = visible_prose(path.read_text(encoding="utf-8"))
-        # Front matter is YAML, where the double quotes delimit the value rather
-        # than quoting anyone, so the quote exemption starts after it.
-        body_start = 0
-        if prose.startswith("---\n"):
-            end = prose.find("\n---", 4)
-            if end != -1:
-                body_start = end + 4
-        prose = prose[:body_start] + QUOTED_SPAN_RE.sub(_blank, prose[body_start:])
+        prose = unquoted_visible_prose(path.read_text(encoding="utf-8"))
         for match in MEMBER_COUNT_PROSE_RE.finditer(prose):
             phrase = " ".join(match.group(0).split())
             problems.append(Problem(
@@ -2903,6 +2918,156 @@ def validate_member_count_in_prose(root: Path) -> list[Problem]:
                 f"are generated from `members:` in {QUEUE_CONFIG_FILE} into "
                 f"{DOMAIN_CARD_FILE}; point at that list instead of stating a "
                 "number, or, for a dated record, quote the former wording",
+            ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# Which SDP tag a package pins, written by hand (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. When metasalmon pull request 295 and metasalmonpy pull
+# request 126 moved both pins to `sdp-0.3.3`, the fact "which SDP tag each
+# package pins and vendors" was stated by hand in the release index, in register
+# row 38 and in the port passages, and review found the stale copies one at a
+# time. The fact is now the generated `sdp-pins` block (scripts/hub_sdp_pins.py)
+# in the release index. This rule keeps a hand-written copy from growing back.
+#
+# WHAT IT RECOGNIZES, one sentence at a time: a present-tense pin or vendor
+# verb (pins, pin, vendors, vendor, re-vendors, names, name, is or are pinned
+# to) directly governing an `sdp-X.Y.Z` tag, with at most three of `the`,
+# `its`, `their`, `a`, `same`, `upstream`, `release`, `spec` between them:
+#
+#     metasalmon pins the `sdp-0.3.3` tag     Both packages pin `sdp-0.3.3`
+#     Vendors **sdp-0.3.3** since B-443       SDP_SPEC_TAG ... still name `sdp-0.3.2`
+#
+# A sentence ends at a blank line, a table-cell bar, or `.`, `!` or `?` before
+# whitespace.
+#
+# WHAT COUNTS AS HISTORY, and passes:
+#   * a sentence carrying an ISO date (YYYY-MM-DD) outside any bracket below;
+#   * anything inside an `[amended ...]` or `[corrected ...]` bracket;
+#   * a closed era in the sentence: `until ...`, or `from ... to ...`;
+#   * a verb after `to` or a modal ("must pin", "will vendor"), which asserts
+#     nothing about now;
+#   * a verb whose subject is a queue item ("B-199 pins `sdp-0.3.2`"), which
+#     describes what a change does rather than the state.
+#
+# A bare `since <item>` is NOT history, although the brief that asked for this
+# rule listed `since` beside `until`. "Vendors sdp-0.3.3 since B-443" opens an
+# era without closing it, so it still states the present, and it is the exact
+# shape the release index's metasalmon row had. A `since` with a date passes on
+# the date.
+#
+# WHAT IT DOES NOT SEE, so that green is not read as more than it is:
+#   * a pin stated without its tag beside the verb ("both defaults name the
+#     same release tag", "B-444 moves them");
+#   * a past-tense verb ("pinned `sdp-0.3.3`"), read as history even when the
+#     writer meant the present;
+#   * double-quoted text, fenced code, generated blocks, files whose names
+#     carry a date, and anything outside `knowledge/`, `AGENTS.md` and `HUB.md`;
+#   * the same fact in another repository, such as row 38 of metasalmonpy's
+#     `PARITY.md`.
+#
+# On the tree it was written against it reported nine sentences, each a
+# present-tense pin claim that had gone or would go stale, and every one was
+# reworded or dated in the same change, so it needs no baseline.
+#
+# RETIRES WHEN: the `sdp-pins` block retires (see scripts/hub_sdp_pins.py).
+
+SDP_PIN_PROSE_ROOTS = MEMBER_COUNT_PROSE_ROOTS
+_SDP_PIN_VERB = (
+    r"(?:re-?vendors?|vendors?|pins?|names?|(?:is|are)" + _MC_SPACE
+    + r"(?:now" + _MC_SPACE + r")?pinned" + _MC_SPACE + r"(?:to|at))"
+)
+SDP_PIN_CLAIM_RE = re.compile(
+    r"(?<![\w-])" + _SDP_PIN_VERB
+    + r"(?:(?:[ \t]*,|" + _MC_SPACE + r"(?:and|or))" + _MC_SPACE + _SDP_PIN_VERB + r")?"
+    + r"(?:" + _MC_SPACE + r"(?:the|its|their|a|same|upstream|release|spec)){0,3}"
+    + _MC_SPACE + r"[*_`]*sdp-\d+\.\d+\.\d+\b[*_`]*",
+    re.IGNORECASE,
+)
+SENTENCE_BOUNDARY_RE = re.compile(
+    r"\n[ \t]*\n|\||(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bcf)(?<!\bvs)[.!?][*_)`]*(?=\s|$)"
+)
+ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+CLOSED_ERA_RE = re.compile(
+    r"\b(?:until|till)\b|\bfrom\b.{0,160}?\b(?:to|until)\b", re.IGNORECASE | re.DOTALL
+)
+NOT_A_PRESENT_CLAIM_RE = re.compile(
+    r"(?:(?<![\w-])(?:to|must|should|shall|will|would|could|can|may|might)"
+    r"|(?<![\w-])[BSQ]-\d+[*_`]*)"
+    + r"(?:" + _MC_SPACE + r"(?:now|also|still|then|only|first))?" + _MC_SPACE + r"$",
+    re.IGNORECASE,
+)
+HISTORY_BRACKET_RE = re.compile(r"\[(?:amended|corrected)\b", re.IGNORECASE)
+BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+
+
+def blank_history_brackets(text: str) -> str:
+    """`text` with each `[amended ...]` and `[corrected ...]` bracket blanked.
+
+    The bracket is matched to its own closing `]`, counting nested brackets such
+    as a Markdown link, and never across a blank line; one that does not close
+    inside its paragraph is left as it is. Newlines survive, so line numbers do.
+    """
+    out = list(text)
+    position = 0
+    while True:
+        opening = HISTORY_BRACKET_RE.search(text, position)
+        if opening is None:
+            return "".join(out)
+        depth, end = 0, None
+        for index in range(opening.start(), len(text)):
+            char = text[index]
+            if char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+            elif char == "\n" and BLANK_LINE_RE.match(text, index):
+                break
+        if end is None:
+            position = opening.end()
+            continue
+        for index in range(opening.start(), end + 1):
+            if out[index] != "\n":
+                out[index] = " "
+        position = end + 1
+
+
+def validate_sdp_pin_in_prose(root: Path) -> list[Problem]:
+    """Fail on a present-tense SDP pin claim outside its block; see the comment above."""
+    problems = []
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        bounds = [m.end() for m in SENTENCE_BOUNDARY_RE.finditer(prose)]
+        for match in SDP_PIN_CLAIM_RE.finditer(prose):
+            after_start = bisect.bisect_right(bounds, match.start())
+            start = bounds[after_start - 1] if after_start else 0
+            after_end = bisect.bisect_left(bounds, match.end())
+            end = bounds[after_end] if after_end < len(bounds) else len(prose)
+            sentence = prose[start:end]
+            if (
+                ISO_DATE_RE.search(sentence)
+                or CLOSED_ERA_RE.search(sentence)
+                or NOT_A_PRESENT_CLAIM_RE.search(prose[start:match.start()])
+            ):
+                continue
+            phrase = " ".join(match.group(0).split())
+            problems.append(Problem(
+                relative(path, root), prose.count("\n", 0, match.start()) + 1,
+                "sdp-pin-in-prose",
+                f"{phrase!r} states which SDP tag a package pins, in the present tense. "
+                "That fact is generated from the two bundle manifests into the `sdp-pins` "
+                "block of knowledge/roadmap.md (`python3 scripts/hub_sdp_pins.py render`); "
+                "point at that block, or write dated history: a date in the sentence, an "
+                "`[amended YYYY-MM-DD: ...]` bracket, or a closed era (`until ...`, "
+                "`from ... to ...`)",
             ))
     return problems
 
@@ -2971,6 +3136,7 @@ def command_lint(args, root: Path, queue_dir: Path, out) -> int:
         + validate_queue_facts_in_prose(root, items)
         + validate_port_pair_presence(root, items)
         + validate_member_count_in_prose(root)
+        + validate_sdp_pin_in_prose(root)
         + validate_retires_when_length(root, items)
     )
 

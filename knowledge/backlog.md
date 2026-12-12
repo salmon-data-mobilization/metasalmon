@@ -2011,7 +2011,7 @@ the way the SDP spec asks.
 **metasalmonpy emits seven keys too, but not the same seven** — corrected
 2026-08-21. Python's descriptor projection (`package_io.py:680-686`,
 `:910-917`) ends in **`method_iri`** where R ends in
-`statistical_modifier_iri`, because it still vendors sdp-0.2.0, whose
+`statistical_modifier_iri`, because it still vendored sdp-0.2.0, whose
 dictionary had a `method_iri` slot that sdp-0.3.0 deleted (see #75). So the
 conclusion "not a parity divergence" survives — both mirrors fail this
 validator, and no R↔Python comparison would surface it — but the premise

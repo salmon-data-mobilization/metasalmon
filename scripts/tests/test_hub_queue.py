@@ -2495,6 +2495,159 @@ class TestMemberCountInProse(QueueTestCase):
         self.assert_accepts()
 
 
+class TestSdpPinInProse(QueueTestCase):
+    """A present-tense SDP pin claim outside the `sdp-pins` block fails lint.
+
+    Brett, 2026-12-12. The pin is generated from the two bundle manifests by
+    `scripts/hub_sdp_pins.py`; every other copy is either dated history or a
+    pointer at the block. Each RED below is a sentence the bundle carried
+    before this rule, and each GREEN is the way it was reworded.
+
+    RETIRES WHEN: the `sdp-pins` block and `validate_sdp_pin_in_prose` go.
+    """
+
+    CLAIMS = (
+        # knowledge/roadmap.md, the metasalmon consumer row
+        "| `metasalmon` | Vendors **sdp-0.3.3** since B-443 (`main`) | **Yes** |\n",
+        # knowledge/roadmap.md, the B-443 mirror passage
+        "metasalmon pins the `sdp-0.3.3` tag and re-vendored its bundle from it.\n",
+        # knowledge/parity-deviations.md, the B-444 closure
+        "Both packages pin `sdp-0.3.3` and vendor the same eight-file bundle.\n",
+        # knowledge/parity-deviations.md, the B-443 port passage
+        "Its `SDP_SPEC_TAG` and `data/sdp-bundle-manifest.json` still name `sdp-0.3.2`.\n",
+        # knowledge/parity-deviations.md, row 38
+        "**Source verification after the Python #76 merge: both defaults name the "
+        "`sdp-0.3.2` tag.**\n",
+        # knowledge/backlog.md
+        "Python ends in `method_iri` because it still vendors sdp-0.2.0, whose slot went.\n",
+        # the passive form
+        "metasalmonpy is now pinned to `sdp-0.3.3`.\n",
+    )
+
+    def test_every_shape_the_bundle_carried_is_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in self.CLAIMS:
+            with self.subTest(claim=text):
+                self.write_prose("knowledge/card.md", text)
+                output = self.assert_rejects("sdp-pin-in-prose")
+                self.assertIn("knowledge/card.md:1:", output)
+                self.assertIn("sdp-pins", output)
+                self.write_prose(
+                    "knowledge/card.md",
+                    "Which tag each package pins is the generated `sdp-pins` table "
+                    "in the release index.\n",
+                )
+                self.assert_accepts()
+
+    def test_a_planted_claim_is_caught_among_history_that_passes(self):
+        # The positive control: one present-tense claim among every history
+        # shape the rule exempts. Without the claim the same text passes, so the
+        # exemptions are shown to be markers and not a hole the claim fell into.
+        self.write_item(BASE_DEFECT)
+        history = (
+            # a date in the sentence
+            "On 2026-12-12 both packages pin `sdp-0.3.3`.",
+            "**Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**.",
+            "metasalmonpy pinned `sdp-0.3.0` since 2026-08-22.",
+            # an amended or corrected bracket
+            "The row was rewritten [amended 2026-12-12: it read that metasalmon pins "
+            "`sdp-0.3.2`].",
+            "Fixed [corrected 2026-12-12: both packages pin `sdp-0.3.3`].",
+            # a closed era
+            "metasalmonpy pins and vendors sdp-0.3.2 until B-444.",
+            "From B-198 to B-443 metasalmon pins `sdp-0.3.2`.",
+            # an infinitive or a modal
+            "B-199 owed the same move: to pin `sdp-0.3.2` and re-vendor every file.",
+            "The two must pin `sdp-0.3.3` together.",
+            # a queue item as the subject describes a change, not the state
+            "The two defaults must name the same ref, so B-199 pins `sdp-0.3.2` as well.",
+            # past tense
+            "metasalmon pinned the `sdp-0.3.3` tag and re-vendored its bundle.",
+            # a quotation of a former sentence
+            'This cell read "Vendors **sdp-0.3.2** since B-198".',
+            # a pin with no tag beside the verb is outside the rule's grammar
+            "Both defaults name the same release tag.",
+        )
+        body = "\n\n".join(history) + "\n"
+        body += (
+            "\n<!-- hub:generated:sdp-pins -->\n| `metasalmon` | `sdp-0.3.3` |\n"
+            "metasalmon pins the `sdp-0.3.3` tag.\n<!-- /hub:generated:sdp-pins -->\n"
+            "\n```text\nmetasalmon pins the `sdp-0.3.3` tag.\n```\n"
+        )
+        planted = "\nmetasalmon pins the `sdp-0.3.4` tag.\n"
+        self.write_prose("knowledge/card.md", body + planted)
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertEqual(output.count("[sdp-pin-in-prose]"), 1, output)
+        self.assertIn("sdp-0.3.4", output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_an_open_since_is_not_history_but_a_dated_one_is(self):
+        # Deliberately stricter than "since" as an era marker: "since B-443"
+        # opens an era without closing it, so it still states the present.
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443.\n")
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443 (2026-12-07).\n"
+        )
+        self.assert_accepts()
+
+    def test_a_date_inside_a_bracket_does_not_date_the_sentence_around_it(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "Vendors **sdp-0.3.3** since B-443 [amended 2026-12-07: this read sdp-0.3.2].\n",
+        )
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md",
+            "B-443 moved the vendored bundle to **sdp-0.3.3** [amended 2026-12-07: this "
+            "read sdp-0.3.2].\n",
+        )
+        self.assert_accepts()
+
+    def test_a_sentence_ends_before_a_lowercase_package_name(self):
+        # The date of one sentence must not exempt the next. Port passages open
+        # with a dated heading and continue in the present tense, and the
+        # sentence after the heading usually starts with `metasalmon`.
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon now "
+            "pins the `sdp-0.3.3` tag.\n",
+        )
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertIn("knowledge/card.md:1:", output)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon "
+            "pinned the `sdp-0.3.3` tag.\n",
+        )
+        self.assert_accepts()
+
+    def test_agents_and_hub_are_read_and_dated_files_and_other_roots_are_not(self):
+        self.write_item(BASE_DEFECT)
+        claim = "metasalmon pins the `sdp-0.3.3` tag.\n"
+        for relpath in ("AGENTS.md", "HUB.md", "knowledge/sequences/s1.md"):
+            with self.subTest(relpath=relpath):
+                self.write_prose(relpath, claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose(relpath, "The pin is generated.\n")
+                self.assert_accepts()
+        self.write_prose("knowledge/plans/2026-12-12-a-plan.md", claim)
+        self.write_prose("README.md", claim)
+        self.write_prose("NEWS.md", claim)
+        self.assert_accepts()
+
+    def test_the_real_bundle_has_no_hand_written_pin(self):
+        # The committed prose, read by the same function lint calls, so that a
+        # red run names this rule and this file.
+        if not (REPO_ROOT / "knowledge").is_dir():
+            self.skipTest("the real bundle is not in this checkout")
+        self.assertEqual(hub_queue.validate_sdp_pin_in_prose(REPO_ROOT), [])
+
+
 class TestExternalBlocks(QueueTestCase):
     """A block another program owns is left alone by `render` and named by `check`.
 

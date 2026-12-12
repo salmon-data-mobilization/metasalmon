@@ -631,7 +631,7 @@ tag in the same change, with a manifest naming the tag and each file's SHA-256
 (hub item **B-198**). metasalmonpy owed the same move: the same tag, and a
 re-vendor that brings its whole bundle to the same bytes. The two pins must name
 one ref. The semantic review conformance fixtures, which this change regenerated
-because a packet records the vendored bundle's version, now pin `sdp-0.3.2`.
+because a packet records the vendored bundle's version, moved to `sdp-0.3.2` with it.
 At that observation, metasalmonpy did not vendor them yet, and its packet half (B-327) could match them only once B-199 landed. B-327’s dependency remains governed by B-199’s authoritative queue state; this source comparison does not close that dependency. The debt is specified under *What metasalmon 0.5.0 owes the mirror* in
 `parity-deviations.md`. There, register **row 38** was amended in place to record
 the window rather than a new number being spent. It did not land in the same
@@ -712,11 +712,11 @@ port, with no deliberate difference to register.
 (metasalmon pull request 295) and **B-444**, specified in the corresponding
 port passage of [`parity-deviations.md`](parity-deviations.md), where register
 **row 38** is amended in place rather than a new number being spent.
-metasalmon pins the `sdp-0.3.3` tag and re-vendored its eight-file bundle from
-it; metasalmonpy owes the same tag, the same bytes, and a recopy of the
+metasalmon pinned the `sdp-0.3.3` tag and re-vendored its eight-file bundle from
+it; metasalmonpy owed the same tag, the same bytes, and a recopy of the
 regenerated semantic-review conformance fixtures, whose `packet_id`s moved
 with the pin, before either package is released. Until then metasalmonpy's
-parity job, which clones metasalmon `main`, is expected to be red. It did not
+parity job, which clones metasalmon `main`, was expected to be red. It did not
 land in the same stream because a hub claim covers one branch in one
 repository; this is an owed port, with no deliberate difference to register.
 **This one is closed:** `B-444` **landed 2026-12-12 as metasalmonpy #126**, `c62a3f8399beb0576fdd206aac3a226f675aef4b`.
@@ -1316,7 +1316,8 @@ and its own tests hold the three together. A package either one writes with a
 blank `spec_version` declares that tag in `dataset.csv$spec_version` and in
 `datapackage.json`'s `sdp.specVersion`. `python3 scripts/hub_sdp_pins.py check`
 fails in the parity-registers workflow when the block is stale, and `render`
-rewrites it.
+rewrites it; lint's `sdp-pin-in-prose` rule fails on a present-tense pin
+written anywhere else.
 
 <!-- hub:generated:sdp-pins -->
 <!-- Generated from each package's SDP bundle manifest and the spec release table above. Edit those, not this block; regenerate with `python3 scripts/hub_sdp_pins.py render`. -->
