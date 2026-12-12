@@ -1,7 +1,7 @@
 id: B-443
 kind: defect
 title: 'metasalmon pins and vendors sdp-0.3.2, so it is not current with sdp-0.3.3 (tagged 2026-11-24 on 466d3e8)'
-state: review
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
