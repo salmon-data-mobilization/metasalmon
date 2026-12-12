@@ -2566,9 +2566,10 @@ class TestSdpPinInProse(QueueTestCase):
             "The row was rewritten [amended 2026-12-12: it read that metasalmon pins "
             "`sdp-0.3.2`].",
             "Fixed [corrected 2026-12-12: both packages pin `sdp-0.3.3`].",
-            # a closed era
-            "metasalmonpy pins and vendors sdp-0.3.2 until B-444.",
+            # an era closed at both ends by an era marker, or by a date
             "From B-198 to B-443 metasalmon pins `sdp-0.3.2`.",
+            "From `sdp-0.3.0` to `sdp-0.3.2` the defaults name the `sdp-0.3.0` tag.",
+            "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.",
             # an infinitive or a modal
             "B-199 owed the same move: to pin `sdp-0.3.2` and re-vendor every file.",
             "The two must pin `sdp-0.3.3` together.",
@@ -2605,6 +2606,27 @@ class TestSdpPinInProse(QueueTestCase):
             "knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443 (2026-12-07).\n"
         )
         self.assert_accepts()
+
+    def test_an_era_closed_by_an_item_or_by_no_era_is_not_history(self):
+        # claude-review of pull request #300. "until B-444" is the sentence the
+        # spec row carried after B-444 landed: an era closed by an item that
+        # may not have landed still states the present. And "from it to
+        # `inst/extdata/`" is a path, not an era, so it must not exempt the
+        # claim beside it.
+        self.write_item(BASE_DEFECT)
+        for claim, history in (
+            ("metasalmonpy pins and vendors sdp-0.3.2 until B-444.\n",
+             "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.\n"),
+            ("metasalmon pins the `sdp-0.3.3` tag and re-vendors every file from it to "
+             "`inst/extdata/`.\n",
+             "From B-443 to B-445 metasalmon pins the `sdp-0.3.3` tag and re-vendors "
+             "every file from it to `inst/extdata/`.\n"),
+        ):
+            with self.subTest(claim=claim):
+                self.write_prose("knowledge/card.md", claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose("knowledge/card.md", history)
+                self.assert_accepts()
 
     def test_a_date_inside_a_bracket_does_not_date_the_sentence_around_it(self):
         self.write_item(BASE_DEFECT)

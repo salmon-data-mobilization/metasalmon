@@ -2950,17 +2950,23 @@ def validate_member_count_in_prose(root: Path) -> list[Problem]:
 # WHAT COUNTS AS HISTORY, and passes:
 #   * a sentence carrying an ISO date (YYYY-MM-DD) outside any bracket below;
 #   * anything inside an `[amended ...]` or `[corrected ...]` bracket;
-#   * a closed era in the sentence: `until ...`, or `from ... to ...`;
+#   * an era closed at both ends by an era marker: `from <end> to <end>` (or
+#     `until`), where each end is a date, a version, an `sdp-` tag or a queue
+#     item, as in "from B-198 to B-443";
 #   * a verb after `to` or a modal ("must pin", "will vendor"), which asserts
 #     nothing about now;
 #   * a verb whose subject is a queue item ("B-199 pins `sdp-0.3.2`"), which
 #     describes what a change does rather than the state.
 #
-# A bare `since <item>` is NOT history, although the brief that asked for this
-# rule listed `since` beside `until`. "Vendors sdp-0.3.3 since B-443" opens an
-# era without closing it, so it still states the present, and it is the exact
-# shape the release index's metasalmon row had. A `since` with a date passes on
-# the date.
+# A bare `since <item>` or `until <item>` is NOT history, although the brief
+# that asked for this rule listed both. "Vendors sdp-0.3.3 since B-443" opens
+# an era without closing it, and "pins and vendors sdp-0.3.2 until B-444" closes
+# it on an item that may not have landed, so each still states the present:
+# the first is the shape the release index's metasalmon row had, and the second
+# is the exact sentence the spec row carried after B-444 landed (claude-review
+# of pull request #300). A `since` or `until` with a date passes on the date. A
+# `from ... to ...` whose ends are not eras ("re-vendors every file from it to
+# `inst/extdata/`") is not one either.
 #
 # WHAT IT DOES NOT SEE, so that green is not read as more than it is:
 #   * a pin stated without its tag beside the verb ("both defaults name the
@@ -2970,7 +2976,9 @@ def validate_member_count_in_prose(root: Path) -> list[Problem]:
 #   * double-quoted text, fenced code, generated blocks, files whose names
 #     carry a date, and anything outside `knowledge/`, `AGENTS.md` and `HUB.md`;
 #   * the same fact in another repository, such as row 38 of metasalmonpy's
-#     `PARITY.md`.
+#     `PARITY.md`;
+#   * a `from <item> to <item>` era whose closing item has not landed, which
+#     passes like a landed one.
 #
 # On the tree it was written against it reported nine sentences, each a
 # present-tense pin claim that had gone or would go stale, and every one was
@@ -2994,8 +3002,13 @@ SENTENCE_BOUNDARY_RE = re.compile(
     r"\n[ \t]*\n|\||(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bcf)(?<!\bvs)[.!?][*_)`]*(?=\s|$)"
 )
 ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_ERA_END = (
+    r"(?:the" + _MC_SPACE + r")?[*_`]*(?:\d{4}-\d{2}-\d{2}|sdp-\d+\.\d+\.\d+"
+    r"|v?\d+\.\d+(?:\.\d+)?|[BSQ]-\d+)\b"
+)
 CLOSED_ERA_RE = re.compile(
-    r"\b(?:until|till)\b|\bfrom\b.{0,160}?\b(?:to|until)\b", re.IGNORECASE | re.DOTALL
+    r"\bfrom" + _MC_SPACE + _ERA_END + r".{0,160}?\b(?:to|until|till)" + _MC_SPACE + _ERA_END,
+    re.IGNORECASE | re.DOTALL,
 )
 NOT_A_PRESENT_CLAIM_RE = re.compile(
     r"(?:(?<![\w-])(?:to|must|should|shall|will|would|could|can|may|might)"
