@@ -4745,3 +4745,96 @@ test_that("a patch-level spec_version difference is a message, and a minor one a
     expect_no_message(write_declaring(loaded), message = "SDP schema is")
   )
 })
+
+test_that("a package written at sdp-0.3.2 validates under the current pin, and rewriting it informs", {
+  # Hub item B-443 moved the pin from sdp-0.3.2 to sdp-0.3.3. Every package
+  # metasalmon wrote at the sdp-0.3.2 pin declares that version in
+  # dataset.csv and in datapackage.json. A patch release keeps the v0.3
+  # profile, so such a package must still pass strict validation unchanged,
+  # and rewriting it must print the patch-release message (#212) rather than
+  # a warning. The test above derives both versions from the loaded one; this
+  # one names the version those packages carry.
+  #
+  # The package is the Fraser coho gold standard with its two version strings
+  # set back. When B-443 rebuilt it, the copy shipped at the sdp-0.3.2 pin
+  # differed from the rebuild in exactly those two strings.
+  #
+  # *Retires when:* the pin leaves the v0.3 profile. A minor release names a
+  # different profile, so rewriting warns by design, and whether an sdp-0.3.2
+  # package still validates is a question for that release.
+  withr::local_options(metasalmon.sdp_schema_source = "vendored")
+  loaded <- metasalmon:::.ms_sdp_profile_version()
+  expect_false(identical(loaded, "sdp-0.3.2"))
+  expect_true(metasalmon:::.ms_sdp_same_minor_version("sdp-0.3.2", loaded))
+
+  pkg <- file.path(withr::local_tempdir(), "written-at-sdp-0.3.2")
+  dir.create(pkg)
+  expect_true(all(file.copy(
+    list.files(example_extdata_path("nuseds-fraser-coho-2023-2024-sdp"), full.names = TRUE),
+    pkg,
+    recursive = TRUE
+  )))
+  # Byte-level substitution, so nothing else in either file moves. Each file
+  # carries the loaded version exactly once.
+  set_back <- function(file, from, to) {
+    path <- file.path(pkg, file)
+    text <- rawToChar(readBin(path, "raw", file.size(path)))
+    expect_identical(
+      lengths(regmatches(text, gregexpr(from, text, fixed = TRUE))), 1L,
+      label = paste("occurrences of", from, "in", file)
+    )
+    writeBin(charToRaw(sub(from, to, text, fixed = TRUE)), path)
+  }
+  set_back("metadata/dataset.csv", paste0(",", loaded, ","), ",sdp-0.3.2,")
+  set_back(
+    "datapackage.json",
+    paste0("\"specVersion\": \"", loaded, "\""),
+    "\"specVersion\": \"sdp-0.3.2\""
+  )
+  expect_identical(
+    jsonlite::read_json(file.path(pkg, "datapackage.json"))$sdp$specVersion,
+    "sdp-0.3.2"
+  )
+
+  # Validation reads neither version, so the package passes with zero issues
+  # and prints no spec-version message or warning.
+  result <- expect_no_warning(suppressMessages(expect_no_message(
+    validate_salmon_datapackage(pkg, require_iris = TRUE),
+    message = "SDP schema is"
+  )))
+  expect_identical(nrow(result$issues), 0L)
+  expect_identical(nrow(result$semantic_validation$issues), 0L)
+
+  # Rewriting it: a message naming the patch release, no warning, and the
+  # rewritten package carries both values and still validates.
+  read_back <- suppressMessages(read_salmon_datapackage(pkg))
+  expect_identical(read_back$dataset$spec_version, "sdp-0.3.2")
+  rewritten <- file.path(withr::local_tempdir(), "rewritten")
+  expect_no_warning(suppressMessages(expect_message(
+    write_salmon_datapackage(
+      resources = read_back$resources,
+      dataset_meta = read_back$dataset,
+      table_meta = read_back$tables,
+      dict = read_back$dictionary,
+      codes = read_back$codes,
+      path = rewritten,
+      overwrite = TRUE
+    ),
+    "patch release of the same profile"
+  )))
+  written <- readr::read_csv(
+    file.path(rewritten, "metadata", "dataset.csv"),
+    col_types = readr::cols(.default = "c")
+  )
+  expect_identical(written$spec_version, "sdp-0.3.2")
+  expect_identical(
+    jsonlite::read_json(file.path(rewritten, "datapackage.json"))$sdp$specVersion,
+    loaded
+  )
+  expect_identical(
+    nrow(expect_no_warning(suppressMessages(
+      validate_salmon_datapackage(rewritten, require_iris = TRUE)
+    ))$issues),
+    0L
+  )
+})

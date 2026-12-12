@@ -707,6 +707,19 @@ showed the gaps, and metasalmonpy shares all three today; this is an owed
 port, with no deliberate difference to register.
 **This one is closed:** `B-441` **landed 2026-11-24 as metasalmonpy #120**, `ee05cc956666ab1ca3810a9425f3b852ac633809`.
 
+**The development version after 0.6.1 adds a further debt (2026-12-07): the
+`sdp-0.3.3` bundle and the remote schema pin.** The R/Python pair is **B-443**
+(metasalmon pull request 295) and **B-444**, specified in the corresponding
+port passage of [`parity-deviations.md`](parity-deviations.md), where register
+**row 38** is amended in place rather than a new number being spent.
+metasalmon pins the `sdp-0.3.3` tag and re-vendored its eight-file bundle from
+it; metasalmonpy owes the same tag, the same bytes, and a recopy of the
+regenerated semantic-review conformance fixtures, whose `packet_id`s moved
+with the pin, before either package is released. Until then metasalmonpy's
+parity job, which clones metasalmon `main`, is expected to be red. It did not
+land in the same stream because a hub claim covers one branch in one
+repository; this is an owed port, with no deliberate difference to register.
+
 **The REVIEW-marker ruling is mirrored:** R **B-177** landed in metasalmon
 #225, and **B-230** **landed 2026-10-05 as metasalmonpy #103**, `6e26d614`.
 Strict/default marker findings, the EDH gate and the schema-declared metadata
@@ -1251,7 +1264,7 @@ repo's `docs/tech-debt.md` with its retirement condition.
 
 | Version | Date | One line |
 |---|---|---|
-| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. **Neither package is current with it yet:** both pin and vendor sdp-0.3.2 until B-443 (metasalmon) and B-444 (metasalmonpy) land |
+| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. **No release of either package carries it yet:** metasalmon's `main` pins and vendors it (B-443), metasalmonpy pins and vendors sdp-0.3.2 until B-444, which takes metasalmon's regenerated conformance fixtures before either package is released, because a packet's bytes move with the pin |
 | sdp-0.3.2 | 2026-09-26; tag and release 2026-09-27, on `6806319` | The dataset licence is recommended, not required; a method term qualifies through a `skos:broader` path to a `sosa:Procedure`; descriptor field entries may carry the dictionary's semantic keys; `temporal_start`/`temporal_end` accept an ISO 8601 UTC instant; the release workflow. `sdp-0.3.1` was filed but never tagged, and its entries ship here |
 | sdp-0.3.0 | 2026-08-14 | **Breaking:** methods leave the column dictionary (three placements, no registry); `statistical_modifier_iri` added; frozen-profile versioning (v0.3 URL) |
 | sdp-0.2.0 | tag cut 2026-08-14; **no changelog heading of its own** — see below | Frictionless-first schemas, v0.2 profile, `sdp.rules.yaml`, canonical `metadata/`+`data/` layout |
@@ -1293,7 +1306,7 @@ until B-199.)*
 
 | Consumer | Declares or pins | Current? |
 |---|---|---|
-| `metasalmon` | Vendors **sdp-0.3.2** since B-198: every file the schema loader reads (the six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) is byte-identical to the tag, `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's SHA-256, and the remote pin names the same tag; stamps `sdp-0.3.2` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion` | **Yes** |
+| `metasalmon` | Vendors **sdp-0.3.3** since B-443 (`main`; no release carries it yet): every file the schema loader reads (the six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) is byte-identical to the tag, `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's SHA-256, and the remote pin names the same tag; stamps `sdp-0.3.3` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion` [amended 2026-12-07: this read **sdp-0.3.2** since B-198] | **Yes** |
 | `metasalmonpy` | **Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**; `SDP_SPEC_TAG` and the remote-loader default name that release tag, and `data/sdp-bundle-manifest.json` binds the eight files the remote loader reads (six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) to commit `6806319c6e88d14064688be7f981e8735269c558` with the same SHA-256 values as metasalmon. The default inferred `dataset.csv$spec_version` and the descriptor `sdp.specVersion` use `sdp-0.3.2`; an explicitly declared dataset version remains preserved, and callers can still select another schema source or base URL. **Historical 2026-08-22/2026-09-25 consumer wording, retained verbatim:** Vendors **sdp-0.3.0** since S10 chunk A (2026-08-22): a verbatim copy of the upstream tag, with `SDP_SPEC_TAG` and the remote-loader pin moved in the same change; stamps `sdp-0.3.0` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion`. `sdp.rules.yaml` is the one exception to the tag copy: B-166 re-vendored it from smn-data-pkg `main` (metasalmonpy #52, `4cc9ea8`), as metasalmon #120 did, so metasalmonpy's nine vendored files are byte-identical to metasalmon's (measured 2026-09-25, and true until B-198 moved metasalmon's to `sdp-0.3.2`) | **Yes**, for the source verified after Python #76. This SDP patch identity does not release or bump the Python package. **Historical previous Current? cell, retained verbatim:** **No** since `sdp-0.3.2`: B-199 re-vendors from that tag. Until then **Yes** — and the package *version* is now 0.4.0 too, released 2026-08-24 once Q7 was ruled; this cell read "stays 0.2.1 pending Q7" while the bump was outstanding |
 | `smn-data-pkg`'s own shipped examples | `minimal-example` and `mixed-grain-example` both declare `"specVersion": "sdp-0.3.2"` at the `sdp-0.3.2` tag | Yes |
 | the Fraser recipe (`psc-data-transformations`, external) | Pins engine `metasalmon` **0.1.8** at revision `886e01d` | No |

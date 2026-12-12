@@ -85,7 +85,7 @@
 }
 
 # TRUE when two SDP version labels differ at most in the patch number, e.g.
-# `sdp-0.3.0` and `sdp-0.3.2`: a patch release keeps the profile path, so both
+# `sdp-0.3.2` and `sdp-0.3.3`: a patch release keeps the profile path, so both
 # name the same profile. Anything that is not `sdp-<major>.<minor>.<patch>` is
 # FALSE, so an unrecognised label is treated as a real difference.
 .ms_sdp_same_minor_version <- function(a, b) {
@@ -124,14 +124,15 @@
 # SHA-256. test-schema-helpers.R fails offline when a vendored file or this tag
 # disagrees with it, and online when the tag serves different bytes.
 #
-# sdp-0.3.2 is the first release carrying Brett's Q-51 ruling, which admits an
+# sdp-0.3.2 was the first release carrying Brett's Q-51 ruling, which admits an
 # ISO 8601 instant in temporal_start and temporal_end. Brett ruled on
 # 2026-09-23 that the pin names a tag rather than a commit (hub item B-198).
-# The pin is not a workaround, so it has no retirement condition. It advances,
-# with the vendored bundle and the manifest, when this package implements a
-# later spec release.
+# sdp-0.3.3 (hub item B-443) changes only its own version strings and prose no
+# validator reads: the tables.csv method_iri description. The pin is not a
+# workaround, so it has no retirement condition. It advances, with the vendored
+# bundle and the manifest, when this package implements a later spec release.
 .ms_sdp_schema_pinned_base_url <- function() {
-  "https://raw.githubusercontent.com/salmon-data-mobilization/smn-data-pkg/sdp-0.3.2"
+  "https://raw.githubusercontent.com/salmon-data-mobilization/smn-data-pkg/sdp-0.3.3"
 }
 
 .ms_load_sdp_schema <- function(source = getOption("metasalmon.sdp_schema_source", "auto"),

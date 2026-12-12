@@ -4,6 +4,42 @@ metasalmon (development version)
 * metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
 * `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
 
+* **The SDP schema pin and the vendored bundle move to the `sdp-0.3.3`
+  release, together and byte for byte** (hub item B-443).
+  `.ms_sdp_schema_pinned_base_url()` names the `sdp-0.3.3` tag (smn-data-pkg
+  `466d3e8`, tagged 2026-11-24). The eight files the schema loader reads are
+  re-vendored from that tag with `git cat-file blob`, and
+  `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's
+  SHA-256. Four of the eight change. In three, only the version string
+  changes: the v0.3 profile's `sdp:version`, `sdp.rules.yaml`'s `version` and
+  the `spec_version` example in `dataset.schema.json`. The fourth,
+  `tables.schema.json`, rewords the `method_iri` description to state the
+  ruled vocabulary-graph check: a method IRI may reach a resource typed
+  `sosa:Procedure` through zero or more `skos:broader` steps. Nothing a
+  validator reads changes. `sdp-0.3.3` is a patch release, so the profile
+  keeps its `v0.3` path, and a written `datapackage.json` carries the same
+  profile, rules and schema URIs.
+
+  - **metasalmon writes `sdp-0.3.3`.** A package written with a blank
+    `spec_version` declares it in `metadata/dataset.csv` and in
+    `datapackage.json`, and `migrate_sdp_methods()` stamps it. A package
+    written at `sdp-0.3.2` passes `validate_salmon_datapackage(require_iris =
+    TRUE)` unchanged. Rewriting one prints the patch-release message, not a
+    warning, and a new test holds both.
+  - **One hint changes.** `review_metadata()` takes the hint for a bare
+    placeholder in `tables.csv`'s `method_iri` from the new description.
+  - **Semantic review packets record `sdp-0.3.3`.** A packet's
+    `pins.sdp_profile.version` is the vendored bundle's version, so every
+    `packet_id` changes. The conformance fixtures under
+    `tests/testthat/fixtures/semantic-review/v1/` are regenerated with
+    `scripts/build-semantic-review-fixtures.R`. Apart from the version, the
+    packet ids and each packet's `producer.version` (now `0.6.1`), nothing in
+    them moved. metasalmonpy vendors the same tree, and takes the regenerated
+    copy under hub item B-444 before either package is released.
+  - **The Fraser coho gold standard declares `sdp-0.3.3`.** It is rebuilt
+    with `data-raw/fraser_coho_gold_standard.R`, and its two version strings
+    are the only bytes that moved.
+
 metasalmon 0.6.2
 ----------------
 
