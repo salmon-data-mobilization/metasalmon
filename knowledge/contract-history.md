@@ -194,6 +194,63 @@ else, justified by nothing except that strict validation then passed, with the
 appraisal arriving days later in a different repository and never propagating
 back.
 
+## One home for a present-tense state fact
+
+Brett, 2026-12-12: *"make sure the repo rules are such that it's hard to
+actually get that risk of potential drift in facts it writes like that in the
+first place"*. The occasion was pull request 299, which recorded B-444's
+landing. When metasalmon pull request 295 (B-443) and metasalmonpy pull request
+126 (B-444) moved both packages to the `sdp-0.3.3` tag, the fact of which tag
+each package pinned and vendored was written by hand in the release index's
+spec table and consumer table, in register row 38 and in the port passages, and
+review found the stale copies one at a time: the metasalmonpy consumer row
+still read `sdp-0.3.2` and "Current? Yes" after a newer tag existed, the
+spec-examples row named the old tag, the spec row said "metasalmonpy pins and
+vendors sdp-0.3.2 until B-444" after B-444 landed, and a port passage headed
+"The development version after 0.6.1" was wrong once 0.6.2 shipped without the
+change.
+
+The answer copies the one pull request 289 gave the member count on
+2026-11-24: one source, a generated block, a check that fails when the block is
+stale, and a lint rule against restating the fact in prose. For the pins the
+sources are the two packages' bundle manifests, and the newest spec release is
+read from the release index's spec table, because adding a row there is the act
+the hub performs on a release and it reads offline; a spec tag cut without a
+row stays invisible to it. The check runs in the parity-registers workflow,
+the only one with metasalmonpy checked out.
+
+Two choices in the lint rules went past the brief. The pin rule does not count
+a bare "since <item>" as history, though the brief listed it beside "until":
+an era that is opened and not closed still states the present, and it was the
+shape of the metasalmon consumer row. The same day claude-review of pull request
+300 found that "until <item>" passed although the spec row's "until B-444" was
+the sentence that went stale, and that any "from" followed by "to" passed, so
+an era now closes only on a date, or between two era markers in
+"from … to …" (a date, a version, an `sdp-` tag or a queue item). The rule against "the development version
+after <version>" is a per-file count that may only fall, 29 occurrences in
+`parity-deviations.md` and 24 in `roadmap.md` on 2026-12-12, because every
+occurrence that day sat in a dated sentence, the wrong one included, so no
+history test could separate them.
+
+What the rule did not reach on 2026-12-12: the spec-examples and Fraser rows of
+the consumer table stayed hand-written cells, with no generator; and the mirror
+contract's own version line stated both packages' version in the present tense,
+by that contract's design, as one of three copies read against each other. The
+rule names that line as its one standing exception, because changing it is a
+class-5 change that binds metasalmonpy's `AGENTS.md` as well. Row 38 of
+metasalmonpy's `PARITY.md` still said that nothing checked the two repositories'
+pins against each other. From this change the parity-registers step renders both
+into one block and fails when the block is stale, so a disagreement is shown in
+the release index, although a rendered disagreement does not itself fail.
+Updating that sentence is metasalmonpy's follow-up.
+
+The introduction's sentence on queue state read, before it became the first
+case of this rule:
+
+> **Planning state lives in `queue/`**, one file per work item, and the claim
+> protocol is in `HUB.md`. A card that restates queue state is a defect, and the
+> card is the wrong copy. Read `queue/README.md` before editing under `queue/`.
+
 ## A guard must say what would retire it
 
 Without a retirement condition, a guard outlives its cause and then conceals the

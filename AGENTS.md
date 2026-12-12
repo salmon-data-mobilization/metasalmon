@@ -13,8 +13,8 @@ cross-repo release index live in the `knowledge/` OKF bundle, starting at
 `knowledge/roadmap.md`.
 
 **Planning state lives in `queue/`**, one file per work item, and the claim
-protocol is in `HUB.md`. A card that restates queue state is a defect, and the
-card is the wrong copy. Read `queue/README.md` before editing under `queue/`.
+protocol is in `HUB.md`; a card restating it is the first case of the one-home
+rule below. Read `queue/README.md` before editing under `queue/`.
 
 **This repository adopts `HUB.md` § *Coherent batches*** (requested 2026-10-01;
 operative only after that policy merges). Another member repository needs its
@@ -134,6 +134,25 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   validation pass", file a queue item for its appraisal rather than letting it
   merge unexamined (`.github/PULL_REQUEST_TEMPLATE.md` asks). *Retires when:*
   a competency-question test fails on an unjustified term choice.
+- **A present-tense fact about the current state of something else has one
+  home** (Brett, 2026-12-12). A version, a pin, a tag, a count, whether a
+  consumer is current, or which release a change will ship in is written once:
+  in a generated block rendered from its source of truth, or, where no
+  generator exists yet, in one named authoritative cell; a card restating
+  queue state is the first case, and the restatement is the wrong copy. Every
+  other mention points at that home or is dated history, and a change that
+  moves the source re-renders the block in the same change; the one standing
+  exception is the mirror contract's version line above ("Both packages
+  read …", with the roadmap as "the third copy"), which binds metasalmonpy's
+  `AGENTS.md` too and changes only in its own class-5 change. CI fails on a
+  stale block for the member count and the member list (`member-count`,
+  `member-list`, from `queue/config.yaml`) and the SDP pins (`sdp-pins`, from
+  both bundle manifests, by `scripts/hub_sdp_pins.py`); lint also fails on a
+  prose copy of the count (`member-count-in-prose`) and of a pin
+  (`sdp-pin-in-prose`); and a change's release is named by its item id under
+  `NEWS.md`'s development heading, never as "the development version after
+  <version>". *Retires when:* the bundle's prose is generated rather than
+  hand-written, so a hand copy of a state fact cannot be written.
 - **A guard must say what would retire it.** Every suppression, exclusion,
   allowlist entry, skip or workaround records when it stops being needed: the
   defect it routes around, the version that fixes it, or its successor. Lists
