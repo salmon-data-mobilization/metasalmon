@@ -1,7 +1,7 @@
 id: B-444
 kind: defect
 title: 'metasalmonpy pins and vendors sdp-0.3.2, so it is not current with sdp-0.3.3, the mirror half of B-443'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmonpy
 venue: claude-code
