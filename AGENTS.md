@@ -34,7 +34,7 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
     when the difference itself is fine.
   - **Functionality and release numbers stay in lockstep**: metasalmonpy's
     version is a parity claim, bumped only when the mirrored behaviour lands.
-    **Both packages read 0.6.1 for the joint patch** (metasalmon's
+    **Both packages read 0.6.2 for the joint patch** (metasalmon's
     `DESCRIPTION`, metasalmonpy's `pyproject.toml`), so no catch-up window is
     open. When either version moves, read the other package's `AGENTS.md` in the
     same change; the roadmap's release index is the third copy and must agree

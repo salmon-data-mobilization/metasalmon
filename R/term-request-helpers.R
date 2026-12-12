@@ -41,7 +41,7 @@
 #'   `commons_` columns for all fifteen emitted fields and `commons_hold_reason`.
 #'   Only open, unheld rows explicitly targeted to SMN or GCDFO can become a
 #'   new request. Proposed/rejected, do-not-mint, blocked, conflicted, contested,
-#'   evidence-needed, unsupported-target and deprecated-card rows remain visible
+#'   evidence-needed, profile-target, unsupported-target and deprecated-card rows remain visible
 #'   on hold. Draft/unverified cards remain draft provenance, not approval.
 #'
 #' @return A tibble with one row per unresolved semantic target. The existing

@@ -1,6 +1,9 @@
 metasalmon (development version)
 --------------------------------
 
+* metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
+* `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
+
 * **The SDP schema pin and the vendored bundle move to the `sdp-0.3.3`
   release, together and byte for byte** (hub item B-443).
   `.ms_sdp_schema_pinned_base_url()` names the `sdp-0.3.3` tag (smn-data-pkg
@@ -36,6 +39,14 @@ metasalmon (development version)
   - **The Fraser coho gold standard declares `sdp-0.3.3`.** It is rebuilt
     with `data-raw/fraser_coho_gold_standard.R`, and its two version strings
     are the only bytes that moved.
+
+metasalmon 0.6.2
+----------------
+
+Joint patch with metasalmonpy 0.6.2. The Commons gap reader holds a
+`mint_target: profile` gap as `profile-target`.
+
+* The Commons gap reader accepts `mint_target: profile` and holds the row as `profile-target`, so it does not produce a term request or prevent other gaps from being routed.
 
 metasalmon 0.6.1
 ----------------
