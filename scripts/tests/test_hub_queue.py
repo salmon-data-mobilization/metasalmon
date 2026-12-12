@@ -1945,6 +1945,14 @@ class TestConfiguredBlocksExist(QueueTestCase):
         for block, target in entries:
             with self.subTest(block=block):
                 self.assertTrue(target, f"{block} has no target")
+                if block in hub_queue.EXTERNAL_BLOCKS:
+                    # Rendered by another program, which needs a sibling checkout
+                    # this test does not have. The promise kept here is that the
+                    # program and the workflow that runs it both exist; its own
+                    # tests render the block.
+                    for owned in hub_queue.EXTERNAL_BLOCKS[block]:
+                        self.assertTrue((root / owned).is_file(), f"{block}: {owned} is missing")
+                    continue
                 try:
                     hub_queue.render_block(block, items, 0, "test", root)
                 except hub_queue.BlockError as exc:
@@ -2485,6 +2493,40 @@ class TestMemberCountInProse(QueueTestCase):
             '---\ndescription: "For the salmon data ecosystem."\n---\n\n"Quoted ten members."\n',
         )
         self.assert_accepts()
+
+
+class TestExternalBlocks(QueueTestCase):
+    """A block another program owns is left alone by `render` and named by `check`.
+
+    `sdp-pins` needs a metasalmonpy checkout, which the hub-queue workflow does
+    not have, so `scripts/hub_sdp_pins.py` renders and checks it. These pin that
+    this program neither rewrites it nor reports it as matching.
+    """
+
+    BODY = (
+        "Intro.\n\n<!-- hub:generated:sdp-pins -->\nanything at all\n"
+        "<!-- /hub:generated:sdp-pins -->\n"
+    )
+
+    def test_render_leaves_it_byte_for_byte_and_check_names_it(self):
+        self.write_item(BASE_DEFECT)
+        path = self.write_prose("knowledge/roadmap.md", self.BODY)
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_text(encoding="utf-8"), self.BODY)
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 0, output)
+        self.assertIn("NOT CHECKED HERE: knowledge/roadmap.md block `hub:generated:sdp-pins`", output)
+        self.assertIn("scripts/hub_sdp_pins.py", output)
+        self.assertIn("parity-registers.yaml", output)
+
+    def test_a_name_no_program_owns_is_still_an_error(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/roadmap.md", self.BODY.replace("sdp-pins", "sdp-pinz"))
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 2, output)
+        self.assertIn("unknown block name 'sdp-pinz'", output)
+        self.assertIn("sdp-pins belong to another program", output)
 
 
 class TestRetiresWhenLength(QueueTestCase):

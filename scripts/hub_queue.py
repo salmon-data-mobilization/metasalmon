@@ -99,6 +99,12 @@ touched. The names are:
 The first four are aliases for an `items:` query rather than separate
 generators, so a reader can see exactly which items a named block stands for.
 
+One block in the same syntax is not rendered here: `sdp-pins`, which states the
+SDP spec tag each package pins, is rendered and checked by
+`scripts/hub_sdp_pins.py` because one of its sources is in a metasalmonpy
+checkout. `render` leaves it byte for byte and `check` names it rather than
+comparing it; see `EXTERNAL_BLOCKS`.
+
 `member-count` and `member-list` are the two blocks whose source is not an item
 file: both read the `members:` list in `queue/config.yaml`, which is the single
 source of the member count and the member list (Brett, 2026-11-24, after
@@ -1571,13 +1577,33 @@ def render_block(name: str, items: list[Item], baseline: int, source: str, root:
         f"unknown block name {name!r}; known blocks are "
         + ", ".join(sorted(BLOCK_ALIASES))
         + ", queue-summary, retirement-debt, member-count, member-list and "
-        "items:<key=value,...>"
+        "items:<key=value,...>, and "
+        + ", ".join(sorted(EXTERNAL_BLOCKS))
+        + " belong to another program (see EXTERNAL_BLOCKS)"
     )
 
 
 # The blocks whose source is the configuration's `members:` list rather than an
 # item file, so `check` can name the right file to edit when one drifts.
 MEMBER_BLOCKS = ("member-count", "member-list")
+
+# Blocks in the same marker syntax that another program renders and checks,
+# because their source is not in this repository alone. `render` leaves their
+# bytes as they are, and `check` names them instead of comparing them, so its
+# "OK" never covers them; `generated_blocks:` in the configuration still makes
+# `check` fail when their markers go missing. Each value is the program that
+# owns the block and the workflow that runs it.
+#
+# `sdp-pins` (Brett, 2026-12-12) reads metasalmonpy's bundle manifest, which
+# only a sibling checkout has; the hub-queue workflow has none, and a renderer
+# that skipped when the sibling was absent would pass while checking nothing.
+#
+# RETIRES WHEN: each entry's owner is deleted, or this program gains a way to
+# read the sibling and fail loudly without it, at which point the entry moves
+# into `render_block`.
+EXTERNAL_BLOCKS = {
+    "sdp-pins": ("scripts/hub_sdp_pins.py", ".github/workflows/parity-registers.yaml"),
+}
 
 
 def block_source(name: str) -> str:
@@ -2915,6 +2941,8 @@ def render_text(
 
     def substitute(match: re.Match) -> str:
         name = match.group("name")
+        if name in EXTERNAL_BLOCKS:
+            return match.group(0)
         body_lines = [DO_NOT_EDIT, ""] + render_block(name, items, baseline, source, root)
         body = newline + newline.join(body_lines) + newline
         if body != match.group("body"):
@@ -3064,6 +3092,14 @@ def command_check(args, root: Path, queue_dir: Path, out) -> int:
                     file=out,
                 )
                 drift += 1
+        for name in sorted({m.group("name") for m in BLOCK_RE.finditer(text)} & set(EXTERNAL_BLOCKS)):
+            owner, workflow = EXTERNAL_BLOCKS[name]
+            print(
+                f"NOT CHECKED HERE: {display} block `hub:generated:{name}` is rendered and "
+                f"checked by `python3 {owner} check`, which needs a sibling checkout; "
+                f"{workflow} runs it.",
+                file=out,
+            )
     if missing:
         print(
             f"\n{missing} configured block(s) missing from their target file(s).",

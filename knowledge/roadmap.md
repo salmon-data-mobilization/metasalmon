@@ -1265,7 +1265,7 @@ repo's `docs/tech-debt.md` with its retirement condition.
 
 | Version | Date | One line |
 |---|---|---|
-| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. **No release of either package carries it yet:** metasalmon's `main` pins and vendors it (B-443), metasalmonpy pins and vendors sdp-0.3.2 until B-444, which takes metasalmon's regenerated conformance fixtures before either package is released, because a packet's bytes move with the pin [amended 2026-12-12: B-444 landed as metasalmonpy #126, so both packages' `main` now pin and vendor sdp-0.3.3, and no release of either carries it yet] |
+| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. B-443 (metasalmon pull request 295, recorded 2026-12-07) and B-444 (metasalmonpy #126, merged 2026-12-12) moved the two packages' pins to it, and B-444 recopied metasalmon's regenerated conformance fixtures, because a packet's bytes move with the pin. On 2026-12-12 no release of either package carried it. Which tag each package pins now is the generated table under *The spec-version spread* below [amended 2026-12-12: this cell stated each package's pin by hand, and its metasalmonpy half went stale when B-444 landed] |
 | sdp-0.3.2 | 2026-09-26; tag and release 2026-09-27, on `6806319` | The dataset licence is recommended, not required; a method term qualifies through a `skos:broader` path to a `sosa:Procedure`; descriptor field entries may carry the dictionary's semantic keys; `temporal_start`/`temporal_end` accept an ISO 8601 UTC instant; the release workflow. `sdp-0.3.1` was filed but never tagged, and its entries ship here |
 | sdp-0.3.0 | 2026-08-14 | **Breaking:** methods leave the column dictionary (three placements, no registry); `statistical_modifier_iri` added; frozen-profile versioning (v0.3 URL) |
 | sdp-0.2.0 | tag cut 2026-08-14; **no changelog heading of its own** — see below | Frictionless-first schemas, v0.2 profile, `sdp.rules.yaml`, canonical `metadata/`+`data/` layout |
@@ -1305,12 +1305,45 @@ for B-198: the eight files metasalmon's schema loader reads are byte-identical
 to `sdp-0.3.2`'s and its pin names that tag, so it is current; metasalmonpy is not
 until B-199.)*
 
+**What the two packages pin and vendor** is generated from each package's
+bundle manifest (`inst/extdata/sdp-bundle-manifest.json` in this tree, and
+metasalmonpy's `data/sdp-bundle-manifest.json`, read from its `main` in CI) and
+from the newest `sdp-` row of the spec release table above. Each package
+vendors every file its schema loader reads (the six metadata schemas, the v0.3
+profile and `sdp.rules.yaml`) byte for byte from one tag; its manifest names
+the tag, the commit and each file's SHA-256; its remote pin names the same tag;
+and its own tests hold the three together. A package either one writes with a
+blank `spec_version` declares that tag in `dataset.csv$spec_version` and in
+`datapackage.json`'s `sdp.specVersion`. `python3 scripts/hub_sdp_pins.py check`
+fails in the parity-registers workflow when the block is stale, and `render`
+rewrites it.
+
+<!-- hub:generated:sdp-pins -->
+<!-- Generated from each package's SDP bundle manifest and the spec release table above. Edit those, not this block; regenerate with `python3 scripts/hub_sdp_pins.py render`. -->
+
+| Package | Pins and vendors | Bundle commit | Files | Newest spec release? |
+|---|---|---|---|---|
+| `metasalmon` | `sdp-0.3.3` | `466d3e8` | 8 | Yes |
+| `metasalmonpy` | `sdp-0.3.3` | `466d3e8` | 8 | Yes |
+
+The two manifests list the same 8 files with the same SHA-256 values.
+<!-- /hub:generated:sdp-pins -->
+
 | Consumer | Declares or pins | Current? |
 |---|---|---|
-| `metasalmon` | Vendors **sdp-0.3.3** since B-443 (`main`; no release carries it yet): every file the schema loader reads (the six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) is byte-identical to the tag, `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's SHA-256, and the remote pin names the same tag; stamps `sdp-0.3.3` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion` [amended 2026-12-07: this read **sdp-0.3.2** since B-198] | **Yes** |
-| `metasalmonpy` | Vendors **sdp-0.3.3** since B-444 (metasalmonpy #126, merged 2026-12-12; `main`, no release carries it yet): `SDP_SPEC_TAG`, the remote-loader default and `data/sdp-bundle-manifest.json` name the tag and bind the same eight files to commit `466d3e8` with the same SHA-256 values as metasalmon, and the default inferred spec version is `sdp-0.3.3`. [amended 2026-12-12: the rest of this cell is the earlier record, and its "Yes" was stale from B-443 until B-444] **Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**; `SDP_SPEC_TAG` and the remote-loader default name that release tag, and `data/sdp-bundle-manifest.json` binds the eight files the remote loader reads (six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) to commit `6806319c6e88d14064688be7f981e8735269c558` with the same SHA-256 values as metasalmon. The default inferred `dataset.csv$spec_version` and the descriptor `sdp.specVersion` use `sdp-0.3.2`; an explicitly declared dataset version remains preserved, and callers can still select another schema source or base URL. **Historical 2026-08-22/2026-09-25 consumer wording, retained verbatim:** Vendors **sdp-0.3.0** since S10 chunk A (2026-08-22): a verbatim copy of the upstream tag, with `SDP_SPEC_TAG` and the remote-loader pin moved in the same change; stamps `sdp-0.3.0` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion`. `sdp.rules.yaml` is the one exception to the tag copy: B-166 re-vendored it from smn-data-pkg `main` (metasalmonpy #52, `4cc9ea8`), as metasalmon #120 did, so metasalmonpy's nine vendored files are byte-identical to metasalmon's (measured 2026-09-25, and true until B-198 moved metasalmon's to `sdp-0.3.2`) | **Yes**, for the source verified after Python #76. This SDP patch identity does not release or bump the Python package. **Historical previous Current? cell, retained verbatim:** **No** since `sdp-0.3.2`: B-199 re-vendors from that tag. Until then **Yes** — and the package *version* is now 0.4.0 too, released 2026-08-24 once Q7 was ruled; this cell read "stays 0.2.1 pending Q7" while the bump was outstanding |
+| `metasalmon` | The generated table above | The generated table above |
+| `metasalmonpy` | The generated table above | The generated table above |
 | `smn-data-pkg`'s own shipped examples | `minimal-example` and `mixed-grain-example` both declare `"specVersion": "sdp-0.3.3"` at the `sdp-0.3.3` tag [amended 2026-12-12: this read `sdp-0.3.2` at the `sdp-0.3.2` tag, true until `sdp-0.3.3` was tagged] | Yes |
 | the Fraser recipe (`psc-data-transformations`, external) | Pins engine `metasalmon` **0.1.8** at revision `886e01d` | No |
+
+**Pin history of the two packages, dated.** The present is the generated table
+above; these rows record how each pin moved and are never edited to say what
+holds now.
+
+| Package | History |
+|---|---|
+| `metasalmon` | B-198 (2026-09-27) moved the pin and the vendored bundle from `sdp-0.3.0` to `sdp-0.3.2`, and B-443 (metasalmon pull request 295, recorded 2026-12-07) moved them to `sdp-0.3.3`, at smn-data-pkg `466d3e8`. [amended 2026-12-12: until the generated table replaced it, this package's consumer row stated the current pin by hand and marked it current] |
+| `metasalmonpy` | B-444 (metasalmonpy #126, merged 2026-12-12) moved `SDP_SPEC_TAG`, the remote-loader default and `data/sdp-bundle-manifest.json` to `sdp-0.3.3`, binding the same eight files to commit `466d3e8` with the same SHA-256 values as metasalmon, and the default inferred spec version with them; the consumer row's "Yes" had been stale from B-443 until then. **Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**; `SDP_SPEC_TAG` and the remote-loader default name that release tag, and `data/sdp-bundle-manifest.json` binds the eight files the remote loader reads (six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) to commit `6806319c6e88d14064688be7f981e8735269c558` with the same SHA-256 values as metasalmon. The default inferred `dataset.csv$spec_version` and the descriptor `sdp.specVersion` use `sdp-0.3.2`; an explicitly declared dataset version remains preserved, and callers can still select another schema source or base URL. **Historical 2026-08-22/2026-09-25 consumer wording, retained verbatim:** Vendors **sdp-0.3.0** since S10 chunk A (2026-08-22): a verbatim copy of the upstream tag, with `SDP_SPEC_TAG` and the remote-loader pin moved in the same change; stamps `sdp-0.3.0` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion`. `sdp.rules.yaml` is the one exception to the tag copy: B-166 re-vendored it from smn-data-pkg `main` (metasalmonpy #52, `4cc9ea8`), as metasalmon #120 did, so metasalmonpy's nine vendored files are byte-identical to metasalmon's (measured 2026-09-25, and true until B-198 moved metasalmon's to `sdp-0.3.2`). **Current? cell after Python #76, retained verbatim:** **Yes**, for the source verified after Python #76. This SDP patch identity does not release or bump the Python package. **Historical previous Current? cell, retained verbatim:** **No** since `sdp-0.3.2`: B-199 re-vendors from that tag. Until then **Yes** — and the package *version* is now 0.4.0 too, released 2026-08-24 once Q7 was ruled; this cell read "stays 0.2.1 pending Q7" while the bump was outstanding [amended 2026-12-12: these records sat in this package's consumer row until the generated table replaced it] |
 
 Two things the spread made visible, both now resolved. First —
 resolved at S10 chunk A (2026-08-22): the vendored Python bundle used to carry
