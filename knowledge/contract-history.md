@@ -222,7 +222,11 @@ the only one with metasalmonpy checked out.
 Two choices in the lint rules went past the brief. The pin rule does not count
 a bare "since <item>" as history, though the brief listed it beside "until":
 an era that is opened and not closed still states the present, and it was the
-shape of the metasalmon consumer row. The rule against "the development version
+shape of the metasalmon consumer row. The same day claude-review of pull request
+300 found that "until <item>" passed although the spec row's "until B-444" was
+the sentence that went stale, and that any "from" followed by "to" passed, so
+an era now closes only on a date, or between two era markers in
+"from … to …" (a date, a version, an `sdp-` tag or a queue item). The rule against "the development version
 after <version>" is a per-file count that may only fall, 29 occurrences in
 `parity-deviations.md` and 24 in `roadmap.md` on 2026-12-12, because every
 occurrence that day sat in a dated sentence, the wrong one included, so no
@@ -231,7 +235,14 @@ history test could separate them.
 What the rule did not reach on 2026-12-12: the spec-examples and Fraser rows of
 the consumer table stayed hand-written cells, with no generator; and the mirror
 contract's own version line stated both packages' version in the present tense,
-by that contract's design, as one of three copies read against each other.
+by that contract's design, as one of three copies read against each other. The
+rule names that line as its one standing exception, because changing it is a
+class-5 change that binds metasalmonpy's `AGENTS.md` as well. Row 38 of
+metasalmonpy's `PARITY.md` still said that nothing checked the two repositories'
+pins against each other. From this change the parity-registers step renders both
+into one block and fails when the block is stale, so a disagreement is shown in
+the release index, although a rendered disagreement does not itself fail.
+Updating that sentence is metasalmonpy's follow-up.
 
 The introduction's sentence on queue state read, before it became the first
 case of this rule:

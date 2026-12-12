@@ -141,14 +141,18 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   generator exists yet, in one named authoritative cell; a card restating
   queue state is the first case, and the restatement is the wrong copy. Every
   other mention points at that home or is dated history, and a change that
-  moves the source re-renders the block in the same change. Two instances fail
-  CI on a stale block and fail lint on a prose copy: the member count
-  (`member-count` and `member-list`, from `queue/config.yaml`) and the SDP pins
-  (`sdp-pins`, from both bundle manifests, by `scripts/hub_sdp_pins.py`); and a
-  change's release is named by its item id under `NEWS.md`'s development
-  heading, never as "the development version after <tag>". *Retires when:* the
-  bundle's prose is generated rather than hand-written, so a hand copy of a
-  state fact cannot be written.
+  moves the source re-renders the block in the same change; the one standing
+  exception is the mirror contract's version line above ("Both packages
+  read …", with the roadmap as "the third copy"), which binds metasalmonpy's
+  `AGENTS.md` too and changes only in its own class-5 change. CI fails on a
+  stale block for the member count and the member list (`member-count`,
+  `member-list`, from `queue/config.yaml`) and the SDP pins (`sdp-pins`, from
+  both bundle manifests, by `scripts/hub_sdp_pins.py`); lint also fails on a
+  prose copy of the count (`member-count-in-prose`) and of a pin
+  (`sdp-pin-in-prose`); and a change's release is named by its item id under
+  `NEWS.md`'s development heading, never as "the development version after
+  <version>". *Retires when:* the bundle's prose is generated rather than
+  hand-written, so a hand copy of a state fact cannot be written.
 - **A guard must say what would retire it.** Every suppression, exclusion,
   allowlist entry, skip or workaround records when it stops being needed: the
   defect it routes around, the version that fixes it, or its successor. Lists
