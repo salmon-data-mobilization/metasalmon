@@ -666,3 +666,59 @@ test_that("B130 native-valid extension selections remain exact", {
     }))
   }
 })
+
+test_that("a Not row in a manifest-bound SSSOM set is not a selected semantic IRI (B-450)", {
+  # A `predicate_modifier` of `Not` records a reviewed, rejected candidate, as a
+  # non-accepted ledger row does, so the whole row is skipped. An IRI that a
+  # positive row also carries is still checked through that row.
+  root <- withr::local_tempdir()
+  make_iri_fixture_sdp(root)
+  write_iri_fixture_csv(root, "metadata/column_dictionary.csv", tibble::tibble(
+    term_iri = "https://example.org/column#term"
+  ))
+  source <- file.path(root, "source.sssom.tsv")
+  row <- function(subject, modifier, object) {
+    paste(c(
+      paste0("https://w3id.org/psc/vocab/concept/", subject), "skos:closeMatch",
+      modifier, paste0("http://aims.fao.org/aos/agrovoc/", object),
+      "semapv:ManualMappingCuration"
+    ), collapse = "\t")
+  }
+  writeLines(c(
+    "# sssom_version: 1.1",
+    "# mapping_set_id: https://example.org/mappings/psc-to-agrovoc",
+    "# mapping_set_version: v0",
+    "# license: https://creativecommons.org/licenses/by/4.0/",
+    "# subject_source: https://w3id.org/psc/vocab/",
+    "# subject_source_version: v0",
+    "# object_source: http://aims.fao.org/aos/agrovoc",
+    "# object_source_version: retrieved-2026-07-31",
+    paste(c(
+      "subject_id", "predicate_id", "predicate_modifier", "object_id",
+      "mapping_justification"
+    ), collapse = "\t"),
+    row("PSC-CV-000001", "", "c_2951"),
+    row("PSC-CV-000017", "Not", "c_REJECTED"),
+    row("PSC-CV-000001", "Not", "c_2951_SHARED"),
+    row("PSC-CV-000002", "", "c_2951_SHARED")
+  ), source, useBytes = TRUE)
+  write_sdp_sssom(root, mapping_sets = source)
+
+  seen <- character()
+  result <- verify_sdp_semantic_iris(root, requester = function(iri) {
+    seen <<- c(seen, iri)
+    if (grepl("c_REJECTED", iri, fixed = TRUE)) {
+      return(list(status = 404L, final_url = iri))
+    }
+    list(status = 200L, final_url = iri)
+  }, sleep_fn = function(...) stop("No retry expected"))
+  expect_setequal(seen, c(
+    "https://example.org/column#term",
+    "https://w3id.org/psc/vocab/concept/PSC-CV-000001",
+    "https://w3id.org/psc/vocab/concept/PSC-CV-000002",
+    "http://aims.fao.org/aos/agrovoc/c_2951",
+    "http://aims.fao.org/aos/agrovoc/c_2951_SHARED"
+  ))
+  expect_false(any(grepl("c_REJECTED|PSC-CV-000017", seen)))
+  expect_identical(result$iri, sort(seen, method = "radix"))
+})
