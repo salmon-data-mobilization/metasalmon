@@ -1,0 +1,14 @@
+id: B-450
+kind: defect
+title: R accepts any SSSOM predicate_modifier value and treats a Not row as a positive mapping in two places
+state: ready
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+# Brett, 2026-12-15: "Yes. you can open an MR. And I want you to check metasalmon and metasalmonpy as well in two new sessions to see if they can handle this, and then you should update them and spawn peer review sub agents at relevant checkpoints and merge and release once all looks good"
+retires_when: 'IN METASALMON, R/sssom.R validates predicate_modifier as SSSOM 1.1''s predicate_modifier_enum defines it. A value other than empty or exactly Not is refused. A Not row is never a positive mapping, so it may sit beside a sssom:NoTermFound row for its subject and object source. Not on a sssom:NoTermFound row is refused. A mapping both asserted and negated is refused with its own message. verify_sdp_semantic_iris() skips Not rows, as it skips unaccepted ledger rows. Each rule has a test on a synthetic file shown failing before the fix. A file without the column, or with empty and Not values, reads and writes as before. NEWS.md has an entry. THE METASALMONPY HALF IS B-451, and each names the other.'
