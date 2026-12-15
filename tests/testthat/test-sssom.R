@@ -1565,23 +1565,24 @@ test_that("agent matching support still refuses unknown justifications", {
 # after `predicate_id`, with the value `Not`, which negates the predicate
 # (`predicate_modifier_enum` in sssom_schema.yaml at mapping-commons/sssom
 # 667d3c5, whose only permissible value is `Not`). Every file below is
-# synthetic; no real `Not` row is released.
+# synthetic, with example.org identifiers only, so no row states a real
+# non-match between real terms.
 
-# The MR's own example file, a PSC-to-AGROVOC set with one positive row and one
+# A synthetic set shaped like the MR's example, with one positive row and one
 # `Not` row. `rows` and `cardinality` let a test vary it.
 sssom_test_modifier_text <- function(rows = NULL, cardinality = FALSE) {
   if (is.null(rows)) {
     rows <- c(
       paste(
-        "https://w3id.org/psc/vocab/concept/PSC-CV-000001", "Net",
-        "skos:closeMatch", "", "http://aims.fao.org/aos/agrovoc/c_2951",
-        "fishing nets", "semapv:ManualMappingCuration", "2026-07-31",
+        "https://example.org/subject/S-0001", "Example subject 1",
+        "skos:closeMatch", "", "https://example.org/object/O-0001",
+        "Example object 1", "semapv:ManualMappingCuration", "2026-07-31",
         sep = "\t"
       ),
       paste(
-        "https://w3id.org/psc/vocab/concept/PSC-CV-000017",
-        "Electrofishing count", "skos:closeMatch", "Not",
-        "http://aims.fao.org/aos/agrovoc/c_2951", "fisheries",
+        "https://example.org/subject/S-0017",
+        "Example subject 17", "skos:closeMatch", "Not",
+        "https://example.org/object/O-0001", "Example object 1",
         "semapv:ManualMappingCuration", "2026-11-23",
         sep = "\t"
       )
@@ -1596,13 +1597,13 @@ sssom_test_modifier_text <- function(rows = NULL, cardinality = FALSE) {
     paste(
       c(
         "# sssom_version: \"1.1\"",
-        "# mapping_set_id: https://w3id.org/psc/vocab/release/v0.1.0-alpha.7#psc-to-agrovoc",
-        "# mapping_set_version: v0.1.0-alpha.7",
+        "# mapping_set_id: https://example.org/mappings/negation-test",
+        "# mapping_set_version: v1",
         "# license: https://creativecommons.org/licenses/by/4.0/",
-        "# subject_source: https://w3id.org/psc/vocab/",
-        "# subject_source_version: v0.1.0-alpha.7",
-        "# object_source: http://aims.fao.org/aos/agrovoc",
-        "# object_source_version: retrieved-2026-07-31",
+        "# subject_source: https://example.org/subject/",
+        "# subject_source_version: v1",
+        "# object_source: https://example.org/object/",
+        "# object_source_version: v1",
         "# curie_map:",
         "#   skos: http://www.w3.org/2004/02/skos/core#",
         "#   semapv: https://w3id.org/semapv/vocab/",
@@ -1616,13 +1617,13 @@ sssom_test_modifier_text <- function(rows = NULL, cardinality = FALSE) {
 }
 
 # One row of the modifier fixture, with a mapping_cardinality cell.
-sssom_test_modifier_row <- function(subject = "PSC-CV-000017",
+sssom_test_modifier_row <- function(subject = "S-0017",
                                     predicate = "skos:closeMatch",
                                     modifier = "",
-                                    object = "http://aims.fao.org/aos/agrovoc/c_2951",
+                                    object = "https://example.org/object/O-0001",
                                     cardinality = "") {
   if (!startsWith(subject, "sssom:")) {
-    subject <- paste0("https://w3id.org/psc/vocab/concept/", subject)
+    subject <- paste0("https://example.org/subject/", subject)
   }
   paste(
     subject, "Label", predicate, modifier, object, "Object label",
@@ -1640,9 +1641,9 @@ sssom_test_read_modifier <- function(rows, cardinality = TRUE) {
   read_sssom_mapping_set(path)
 }
 
-test_that("a PSC set with predicate_modifier keeps empty and Not and writes the column after predicate_id", {
+test_that("a set with predicate_modifier keeps empty and Not and writes the column after predicate_id", {
   root <- withr::local_tempdir()
-  source <- file.path(root, "psc-to-agrovoc.sssom.tsv")
+  source <- file.path(root, "negation-test.sssom.tsv")
   sssom_test_write_raw(source, sssom_test_modifier_text())
 
   result <- read_sssom_mapping_set(source)
@@ -1651,7 +1652,7 @@ test_that("a PSC set with predicate_modifier keeps empty and Not and writes the 
   sdp <- file.path(root, "sdp")
   dir.create(sdp)
   write_sdp_sssom(sdp, source)
-  written <- file.path(sdp, "metadata", "semantic", "psc-to-agrovoc.sssom.tsv")
+  written <- file.path(sdp, "metadata", "semantic", "negation-test.sssom.tsv")
   lines <- readLines(written, encoding = "UTF-8")
   header <- strsplit(lines[!startsWith(lines, "#")][[1]], "\t", fixed = TRUE)[[1]]
   expect_identical(
