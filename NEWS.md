@@ -4,7 +4,7 @@ metasalmon (development version)
 * metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
 * `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
 
-* **A reviewed "not a match" in SSSOM is validated as SSSOM defines it** (hub item B-450). psc-salmon-vocabularies can now publish a mapping row whose `predicate_modifier` is `Not`, which negates the predicate. `read_sssom_mapping_set()` already read and kept the column, and `write_sdp_sssom()` already wrote it after `predicate_id`, but the validator and the IRI verifier did not treat it as a negation:
+* **A reviewed "not a match" in SSSOM is validated as SSSOM defines it** (hub item B-450). psc-salmon-vocabularies can now publish a mapping row whose `predicate_modifier` is `Not`, which negates the predicate. `read_sssom_mapping_set()` already read and kept the column, and `write_sdp_sssom()` already wrote it after `predicate_id` and `predicate_label`, but the validator and the IRI verifier did not treat it as a negation:
   - `predicate_modifier` must be empty or exactly `Not`, the one value of SSSOM's `predicate_modifier_enum`. Any other value, such as `not` or `Yes`, is now refused.
   - A `Not` row is never a positive mapping. It may sit beside a `sssom:NoTermFound` row for the same subject and object source, which was refused as a contradiction.
   - `Not` on a `sssom:NoTermFound` row is now refused, because the SSSOM specification leaves its meaning unspecified.
