@@ -1,0 +1,13 @@
+id: B-454
+kind: defect
+title: 'R''s SSSOM reader refuses the derived_from column, a Mapping slot in SSSOM 1.1'
+state: icebox
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, .ms_sssom_mapping_columns and .ms_sssom_column_order in R/sssom.R carry derived_from in the position the Mapping class''s slots list gives it in the pinned SSSOM schema, its values are validated as the schema''s range requires, and a test reads, writes and validates a synthetic set that uses it. NEWS.md has an entry. THE METASALMONPY HALF IS B-455, and each names the other.'

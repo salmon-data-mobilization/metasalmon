@@ -1,0 +1,13 @@
+id: B-453
+kind: defect
+title: 'metasalmonpy''s canonical SSSOM writer keeps an optional column that no mapping fills, the mirror half of B-452'
+state: icebox
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-452]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, _canonical_bytes() in sssom.py leaves out every optional Mapping column that no row fills, byte-identical to metasalmon once B-452 lands. The vendored SSSOM fixtures and their checksums are regenerated from metasalmon''s writer where their bytes change, the reader reads what it writes, and CHANGELOG.md says which bytes change. THE METASALMON HALF IS B-452, and each names the other.'

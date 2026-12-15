@@ -1,0 +1,13 @@
+id: B-452
+kind: defect
+title: 'R''s canonical SSSOM writer keeps an optional column that no mapping fills'
+state: icebox
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, .ms_sssom_canonical_bytes() in R/sssom.R leaves out every optional Mapping column that no row of the set fills, as the SSSOM/TSV specification says a writer SHOULD, so the same mappings get the same canonical bytes whether or not the input carried an empty column. read_sssom_mapping_set() reads what it writes, validate_sdp_sssom() still accepts packages written in the current form, and NEWS.md says which mapping sets'' bytes and manifest hashes change. THE METASALMONPY HALF IS B-453, and each names the other.'
