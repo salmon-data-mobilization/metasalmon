@@ -7,7 +7,7 @@ repo: metasalmonpy
 venue: claude-code
 stream: S9
 severity: P3
-blocked_by: [B-457]
+blocked_by: [B-451, B-457]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, every sssom:NoTermFound rule in sssom.py treats https://w3id.org/sssom/NoTermFound, and any CURIE the set''s curie_map expands to it, as the same entity as sssom:NoTermFound, as metasalmon does once B-457 lands, with the same refusals and the same tests on synthetic sets. CHANGELOG.md has an entry under ## Unreleased. THE METASALMON HALF IS B-457, and each names the other.'

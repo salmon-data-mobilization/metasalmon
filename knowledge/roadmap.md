@@ -1507,7 +1507,7 @@ current with both packages' latest release and need no edit for the spec's
 `sdp-0.3.3`. The eval packets under `evals/` are a different case: they carry
 `sdp-0.3.2`, the version the v0.6.0 packages write, and move when the packages
 re-vendor, through B-443 and B-444. The plugin's `main` was at its `v0.2.0` tag.)* The next move they owe is to the release that removes the
-in-package model call, B-329 and B-330. That is queue item B-442. The move to the current 0.6.x release, which they missed at `v0.6.2`, is B-456.
+in-package model call, B-329 and B-330. That is queue item B-442. The move to the current 0.6.x release, which they missed at `v0.6.2`, is B-456. *(Measured 2026-12-15 at the plugin's `87836e4`: `skills/` names `v0.6.1` 31 times across 10 files, though `v0.6.2` was tagged 2026-12-08, and 9 eval packets under `evals/sdp-semantic-review/` read `sdp-0.3.2`, while B-443 and B-444 moved both packages to `sdp-0.3.3`.)*
 
 ---
 
