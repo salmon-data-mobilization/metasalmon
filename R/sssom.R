@@ -682,13 +682,14 @@
 .ms_sssom_predicate_modifiers <- "Not"
 
 # TRUE for each row whose predicate_modifier negates it. A missing column or a
-# missing value is no modifier, as for the other optional slots.
+# missing value is no modifier, as for the other optional slots. Every value of
+# the enum negates, so membership is the test.
 .ms_sssom_negated_rows <- function(mappings) {
   if (!"predicate_modifier" %in% names(mappings)) {
     return(rep(FALSE, nrow(mappings)))
   }
   modifier <- mappings$predicate_modifier
-  !is.na(modifier) & modifier == "Not"
+  !is.na(modifier) & modifier %in% .ms_sssom_predicate_modifiers
 }
 
 .ms_sssom_validate_predicate_modifier <- function(mappings) {

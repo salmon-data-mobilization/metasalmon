@@ -339,7 +339,7 @@ workflow for them.
 Use SSSOM for reviewed relationships between whole vocabulary concepts. That
 includes an explicit `sssom:NoTermFound` row when a released PSC compound
 measurement has no defensible match in another versioned vocabulary.
-A row whose `predicate_modifier` is `Not` records a reviewed candidate that is not a match; metasalmon never reads it as an alignment, and `verify_sdp_semantic_iris()` does not check its identifiers.
+A row whose `predicate_modifier` is `Not` records a reviewed candidate that is not a match; metasalmon never reads it as an alignment, and `verify_sdp_semantic_iris()` skips the row, so it checks one of that row's identifiers only when a positive row also carries it.
 Do not put property/entity/unit decomposition columns into SSSOM.
 
 ```{r, purl = FALSE}
