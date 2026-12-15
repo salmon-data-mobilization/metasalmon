@@ -9214,3 +9214,13 @@ Not defects: KNB publication and archiving validate and copy the manifest-bound 
 Found beside them and filed separately rather than absorbed: the canonical writers keep an optional column that no row fills, where the SSSOM/TSV specification (`spec-formats-tsv.md` at `667d3c5`) says "There SHOULD be no empty columns. If none of the mappings in a set has a value for a given slot, that slot SHOULD be skipped", so the same mappings with and without an empty `predicate_modifier` column get different canonical SHA-256s (B-452, B-453); and `derived_from`, a `Mapping` slot in `sssom_schema.yaml` at `667d3c5`, is missing from both column allow-lists, so a file that uses it is refused (B-454, B-455). Neither profile reasons over SKOS, so `A skos:exactMatch B` beside `A skos:closeMatch Not B` is accepted; that is outside the profile and is recorded here only.
 
 Brett authorized the check, the fix, the merges and the release in chat on 2026-12-15: "Yes. you can open an MR. And I want you to check metasalmon and metasalmonpy as well in two new sessions to see if they can handle this, and then you should update them and spawn peer review sub agents at relevant checkpoints and merge and release once all looks good".
+
+### B-457 and B-458 — the full IRI of `sssom:NoTermFound` escapes every gap rule
+
+**Measured 2026-12-15** on the B-450 branch (`agent/B-450/a-23e6ed3a0285cefb` at `564d20d`), with synthetic sets whose `curie_map` declares `sssom: https://w3id.org/sssom/`, and found by the diff reviewer of B-450. Every rule in `R/sssom.R` that recognises a gap compares `subject_id` or `object_id` with the literal CURIE `sssom:NoTermFound`, and metasalmonpy's `sssom.py` does the same (`_NO_TERM_FOUND = "sssom:NoTermFound"`, confirmed by the B-451 session). The same entity written as its full IRI, `https://w3id.org/sssom/NoTermFound`, is read as an ordinary mapping target:
+
+- `A skos:exactMatch https://w3id.org/sssom/NoTermFound` with `mapping_cardinality` `1:1` is accepted as a positive mapping.
+- The same row with `1:0` is refused: "SSSOM zero-cardinality mappings must use "sssom:NoTermFound"".
+- The same row with `predicate_modifier` `Not` is accepted, although B-450 refuses `Not` on the CURIE form.
+
+The profile accepts full IRIs as `subject_id` and `object_id`, so a producer could write the gap either way. This is older than B-450 and is not about `predicate_modifier`, so it is filed rather than absorbed.

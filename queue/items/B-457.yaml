@@ -1,0 +1,13 @@
+id: B-457
+kind: defect
+title: 'R''s SSSOM gap rules recognise sssom:NoTermFound only as that CURIE, so its full IRI is read as an ordinary mapping target'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, every sssom:NoTermFound rule in R/sssom.R (the misplaced-gap and cardinality checks, the subject/object-source scope check, and B-450''s refusal of predicate_modifier Not on a gap) treats https://w3id.org/sssom/NoTermFound, and any CURIE the set''s curie_map expands to it, as the same entity as sssom:NoTermFound. A test with a synthetic set shows that a 1:1 mapping to the full IRI, accepted as a positive mapping on 2026-12-15, is refused, and that a 1:0 gap written as the full IRI is read as a gap. NEWS.md has an entry. THE METASALMONPY HALF IS B-458, and each names the other.'
