@@ -162,6 +162,10 @@
     )
     for (entry in manifest$mapping_sets) {
       mappings <- read_sssom_mapping_set(file.path(path, entry$path))$mappings
+      # A `Not` row records a reviewed, rejected candidate, so the whole row is
+      # skipped, as a non-accepted ledger row is; an IRI a positive row also
+      # carries is still collected from that row (hub B-450).
+      mappings <- mappings[!.ms_sssom_negated_rows(mappings), , drop = FALSE]
       iris <- c(iris, .ms_semantic_iris_from_rows(
         mappings, sssom_fields, separator = "|"
       ))
@@ -340,7 +344,9 @@
 #'
 #' Collects exact HTTP(S) identifiers from selected SDP semantic metadata,
 #' including manifest-bound reviewed SSSOM mappings. Candidate suggestions,
-#' arbitrary data URLs, and non-HTTP identifiers are excluded. GET requests
+#' arbitrary data URLs, and non-HTTP identifiers are excluded, and so is every
+#' SSSOM row whose `predicate_modifier` is `Not`, a reviewed non-match; an IRI
+#' a positive row also carries is still checked. GET requests
 #' follow redirects and stop after complete final response headers, with a
 #' 30-second timeout across connection and redirects. The final body is not
 #' retained or required for HTTP resolution. Only HTTP 408,

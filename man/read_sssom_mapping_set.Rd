@@ -38,6 +38,14 @@ expansion is refused.
 \code{predicate_type} uses SSSOM's entity-type enum, excluding the values the
 specification forbids for predicates. \code{subject_category}, \code{object_category}
 and \code{similarity_measure} are text, so their values need no CURIE declaration.
+
+\code{predicate_modifier} is empty or \code{Not}, the one value of SSSOM's
+\code{predicate_modifier_enum}. A \code{Not} row records a reviewed non-match: the
+subject is not a \code{predicate_id} match to the object. It is never read as an
+alignment, so it may sit beside a \code{sssom:NoTermFound} row for the same
+subject and object source. \code{Not} cannot negate a \code{sssom:NoTermFound} row,
+whose meaning the specification leaves unspecified, and a set may not both
+assert and negate one subject, predicate and object.
 }
 \examples{
 # Illustrative mapping only; curate real assertions before publication.
