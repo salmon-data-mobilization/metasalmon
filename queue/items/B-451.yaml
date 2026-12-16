@@ -1,7 +1,7 @@
 id: B-451
 kind: defect
 title: metasalmonpy accepts any SSSOM predicate_modifier value and treats a Not row as a positive mapping in two places, the mirror half of B-450
-state: ready
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
