@@ -1,7 +1,7 @@
 id: B-450
 kind: defect
 title: R accepts any SSSOM predicate_modifier value and treats a Not row as a positive mapping in two places
-state: ready
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
