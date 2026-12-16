@@ -1,7 +1,7 @@
 id: B-459
 kind: defect
 title: metasalmonpy has no licence and no CITATION.cff, so it does not carry the CC BY 4.0 licence Brett ruled for it with metasalmon 0.6.3
-state: ready
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
