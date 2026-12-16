@@ -462,7 +462,7 @@ recorded in the same form as later port landings.
 
 | Version | Date | One line |
 |---|---|---|
-| 0.6.3 | Approved 2026-12-15 | Joint patch: SSSOM `predicate_modifier` `Not` is validated as metasalmon validates it (B-451, #127, `22c0130`), mirroring metasalmon #302; the `sdp-0.3.3` pin and bundle (B-444, #126). |
+| 0.6.3 | Approved 2026-12-15 | Joint patch: SSSOM `predicate_modifier` `Not` is validated as metasalmon validates it (B-451, **landed 2026-12-15 as metasalmonpy #127**, `22c0130`), mirroring metasalmon #302; the `sdp-0.3.3` pin and bundle (B-444, #126). |
 | 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target` (#124), mirroring metasalmon #296. |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: unsupported term sources, measurement and coverage inference, and the R measurement-query port, `B-446`, which **landed 2026-12-02 as metasalmonpy #122**, `47bd244`. |
 | 0.6.0 | 2026-10-15 (bump merge; `v0.6.0` through the Release workflow on Brett's word) | Released together with metasalmon 0.6.0 (S16 step 1): B-327's packet writer and ingester on metasalmon's vendored contract, then the 0.6.0 ports (#75's ontology-fetch family, #80, #108 to #113) and the pinned smn/gcdfo release reads (#114, tern M-12). No window opened, so no row in either register records one |
