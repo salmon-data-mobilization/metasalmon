@@ -4,7 +4,7 @@ metasalmon (development version)
 metasalmon 0.6.3
 ----------------
 
-Joint patch with metasalmonpy 0.6.3. A reviewed "not a match" in SSSOM (`predicate_modifier` `Not`) is validated as SSSOM defines it, the SDP schema pin and vendored bundle move to `sdp-0.3.3`, and metasalmon is licensed under CC BY 4.0 with a `CITATION.cff`.
+Joint patch with metasalmonpy 0.6.3. A reviewed "not a match" in SSSOM (`predicate_modifier` `Not`) is validated as SSSOM defines it, the SDP schema pin and vendored bundle move to `sdp-0.3.3`, so every semantic-review `packet_id` changes, and metasalmon is licensed under CC BY 4.0 with a `CITATION.cff`.
 
 * metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
 * `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
