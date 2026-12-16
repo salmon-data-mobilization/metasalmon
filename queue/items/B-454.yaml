@@ -2,7 +2,7 @@ id: B-454
 kind: defect
 title: 'R''s SSSOM reader refuses the derived_from column, a Mapping slot in SSSOM 1.1'
 state: icebox
-claimable: true
+claimable: false
 repo: metasalmon
 venue: claude-code
 stream: S9
