@@ -9294,3 +9294,7 @@ No small change fixes it. Without the module name in the search text, `smn:Total
 smn has no characteristic for a rate or a survival, so for the other three queries the right result today is no candidate.
 
 metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives only `smn:catchYear`, "escapement" gives only `gcdfo:SpawnerAbundance` (B-464), and the other four queries give no property.
+
+### B-471 and B-472 — a datatype property in smn has no resource kind
+
+**Measured 2026-12-23** on metasalmon `7e467deb` with the live smn modules. `.smn_resource_kind()` (`R/term_search_smn.R`) looks for a type that ends in `owl#DataProperty`. OWL's name is `owl:DatatypeProperty`, so `smn:broodYear`, `smn:catchYear` and `smn:returnYear` have `NA` as their resource kind. metasalmonpy's `_smn_resource_kind()` (`term_search_smn.py`) has the same line. The effect is small: B-119 left these relations out of the property search by reading their type as well as their kind. Found by the B-119 worker and confirmed by `claude-review` on pull request 311.
