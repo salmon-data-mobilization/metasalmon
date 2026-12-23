@@ -196,13 +196,15 @@
 #'   `"statistical_modifier"`, `"method"`, or `"unit"`. Results are ranked
 #'   higher when they match preferred ontologies for the role, and when
 #'   `sources` is `NULL` the role also chooses which sources are searched.
-#'   A term that smn or gcdfo defines as a whole measured quantity, such as
+#'   A gcdfo term for a whole measured quantity, such as
 #'   `gcdfo:SpawnerAbundance`, is found as a `"variable"` and not as a
 #'   `"property"`, whose terms are characteristics such as `smn:Abundance`. The
 #'   exceptions are the four that gcdfo uses as the property of a status metric,
 #'   such as `gcdfo:SpawnerAbundanceTrend`: a property search finds those too,
 #'   ranked lower when the query names a count, a number, an abundance or
-#'   spawners.
+#'   spawners. The same holds for a whole quantity in smn, such as
+#'   `smn:CatchAbundance`, but smn's length measurements, such as
+#'   `smn:TotalLengthMeasurement`, are found as both.
 #' @param sources Character vector of vocabulary sources to query, or `NULL`
 #'   (the default) to query the sources [sources_for_role()] names for `role`;
 #'   with no role, that is `c("smn", "gcdfo", "ols", "nvs")`. Options:
@@ -1833,8 +1835,11 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 # A whole quantity is a column's term, and its property is the characteristic
 # measured, never the same IRI (Q9, knowledge/questions.md). The class tree says
 # which terms are whole quantities. The walk needs the whole document: gcdfo's
-# file carries the smn classes between its own and the datum. Retires when: both
-# ontologies give each of these classes its I-ADOPT role themselves.
+# file carries the smn classes between its own and the datum. Only the RDF/XML
+# reader calls this. smn's Turtle modules and releases take their roles from the
+# words `.smn_role_flags()` reads, which make the seven smn classes below the
+# datum variables and not properties (measured 2026-12-23). Retires when: both ontologies give
+# each of these classes its I-ADOPT role themselves.
 .ms_measured_quantity_iris <- function(iris, superclasses) {
   found <- "http://purl.obolibrary.org/obo/IAO_0000109"
   repeat {
@@ -2170,8 +2175,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # 9 is enough to put a term searched by its exact name (20) second to
   # smn:Abundance (at least 11.85), where a short shortlist still shows it. The
   # optional rerank can add 1 more, and with it on the trend and percentile
-  # classes still lead both slots for their own name. Retires when: no gcdfo
-  # term is both a whole quantity and a property.
+  # classes still lead both slots for their own name. A match on the definition
+  # alone can go below zero. Only a caller's `min_score` sees that, because
+  # drafting has a score limit only where it also requires a match on a label.
+  # Retires when: no gcdfo term is both a whole quantity and a property.
   if (identical(tolower(role %||% ""), "property") && .is_count_like_query(query, role)) {
     index$backend_score <- index$backend_score - ifelse(index$is_variable, 9, 0)
   }
