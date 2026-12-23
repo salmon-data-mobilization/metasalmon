@@ -1,0 +1,159 @@
+# A measurement column's `term_iri` is the whole quantity and its `property_iri`
+# is only the characteristic measured, so one IRI never fills both slots (Q9 in
+# knowledge/questions.md, ruled 2026-12-23; hub item B-119).
+#
+# Both ontologies already say which is which, and these tests hold the package
+# to it: a whole quantity descends from IAO's "measurement datum", and a
+# characteristic does not. The gcdfo excerpt keeps the published 0.0.9 file's
+# own statements, including the one that contradicts the ruling: two status
+# metrics name gcdfo:SpawnerAbundance as their `iadoptProperty`.
+
+gcdfo_excerpt <- function() {
+  datum <- "http://purl.obolibrary.org/obo/IAO_0000109"
+  g <- "https://w3id.org/gcdfo/salmon#"
+  s <- "https://w3id.org/smn/"
+  owl_class <- function(iri, label, parents = character(), definition = "") {
+    subclass_of <- sprintf("<rdfs:subClassOf rdf:resource=\"%s\"/>", parents)
+    paste0(
+      "<owl:Class rdf:about=\"", iri, "\"><rdfs:label>", label, "</rdfs:label>",
+      paste(subclass_of, collapse = ""),
+      "<obo:IAO_0000115>", definition, "</obo:IAO_0000115></owl:Class>"
+    )
+  }
+  metric <- function(id, label, property) {
+    paste0(
+      "<owl:NamedIndividual rdf:about=\"", g, id, "\"><skos:prefLabel>", label, "</skos:prefLabel>",
+      "<iadoptEntity rdf:resource=\"", g, "ConservationUnit\"/>",
+      "<iadoptProperty rdf:resource=\"", property, "\"/></owl:NamedIndividual>"
+    )
+  }
+  xml2::read_xml(paste0(
+    "<rdf:RDF xmlns=\"", g, "\" xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"",
+    " xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\" xmlns:owl=\"http://www.w3.org/2002/07/owl#\"",
+    " xmlns:skos=\"http://www.w3.org/2004/02/skos/core#\" xmlns:obo=\"http://purl.obolibrary.org/obo/\">",
+    owl_class(datum, "measurement datum"),
+    owl_class(paste0(s, "ObservedRateOrAbundance"), "Observed rate or abundance", datum),
+    owl_class(paste0(s, "ExploitationRate"), "Exploitation rate", datum),
+    owl_class(paste0(g, "SpawnerAbundance"), "Spawner abundance", paste0(s, "ObservedRateOrAbundance"),
+              "The abundance (count) of adult salmon that reach spawning grounds."),
+    owl_class(paste0(g, "SpawnerAbundanceTrend"), "Spawner abundance trend", paste0(s, "ObservedRateOrAbundance"),
+              "A trend metric computed from spawner abundance values over time."),
+    owl_class(paste0(g, "RelativeSpawnerAbundanceTrend"), "Relative spawner abundance trend",
+              paste0(g, "SpawnerAbundanceTrend"), "A trend computed from relative spawner abundance."),
+    owl_class(paste0(g, "ObservedExploitationRate"), "Observed exploitation rate",
+              c(paste0(s, "ExploitationRate"), paste0(s, "ObservedRateOrAbundance")),
+              "An empirically estimated exploitation rate."),
+    owl_class(paste0(g, "ConfidenceCategory"), "Confidence category", character(),
+              "The level of confidence in a spawner abundance estimate."),
+    owl_class(paste0(g, "WSPBiologicalStatusZone"), "WSP biological status zone", character(),
+              "The biological status of a unit."),
+    "<owl:ObjectProperty rdf:about=\"", g, "hasTargetOrLimitExploitationRate\">",
+    "<rdfs:label>has target or limit exploitation rate</rdfs:label></owl:ObjectProperty>",
+    metric("GenerationalAverageAbundance", "Generational average abundance", paste0(g, "SpawnerAbundance")),
+    metric("LongTermTrendMetric", "Long-term trend metric", paste0(g, "SpawnerAbundanceTrend")),
+    metric("AbsoluteAbundanceMetricStatus", "Absolute abundance metric status", paste0(g, "WSPBiologicalStatusZone")),
+    "</rdf:RDF>"
+  ))
+}
+
+gcdfo_index <- function() {
+  .parse_salmon_rdfxml(gcdfo_excerpt(), iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)")
+}
+
+smn_index <- function() {
+  path <- withr::local_tempfile(fileext = ".ttl")
+  writeLines(c(
+    "@prefix smn: <https://w3id.org/smn/> .",
+    "@prefix iao: <http://purl.obolibrary.org/obo/IAO_> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+    "",
+    "smn:Abundance a owl:Class ;", "  rdfs:label \"Abundance\"@en ;",
+    "  rdfs:subClassOf smn:Characteristic .",
+    "",
+    "smn:ObservedRateOrAbundance a owl:Class ;", "  rdfs:label \"Observed rate or abundance\"@en ;",
+    "  rdfs:subClassOf iao:0000109 .",
+    "",
+    "smn:CatchAbundance a owl:Class ;", "  rdfs:label \"Catch abundance\"@en ;",
+    "  rdfs:subClassOf smn:ObservedRateOrAbundance .",
+    "",
+    "smn:catchYear a owl:DatatypeProperty ;", "  rdfs:label \"catch year\"@en .",
+    "",
+    "smn:forkLength a owl:Class ;", "  rdfs:label \"Fork length\"@en ;",
+    "  rdfs:subClassOf smn:FishLength ."
+  ), path)
+  .parse_smn_ttl_modules(stats::setNames(path, "https://w3id.org/smn/modules/03-assessment-benchmarks"))
+}
+
+search_iris <- function(query, role, sources) {
+  local_mocked_bindings(
+    .gcdfo_term_index = function(refresh = FALSE) gcdfo_index(),
+    .smn_term_index = function(refresh = FALSE) smn_index()
+  )
+  res <- find_terms(query, role = role, sources = sources)
+  sub("^https://w3id.org/smn/", "smn:", sub("^https://w3id.org/gcdfo/salmon#", "gcdfo:", res$iri))
+}
+
+test_that("a whole measured quantity in gcdfo is found as the variable and never as the property", {
+  variable <- search_iris("spawner abundance", "variable", "gcdfo")
+  property <- search_iris("spawner abundance", "property", "gcdfo")
+
+  whole_quantities <- paste0("gcdfo:", c(
+    "SpawnerAbundance", "SpawnerAbundanceTrend", "RelativeSpawnerAbundanceTrend"
+  ))
+  expect_equal(variable[[1]], "gcdfo:SpawnerAbundance")
+  expect_true(all(whole_quantities %in% variable))
+  # Every one of them, however many steps below the datum it sits, and whether
+  # or not a status metric names it as an `iadoptProperty`.
+  expect_equal(intersect(property, whole_quantities), character())
+})
+
+test_that("gcdfo's role hints name a whole measured quantity a variable", {
+  index <- gcdfo_index()
+  hints <- stats::setNames(index$role_hints, sub("^.*#", "", index$iri))
+
+  expect_equal(hints[["SpawnerAbundance"]], "variable")
+  expect_equal(hints[["RelativeSpawnerAbundanceTrend"]], "variable")
+  # A term that is not a datum keeps the role gcdfo gives it.
+  expect_equal(hints[["WSPBiologicalStatusZone"]], "property")
+  expect_equal(hints[["LongTermTrendMetric"]], "variable")
+  # And a term gcdfo gives no role still has none.
+  expect_equal(hints[["ConfidenceCategory"]], "")
+
+  # The role-type validator reads those hints. It refused the ruled term_iri
+  # and accepted the same IRI as the property.
+  spawners <- index[index$iri == "https://w3id.org/gcdfo/salmon#SpawnerAbundance", ]
+  expect_equal(nrow(.ms_validate_semantic_role_type("variable", spawners)), 0L)
+  expect_equal(.ms_validate_semantic_role_type("property", spawners)$code, "SEM_ROLE_TYPE_MISMATCH")
+})
+
+test_that("the property search keeps the terms that can be a property", {
+  # The risk in this change is dropping a useful candidate without a word, so
+  # what stays is pinned beside what goes: a term gcdfo types as a property,
+  # and an untyped term that only the word match finds.
+  expect_true("gcdfo:WSPBiologicalStatusZone" %in% search_iris("biological status", "property", "gcdfo"))
+  expect_true("gcdfo:ConfidenceCategory" %in% search_iris("confidence", "property", "gcdfo"))
+  expect_true("smn:Abundance" %in% search_iris("abundance", "property", "smn"))
+  expect_equal(search_iris("fork length", "property", "smn")[[1]], "smn:forkLength")
+})
+
+test_that("smn's whole quantities are not properties either", {
+  expect_equal(search_iris("catch abundance", "variable", "smn")[[1]], "smn:CatchAbundance")
+  property <- search_iris("catch abundance", "property", "smn")
+  expect_equal(property[[1]], "smn:Abundance")
+  expect_false(any(c("smn:CatchAbundance", "smn:ObservedRateOrAbundance") %in% property))
+})
+
+test_that("removing the whole quantities does not leave an ontology relation on top", {
+  # The role-type validator refuses an OWL property in every slot. While the
+  # whole quantities were in the list these sat below them.
+  expect_false("gcdfo:hasTargetOrLimitExploitationRate" %in%
+    search_iris("exploitation rate", "property", "gcdfo"))
+  expect_false("smn:catchYear" %in% search_iris("catch", "property", "smn"))
+})
+
+test_that("a spawner count takes the two IRIs of the Q9 ruling, one in each slot", {
+  both <- c("smn", "gcdfo")
+  expect_equal(search_iris("spawner abundance", "variable", both)[[1]], "gcdfo:SpawnerAbundance")
+  expect_equal(search_iris("spawner abundance", "property", both)[[1]], "smn:Abundance")
+})
