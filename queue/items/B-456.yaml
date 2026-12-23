@@ -1,0 +1,14 @@
+id: B-456
+kind: defect
+title: 'smn-sci-plgn''s skills still pin metasalmon and metasalmonpy v0.6.1 after v0.6.2 shipped, and the joint release carrying B-450 and B-451 widens the lag'
+state: ready
+claimable: true
+repo: smn-sci-plgn
+venue: claude-code
+stream: S6
+severity: P2
+blocked_by: [B-450, B-451]
+legacy: ''
+evidence: knowledge/roadmap.md
+# Brett, 2026-12-15, in chat, answering the metasalmon session's decision 3 ("B-456 updates the smn-sci-plgn skills, which still name v0.6.1, to v0.6.3. I recommend you make it ready and approve the plugin release it ends in."): "For number two and three. I'll take your recommendations there." So the plugin release this item ends in is authorized.
+retires_when: 'IN SMN-SCI-PLGN, every metasalmon@ and metasalmonpy@ pin and every prose version in skills/ names the newest release tagged in both packages, which carries B-450 and B-451. metasalmon-skill''s note on what the pinned pair accepts in SSSOM is rechecked against that release, which validates predicate_modifier Not. The eval packets under evals/sdp-semantic-review/ are recopied from that release''s conformance fixtures, so pins.sdp_profile.version and packet_id match what it writes. The measurements are in knowledge/roadmap.md. The plugin''s scaffold validation and evals pass, and it releases under its own policy. B-442 still owns the 0.7.0 move.'

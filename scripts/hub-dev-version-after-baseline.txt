@@ -1,0 +1,12 @@
+# Occurrences of "the development version after <version>" that predate the
+# rule refusing it (Brett, 2026-12-12), counted per file on that day. Each line
+# is `<path> <count>`. `python3 scripts/hub_queue.py lint` fails when a file has
+# more than its count, when it has fewer (lower the line in the same change),
+# and when a listed file has none (delete the line), so the counts only fall.
+# The reason, and what the count cannot see, is the comment above
+# `DEV_VERSION_AFTER_BASELINE_FILE` in scripts/hub_queue.py.
+#
+# Retires when: this file lists nothing. It is deleted then, and the phrase
+# stays refused everywhere.
+knowledge/parity-deviations.md 29
+knowledge/roadmap.md 24

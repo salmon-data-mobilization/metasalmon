@@ -2,11 +2,13 @@
 ^.*\.Rproj$
 ^README\.Rmd$
 ^LICENSE\.md$
+^CITATION\.cff$
 ^docs$
 ^docs/entrypoints\.md$
 ^\.github$
 ^\.hub$
 ^\.git$
+^\.metasalmonpy-sibling$
 ^notes$
 ^knowledge$
 ^\.DS_Store$
@@ -34,4 +36,5 @@ inst/extdata/\.gitkeep$
 ^metasalmon_.*\.tar\.gz$
 .*\.local\.md$
 ^HUB\.md$
+^REVIEW\.md$
 ^queue(/|$)

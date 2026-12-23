@@ -27,10 +27,10 @@ scope exceeds its real scope is worse than no guard:
   * It cannot tell whether an item's *content* is true. It checks that the queue
     is well formed, internally consistent, and that the prose agrees with it.
     An item can be perfectly valid and describe work that finished last week.
-  * It does not check prose outside the generated markers. A hand-written
-    sentence restating a state fact is exactly the defect being migrated away
-    from, and this program cannot see it. Only moving the sentence inside
-    markers puts it under the check.
+  * Its hand-written prose check recognizes only complete paragraph/list-start
+    assertions of a known item's state, claimable flag or blocked_by set, in
+    the grammar declared in queue/README.md. It is not a general language or
+    history detector. Generated markers still have a separate freshness check.
 
 RETIRES WHEN
 ------------
@@ -93,18 +93,27 @@ touched. The names are:
   * `queue-summary`     counts by state and by kind
   * `retirement-debt`   the ratchet number and what it means
   * `member-count`      how many repositories the hub coordinates
+  * `member-list`       each member repository with its organization and forge
   * `items:<params>`    a filtered view, params as `key=value` separated by `,`
 
-The first four are the names `queue/config.yaml` declares, and each is
-an alias for an `items:` query rather than a separate generator, so a reader can
-see exactly which items a named block stands for.
+The first four are aliases for an `items:` query rather than separate
+generators, so a reader can see exactly which items a named block stands for.
 
-`member-count` is the one block whose source is not an item file: it counts the
-allowlist rows in `knowledge/domains/salmon-data-ecosystem.md`. That is a
-deliberate exception rather than the start of a habit. Blocks derive from the
-queue because the queue is where planning state lives; the member count lives in
-the domain card because membership is a ruling and not a piece of work, and the
-count drifted anyway when the ninth member was admitted on 2026-09-05.
+One block in the same syntax is not rendered here: `sdp-pins`, which states the
+SDP spec tag each package pins, is rendered and checked by
+`scripts/hub_sdp_pins.py` because one of its sources is in a metasalmonpy
+checkout. `render` leaves it byte for byte and `check` names it rather than
+comparing it; see `EXTERNAL_BLOCKS`.
+
+`member-count` and `member-list` are the two blocks whose source is not an item
+file: both read the `members:` list in `queue/config.yaml`, which is the single
+source of the member count and the member list (Brett, 2026-11-24, after
+admitting one member took three review rounds because the count and the list
+were written by hand in about ten places). Membership is a ruling, not a piece
+of work, so it has no item file; it has one list instead, and every prose copy
+of it is generated from that list. `lint` also fails on the shapes a
+hand-written member count has taken in the bundle; see
+`validate_member_count_in_prose` for those shapes and for what it does not see.
 
 `items:` params are field filters (`state=ready`, `kind=defect`,
 `state=ready|claimed` for alternatives, `stream=S1`, `severity=P0|P1`) plus four
@@ -122,15 +131,16 @@ CROSS-CHECKS BEYOND THE ITEMS
 being raised, because a number that counts a list is a copy of the list.)
 
 `lint` and `check` compare the `members:` list in `queue/config.yaml` against
-the allowlist table in `knowledge/domains/salmon-data-ecosystem.md`. The
-configuration says in its own comment that its copy is safe only because this
-guard compares the two, and a claim like that has to be true or deleted.
+the role table in `knowledge/domains/salmon-data-ecosystem.md`. The
+configuration is the source; the table carries what each member is for, which
+the configuration does not, and the comparison keeps it naming exactly the
+configured members, no more and no fewer.
 
 `lint` and `check` also compare each member's `solo:` flag against the
 participation table in `HUB.md`. `solo` is the one fact the standing write
-authorization turns on, so it gets the same treatment as the membership list:
-`HUB.md` governs, the configuration is the machine-readable copy, and a
-disagreement fails.
+authorization turns on, so it is cross-checked too, in the other direction from
+the member list: for `solo`, `HUB.md` governs, the configuration is the
+machine-readable copy, and a disagreement fails.
 
 A key stated twice inside one member entry, with or without a value the second
 time, fails before that comparison runs,
@@ -152,11 +162,25 @@ while a passage naming it has no landed record, or when a passage records a
 landing for an item that is not done (hub item B-202). See
 `validate_port_records` for what counts as a port, a passage and a record, and
 for what it does not check.
+
+`lint` caps an item's `retires_when` at `RETIRES_WHEN_WORD_CAP` words, with the
+items already over it on 2026-11-24 listed in
+`scripts/hub-retires-when-length-baseline.txt` so that the list can only
+shrink. See `validate_retires_when_length`.
+
+`lint` fails on a present-tense claim, outside the `sdp-pins` block, about which
+SDP spec tag a package pins or vendors (`validate_sdp_pin_in_prose`), and on
+any new "development version after <version>" (`validate_dev_version_after`,
+with today's occurrences counted per file in
+`scripts/hub-dev-version-after-baseline.txt`). Both are instances of one
+`AGENTS.md` rule (Brett, 2026-12-12): a present-tense fact about the current
+state of something else has one home.
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import os
 import re
 import sys
@@ -237,12 +261,33 @@ ABS_PATH_RE = re.compile(
 # the `retirement-debt` block and the baseline file are all deleted together.
 RETIREMENT_DEBT_BASELINE_FILE = "scripts/hub-retirement-debt-baseline.txt"
 
+# The length cap on `retires_when` (Brett, 2026-11-24: new ones "about 100
+# words"; 120 is that with a margin). Measured the same day over 342 items, the
+# median was about 140 words, the 90th percentile 360 and the longest 1,658, and
+# 200 items were over 120. A condition that long has absorbed its own evidence,
+# which `queue/README.md` corollary 3 says belongs in the evidence file. Words
+# are whitespace-separated tokens of the parsed value, so a reader can check a
+# count with `wc -w`.
+#
+# The items over the cap that day are listed by id in the baseline file, one per
+# line, so that existing items do not fail. Lint fails on an item over the cap that the file does not
+# list, on a listed item that is back within the cap, and on a listed id that
+# names no item, so the list can only shrink.
+#
+# RETIRES WHEN: the cap's baseline file is empty, at which point the file and
+# its exemption are deleted and the cap stays as a plain rule. The cap itself
+# goes only if `retires_when` stops being free text.
+RETIRES_WHEN_WORD_CAP = 120
+RETIRES_WHEN_BASELINE_FILE = "scripts/hub-retires-when-length-baseline.txt"
+
 DEFAULT_QUEUE_DIR = "queue/items"
 
 # Where `render` and `check` look for generated blocks. Kept as an explicit list
 # rather than a whole-repo walk so the set of files under the freshness check is
 # something a reader can enumerate.
-DEFAULT_PROSE_ROOTS = ("HUB.md", "AGENTS.md", "README.md", "knowledge")
+DEFAULT_PROSE_ROOTS = (
+    "HUB.md", "AGENTS.md", "README.md", "knowledge", "NEWS.md", "notes/evidence/theme-a"
+)
 
 # Directories never scanned for markers: `docs/` is pkgdown output, and the
 # queue itself is the source rather than a restatement of it.
@@ -884,6 +929,17 @@ def validate(items: list[Item], root: Path) -> tuple[list[Problem], int]:
     by_legacy: dict[str, Item] = {}
     retirement_debt = 0
 
+    # A stream reference uses S plus the stream item's numeric id without
+    # padding: S-05 is S5, not S05. Derive the names from the parsed queue so
+    # a future S-item is valid as soon as it is added, regardless of state.
+    stream_names: set[str] = set()
+    for candidate in items:
+        candidate_id = candidate.raw.get("id")
+        if candidate.raw.get("kind") == "stream" and isinstance(candidate_id, str):
+            match = ID_RE.fullmatch(candidate_id)
+            if match and match.group(1) == "S":
+                stream_names.add(f"S{int(match.group(2))}")
+
     for item in items:
         path, lines = item.path, item.lines
 
@@ -956,6 +1012,20 @@ def validate(items: list[Item], root: Path) -> tuple[list[Problem], int]:
                     lines.get("kind", 0),
                     "id-kind",
                     f"id prefix {prefix!r} means kind {PREFIX_KIND[prefix]!r}, not {kind!r}",
+                )
+            )
+
+        stream = item.raw.get("stream")
+        if stream is not None and stream != "" and (
+            not isinstance(stream, str) or stream not in stream_names
+        ):
+            problems.append(
+                Problem(
+                    path,
+                    lines.get("stream", 0),
+                    "stream-missing",
+                    f"stream {stream!r} names no kind: stream S-item in queue/items; "
+                    "use S plus the item's unpadded number (S-05 is S5)",
                 )
             )
 
@@ -1112,6 +1182,116 @@ def read_baseline(root: Path, override: int | None) -> tuple[int, str]:
         f"{RETIREMENT_DEBT_BASELINE_FILE} carries no baseline: the first line that "
         "is neither blank nor a comment must be a whole number and nothing else."
     )
+
+
+def retires_when_words(item: Item) -> int:
+    """Whitespace-separated words in the parsed `retires_when`, 0 when absent."""
+    value = item.raw.get("retires_when")
+    return len(value.split()) if isinstance(value, str) else 0
+
+
+def read_retires_when_baseline(root: Path) -> tuple[dict | None, list[Problem]]:
+    """Return ({id: [line, ...]}, problems) from the length-cap baseline file.
+
+    The mapping is None when the file is missing or a line is not an id, because
+    a baseline that cannot be read exempts nothing reliably, and reporting every
+    long item on top of that would bury the one problem that matters.
+    """
+    path = root / RETIRES_WHEN_BASELINE_FILE
+    if not path.is_file():
+        return None, [
+            Problem(
+                RETIRES_WHEN_BASELINE_FILE,
+                0,
+                "retires-when-baseline-unreadable",
+                "the file is missing, so the retires_when length cap has no list of "
+                "the items allowed over it. Restore it; there is deliberately no "
+                "default, because a default exempts items nobody listed",
+            )
+        ]
+    listed: dict[str, list[int]] = {}
+    problems: list[Problem] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        if not ID_RE.fullmatch(text):
+            problems.append(
+                Problem(
+                    RETIRES_WHEN_BASELINE_FILE,
+                    number,
+                    "retires-when-baseline-unreadable",
+                    f"{text!r} is not an item id; each line that is neither blank nor a "
+                    "`#` comment is one id and nothing else",
+                )
+            )
+            continue
+        listed.setdefault(text, []).append(number)
+    return (None if problems else listed), problems
+
+
+def validate_retires_when_length(root: Path, items: list[Item]) -> list[Problem]:
+    """Cap `retires_when` at `RETIRES_WHEN_WORD_CAP` words; see that constant.
+
+    Fails on an item over the cap that the baseline does not list, on a listed
+    item that is now within the cap, on a listed id that names no item, and on an
+    id listed twice. The last three keep the baseline from rotting: an entry that
+    exempts nothing is slack the next long condition could hide behind.
+    """
+    listed, problems = read_retires_when_baseline(root)
+    if listed is None:
+        return problems
+    by_id = {item.id: item for item in items if item.id}
+    for item in items:
+        words = retires_when_words(item)
+        if words > RETIRES_WHEN_WORD_CAP and item.id not in listed:
+            problems.append(
+                Problem(
+                    item.path,
+                    item.lines.get("retires_when", 0),
+                    "retires-when-too-long",
+                    f"retires_when is {words} words and the cap is "
+                    f"{RETIRES_WHEN_WORD_CAP}. State what has to be true for the item "
+                    "to stop existing, and move the measurements and the history to "
+                    "the evidence file (queue/README.md, corollary 3). Only the items "
+                    f"in {RETIRES_WHEN_BASELINE_FILE} may stay over the cap, and that "
+                    "list only shrinks",
+                )
+            )
+    for item_id, lines in listed.items():
+        if len(lines) > 1:
+            where = ", ".join(str(n) for n in lines)
+            problems.append(
+                Problem(
+                    RETIRES_WHEN_BASELINE_FILE,
+                    lines[-1],
+                    "retires-when-baseline-stale",
+                    f"{item_id} is listed {len(lines)} times, at lines {where}; keep one",
+                )
+            )
+        item = by_id.get(item_id)
+        if item is None:
+            problems.append(
+                Problem(
+                    RETIRES_WHEN_BASELINE_FILE,
+                    lines[0],
+                    "retires-when-baseline-stale",
+                    f"{item_id} is listed but there is no such item in the queue; "
+                    "delete the line",
+                )
+            )
+        elif retires_when_words(item) <= RETIRES_WHEN_WORD_CAP:
+            problems.append(
+                Problem(
+                    RETIRES_WHEN_BASELINE_FILE,
+                    lines[0],
+                    "retires-when-baseline-stale",
+                    f"{item_id} is listed but its retires_when is now "
+                    f"{retires_when_words(item)} words, within the cap of "
+                    f"{RETIRES_WHEN_WORD_CAP}; delete the line, so the list only shrinks",
+                )
+            )
+    return problems
 
 
 # --------------------------------------------------------------------------
@@ -1299,35 +1479,92 @@ NUMBER_WORDS = (
 )
 
 
-def render_member_count_block(root: Path) -> list[str]:
-    """How many repositories the hub coordinates, counted from the domain card.
+def configured_members(root: Path, what: str) -> list[MemberRow]:
+    """The `members:` rows a member block renders from, or `BlockError`.
 
-    This is the one generated block whose source is the card rather than an item
-    file. It is here because the count is the fact that actually drifted: the
-    bundle said eight after `salmon-science-foundry` was admitted on 2026-09-05,
-    and the sentence looked exactly as right as it had the week before. Counting
-    the allowlist rows at render time means a hand edit fails the build.
-
-    RETIRES WHEN: no prose restates the member count, or the allowlist stops
-    living in a Markdown table that can be counted.
+    One reader for both member blocks, and it is the same parser the cross-checks
+    use, so a block can never count a list the checks read differently.
     """
-    card_path = root / DOMAIN_CARD_FILE
-    if not card_path.is_file():
+    config_path = root / QUEUE_CONFIG_FILE
+    if not config_path.is_file():
         raise BlockError(
-            f"the member count is derived from {DOMAIN_CARD_FILE}, which is not "
-            "present, so the block cannot be rendered"
+            f"the {what} is derived from `members:` in {QUEUE_CONFIG_FILE}, which "
+            "is not present, so the block cannot be rendered"
         )
-    repos = read_card_allowlist(card_path)
-    if not repos:
+    rows = read_config_member_rows(config_path)
+    if not rows:
         raise BlockError(
-            f"no allowlist rows could be read from {DOMAIN_CARD_FILE}, so the "
-            "member count would render as zero and read as a fact rather than as "
-            "a parse failure"
+            f"no `members:` entries could be read from {QUEUE_CONFIG_FILE}, so the "
+            f"{what} would render empty and read as a fact rather than as a parse "
+            "failure"
         )
-    count = len(repos)
+    return rows
+
+
+def render_member_count_block(root: Path) -> list[str]:
+    """How many repositories the hub coordinates, counted from `members:`.
+
+    The count is the fact that drifted most: the bundle said eight after
+    `salmon-science-foundry` was admitted on 2026-09-05, and on 2026-11-24 the
+    tenth admission left a copy stale in a pull request that took three review
+    rounds. Counting the configured members at render time means a hand edit
+    fails the build. Until 2026-11-24 this counted the domain card's table; the
+    configuration became the single source that day.
+
+    RETIRES WHEN: membership stops being a list in `queue/config.yaml`.
+    """
+    count = len(configured_members(root, "member count"))
     word = NUMBER_WORDS[count] if count < len(NUMBER_WORDS) else str(count)
     noun = "member repository" if count == 1 else "member repositories"
     return [f"The salmon data ecosystem has **{word}** {noun}."]
+
+
+# How the member list names a forge, and where a member's repository lives on
+# it. A forge missing here renders under its configured name with no link,
+# rather than failing, because the forge is still a fact worth showing.
+FORGE_NAMES = {"github": "GitHub", "gitlab": "GitLab"}
+FORGE_HOSTS = {"github": "https://github.com", "gitlab": "https://gitlab.com"}
+
+# The client refuses to act on a value with this prefix, and the list says why
+# rather than printing the placeholder or linking to a repository that does
+# not exist.
+PLACEHOLDER_PREFIX = "PLACEHOLDER"
+
+
+def render_member_list_block(root: Path) -> list[str]:
+    """Every member repository, with its organization and forge, from `members:`.
+
+    In configuration order, which is the order the source was written in and is
+    identical on every machine. A member whose `org` or `forge` cannot be read
+    as one value stops the render: `validate_member_fields` names the duplicate,
+    and a table cell guessed here would be a second reading of the same bytes.
+
+    RETIRES WHEN: membership stops being a list in `queue/config.yaml`.
+    """
+    out = ["| Repository | Organization | Forge |", "|---|---|---|"]
+    for row in configured_members(root, "member list"):
+        values = {}
+        for key in ("org", "forge"):
+            if key not in row.fields or not row.fields[key][0]:
+                raise BlockError(
+                    f"member {row.repo!r} (line {row.line} of {QUEUE_CONFIG_FILE}) "
+                    f"has no single `{key}:` value, so its row of the member list "
+                    "cannot be rendered; run `python3 scripts/hub_queue.py lint`"
+                )
+            values[key] = row.fields[key][0]
+        org, forge = values["org"], values["forge"]
+        if org.startswith(PLACEHOLDER_PREFIX):
+            repo_cell = f"`{row.repo}`"
+            org_cell = "*not yet created*"
+        else:
+            host = FORGE_HOSTS.get(forge)
+            repo_cell = f"[`{row.repo}`]({host}/{org}/{row.repo})" if host else f"`{row.repo}`"
+            org_cell = f"`{org}`"
+        forge_cell = FORGE_NAMES.get(forge, forge)
+        out.append(
+            "| " + " | ".join(escape_cell(cell) for cell in (repo_cell, org_cell, forge_cell)) + " |"
+        )
+    return out
 
 
 def render_block(name: str, items: list[Item], baseline: int, source: str, root: Path) -> list[str]:
@@ -1343,35 +1580,72 @@ def render_block(name: str, items: list[Item], baseline: int, source: str, root:
         return render_debt_block(items, baseline, source)
     if head == "member-count":
         return render_member_count_block(root)
+    if head == "member-list":
+        return render_member_list_block(root)
     raise BlockError(
         f"unknown block name {name!r}; known blocks are "
         + ", ".join(sorted(BLOCK_ALIASES))
-        + ", queue-summary, retirement-debt, member-count and items:<key=value,...>"
+        + ", queue-summary, retirement-debt, member-count, member-list and "
+        "items:<key=value,...>, and "
+        + ", ".join(sorted(EXTERNAL_BLOCKS))
+        + " belong to another program (see EXTERNAL_BLOCKS)"
     )
+
+
+# The blocks whose source is the configuration's `members:` list rather than an
+# item file, so `check` can name the right file to edit when one drifts.
+MEMBER_BLOCKS = ("member-count", "member-list")
+
+# Blocks in the same marker syntax that another program renders and checks,
+# because their source is not in this repository alone. `render` leaves their
+# bytes as they are, and `check` names them instead of comparing them, so its
+# "OK" never covers them; `generated_blocks:` in the configuration still makes
+# `check` fail when their markers go missing. Each value is the program that
+# owns the block and the workflow that runs it.
+#
+# `sdp-pins` (Brett, 2026-12-12) reads metasalmonpy's bundle manifest, which
+# only a sibling checkout has; the hub-queue workflow has none, and a renderer
+# that skipped when the sibling was absent would pass while checking nothing.
+#
+# RETIRES WHEN: each entry's owner is deleted, or this program gains a way to
+# read the sibling and fail loudly without it, at which point the entry moves
+# into `render_block`.
+EXTERNAL_BLOCKS = {
+    "sdp-pins": ("scripts/hub_sdp_pins.py", ".github/workflows/parity-registers.yaml"),
+}
+
+
+def block_source(name: str) -> str:
+    """Where a drifted block's content comes from, for the `check` message."""
+    if parse_block_name(name)[0] in MEMBER_BLOCKS:
+        return f"`members:` in {QUEUE_CONFIG_FILE}"
+    return "the queue file under queue/items/"
 
 
 # --------------------------------------------------------------------------
 # The members cross-check
 # --------------------------------------------------------------------------
 #
-# `queue/config.yaml` carries a machine-readable copy of the eight-row
-# allowlist whose home is `knowledge/domains/salmon-data-ecosystem.md`, and it
-# says in its own comment that the copy "is safe only because the
-# render-and-check guard compares the two and fails when they disagree". This is
-# that comparison. Without it that sentence is false, and a false claim about a
-# guard is the failure mode this repository has already shipped once.
+# `members:` in `queue/config.yaml` is the single source of the member list
+# (Brett, 2026-11-24). Until that day the domain card's table was the source and
+# the configuration a copy; the direction was reversed because the client needs
+# the list in a form it can read without parsing prose, and a list that two files
+# each own is two lists. The card now renders the count and the list as
+# generated blocks, and keeps a role table saying what each member is for.
 #
-# The card wins when the two disagree; the configuration copy is the wrong one.
+# That role table is the one hand-written list of members left, and this is the
+# comparison that keeps it from becoming a stale copy: it must name exactly the
+# configured repositories. When the two disagree the configuration is right
+# about WHO is a member and the table is the copy to fix; adding a member means
+# a configuration entry, which is Brett's to merge, and a role row with it.
 #
-# WHAT IT DOES NOT CHECK: only the set of repository names. It never reads
-# `org` or `forge`, which the card's table does not state in a machine-readable
-# column, so a member sitting under the wrong organisation or the wrong forge
-# passes this check. The GitLab member matters for the authorization boundary,
-# so that field is verified by reading, not here.
+# WHAT IT DOES NOT CHECK: only the set of repository names. The role table does
+# not state `org` or `forge`; those reach the bundle only through the generated
+# member list, so a member under the wrong organization or forge is wrong in
+# one place, the configuration, and is verified by reading it.
 #
-# RETIRES WHEN: the `members:` block is deleted from the queue configuration
-# because the client reads the allowlist from the card directly, which the
-# configuration already names as its own retirement condition.
+# RETIRES WHEN: the role table is generated too, or deleted, so that no
+# hand-written list of members is left to compare.
 
 QUEUE_CONFIG_FILE = "queue/config.yaml"
 DOMAIN_CARD_FILE = "knowledge/domains/salmon-data-ecosystem.md"
@@ -1457,7 +1731,8 @@ def read_config_members(path: Path) -> list[str]:
     return [row.repo for row in read_config_member_rows(path)]
 
 
-def read_card_allowlist(path: Path) -> list[str]:
+def read_card_role_table(path: Path) -> list[str]:
+    """The repositories named in the domain card's `| Repo | Role |` table."""
     repos: list[str] = []
     inside = False
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -1483,16 +1758,17 @@ def validate_members(root: Path) -> list[Problem]:
     if not card_path.is_file():
         return [
             Problem(
-                QUEUE_CONFIG_FILE,
+                DOMAIN_CARD_FILE,
                 0,
-                "members-source-missing",
-                f"the configuration copies the allowlist from {DOMAIN_CARD_FILE}, "
-                "which is not present, so the copy cannot be checked against its source",
+                "members-card-missing",
+                f"{DOMAIN_CARD_FILE} is not present, so its role table cannot be "
+                f"checked against `members:` in {QUEUE_CONFIG_FILE}; the card "
+                "carries the generated member list and the ruled membership test",
             )
         ]
 
     config_members = read_config_members(config_path)
-    card_members = read_card_allowlist(card_path)
+    card_members = read_card_role_table(card_path)
     problems: list[Problem] = []
     if not config_members:
         problems.append(
@@ -1500,9 +1776,9 @@ def validate_members(root: Path) -> list[Problem]:
                 QUEUE_CONFIG_FILE,
                 0,
                 "members-unreadable",
-                "no `members:` entries found; the cross-check against "
-                f"{DOMAIN_CARD_FILE} cannot run, and a check that silently does "
-                "nothing is worse than no check",
+                "no `members:` entries found; the member list has no source, and "
+                f"the cross-check against {DOMAIN_CARD_FILE} cannot run. A check "
+                "that silently does nothing is worse than no check",
             )
         )
     if not card_members:
@@ -1511,8 +1787,8 @@ def validate_members(root: Path) -> list[Problem]:
                 DOMAIN_CARD_FILE,
                 0,
                 "members-unreadable",
-                "the allowlist table could not be read, so the configuration copy "
-                "cannot be checked against it",
+                "the role table (headed `| Repo | Role |`) could not be read, so it "
+                f"cannot be checked against `members:` in {QUEUE_CONFIG_FILE}",
             )
         )
     if problems:
@@ -1521,22 +1797,24 @@ def validate_members(root: Path) -> list[Problem]:
     for repo in sorted(set(config_members) - set(card_members)):
         problems.append(
             Problem(
-                QUEUE_CONFIG_FILE,
+                DOMAIN_CARD_FILE,
                 0,
                 "members-drift",
-                f"{repo!r} is a member in the configuration but not in the "
-                f"{DOMAIN_CARD_FILE} allowlist; the card governs, so remove it here "
-                "or add the row there first",
+                f"{repo!r} is a member in {QUEUE_CONFIG_FILE} but has no row in the "
+                f"{DOMAIN_CARD_FILE} role table; the configuration is the source of "
+                "membership, so add the row saying what the member is for",
             )
         )
     for repo in sorted(set(card_members) - set(config_members)):
         problems.append(
             Problem(
-                QUEUE_CONFIG_FILE,
+                DOMAIN_CARD_FILE,
                 0,
                 "members-drift",
-                f"{repo!r} is in the {DOMAIN_CARD_FILE} allowlist but missing from "
-                "the configuration copy; the card governs, so add it here",
+                f"{repo!r} has a row in the {DOMAIN_CARD_FILE} role table but is not "
+                f"a member in {QUEUE_CONFIG_FILE}; the configuration is the source of "
+                "membership, so delete the row, or admit the repository there first "
+                "(a membership change is Brett's to merge)",
             )
         )
     return problems
@@ -1630,9 +1908,10 @@ def validate_member_fields(root: Path) -> list[Problem]:
 # `HUB.md` GOVERNS. Its participation table under the standing authorization is
 # the measured record and says so in its own text ("this is the operative copy,
 # and it is now the only one"). The `solo:` column in the configuration is the
-# machine-readable copy, exactly as `members:` is a copy of the domain card, and
-# it is safe only because this comparison exists. When the two disagree the
-# table is right and the configuration is wrong.
+# machine-readable copy, and it is safe only because this comparison exists.
+# When the two disagree the table is right and the configuration is wrong. (The
+# member list itself runs the other way: `members:` is its source and the domain
+# card renders it.)
 #
 # THE ASYMMETRY IS DELIBERATE. A repository marked `solo: true` that the table
 # does not list fails, because a grant nothing measured is a grant nobody made.
@@ -1647,8 +1926,8 @@ def validate_member_fields(root: Path) -> list[Problem]:
 # so a collaborator who lands their first commit tomorrow makes both the table
 # and this column wrong together and no test will notice. Re-measuring is a
 # human job with a date on it. A table row naming a repository that is not a
-# member is also ignored rather than reported: membership is the domain card's
-# ruling and the members cross-check above owns that disagreement.
+# member is also ignored rather than reported: membership is `members:` in the
+# configuration, and the members cross-check above owns that disagreement.
 #
 # RETIRES WHEN: the participation test stops gating writes, or a client that can
 # ask the forge who has contributed replaces the recorded answer with a measured
@@ -2191,6 +2470,69 @@ def port_passage_facts(lines, spans, anchors):
     return named, records
 
 
+PORT_PAIR_EXEMPTIONS = {
+    "B-179": {
+        "present": PORT_ROADMAP_FILE,
+        "absent": PORT_REGISTER_FILE,
+        "reason": "The sidecar divergence and its landing are recorded in register row 53, outside the port section.",
+        "retires_when": "B-179 is also named in the register's port section, or that row is moved into the port section.",
+    },
+}
+
+
+def validate_port_pair_presence(root: Path, items: list[Item]) -> list[Problem]:
+    """B-396: a dependency-linked mirror port named in one passage needs both.
+
+    The existing record validator diagnoses missing files/sections; this check
+    compares names only after both passages can be read. Neither landing truth
+    nor dependency-free port classification is its subject (the latter is
+    B-394). No title/prose phrase classification is introduced.
+
+    RETIRES WHEN both passages render their port inventory from the same
+    structured source, and the rendering check proves they contain that source.
+    Every exception records its direction, reason and retirement above.
+    """
+    by_id = {item.id: item for item in items}
+    anchors = {item.id for item in items if item.raw.get("repo") == MIRROR_REPO}
+    ports = {
+        item_id for item_id in anchors
+        if isinstance(by_id[item_id].raw.get("blocked_by"), list)
+        and any(blocker in by_id and by_id[blocker].raw.get("repo") == MIRRORED_REPO
+                for blocker in by_id[item_id].raw["blocked_by"])
+    }
+    if not ports:
+        return []
+    names = {}
+    for display in (PORT_REGISTER_FILE, PORT_ROADMAP_FILE):
+        path = root / display
+        if not path.is_file():
+            return []  # validate_port_records emits port-passage-missing.
+        lines = path.read_text(encoding="utf-8").splitlines()
+        spans = port_passage_spans(display, lines)
+        if not spans:
+            return []  # The same existing missing-passage diagnostic applies.
+        names[display], _ = port_passage_facts(lines, spans, anchors)
+
+    problems = []
+    for item_id in sorted(ports):
+        present = [display for display in names if item_id in names[display]]
+        if len(present) != 1:
+            continue
+        source = present[0]
+        missing = next(display for display in names if display != source)
+        exemption = PORT_PAIR_EXEMPTIONS.get(item_id, {})
+        if (exemption.get("present") == source and exemption.get("absent") == missing
+                and exemption.get("reason", "").strip() and exemption.get("retires_when", "").strip()):
+            continue
+        problems.append(Problem(
+            source, names[source][item_id][0], "port-pair-missing",
+            f"{item_id} is a mirror port named here but not in {missing}'s mirror debt passage. "
+            "Record it in both passages in the same change, or give the intentional "
+            "exception a scoped reason and retirement in PORT_PAIR_EXEMPTIONS",
+        ))
+    return problems
+
+
 def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
     """A port the queue calls done must not still read as owed. Hub item B-202.
 
@@ -2214,17 +2556,14 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
       * a landed record with no owner is refused (`port-landed-orphan`),
         because nothing can check it against the queue.
 
-    WHAT A PORT IS comes from the queue, not from the prose: an item whose
-    `repo` is metasalmonpy and whose `blocked_by` names a metasalmon item, which
-    is how every port the two passages list as a debt was filed, measured
-    2026-09-25 -- the mirror half, blocked by the R half it copies. That keeps the rule to the ids the passages name as the
-    debt itself. The ids they name as blockers or R halves (B-49, B-112, B-115,
-    B-116) are metasalmon items, and B-126 and B-153, the closed 0.4.0->0.5.0
-    window's two halves, have no metasalmon blocker, so none of them is read as
-    owing a record. Reading the role from the prose instead would mean a phrase
-    list ("Queued as", "its metasalmonpy queue item is", "its half is", ...)
-    that the next entry's wording escapes silently; the queue already records
-    which id in a pair is the debt.
+    WHAT A PORT IS: a queue item whose `repo` is metasalmonpy and which either
+    names a metasalmon blocker or is named in either debt passage. B-394 found
+    B-234 was filed with an empty `blocked_by`, so the dependency-only rule
+    silently stopped checking it. Dependency fields record sequencing, not
+    whether a passage owes a landing record. Read ids and queue repositories;
+    do not guess the role from phrases in the title or surrounding prose.
+    Blockers and R halves remain excluded by their repository. Historical
+    mirror ports mentioned in these passages also need their landed records.
 
     WHAT A LANDED RECORD IS: `LANDED_RECORD_RE`, written after the port's own id
     in the same paragraph. In the register that is the closure paragraph the
@@ -2238,9 +2577,8 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
       * whether the record is TRUE. It catches the shape, as
         `check-parity-registers.py` does, not the substance: a closure paragraph
         naming the wrong pull request, sha or date passes.
-      * whether a port named in one passage is named in the other. Each passage
-        is checked for what it says; one that never mentions a port cannot be
-        stale about it.
+      * whether a port named in one passage is named in the other. B-396's
+        validate_port_pair_presence checks that independently.
       * the ORDER of a record and its port's mentions. Any record for a port
         counts for every mention of it in the passage, and a file's matching
         sections are read as one passage, so a debt paragraph written below its
@@ -2252,18 +2590,16 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
       * a debt the passage describes without naming its item's id. The rule
         reads ids, so an entry that says "it is owed there as a port" and names
         nothing is invisible to it.
-      * mirror work that is not a port by the queue's test: an item with no
-        metasalmon blocker, such as B-201 or B-189, and an R-side follow-up such
-        as B-177. A landed record credited to one of them is still refused while
-        its item is not done; only the "done without a record" direction needs
-        the item to be a port.
+      * mirror work with no metasalmon blocker that neither passage names.
+        Neither passage makes a claim about that item, so there is nothing
+        to check. R-side follow-ups remain outside the mirror-port rule.
       * queue state that is itself wrong. The queue is the authority here, so
         an item left in `review` after its pull request merged reads as owed
         and passes.
 
-    It runs only when the queue holds a port, so the unit-test fixtures, which
-    hold none, need no register. When one exists, a missing file or a passage
-    that cannot be found is `port-passage-missing` rather than a skip.
+    A queue with no dependency-linked port and no mirror id in either passage
+    needs no register. Otherwise both passages are required; a missing file
+    or section is `port-passage-missing`, never a silent skip.
 
     RETIRES WHEN: a port's landed record stops being hand-written prose -- for
     instance when the item records its pull request and both passages render
@@ -2280,6 +2616,19 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
         halves = [b for b in blocked_by if b in by_id and by_id[b].raw.get("repo") == MIRRORED_REPO]
         if halves:
             ports[item_id] = halves
+    # Discover named mirror ports before deciding whether these passages are
+    # required. The same parsed facts then drive validation below. An unrelated
+    # fixture with no port still needs no documentation scaffold.
+    passages = {}
+    for display in (PORT_REGISTER_FILE, PORT_ROADMAP_FILE):
+        path = root / display
+        if path.is_file():
+            lines = path.read_text(encoding="utf-8").splitlines()
+            spans = port_passage_spans(display, lines)
+            named, records = port_passage_facts(lines, spans, anchors)
+            passages[display] = (spans, named, records)
+            for item_id in named.keys() & anchors:
+                ports.setdefault(item_id, [])
     if not ports:
         return []
 
@@ -2303,8 +2652,7 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
                 )
             )
             continue
-        lines = path.read_text(encoding="utf-8").splitlines()
-        spans = port_passage_spans(display, lines)
+        spans, named, records = passages[display]
         if not spans:
             problems.append(
                 Problem(
@@ -2319,7 +2667,6 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
                 )
             )
             continue
-        named, records = port_passage_facts(lines, spans, anchors)
         owned = {owner for owner, _, _ in records if owner is not None}
         for item_id, mentions in named.items():
             if item_id in ports and by_id[item_id].state == "done" and item_id not in owned:
@@ -2328,8 +2675,10 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
                         display,
                         mentions[0],
                         "port-landed-unrecorded",
-                        f"{item_id} is a port (the {MIRROR_REPO} half of "
-                        f"{', '.join(ports[item_id])}) and its item is done, but this "
+                        f"{item_id} is a {MIRROR_REPO} port"
+                        + (f" (the {MIRROR_REPO} half of {', '.join(ports[item_id])})"
+                           if ports[item_id] else " named in the mirror debt passages")
+                        + " and its item is done, but this "
                         "passage has no landed record for it, so it still reads as "
                         f"owed (it is named at line(s) {', '.join(map(str, mentions))}). "
                         "Add one after the id, in the same paragraph: "
@@ -2370,6 +2719,499 @@ def validate_port_records(root: Path, items: list[Item]) -> list[Problem]:
 # Prose files
 # --------------------------------------------------------------------------
 
+_PROSE_LIST_MARKER = r"(?:[-*+]|\d+[.)])[ \t]+"
+_PROSE_DECORATION = r"(?:\*\*|`)?"
+_PROSE_STATE = _PROSE_DECORATION + "(?:" + "|".join(map(re.escape, STATES)) + r")\b" + _PROSE_DECORATION
+_PROSE_ID = _PROSE_DECORATION + r"[BSQ]-\d+\b" + _PROSE_DECORATION
+# Headings and thematic breaks end a Markdown block without requiring a
+# blank line. Keep this bounded syntax separate from historical line wraps.
+_PROSE_BLOCK_END_PATTERN = (
+    r"^ {0,3}(?:#{1,6}(?:[ \t]+|$).*|(?:=+|-+)[ \t]*"
+    r"|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|(?:-[ \t]*){3,})\r?$"
+)
+_PROSE_BLOCK_END_RE = re.compile(_PROSE_BLOCK_END_PATTERN)
+QUEUE_FACT_SENTENCE_RE = re.compile(
+    r"^[ \t]*(?:" + _PROSE_LIST_MARKER + r")?" + _PROSE_DECORATION + r"(?P<id>[BSQ]-\d+)"
+    + _PROSE_DECORATION + r"\s+(?:"
+    + r"(?:is\s+(?:currently\s+)?|currently\s+is\s+)(?:"
+    + _PROSE_STATE + "|" + _PROSE_DECORATION + r"(?:not\s+)?claimable\b" + _PROSE_DECORATION
+    + r"|blocked\s+(?:on|by)\s+" + _PROSE_ID
+    + r"(?:\s*(?:,\s*(?:and\s+)?|and\s+)" + _PROSE_ID + r")*)"
+    + r"|has\s+(?:" + _PROSE_DECORATION + r"state" + _PROSE_DECORATION + r"\s*:\s*" + _PROSE_STATE
+    + "|" + _PROSE_DECORATION + r"claimable" + _PROSE_DECORATION + r"\s*:\s*"
+    + _PROSE_DECORATION + r"(?:true|false)\b" + _PROSE_DECORATION
+    + "|" + _PROSE_DECORATION + r"blocked_by" + _PROSE_DECORATION + r"\s*:\s*\[[^\]\n]*\]))"
+    + r"(?=[ \t]*(?:[.!]|\Z|\r?\n(?:[ \t]*\r?\n|[ \t]*" + _PROSE_LIST_MARKER
+    + "|" + _PROSE_BLOCK_END_PATTERN + r"|\Z)))",
+    re.MULTILINE | re.IGNORECASE,
+)
+
+
+def visible_prose(text: str) -> str:
+    """`text` with generated blocks and fenced code blanked, newlines kept.
+
+    Shared by the two prose rules. A generated block has its own freshness check
+    and a fenced example describes syntax rather than current fact, so neither
+    is read as prose; every newline survives so a reported line number is the
+    line in the file.
+    """
+    text = BLOCK_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text)
+    fence = None
+    visible = []
+    for line in text.splitlines(keepends=True):
+        marker = MARKDOWN_FENCE_RE.match(line.rstrip("\r\n"))
+        if fence is not None:
+            if marker and marker.group(1)[0] == fence[0] and len(marker.group(1)) >= fence[1] \
+                    and not marker.group(2).strip():
+                fence = None
+            visible.append("\n" if line.endswith("\n") else "")
+        elif marker and not (marker.group(1)[0] == "`" and "`" in marker.group(2)):
+            fence = (marker.group(1)[0], len(marker.group(1)))
+            visible.append("\n" if line.endswith("\n") else "")
+        else:
+            visible.append(line)
+    return "".join(visible)
+
+
+def validate_queue_facts_in_prose(root: Path, items: list[Item]) -> list[Problem]:
+    """B-209's limited grammar, declared first in queue/README.md.
+
+    Only paragraph/list starts asserting known item state, claimable
+    or blocked_by are recognized. No general natural-language scope is claimed.
+    Generated blocks retain their existing freshness check; fenced examples
+    describe syntax rather than current planning state. No per-file exemption.
+    RETIRES WHEN downstream prose no longer owns queue facts, or a structured
+    successor renderer makes this syntax guard unnecessary.
+    """
+    known = {item.id for item in items}
+    problems = []
+    for path in find_prose_files(root, DEFAULT_PROSE_ROOTS):
+        prose = visible_prose(path.read_text(encoding="utf-8"))
+        # A wrapped historical sentence can begin its SECOND line with an id
+        # (backlog.md's export-of-349a443 example). A physical line is not a
+        # standalone assertion. Restrict reach to paragraph/list starts.
+        starts, offset, at_start = set(), 0, True
+        for line in prose.splitlines(keepends=True):
+            if at_start or re.match(r"^[ \t]*" + _PROSE_LIST_MARKER, line):
+                starts.add(offset)
+            at_start = not line.strip() or bool(_PROSE_BLOCK_END_RE.match(line.rstrip("\r\n")))
+            offset += len(line)
+        for match in QUEUE_FACT_SENTENCE_RE.finditer(prose):
+            line_start = prose.rfind("\n", 0, match.start("id")) + 1
+            if line_start not in starts:
+                continue
+            item_id = match.group("id").upper()
+            if item_id in known:
+                problems.append(Problem(
+                    relative(path, root), prose.count("\n", 0, match.start("id")) + 1,
+                    "queue-fact-in-prose",
+                    f"{item_id} has a standalone current queue assertion here. "
+                    "Link to its item or use the existing generated item block; "
+                    "the item owns state, claimable and blocked_by, even when this copy agrees today",
+                ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# A member count written by hand (retro of pull request #286, 2026-11-24)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. Admitting the tenth member took three review rounds, and
+# every important finding was one defect: the member count, or the member list,
+# stated by hand in about ten places with one copy left stale. The count and the
+# list are now generated from `members:` in the queue configuration. This rule
+# keeps a hand-written count from growing back in the bundle.
+#
+# WHAT IT RECOGNIZES: a cardinal from two upward, as a word or in digits,
+# written directly before a member noun, or before "repositories" when the
+# phrase names the hub or the ecosystem. These are the shapes the copies took:
+#
+#     the ten-repo salmon data ecosystem       ten repositories, one hub
+#     **ten** member repositories              five of the ten members
+#     the ten rows in the domain card          the ten repositories in the ecosystem
+#
+# It flags a subset count ("two members that do not") as well as the total,
+# because a subset of the list is derived from the list and goes stale the same
+# way.
+#
+# WHAT IT DOES NOT SEE, so that green is not read as more than it is:
+#   * an ordinal. "The tenth member, admitted 2026-11-24" records admission
+#     order, which does not change, and is left alone;
+#   * a count in any other wording: "is ten now", "it is ten since", "nine of
+#     them", or a list of names. Those remain review subjects;
+#   * text in double quotes, which is how the bundle quotes a former sentence
+#     ("eight sections for seven members") when it records a correction;
+#   * a file whose name carries a date, such as every execplan under
+#     `knowledge/plans/`, because a dated record is history by construction;
+#   * anything outside `knowledge/`, `AGENTS.md` and `HUB.md`. `README.md`,
+#     `NEWS.md` and the other prose roots are not read. `AGENTS.md` and `HUB.md`
+#     joined on 2026-11-26, after #290 removed their hand-kept member lists;
+#     neither held a count the rule matches then.
+#
+# "Members" meaning people would be a false positive; on the tree this rule was
+# written against, after the copies were removed, it reports nothing at all, and
+# before they were removed it reported twelve, each a present-tense count. Reword
+# a false positive ("eight people") rather than exempting a file.
+#
+# RETIRES WHEN: membership stops being a list in `queue/config.yaml`, or the
+# bundle's prose is generated rather than hand-written.
+
+MEMBER_COUNT_PROSE_ROOTS = ("knowledge", "AGENTS.md", "HUB.md")
+DATED_FILE_NAME_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+_MC_SPACE = r"(?:[ \t]*\n[ \t]*|[ \t]+)"  # one gap, never across a blank line
+_MC_DECORATION = r"(?:\*\*|\*|_|`)?"
+_MC_COUNT = (
+    _MC_DECORATION + r"(?P<count>" + "|".join(NUMBER_WORDS[2:]) + r"|\d+)" + _MC_DECORATION
+)
+MEMBER_COUNT_PROSE_RE = re.compile(
+    r"(?<![\w.\-#/])" + _MC_COUNT + r"(?:"
+    # ten members, ten member repositories, eight hub member repositories
+    + _MC_SPACE + r"(?:hub" + _MC_SPACE + r")?member(?:s\b|" + _MC_SPACE
+    + r"repositor(?:y|ies)\b|" + _MC_SPACE + r"repos?\b)"
+    # ten-repo salmon data ecosystem, ten-repository ecosystem, ten repositories, one hub
+    + r"|(?:-|" + _MC_SPACE + r")repo(?:s|sitory|sitories)?,?" + _MC_SPACE
+    + r"(?:one" + _MC_SPACE + r"hub\b|(?:salmon" + _MC_SPACE + r"data" + _MC_SPACE
+    + r")?ecosystem\b)"
+    # the ten rows in the domain card, the ten repositories in the ecosystem
+    + r"|" + _MC_SPACE + r"(?:rows|repositories|repos)" + _MC_SPACE + r"in" + _MC_SPACE
+    + r"the" + _MC_SPACE + r"\[?(?:ecosystem|hub|domain|allowlist)\b"
+    + r")",
+    re.IGNORECASE,
+)
+# A double-quoted span inside one paragraph, straight or curly.
+QUOTED_SPAN_RE = re.compile(
+    r"\"[^\"\n]*(?:\n(?![ \t]*\n)[^\"\n]*)*\"|“[^”\n]*(?:\n(?![ \t]*\n)[^”\n]*)*”"
+)
+
+
+def _blank(match: re.Match) -> str:
+    return "".join("\n" if char == "\n" else " " for char in match.group(0))
+
+
+def unquoted_visible_prose(text: str) -> str:
+    """`visible_prose` with every double-quoted span blanked as well.
+
+    A double-quoted span is how the bundle quotes a former sentence when it
+    records a correction, so it states nothing current. Front matter is YAML,
+    where the double quotes delimit the value rather than quoting anyone, so the
+    quote exemption starts after it.
+    """
+    prose = visible_prose(text)
+    body_start = 0
+    if prose.startswith("---\n"):
+        end = prose.find("\n---", 4)
+        if end != -1:
+            body_start = end + 4
+    return prose[:body_start] + QUOTED_SPAN_RE.sub(_blank, prose[body_start:])
+
+
+def validate_member_count_in_prose(root: Path) -> list[Problem]:
+    """Fail on a hand-written member count in the bundle; see the comment above."""
+    problems = []
+    for path in find_prose_files(root, MEMBER_COUNT_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = unquoted_visible_prose(path.read_text(encoding="utf-8"))
+        for match in MEMBER_COUNT_PROSE_RE.finditer(prose):
+            phrase = " ".join(match.group(0).split())
+            problems.append(Problem(
+                relative(path, root), prose.count("\n", 0, match.start()) + 1,
+                "member-count-in-prose",
+                f"{phrase!r} states a member count by hand. The count and the list "
+                f"are generated from `members:` in {QUEUE_CONFIG_FILE} into "
+                f"{DOMAIN_CARD_FILE}; point at that list instead of stating a "
+                "number, or, for a dated record, quote the former wording",
+            ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# Which SDP tag a package pins, written by hand (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. When metasalmon pull request 295 and metasalmonpy pull
+# request 126 moved both pins to `sdp-0.3.3`, the fact "which SDP tag each
+# package pins and vendors" was stated by hand in the release index, in register
+# row 38 and in the port passages, and review found the stale copies one at a
+# time. The fact is now the generated `sdp-pins` block (scripts/hub_sdp_pins.py)
+# in the release index. This rule keeps a hand-written copy from growing back.
+#
+# WHAT IT RECOGNIZES, one sentence at a time: a present-tense pin or vendor
+# verb (pins, pin, vendors, vendor, re-vendors, names, name, is or are pinned
+# to) directly governing an `sdp-X.Y.Z` tag, with at most three of `the`,
+# `its`, `their`, `a`, `same`, `upstream`, `release`, `spec` between them:
+#
+#     metasalmon pins the `sdp-0.3.3` tag     Both packages pin `sdp-0.3.3`
+#     Vendors **sdp-0.3.3** since B-443       SDP_SPEC_TAG ... still name `sdp-0.3.2`
+#
+# A sentence ends at a blank line, a table-cell bar, or `.`, `!` or `?` before
+# whitespace.
+#
+# WHAT COUNTS AS HISTORY, and passes:
+#   * a sentence carrying an ISO date (YYYY-MM-DD) outside any bracket below;
+#   * anything inside an `[amended ...]` or `[corrected ...]` bracket;
+#   * an era closed at both ends by an era marker: `from <end> to <end>` (or
+#     `until`), where each end is a date, a version, an `sdp-` tag or a queue
+#     item, as in "from B-198 to B-443";
+#   * a verb after `to` or a modal ("must pin", "will vendor"), which asserts
+#     nothing about now;
+#   * a verb whose subject is a queue item ("B-199 pins `sdp-0.3.2`"), which
+#     describes what a change does rather than the state.
+#
+# A bare `since <item>` or `until <item>` is NOT history, although the brief
+# that asked for this rule listed both. "Vendors sdp-0.3.3 since B-443" opens
+# an era without closing it, and "pins and vendors sdp-0.3.2 until B-444" closes
+# it on an item that may not have landed, so each still states the present:
+# the first is the shape the release index's metasalmon row had, and the second
+# is the exact sentence the spec row carried after B-444 landed (claude-review
+# of pull request #300). A `since` or `until` with a date passes on the date. A
+# `from ... to ...` whose ends are not eras ("re-vendors every file from it to
+# `inst/extdata/`") is not one either.
+#
+# WHAT IT DOES NOT SEE, so that green is not read as more than it is:
+#   * a pin stated without its tag beside the verb ("both defaults name the
+#     same release tag", "B-444 moves them");
+#   * a past-tense verb ("pinned `sdp-0.3.3`"), read as history even when the
+#     writer meant the present;
+#   * double-quoted text, fenced code, generated blocks, files whose names
+#     carry a date, and anything outside `knowledge/`, `AGENTS.md` and `HUB.md`;
+#   * the same fact in another repository, such as row 38 of metasalmonpy's
+#     `PARITY.md`;
+#   * a `from <item> to <item>` era whose closing item has not landed, which
+#     passes like a landed one.
+#
+# On the tree it was written against it reported nine sentences, each a
+# present-tense pin claim that had gone or would go stale, and every one was
+# reworded or dated in the same change, so it needs no baseline.
+#
+# RETIRES WHEN: the `sdp-pins` block retires (see scripts/hub_sdp_pins.py).
+
+SDP_PIN_PROSE_ROOTS = MEMBER_COUNT_PROSE_ROOTS
+_SDP_PIN_VERB = (
+    r"(?:re-?vendors?|vendors?|pins?|names?|(?:is|are)" + _MC_SPACE
+    + r"(?:now" + _MC_SPACE + r")?pinned" + _MC_SPACE + r"(?:to|at))"
+)
+SDP_PIN_CLAIM_RE = re.compile(
+    r"(?<![\w-])" + _SDP_PIN_VERB
+    + r"(?:(?:[ \t]*,|" + _MC_SPACE + r"(?:and|or))" + _MC_SPACE + _SDP_PIN_VERB + r")?"
+    + r"(?:" + _MC_SPACE + r"(?:the|its|their|a|same|upstream|release|spec)){0,3}"
+    + _MC_SPACE + r"[*_`]*sdp-\d+\.\d+\.\d+\b[*_`]*",
+    re.IGNORECASE,
+)
+SENTENCE_BOUNDARY_RE = re.compile(
+    r"\n[ \t]*\n|\||(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bcf)(?<!\bvs)[.!?][*_)`]*(?=\s|$)"
+)
+ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_ERA_END = (
+    r"(?:the" + _MC_SPACE + r")?[*_`]*(?:\d{4}-\d{2}-\d{2}|sdp-\d+\.\d+\.\d+"
+    r"|v?\d+\.\d+(?:\.\d+)?|[BSQ]-\d+)\b"
+)
+CLOSED_ERA_RE = re.compile(
+    r"\bfrom" + _MC_SPACE + _ERA_END + r".{0,160}?\b(?:to|until|till)" + _MC_SPACE + _ERA_END,
+    re.IGNORECASE | re.DOTALL,
+)
+NOT_A_PRESENT_CLAIM_RE = re.compile(
+    r"(?:(?<![\w-])(?:to|must|should|shall|will|would|could|can|may|might)"
+    r"|(?<![\w-])[BSQ]-\d+[*_`]*)"
+    + r"(?:" + _MC_SPACE + r"(?:now|also|still|then|only|first))?" + _MC_SPACE + r"$",
+    re.IGNORECASE,
+)
+HISTORY_BRACKET_RE = re.compile(r"\[(?:amended|corrected)\b", re.IGNORECASE)
+BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+
+
+def blank_history_brackets(text: str) -> str:
+    """`text` with each `[amended ...]` and `[corrected ...]` bracket blanked.
+
+    The bracket is matched to its own closing `]`, counting nested brackets such
+    as a Markdown link, and never across a blank line; one that does not close
+    inside its paragraph is left as it is. Newlines survive, so line numbers do.
+    """
+    out = list(text)
+    position = 0
+    while True:
+        opening = HISTORY_BRACKET_RE.search(text, position)
+        if opening is None:
+            return "".join(out)
+        depth, end = 0, None
+        for index in range(opening.start(), len(text)):
+            char = text[index]
+            if char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+            elif char == "\n" and BLANK_LINE_RE.match(text, index):
+                break
+        if end is None:
+            position = opening.end()
+            continue
+        for index in range(opening.start(), end + 1):
+            if out[index] != "\n":
+                out[index] = " "
+        position = end + 1
+
+
+def validate_sdp_pin_in_prose(root: Path) -> list[Problem]:
+    """Fail on a present-tense SDP pin claim outside its block; see the comment above."""
+    problems = []
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        bounds = [m.end() for m in SENTENCE_BOUNDARY_RE.finditer(prose)]
+        for match in SDP_PIN_CLAIM_RE.finditer(prose):
+            after_start = bisect.bisect_right(bounds, match.start())
+            start = bounds[after_start - 1] if after_start else 0
+            after_end = bisect.bisect_left(bounds, match.end())
+            end = bounds[after_end] if after_end < len(bounds) else len(prose)
+            sentence = prose[start:end]
+            if (
+                ISO_DATE_RE.search(sentence)
+                or CLOSED_ERA_RE.search(sentence)
+                or NOT_A_PRESENT_CLAIM_RE.search(prose[start:match.start()])
+            ):
+                continue
+            phrase = " ".join(match.group(0).split())
+            problems.append(Problem(
+                relative(path, root), prose.count("\n", 0, match.start()) + 1,
+                "sdp-pin-in-prose",
+                f"{phrase!r} states which SDP tag a package pins, in the present tense. "
+                "That fact is generated from the two bundle manifests into the `sdp-pins` "
+                "block of knowledge/roadmap.md (`python3 scripts/hub_sdp_pins.py render`); "
+                "point at that block, or write dated history: a date in the sentence, an "
+                "`[amended YYYY-MM-DD: ...]` bracket, or a closed era (`until ...`, "
+                "`from ... to ...`)",
+            ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# "The development version after <version>" (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. A port passage dated 2026-12-07 opened "The development
+# version after 0.6.1 adds to what the port owes", and 0.6.2 then shipped
+# without the change, so the phrase named a release the change was not in. The
+# phrase forecasts which release carries a change, and only the release can
+# say. A change's release is named by its item id and left to `NEWS.md`'s
+# development heading, which `scripts/check-changelog-window.py` already keeps
+# honest.
+#
+# WHY A COUNT AND NOT A HISTORY TEST. Every occurrence on 2026-12-12 sat in a
+# dated sentence, including the one that went wrong, so no history test can
+# tell a correct use from that one. A date exemption would pass the defect, and
+# no exemption flags every dated record in the port passages. So today's
+# occurrences are counted per file in `DEV_VERSION_AFTER_BASELINE_FILE` and the
+# count may only fall: lint fails on a file over its count, on one under it
+# (lower the line), and on a line for a file that no longer has any.
+#
+# WHAT IT DOES NOT SEE: a new occurrence added in the same change that removes
+# an old one from the same file, which leaves the count unchanged; the phrase
+# in double quotes, fenced code, a generated block, an amended or corrected
+# bracket, or a file whose name carries a date; and anything outside
+# `knowledge/`, `AGENTS.md` and `HUB.md`.
+#
+# RETIRES WHEN: the baseline is empty. The file and its exemption go then, and
+# the phrase stays refused.
+
+DEV_VERSION_AFTER_BASELINE_FILE = "scripts/hub-dev-version-after-baseline.txt"
+DEV_VERSION_AFTER_RE = re.compile(
+    r"development" + _MC_SPACE + r"version" + _MC_SPACE + r"after" + _MC_SPACE
+    + r"[*_`]*v?\d+\.\d+(?:\.\d+)?\b",
+    re.IGNORECASE,
+)
+_BASELINE_COUNT_LINE_RE = re.compile(r"^(?P<path>\S+)[ \t]+(?P<count>\d+)$")
+
+
+def read_dev_version_after_baseline(root: Path) -> tuple[dict | None, list[Problem]]:
+    """Return ({path: (count, line)}, problems) from the per-file count baseline.
+
+    None when the file is missing or a line is malformed, because a count that
+    cannot be read allows nothing reliably.
+    """
+    path = root / DEV_VERSION_AFTER_BASELINE_FILE
+    if not path.is_file():
+        return None, [Problem(
+            DEV_VERSION_AFTER_BASELINE_FILE, 0, "dev-version-after-baseline-unreadable",
+            "the file is missing, so lint cannot tell which occurrences of \"the "
+            "development version after <version>\" predate the rule. Restore it; there "
+            "is deliberately no default",
+        )]
+    listed: dict[str, tuple[int, int]] = {}
+    problems: list[Problem] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        match = _BASELINE_COUNT_LINE_RE.match(text)
+        if not match:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-unreadable",
+                f"{text!r} is not `<path> <count>`; each line that is neither blank nor a "
+                "`#` comment is one file and its count",
+            ))
+            continue
+        if match.group("path") in listed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{match.group('path')} is listed again (first at line "
+                f"{listed[match.group('path')][1]}); keep one line",
+            ))
+            continue
+        listed[match.group("path")] = (int(match.group("count")), number)
+    if any(p.rule == "dev-version-after-baseline-unreadable" for p in problems):
+        return None, problems
+    return listed, problems
+
+
+def validate_dev_version_after(root: Path) -> list[Problem]:
+    """Refuse a new "development version after <version>"; see the comment above."""
+    listed, problems = read_dev_version_after_baseline(root)
+    if listed is None:
+        return problems
+    found: dict[str, list[int]] = {}
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        lines = [prose.count("\n", 0, m.start()) + 1 for m in DEV_VERSION_AFTER_RE.finditer(prose)]
+        if lines:
+            found[relative(path, root)] = lines
+    advice = (
+        "names a change's release by the version before it, which is wrong as soon as "
+        "a release ships without the change (0.6.2 did, 2026-12-12). Name the change "
+        "by its item id and leave its release to NEWS.md's development heading"
+    )
+    for display, lines in sorted(found.items()):
+        allowed = listed.get(display, (0, 0))[0]
+        if allowed == 0:
+            for line in lines:
+                problems.append(Problem(
+                    display, line, "dev-version-after-in-prose",
+                    f"\"the development version after <version>\" {advice}",
+                ))
+        elif len(lines) > allowed:
+            problems.append(Problem(
+                display, 0, "dev-version-after-in-prose",
+                f"\"the development version after <version>\" occurs {len(lines)} times "
+                f"(lines {', '.join(str(n) for n in lines)}) and "
+                f"{DEV_VERSION_AFTER_BASELINE_FILE} allows the {allowed} that predate "
+                f"the rule. The new one {advice}",
+            ))
+    for display, (allowed, number) in sorted(listed.items()):
+        have = len(found.get(display, []))
+        if have < allowed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{display} is listed with {allowed} but has {have}; "
+                + ("delete the line" if have == 0 else f"lower it to {have}")
+                + ", so the count only falls",
+            ))
+    return problems
+
 
 def find_prose_files(root: Path, roots: tuple[str, ...]) -> list[Path]:
     found: list[Path] = []
@@ -2405,6 +3247,8 @@ def render_text(
 
     def substitute(match: re.Match) -> str:
         name = match.group("name")
+        if name in EXTERNAL_BLOCKS:
+            return match.group(0)
         body_lines = [DO_NOT_EDIT, ""] + render_block(name, items, baseline, source, root)
         body = newline + newline.join(body_lines) + newline
         if body != match.group("body"):
@@ -2430,6 +3274,12 @@ def command_lint(args, root: Path, queue_dir: Path, out) -> int:
         + validate_solo(root)
         + validate_workpads(root, items)
         + validate_port_records(root, items)
+        + validate_queue_facts_in_prose(root, items)
+        + validate_port_pair_presence(root, items)
+        + validate_member_count_in_prose(root)
+        + validate_sdp_pin_in_prose(root)
+        + validate_dev_version_after(root)
+        + validate_retires_when_length(root, items)
     )
 
     baseline: int | None = None
@@ -2545,11 +3395,19 @@ def command_check(args, root: Path, queue_dir: Path, out) -> int:
                     f"DRIFT: {display} block `hub:generated:{name}` no longer matches the "
                     f"hub queue.\n"
                     f"       Fix it with: {RENDER_COMMAND}\n"
-                    f"       Do not edit the block by hand; the queue file under "
-                    f"queue/items/ is the source.",
+                    f"       Do not edit the block by hand; {block_source(name)} "
+                    f"is the source.",
                     file=out,
                 )
                 drift += 1
+        for name in sorted({m.group("name") for m in BLOCK_RE.finditer(text)} & set(EXTERNAL_BLOCKS)):
+            owner, workflow = EXTERNAL_BLOCKS[name]
+            print(
+                f"NOT CHECKED HERE: {display} block `hub:generated:{name}` is rendered and "
+                f"checked by `python3 {owner} check`, which needs a sibling checkout; "
+                f"{workflow} runs it.",
+                file=out,
+            )
     if missing:
         print(
             f"\n{missing} configured block(s) missing from their target file(s).",

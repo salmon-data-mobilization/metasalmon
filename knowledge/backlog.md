@@ -58,7 +58,10 @@ written, and where it differs from the item file, the item file is right.
   package now reaches strict validation entirely from R; **#60 narrowed** the
   same day (its accessor clause closed, every other clause stands, so it stays
   open above); **#118** filed and fixed the same day. Open only in
-  part: **#76** (its crosswalk-retarget half), **#79** (four of its six
+  part: **#76** (ruled 2026-10-23 as [Q73](questions.md): both method
+  branches stay in gcdfo; the gcdfo change is
+  [dfo-salmon-ontology #89](https://github.com/dfo-pacific-science/dfo-salmon-ontology/pull/89),
+  awaiting its collaborator's review), **#79** (four of its six
   findings shipped with S11 slice 2; the KNB-vignette split and the export
   coverage count remain), and
   **#99** (this repo's dictionary is fixed; metasalmonpy and smn-data-pkg
@@ -686,13 +689,16 @@ Correctness-neutral today; drift risks. Cross-referenced to plan refactors R1–
   it was not required for the R3/R4 behavioral work.
 
 ### 23. Multi-table recursion forwards the un-widened shortlist  → R2/R5
-- **Status:** confirmed (latent). `R/dictionary-helpers.R:136` passes
-  `semantic_max_per_role`, not `semantic_seed_max_per_role`. Harmless today (children
-  force `seed_semantics = FALSE`) but a trap if seeding ever moves into the recursion.
-- **Implementation status:** open latent. R5 moved resource-dictionary inference
-  behind `.ms_infer_resource_dictionary()` but preserved child calls with
-  `seed_semantics = FALSE`; if semantic seeding later moves into child recursion,
-  this needs to be revisited.
+- **Historical observation:** the child call forwarded the original
+  `semantic_max_per_role` rather than the effective widened shortlist. The old
+  report called that computed value `semantic_seed_max_per_role`, an argument
+  that did not exist. Children force `seed_semantics = FALSE`, so the discrepancy
+  was latent and did not change output.
+- **Landing evidence, 2026-10-02 UTC:** [PR228](https://github.com/salmon-data-mobilization/metasalmon/pull/228)
+  merged as `dc11b0f6`, forwarding `llm_review$semantic_max_per_role` at
+  `R/dictionary-helpers.R:154`. The temporary child spy reproduced the original
+  cap difference; the durable test pins one top-level seeding pass. Child
+  seeding remains disabled, and no Python behavior port is owed.
 
 ### 24. Decomposition mode disables batching for the whole group
 - **Status:** by-design (perf note). `any(record$decomposition_mode)` at
@@ -1225,6 +1231,12 @@ a focused non-network regression test, since a network-only reproduction cannot
 be re-run in CI. Sequenced under S5; `notes/evidence/theme-a/` is the CI/test-wired
 evidence directory this feeds.
 
+**Superseded 2026-10-01 by B-328 (S16 step 2).** The live, capture and cohort
+gate paths were removed from the Theme A harness while offline replay and its
+oracles remain. The measurements above describe the former path; no three-run
+capture occurred and the HTTP 401 was not diagnosed. `queue/items/B-80.yaml`
+holds the current retirement state.
+
 **#63 The 0.1.8 extension normalizers shipped with locale-dependent ordering.**
 `.ms_sdp_methods_normalize()` and the two
 `.ms_sdp_observation_normalize_*()` functions produce the canonical row order
@@ -1300,8 +1312,9 @@ message. Their shared shape is the reusable finding: **a feature that writes a
 record and never reads it back has not been round-tripped, and no test that
 only writes will say so.**
 
-*Retires when:* it already has. What is still open in stream S5 is #58 and #59,
-which share no code with this.
+*Retires when:* it already has. The condition-class work in #58 and the
+configuration and global-state work in #59 are separate from this review-flow
+fix.
 
 ### Open — retrieval
 
@@ -1370,7 +1383,9 @@ behaviour is owed there, including preserving provenance when packet ingestion
 refreshes an undecided shortlist. Its implementation follows the S16 packet
 port (B-327), whose active Python branches already edit these paths. This is
 ordinary port debt, recorded in the release index and parity port section;
-no deliberate deviation is introduced.
+no deliberate deviation is introduced. B-426 landed as metasalmonpy pull
+request #110 (`24057c2`, 2026-10-10), with twins of both regressions; the two
+unregistered differences that port found are **B-436** and **B-437**.
 
 *Retires when:* a crosswalk-filled code slot appears in `review_semantics()`
 with its alternatives, or the decision is recorded that crosswalk prefills are
@@ -1379,23 +1394,24 @@ authoritative and deliberately not reviewable.
 ### Correctness and conformance debt
 
 **Mixed state; read each item's first line, not this heading.** Open: **#86**,
-**#87**, **#82**, **#83**, **#111**, **#113**. Fixed but unreleased in gcdfo:
+**#87**, **#82**, **#83**, **#111**. Fixed but unreleased in gcdfo:
 **#81**, **#84**. Superseded: **#75**. They stay interleaved because the
 resolved ones carry reasoning the open ones refer back to; the top-of-file
 snapshot is the index.
 
 **#113 One shared package-ownership sentinel, replacing the two per-language
-ones. RULED; the metasalmon half is implemented (queue B-113) and the
-metasalmonpy half is not (queue B-127).** A package directory written by metasalmon
-and then rewritten by metasalmonpy ends up holding **both**
+ones. RULED; the metasalmon implementation (queue B-113) and metasalmonpy
+implementation (queue B-127, Python PR #65, `3ebb3cf`) have landed.** In the
+original measured state, a package directory written by metasalmon and then
+rewritten by metasalmonpy ended up holding **both**
 `.metasalmon-package` (content `metasalmon-owned\n`) and `.metasalmonpy-package`
 (`metasalmonpy-owned\n`), because each writer's managed-path inventory —
-`.ms_package_managed_paths()` in R, `_package_managed_paths()` in Python — names
-only its own, so neither ever removes the other's. Measured 2026-08-22 during
+`.ms_package_managed_paths()` in R, `_package_managed_paths()` in Python — named
+only its own, so neither ever removed the other's. Measured 2026-08-22 during
 S10 chunk H, on a package that came out byte-identical on all six shared files
-and differed **only** in the sentinel. Harm is low — a stray dot-file — but it is
-undeclared package content that a hand-made ZIP carries, and the count grows with
-every cross-implementation rewrite. Registered as
+and differed **only** in the sentinel. Harm was low — a stray dot-file — but it
+was undeclared package content that a hand-made ZIP carried, and the count grew
+with every cross-implementation rewrite. Registered as
 [parity-deviations](parity-deviations.md) row **51** and its `PARITY.md` twin;
 the file was renamed with the package on 2026-08-13, exactly the class of change
 that looks cosmetic and is not.
@@ -1414,12 +1430,16 @@ implementer would reach for: **do not** make each writer remove the other's file
 whole stream removing, and it makes a third implementation a two-repository
 change.
 
-**What is left to do, and neither half is decided by the ruling:** pick the name
-(`.sdp-package` was the illustration in Q14, not a decision) and its content
-line, then land it in both repositories — R's `.ms_package_managed_paths()` and
-its writer, Python's `_package_managed_paths()` and its writer, plus whatever
-each side's ownership test reads. Both sides already fall back to the SDP-CSV
-check, so no package is refused during the change. *Retires when:* both
+**What remained after Q14, and what is now landed:** Q14 did not choose the
+filename or content line; `.sdp-package` was its illustration. B-113 chose
+`.sdp-package` holding exactly `sdp-owned\n`, ten ASCII bytes ending in one LF,
+and landed the R writer, managed-path and ownership helpers. Python B-127 then
+landed the same literal name and bytes in PR #65 (`3ebb3cf`, 2026-10-06), with
+its writer, managed-path and ownership helpers aligned. Neither implementation
+writes a per-language sentinel. Both retain the ordinary SDP-CSV fallback and
+recognise a package carrying only the shared sentinel. Old per-language files
+are left untouched: neither writer removes the other's file, and Q14 requires
+no read-both transition or migration. *Retires when:* both
 implementations write and recognise the one name, neither writes a per-language
 sentinel, and parity row 51 records the convergence in both registers.
 
@@ -1991,7 +2011,7 @@ the way the SDP spec asks.
 **metasalmonpy emits seven keys too, but not the same seven** — corrected
 2026-08-21. Python's descriptor projection (`package_io.py:680-686`,
 `:910-917`) ends in **`method_iri`** where R ends in
-`statistical_modifier_iri`, because it still vendors sdp-0.2.0, whose
+`statistical_modifier_iri`, because it still vendored sdp-0.2.0, whose
 dictionary had a `method_iri` slot that sdp-0.3.0 deleted (see #75). So the
 conclusion "not a parity divergence" survives — both mirrors fail this
 validator, and no R↔Python comparison would surface it — but the premise
@@ -2277,7 +2297,13 @@ observational unit — which is why #77 was sequenced ahead of the method work i
 roadmap S8.
 
 **#76 SMN and gcdfo model methods in different styles — DECIDED 2026-08-13,
-smn side implemented.** Brett ordered methods-as-SKOS ("migrate SMN methods
+smn side implemented.** **Ruled again 2026-10-23 ([Q73](questions.md)): both method
+branches stay in gcdfo, gcdfo declares its own `gcdfo:EnumerationMethod`
+(`skos:exactMatch smn:EnumerationMethod`) and types `:EstimateMethod`
+`sosa:Procedure`; the crosswalk row "Based on Angling Catch" stays
+`gcdfo:EnumerationMethod`. The open half described below is closed by
+[dfo-salmon-ontology #89](https://github.com/dfo-pacific-science/dfo-salmon-ontology/pull/89),
+not by a crosswalk retarget.** Brett ordered methods-as-SKOS ("migrate SMN methods
 from OWL classes to SKOS concepts"); smn PR #22 migrated the six method
 classes to `smn:MethodScheme` concepts (IRIs unchanged, instance-typed
 `sosa:Procedure`), resolving the cross-repo pun.
@@ -3275,6 +3301,12 @@ failing the job, or fails with a message that names it as an infrastructure
 failure rather than a check failure; demonstrated against a simulated download
 failure.
 
+*Landed 2026-10-01:* metasalmon pull request #218, merge `a6baf94`, adds the
+bounded CI `pak` installer and six offline bootstrap checks. It verifies that
+the namespace is loadable before calling an attempt successful and names
+exhaustion as infrastructure failure. Current-head CI and the completed
+reviews passed; merged under Brett's delegated routine-merge authorization.
+
 ***`B-156` was reassigned to `Q50` on 2026-09-16 and the `B-156` id is retired
 unused.*** The Frictionless `profile`-versus-`$schema` finding is a question and
 its entry is in [`questions.md`](questions.md) as
@@ -3525,6 +3557,10 @@ for anyone matching on message text, so it wants a major bump.
 `.onLoad` defaults, and no help topic. `.search_bioportal()` permanently writes a
 flag into the user's `options()`; `.ms_chat_new_session_id()` calls `sample()` and
 advances the user's RNG stream. Both are CRAN-policy violations.
+
+**Landed 2026-10-01:** metasalmon PR #243 (`d0339c0`) added the configuration
+registry and help topic, filled only missing concrete defaults, and moved warning
+bookkeeping and session-ID generation off the caller's options and RNG state.
 
 **#60 Example and API-surface gaps.** 22 of 30 documented topics wrap their entire
 example in `\dontrun{}`, including examples that run offline in under a second,
@@ -5690,8 +5726,7 @@ that `B-236` cuts, which contains `f86d9b4` and is the ref the remote pin names,
 so the vendored and remote bundles cannot differ (their queue cards are the
 authority on the ref), and adding the test that was actually missing: a
 comparison of a written package's temporal fields to the profile's own
-pattern, with a four-digit-year fixture. Nothing on
-either side does that, which is why this went unseen, so re-vendoring without the
+pattern, with a four-digit-year fixture. Neither side did that when the defect was recorded, which is why this went unseen, so re-vendoring without the
 comparison would leave the hole it came through. `B-199` was filed depending on `B-145`, and
 the reason is durable whatever the field says later: the instant the Python
 descriptor writes is `B-145`'s output, so widening the pattern does not by itself
@@ -6685,6 +6720,10 @@ its reach (`tests/testthat/test-llm-chat-request.R:35-39`). The B-3 run also fou
 belongs to `B-31`, which owns the engine's request contract, and is not filed
 separately.
 
+**Superseded 2026-10-01 by B-328.** The benchmark's live request builder was
+deleted with the live mode. Its proposed shared-builder repair was not made;
+`queue/items/B-226.yaml` holds the current retirement state.
+
 **From `B-191`'s run** (metasalmonpy, measured on `main` `3f8349a` and on the
 run's local fix `8476b8e`, Python 3.11.15 with pandas 3.0.6).
 
@@ -6732,6 +6771,24 @@ attempt endpoint keeps each attempt's conclusion. The three are flakes already
 filed: 337 is pull request 112's, the one `B-132` records; 360 is run
 34912254547, `B-155`'s pak install failure; and 449 is pull request 137's
 DataONE 503, `B-197`'s.
+
+**Instrument (2026-09-30; reach check added 2026-10-02):**
+`python3 scripts/ci-attempt-history.py --control-run-id 35105540412` reads the
+workflow-run pages returned by the API, discovers reruns, and reads every one
+of their per-attempt endpoints. The supplied ID is the independently observed
+run 449 (failure, then success); it checks that this known rerun was actually
+reached and does not filter or determine the counts. A missing or changed
+control stops JSON output until another known failed-then-successful rerun is
+supplied. Its JSON names each count's unit: run failures from the listing,
+failed attempts, rerun *runs*, and successful reruns hiding prior failed attempts.
+Single-attempt runs use their sole conclusion from the listing; no log download
+is needed. On the measured 902-run listing, 32 run-level failures become 35
+failed attempts: runs 337, 360 and 449 each retain `failure` then `success`,
+while 215 retains `cancelled` then `success`. These are observed counts of
+returned metadata, not an atomic snapshot, a guarantee that every API page was
+returned, or a count of deleted history.
+The source endpoints and offline/live verification are in
+`../.hub/workpads/B-229.md`.
 
 **From the 2026-09-23 rulings.**
 
@@ -7255,6 +7312,20 @@ schema.
 *Why this severity:* the output carries a column its schema does not declare,
 but only a schema other than the shipped one reaches it.
 
+**Correction, 2026-09-30 (B-252):** the Python observations above were real,
+but the source-only conclusion about R was wrong. Executing both sides at R
+`3364b975` and Python `e81cacd` shows that inferred `update_frequency` and
+`constraint_iri` are preserved in both packages even when the selected schema
+omits them. R also re-adds the latter in dictionary validation. The actual
+discrepancy is a direct writer given dataset/table/codes input lacking
+`update_frequency`, `method_iri` or `vocabulary_iri`: R keeps it absent and
+Python adds it. R table inference also omits an unselected `method_iri`, where
+Python synthesizes it. [Python pull request 82](https://github.com/salmon-data-mobilization/metasalmonpy/pull/82)
+corrects these measured paths without deleting existing caller extras or
+changing public reader/validator contracts. Paired runnable probes, complete
+headers and the default-byte baseline are retained in that work's tests and
+workpad. Its publication is not evidence of landing.
+
 **From the B-141 run** (metasalmon pull request 167).
 
 **`B-253`: two contributor-only Markdown pages that nothing ignores.** The
@@ -7777,6 +7848,21 @@ hand, and nothing runs. But R writes the closure to a path taken from a tag's
 text, and metasalmonpy writes it to the default paths while the sidecar declares
 others, and neither says so.
 
+**B-429 — an undefined-handle follow-up to the merged Python closure fix.**
+Measured 2026-10-02 UTC on metasalmonpy main `feb724a`: for
+`path: !e!foo value`, PyYAML 6.0.3 raises a `ParserError` with context
+`while parsing a node` and a native undefined-tag-handle problem before it
+yields the tagged node event. `_first_unsupported_sidecar_tag()` catches that
+error and returns `None`, leaving the default-path fallback in place. The
+ordinary malformed `broken: [` case has a different native problem; known
+`!!str`, bare `!`, and quoted tag text are controls. The actual Claude review
+of R PR258 at `cada9b6` found the mismatch after Python PR93 had merged:
+[finding and reproduction](https://github.com/salmon-data-mobilization/metasalmon/pull/258#discussion_r4161721899).
+R already refuses the undefined handle. This is an owed completion of Q-62's
+existing refusal ruling, recorded as a new item for a post-merge finding;
+neither a new numbered deviation nor a change to the unrelated malformed
+fallback is justified. The queue item owns its retirement condition.
+
 **`B-342` to `B-345`: the `REVIEW:` marker (call (f)).** The detectors, read on
 both trees:
 
@@ -7853,6 +7939,14 @@ publication gate and it passes text that is not an IRI in an IRI field. `B-344`
 and `B-345`, because a spelling a detector misses is most often hand-typed, and
 today each package disagrees with itself about some spellings.
 
+**IRI-shape halves landed — 2026-10-01, B-342/B-343.** metasalmon PR **#257**
+merged as `c09a76bc7a0469d0d69025f940b7a3c4e86cdd00`; metasalmonpy PR **#92**
+merged as `feb724a2809a808c32ffad1ba0e5844b389c6012`. The existing Q63 shape
+checks are implemented in both packages, including the supported semicolon
+constraint lists. Valid review findings were reproduced, fixed and resolved;
+current required CI and last requested Codex reviews completed. Actual Claude
+execution on the R PR completed with only nits. No new parity row was added.
+
 **`B-276`, `B-277`, `B-346` and `B-347`: a `codes.csv` row with no code value
 (calls (g) and (j)).**
 
@@ -7892,6 +7986,15 @@ today each package disagrees with itself about some spellings.
 turns every value of its column into a missing value. Since `B-55` and `B-241`
 the user is told, but the output is still empty.
 
+*Landed receipt, 2026-10-01:* `B-346` landed in metasalmon
+[pull request 256](https://github.com/salmon-data-mobilization/metasalmon/pull/256)
+as `678026f`; `B-347` landed in metasalmonpy
+[pull request 89](https://github.com/salmon-data-mobilization/metasalmonpy/pull/89)
+as `aa929c9`. A same-table, same-column vocabulary row now skips the codes
+warning and label/factor step in both packages, including an omitted optional
+`code_value` column. Declared type coercion and ordinary code-list checks remain.
+The semantic-target work in `B-276` and `B-277` is a separate part of the ruling.
+
 **`B-348`: float years (call (h)).** Measured: `pandas.read_csv()` on
 `BY,n / 2001,1 / ,2 / 2003,3` gives `BY` as `float64`, which
 `_values_look_yearish()` reads as not year-shaped and `infer_column_role()`
@@ -7905,6 +8008,15 @@ numeric dtype (read, not run).
 *Why this severity:* pandas reads any integer column with a blank cell as
 `float64`, so a year column with a missing value is typed differently by the two
 packages on each one's documented path.
+
+**Landed — 2026-10-01, B-348.** metasalmonpy PR **#86** merged as
+`0021ade7c7d95d8af57297252fe72457af6f6e79`. `_values_look_yearish()` now
+renders a non-missing whole-number float as its integer spelling for this
+predicate only; the CSV-with-blank-cell regression was shown RED before the
+fix, and fractional/text controls still reject year shape. Current-head CI
+passed both dependency suites, bare pytest and R parity. R already supplies
+this behavior and does not change. This is the port of Brett's ruling, with
+no new numbered deviation; its workpad is in metasalmonpy.
 
 **`B-349`: date columns (call (i)).** Measured, with three ISO dates:
 
@@ -7933,6 +8045,14 @@ moves. This ruling moves metasalmonpy only, so no R item was filed.
 *Why this severity:* on the documented Python path, `pandas.read_csv()` then
 `create_sdp()`, every date column arrives as text, so every one without a time
 word is typed differently from R, and every one gets `value_type` `string`.
+
+*Landed 2026-10-01:* metasalmonpy pull request #90, merge `7ad6139`, shares the
+readr date-text guess between role and value-type inference while retaining
+the seeder wrapper. Focused, minimum-supported, core, extras and current-head
+CI checks passed. The completed review's in-memory asymmetry finding was
+answered with the explicit ruling and the anticipated input boundary above;
+no R change or numbered register row was introduced. Merged under Brett's
+delegated routine-merge authorization; its workpad lives in metasalmonpy.
 
 **`B-350` and `B-351`: canonical SSSOM/TSV (call (k)).** The specification's
 *Canonical SSSOM/TSV format* section, read from `src/docs/spec-formats-tsv.md` in
@@ -7987,6 +8107,14 @@ items.
 *Why this severity:* the profile has no use for a tag, and nothing runs, but
 each reader returns a different value for the same line.
 
+**Both halves landed — 2026-10-01, B-352/B-353.** metasalmon PR **#255**
+merged as `13460ed0484b10082b89c4dec33820d70386ddac`; metasalmonpy PR **#88**
+merged as `7a2305bdc86ac53271f310c9845f16f922dae8b5`. Tagged metadata is refused
+without evaluation; quoted bang text remains text. Public RED controls and
+frozen-source verification precede both merges; current required CI and the
+last requested Codex reviews completed, with verified Claude nits-only
+execution on the R PR. This is the existing Q62 ruling, with no new parity row.
+
 **`B-354` and `B-355`: an instant in EML coverage (call (m)).** The B-162 run
 measured it in R (`.hub/workpads/B-162.md` on `main`, on `372ef07` under R
 4.3.3): for a package whose `temporal_start` is `2024-01-01T00:00:00Z`,
@@ -8003,6 +8131,17 @@ unpadded year is not the ruled form and stays `B-161`'s.
 
 *Why this severity:* the profile admits an instant, and R's own writer produces
 one from a typed `POSIXct`, so a valid package cannot be published as EML.
+
+**Both halves landed — 2026-10-01, B-354/B-355.** metasalmon PR **#253**
+merged as `05f0bf18d8753b2a7d1d27881f2f12f971f89ed3`; metasalmonpy PR
+**#87** merged as `6d0a45e6e3421e2a537a2ee0225b1bcb46ba05b9`. Both public
+writers now split the one persisted whole-second UTC profile instant into
+`calendarDate` and `time`, preserving the exact text on rejoin. Public EML
+schema regressions were shown RED first, then pass for instant/instant and
+both mixed date/instant directions; off-profile controls remain intact.
+Both merge heads passed every applicable required CI gate and completed
+Codex review; R's actual Claude review finished with only nits. These are
+ports of Brett's existing ruling, with no numbered parity deviation.
 
 **Call (n): no item.** The S13 card now records the two argument changes as
 changes the Fraser Recruits recipe makes, and points at
@@ -8392,6 +8531,15 @@ workpad records.
 *Why this severity:* the rule it would enforce was broken three times before it
 was written down, and one debt is recorded in one place today.
 
+*Landed, 2026-10-01:* B-396's presence check and regression tests merged in
+metasalmon pull request 238 as `670c45ca`. The check compares the same port
+passages as the existing completion rule, records B-179's directional
+exemption with its retirement condition, and distinguishes citations from
+mirror debt. The integrated offline queue suite passed 166 tests; queue lint
+passed with 318 items and retirement-debt baseline zero. Actual Claude review
+completed with only minor nits and all required CI passed. The measurement
+above remains the historical evidence that opened this item.
+
 **From B-201's hand-back** (metasalmonpy pull request 59, merged as `380a7a4`).
 
 **`B-395`: the comparison runs only in metasalmonpy.** metasalmonpy's
@@ -8600,7 +8748,7 @@ says was intended.
 measured by this filing on 2026-09-25, on metasalmon `main` at `41146fc` and
 metasalmonpy `main` at `ba1b54a`. Every stubbed run was repeated at each
 package's `v0.5.0` tag, metasalmon `af84689` and metasalmonpy `67fb486`, with
-the same results, except the plain stale-copy run in the `Q-71` entry, which
+the same results, except the plain failed-refresh fallback run in the `Q-71` entry, which
 ran on `main` only. Line numbers are `main`'s. The package runs loaded
 `git archive` exports rather than any checkout. R was 4.5.2, with httr 1.4.8
 and testthat 3.3.2, loading metasalmon through `pkgload::load_all()`. Python was
@@ -8698,7 +8846,8 @@ apart from the package rename in `91d993a`.
   in the cache directory as an earlier session would leave it: the call
   completed normally and returned that copy. The only signal was an
   `rlang_warning` reading "Failed to refresh Salmon ontology; using cached copy
-  at …", and nothing on the returned value marks it stale. metasalmonpy raises
+  at …"; the failed refresh does not establish that the cached body is stale.
+  metasalmonpy raises
   `RuntimeError` whether or not a copy is cached (`ontology_fetch.py:105-110`).
   Measured with `requests.get` stubbed the same way and a copy in the cache
   directory, it raised and left the copy on disk. R's documentation says nothing
@@ -8715,9 +8864,17 @@ apart from the package rename in `91d993a`.
   `fetch_salmon_ontology()`. Read as a statement about this function, the row's
   R half would be wrong, because R's fetcher does not raise when a copy is
   cached. R's own index fetchers do call it, with caches under `tempdir()`, so
-  there the stale path can only return a copy fetched earlier in the same R
-  session, when an index is rebuilt with `refresh = TRUE`; that was read and
-  not run.
+  there the failed-refresh fallback can only return a copy fetched earlier in
+  the same R session, when an index is rebuilt with `refresh = TRUE`; that was
+  read and not run.
+
+  **Ruling clarification, 2026-10-03:** Brett requires a warning and continued
+  use when the cached body matches the requested ontology and refresh fails;
+  unrelated, mismatching or otherwise known-stale bodies must not be used. The
+  2026-09-25 measurements above describe the earlier implementation, not proof
+  that every body it could not refresh was stale. PR209/211's later reading of
+  the 2026-09-26 quote as an unconditional failed-refresh error is superseded.
+  The exact ruling is in the Q71 Answered entry in [questions.md](questions.md).
 - *The default fallback is used whatever `url` a caller passes* (`B-333`,
   `B-334`). In both packages the default `fallback_urls` belongs to the default
   ontology, and it is tried after any `url` the caller names. Measured with the
@@ -8761,7 +8918,7 @@ apart from the package rename in `91d993a`.
   way in both, with a stub that answers `304` to any validator: a call whose
   `url` failed and whose fallback answered stored the fallback's ETag, the next
   call sent it to the `url` in `If-None-Match`, and the `url`'s `304` then
-  returned the fallback's body as the `url`'s. In R the stale-copy path above
+  returned the fallback's body as the `url`'s. In R the failed-refresh path above
   also serves the one file for any `url`: with gcdfo cached there, a call for
   the default smn, with every request failing, returned the gcdfo body under
   the warning "Failed to refresh Salmon ontology; using cached copy".
@@ -8833,5 +8990,237 @@ Found while four metasalmonpy convergence items were built for S16 step 1 (B-360
 - **B-380 — the retry-query identifier pattern (metasalmon `R/llm-semantic-helpers.R:1256` on `main`).** `.ms_llm_query_looks_like_identifier()` matches `^[A-Za-z][A-Za-z0-9._+-]*:[^\\s]+$` with R's default TRE engine. There a backslash inside a bracket expression is literal, so the class means neither a backslash nor `s`. Measured: `smn:species` FALSE, `abc:s` FALSE, `abc:S` TRUE, `abc:d e` TRUE, `gcdfo_v2:X` TRUE. With `[^[:space:]]`, or with `perl = TRUE`, the first two read TRUE and `abc:d e` reads FALSE. The B-362 run found it first, and ported the quirk to metasalmonpy on purpose so that both packages give one verdict until R is fixed. That is why B-381 exists.
 - **B-382 — metasalmonpy's first pass (found by the B-363 run).** Its pass-1 retrieval deduplicates on `(source, iri)` where R deduplicates by candidate identity, fills a missing score with 0 where R keeps it missing and sorts it last, and caps at `max_per_role` as given where R floors the cap at 1. B-363 had to leave pass 1 unchanged, so its `pass_one` branch keeps today's rule and names this retirement. Pass 2 already takes R's rule.
 - **B-383 — R Markdown and Quarto context files (metasalmon `R/llm-semantic-helpers.R:554`).** `.ms_context_text_from_rmarkdown()` reads with `readLines(encoding = "UTF-8")` and applies no fallback. A file whose bytes are cp1252 (`Caf\xe9 count`) then fails at `nchar()` with `invalid multibyte string, element 1`. metasalmonpy after B-364 decodes the same file through UTF-8, then cp1252, then latin-1. Found by the B-364 run.
+  **Landed — 2026-10-01, B-383.** metasalmon PR **#252** merged as
+  `461f1f3cea49aef2d5a6f3e3975a66b83da8f36f`. The reader now uses the existing
+  UTF-8/cp1252/latin-1 decoder before trimming front matter/fences. The public
+  packet regression failed before the fix; current-head CI passed. Python
+  already uses the decoder, so no port or numbered deviation is owed. The
+  surviving deterministic packet path is the scope of this fix.
 - **B-384 — the validator's phrase anchor (metasalmon `R/semantic-bundle-validators.R:607-645`).** `.ms_semantic_validator_chunk_has_anchor()` extracts the leading token with `sub("^\\s*([a-zA-Z0-9][a-zA-Z0-9_-]*).*$", "\\1", x, perl = TRUE)` and no dot-all flag. On a chunk with a newline the pattern cannot reach the end of the text, so `sub()` returns the whole chunk. The underscore-or-hyphen guard that follows then rejects the anchor **when any later line contains `_` or `-`**. Measured: `Spawner count by visual survey` gives `Spawner`; the same text plus a second line holding `table_2` gives the whole chunk and fails; adding `(?s)` gives `Spawner` again. **It does not fail every multi-line chunk.** `Catch count was observed.` followed by `Protocol.` has no `_` or `-` anywhere, and it still anchors on its normalised text (the second Codex review of metasalmon #196). The B-360 run found it, and copied the quirk to metasalmonpy on purpose as `multiline_chunk_phrase_anchor_quirk`. That is why B-385 exists.
 - **B-386 — metasalmonpy's HTML reader.** `_TextExtractor` in `llm_review.py` collects every text node through `handle_data()`, including `<script>`, `<style>` and `<head>` text. R's `.ms_context_text_from_html()` reads only `.//body` text that is `not(ancestor::script) and not(ancestor::style)`. Register row 62 covers library-specific extraction in general; this is the largest practical difference under it, reported by the B-364 run.
+
+### The 2026-09-26 findings from metasalmonpy pull request 72
+
+metasalmonpy pull request 72 (B-327) ported metasalmon's half of the
+review-packet contract (B-326, metasalmon pull request 194) and mirrored it
+exactly, defects included, so that the shared conformance fixtures match. It
+reported seven findings as claims; the coordinator re-ran the port's suites and
+its cross-language test before filing them. Brett said on 2026-09-26 to fix them
+now rather than leave them filed (*"yes or just fix them now"*). Each finding is
+filed under the linked items below; each implementing fix must carry its own
+failing-before test.
+
+1. **metasalmon counts the `propose_new_term` alias as a downgrade.**
+   `identical(aliases[harness_decision] %||% NA, decision)` never holds, because
+   the subset keeps its name, so the `row_errors` case records five downgrades.
+   `B-424`, mirrored in `B-425`.
+2. **A code under a measurement column loses shortlists.** It gets constraint,
+   entity and method targets that share one slot id: the in-memory exporter
+   aborts on the duplicate unit key, and the package path keeps only the first
+   role's shortlist. Both packages. `B-424` and `B-425`.
+3. **metasalmon's prune warning is skipped.**
+   `.ms_warn_pruning_recorded_decisions()` returns early when a package has no
+   `semantic_suggestions.csv`, so a `review/` record is pruned without a word.
+   `B-424`, and `B-425` if the Python side has the same early return.
+4. **The `retry_dead_ends` fixture README claims an identifier-like query that
+   never occurs.** R's bracket class reads `[^\s]` as "not a backslash and not
+   the letter s", so `smn:MeshSize` is classified as a lexical query. That is the
+   quirk `B-380` already records; it lands with `B-424`, and the README is true
+   after it or is corrected.
+5. **metasalmon's NEWS names a deprecation it never lists.** The development
+   entry says the in-package model call "is deprecated below" and has no bullet
+   for it. `B-424`.
+6. **The two `find_terms()` treat a given source list differently.** metasalmonpy
+   trims, lower-cases and de-duplicates it; metasalmon passes it as given, so a
+   source named in capitals is searched in one and not the other. Pull request
+   72 registers the difference in `PARITY.md` row 65 (g) only where it reaches a
+   packet. `B-421` converges metasalmon on metasalmonpy, the coordinator's
+   direction rather than a ruling.
+7. **A metasalmonpy review record cannot be concatenated with another.** It
+   carries its findings as a DataFrame in `attrs`, and `pd.concat()` compares
+   the inputs' `attrs`, the hazard `B-370` fixed in the retriever. `B-425`.
+
+### B-430 — bounded docs updates need a full site build and unrelated-file cleanup
+
+**Spot-verified, 2026-10-04.** `scripts/build-pkgdown.R` accepts a full build or
+`--news-only`; article and reference targets are rejected as unknown arguments.
+The full branch calls `pkgdown::build_site(lazy = FALSE)`. During B-278 on
+metasalmon pull request 263, the pinned build rewrote 98 unrelated tracked
+files and added one unrelated redirect. The implementation retained ten
+affected/build-record files and restored the rest. At this observation date,
+the [published measurement and receipt](https://github.com/salmon-data-mobilization/metasalmon/blob/0f86ff3148645985e5fae6cadc903b36edc189d9/.hub/overhead/2026-09-30-workflow-improvements.md#L3006)
+are in PR 263's appended log and have not landed on main. The queue item owns
+the implementation and retirement condition.
+
+### B-431 — Python's whitespace explanation predates R's explicit supplement
+
+**Source-verified, 2026-10-05.** On metasalmonpy `29539c74`, `PARITY.md`
+row 28 and `metadata.py:20-40` describe R's classes and the constants'
+retirement through TRE alone. Metasalmon PR 230 at `d49bde1d` retains TRE's
+ASCII/POSIX component and adds the same 15 non-ASCII members already present
+in Python's `R_SPACE_CLASS`, making the shared predicate independent of the
+locale. The Python row's historical statement that **dropping** `perl=TRUE`
+made the old validator stricter is correct; R's description of the prior
+**use** of PCRE as laxer is also correct. Neither historical word should be
+flipped merely to make the prose identical. The missing factual companion
+was identified by Codex comment
+[4181044933](https://github.com/salmon-data-mobilization/metasalmon/pull/230#discussion_r4181044933).
+This records an existing behavior correction and its source, not a new
+deliberate difference. The queue item owns the bounded companion's condition.
+
+### B-432 — direct SSSOM reference parsing remains locale-dependent
+
+**Source-verified, 2026-10-05.** Metasalmon PR 230's workpad records a separate
+direct-parser path outside B-137's retirement: `R/sssom.R:512,520` still uses
+`[[:space:]]` directly, with an early reference check at lines 506–507. Public
+metadata validation and mapping-cell validation reach these paths at lines
+576 and 680. The shared predicate's explicit supplement does not change these
+expressions. Thus the NEWS entry correctly limits its claim to the shared
+validator; it does not establish locale-independent direct reference parsing.
+Claude comment
+[5988856901](https://github.com/salmon-data-mobilization/metasalmon/pull/230#issuecomment-5988856901)
+identified the absence of a queue record for this already measured residual.
+A new implementation must reproduce the public failure before repairing it;
+this source observation is not a completed public regression test. The
+separate quote-decoding/legacy-byte choice remains governed by B-350/B-351.
+
+
+## B-433 — Python row 64 factual code-row seeder correction
+
+R pull request #232 landed as `347f0d2cf28dae8b0a325b3982366abb87506470`
+from reviewed `e1443d5`. Its dictionary helper applies the already ruled readr
+date test to the code-list owner, and the bundled all-character sample test
+asserts no START_DTT/END_DTT code rows while retaining SPECIES. R row 64 records
+this move. The separate Python PARITY row 64 still describes the pre-fix R
+difference; B-310 explicitly mandates a Python PR for this factual amendment
+and excludes it from the R item's retirement condition.
+
+Record the completed code-row seeder convergence while retaining the September
+25 ruling, PR44/B-188 registration, historical `0cac6c8` measurement, row
+number, explicit factor/Categorical intent, original code bytes/order/limits
+and every unrelated row. Numeric columns held as text and other role/value-type
+inference remain outside this correction. Current Python metadata and the
+landed R helper/test blobs are the sources; no runtime or schema change follows.
+This is delegated factual registry maintenance under Brett's October 4 grant.
+
+
+## B-434 — Hub row 62's HTML description predates the Python body-selection repair
+
+The hub parity register's row62 still says metasalmonpy's HTML reader collects
+every data node, including scripts and styles. B-386/Python91 replaces this
+behavior with body text outside script/style, preserving the observed
+whole-document fallback for a head-only document with no body. Its Python
+row62 amendment retains the permanent library/parser differences. After the
+actual Python91 merge, the hub's source description must record that landed
+behavior as well; this is a factual companion under Brett's October4 grant,
+not a new extraction policy or deliberate parity decision.
+
+The unchanged native `.ms_context_text_from_html()` in
+`R/llm-semantic-helpers.R` already selects `.//body`, falls back to the
+document only when xml2 finds no body, and excludes script/style text nodes.
+Its function bytes are identical to the original B386 audit's R main8cbeef3.
+The factual amendment is limited to the two HTML parentheticals in the
+existing row62. PDF/DOCX/spreadsheet clauses, remaining parser/text/repair
+differences, ruling/history, row retirement condition and every unrelated
+numbered row remain unchanged; runtime/tests are outside this companion.
+
+B386's literal retirement belongs only to metasalmonpy and ends with
+"No metasalmon half." Its public implementation/assertion acceptance and
+Python registry wording can retire B386 after actual landing. This separate
+hub documentation correction must not silently widen that original item
+into a cross-repository claim.
+
+Python91 actually merged on2026-10-05 as `c842a6fc35858857d3387d669cea5aeb300b5a81`
+from `e41c761b`. Its original body-selection repair is landed, but B-435
+records a separately reported implicit-empty-body defect; B-386 literal
+closure and the factual twin remain pending that bounded repair's evidence.
+
+## B-435 — implicit empty HTML body leaks head-only text after B-386
+
+Codex comment
+[4184128012](https://github.com/salmon-data-mobilization/metasalmonpy/pull/91#discussion_r4184128012)
+reports valid optional-body markup
+`<html><head><title>Hidden</title></head><p><img></p></html>`: the Python
+collector sees no outside-head text and falls back to all visible text,
+emitting `Hidden`, while xml2 synthesizes an empty body and the R public
+context path skips it. Independent reproduction against the exact merged
+source is required; this intake records the actual report, not a completed
+regression test or fabricated RED checkpoint.
+
+Python91's six exact-head CI checks were green and Codex actually completed,
+but that did not mean its substantive findings were settled. The final
+premerge GraphQL check contained this unresolved thread and the root's gate
+assertion failed. The root nevertheless proceeded with the body update and
+merge at12:49:02Z, incorrectly recording zero reviews/threads in that body.
+That was an agent execution error, not a missing permission, review quota
+failure, waived safeguard or Brett-approved exception. The merged PR is
+historical and receives no post-merge write. This separately claimed repair
+and its durable receipt correct the product and record the actual failure.
+
+The next merge uses a fail-fast checked gate command: any failed validation
+stops before a public mutation, and completed review summaries are read with
+actual review threads. This preserves the existing HUB gate. A further
+review was already present here, so this is not evidence that the numerical
+review cap should change. Original checkpoints and terminal ownership remain.
+
+### B-438 — NuSEDS crosswalks miss four code values found in released NuSEDS data
+
+**Source-verified, 2026-10-23.** The PSF cleaned NuSEDS release (Carturan and
+Peacock 2026, [doi:10.5281/zenodo.19959144](https://doi.org/10.5281/zenodo.19959144),
+derived from the 2025-11-03 DFO NuSEDS extract) carries four values that the
+three crosswalks in `R/nuseds-method-crosswalk.R` do not list. A DuckDB profile
+of its 315,501 rows counted `ESTIMATE_CLASSIFICATION` `NO SURVEY` in 50 rows,
+`ESTIMATE_METHOD` `Fence Count` in 2,553 and `Aerial Survey` in 6, and the
+`ENUMERATION_METHODS` token `Net` once.
+
+Brett ruled on 2026-10-23 to add the four values, with `Fence Count` mapped to
+`gcdfo:FixedStationTally`, the concept `Fixed Site Census` already uses; a
+subject lookup finds it declared in gcdfo 0.0.9 and gcdfo `main`, in
+`EstimateMethodScheme`. The other three stay unmapped with a note each: `NO
+SURVEY` is the same absence-of-observation marker as `NO SURVEY THIS YEAR`;
+`Aerial Survey` is a field method recorded in the estimate-method column, and
+`gcdfo:AerialSurveyCount` is an enumeration method rather than an estimate
+method; and `Net` names no documented gear or procedure.
+
+The same profile met `Based on Angling Catch`, whose target
+`gcdfo:EnumerationMethod` no gcdfo release declares yet (#76). That row is out
+of scope here: Brett's later 2026-10-23 ruling on #76 keeps both method branches
+in gcdfo and has gcdfo mint `gcdfo:EnumerationMethod` as its enumeration-method
+top concept, mapped to `smn:EnumerationMethod`, so the row becomes valid as
+written.
+
+### B-439 — Port B-438's four NuSEDS crosswalk rows to metasalmonpy
+
+**Source-verified, 2026-10-23.** metasalmonpy's three crosswalks in
+`nuseds.py` lack the same four values. The port is catch-up to B-438's ruling
+under the mirror contract, not a new parity row.
+
+### B-450 and B-451 — a reviewed "not a match" (SSSOM `predicate_modifier: Not`) is not validated as SSSOM defines it
+
+**Measured 2026-12-15**, on metasalmon `origin/main` at `298774c` and metasalmonpy `origin/main` at `c62a3f8` (0.6.2), each by its own session with synthetic files. psc-salmon-vocabularies MR [!23](https://gitlab.com/pacific-salmon-commission/psc-data-systems/psc-salmon-vocabularies/-/merge_requests/23) (commit `e94d51c`) lets a released PSC mapping set record a reviewed non-match with the SSSOM column `predicate_modifier`, whose only permissible value is `Not` (`predicate_modifier_enum`, meaning `sssom:NegatedPredicate`, in `sssom_schema.yaml` at mapping-commons/sssom `667d3c5`). The column appears only when a row uses it, directly after `predicate_id`. No `Not` row is released yet, and the v0.1.0-alpha.7 mapping sets are byte-identical to their published `checksums.txt`.
+
+Positive control: both packages read, write and validate the three alpha.7 sets (`psc-to-agrovoc`, `psc-to-gcdfo` and `psc-to-smn`, 3, 19 and 9 rows), and read the MR's example file keeping `''` and `Not`. Their canonical writers put the column between `predicate_label` and `object_id`, the SSSOM slot order. A PSC file has no `predicate_label`, so its columns keep their relative order when written canonically. In R, `predicate_modifier` is in `.ms_sssom_mapping_columns` and `.ms_sssom_column_order` (`R/sssom.R`), so the column is accepted and kept.
+
+Five defects, the same in both packages:
+
+1. **No value check.** `not`, `NOT`, `Yes`, `true` and ` Not` were all accepted. The profile checks `mapping_justification`, `mapping_cardinality` and `predicate_type` against their enums, but not `predicate_modifier`. A misspelled negation is then read as a positive mapping by any consumer that tests for `Not`.
+2. **A `Not` row counts as a positive mapping.** The `sssom:NoTermFound` scope check (`.ms_sssom_validate_mappings()`, the `scope_key` test) treats every row that is not an object gap as positive. A set with `A skos:closeMatch Not B` and `A skos:exactMatch sssom:NoTermFound` (`1:0`) for the same subject and object source was refused: "cannot contain both a positive mapping and sssom:NoTermFound; the records contradict each other". They do not contradict each other. This is the one place either package's validator treats a `Not` row as a match; defect 5 is the other place, outside the validator.
+3. **`Not` on a `sssom:NoTermFound` row is accepted** and treated as a gap. The SSSOM model (`spec-model.md` at `667d3c5`, "Representing unmapped entities") says: "The meaning of the NOT predicate modifier in a mapping that refers to `sssom:NoTermFound` is unspecified."
+4. **Asserted and negated is reported as a duplicate.** A set with the same subject, predicate and object once with an empty modifier and once with `Not` was refused, which is the right outcome because the set contradicts itself, but the message says "duplicate subject/predicate/object mapping". The schema derives a mapping's identity from the subject, predicate, object and predicate modifier.
+5. **`verify_sdp_semantic_iris()` dereferences a `Not` row as a selected term.** It collects the IRIs of every manifest-bound SSSOM row (`R/semantic-iri-verification.R`, the SSSOM branch of `.ms_selected_sdp_semantic_iris()`), while from the reviewed ledger it keeps only accepted rows, and its documentation says candidate suggestions are excluded. A `Not` row is a reviewed, rejected candidate. In R, a set whose only mention of `http://aims.fao.org/aos/agrovoc/c_REJECTED` is a `Not` row, with a requester answering 404 for it, raised "Semantic IRI(s) did not dereference successfully: http://aims.fao.org/aos/agrovoc/c_REJECTED (status=404)". So a retired concept the package says it does not match fails the whole verification. metasalmonpy's reviewer measured the same in Python. Both sessions first read this as transport evidence and changed their reading on that evidence.
+
+Not defects: KNB publication and archiving validate and copy the manifest-bound files without reading rows. Neither package vendors or checksums a real PSC file: metasalmonpy's `tests/data/sssom/*/psc-to-gcdfo.sssom.tsv` is a synthetic one-row set with `mapping_set_id` `https://example.org/mappings/psc-to-gcdfo` and no `predicate_modifier` column, so it needs no change.
+
+Found beside them and filed separately rather than absorbed: the canonical writers keep an optional column that no row fills, where the SSSOM/TSV specification (`spec-formats-tsv.md` at `667d3c5`) says "There SHOULD be no empty columns. If none of the mappings in a set has a value for a given slot, that slot SHOULD be skipped", so the same mappings with and without an empty `predicate_modifier` column get different canonical SHA-256s (B-452, B-453); and `derived_from`, a `Mapping` slot in `sssom_schema.yaml` at `667d3c5`, is missing from both column allow-lists, so a file that uses it is refused (B-454, B-455). Neither profile reasons over SKOS, so `A skos:exactMatch B` beside `A skos:closeMatch Not B` is accepted; that is outside the profile and is recorded here only.
+
+Brett authorized the check, the fix, the merges and the release in chat on 2026-12-15: "Yes. you can open an MR. And I want you to check metasalmon and metasalmonpy as well in two new sessions to see if they can handle this, and then you should update them and spawn peer review sub agents at relevant checkpoints and merge and release once all looks good".
+
+### B-457 and B-458 — the full IRI of `sssom:NoTermFound` escapes every gap rule
+
+**Measured 2026-12-15** on the B-450 branch (`agent/B-450/a-23e6ed3a0285cefb` at `564d20d`), with synthetic sets whose `curie_map` declares `sssom: https://w3id.org/sssom/`, and found by the diff reviewer of B-450. Every rule in `R/sssom.R` that recognises a gap compares `subject_id` or `object_id` with the literal CURIE `sssom:NoTermFound`, and metasalmonpy's `sssom.py` does the same (`_NO_TERM_FOUND = "sssom:NoTermFound"`, confirmed by the B-451 session). The same entity written as its full IRI, `https://w3id.org/sssom/NoTermFound`, is read as an ordinary mapping target:
+
+- `A skos:exactMatch https://w3id.org/sssom/NoTermFound` with `mapping_cardinality` `1:1` is accepted as a positive mapping.
+- The same row with `1:0` is refused: "SSSOM zero-cardinality mappings must use "sssom:NoTermFound"".
+- The same row with `predicate_modifier` `Not` is accepted, although B-450 refuses `Not` on the CURIE form.
+
+The profile accepts full IRIs as `subject_id` and `object_id`, so a producer could write the gap either way. This is older than B-450 and is not about `predicate_modifier`, so it is filed rather than absorbed.

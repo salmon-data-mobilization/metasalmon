@@ -45,6 +45,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -76,7 +77,6 @@ BASE_DEFECT = [
     ("state", "ready"),
     ("claimable", "true"),
     ("repo", "metasalmon"),
-    ("stream", "S1"),
     ("severity", "P2"),
     ("blocked_by", "[]"),
     ("legacy", "'#53'"),
@@ -157,7 +157,9 @@ class QueueTestCase(unittest.TestCase):
     RED assertion then passes for the wrong reason.
 
     Every fixture also gets a retirement-debt baseline file, because the client
-    has no built-in default and refuses to guess one, and the evidence files the
+    has no built-in default and refuses to guess one, an empty `retires_when`
+    length baseline and an empty "development version after" count baseline
+    for the same reason, and the evidence files the
     base fixtures point at, because `evidence` must resolve from the repository
     root. Creating them here rather than inside `write_item` is deliberate: a
     fixture that conjured its own evidence file would make the dangling-pointer
@@ -180,6 +182,10 @@ class QueueTestCase(unittest.TestCase):
         self.queue.mkdir(parents=True)
         self.baseline_path = self.root / hub_queue.RETIREMENT_DEBT_BASELINE_FILE
         self.write_baseline(0)
+        self.length_baseline_path = self.root / hub_queue.RETIRES_WHEN_BASELINE_FILE
+        self.write_length_baseline([])
+        self.dev_version_baseline_path = self.root / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE
+        self.write_dev_version_baseline([])
         for relpath in self.BASE_EVIDENCE:
             self.write_evidence(relpath)
         self.addCleanup(self._tmp.cleanup)
@@ -190,6 +196,20 @@ class QueueTestCase(unittest.TestCase):
         self.baseline_path.parent.mkdir(parents=True, exist_ok=True)
         self.baseline_path.write_text(f"{text}\n", encoding="utf-8")
         return self.baseline_path
+
+    def write_length_baseline(self, lines) -> Path:
+        """Write the `retires_when` length baseline: a comment, then `lines`."""
+        path = self.length_baseline_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+        return path
+
+    def write_dev_version_baseline(self, lines) -> Path:
+        """Write the per-file count baseline for "development version after"."""
+        path = self.dev_version_baseline_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+        return path
 
     def write_item(self, base, filename=None, **overrides) -> Path:
         text = item_text(base, **overrides)
@@ -647,6 +667,34 @@ class TestBlockedBy(QueueTestCase):
         self.write_item(BASE_STREAM)
         self.write_item(BASE_DEFECT, id="B-90", filename="B-90.yaml", legacy="'#90'")
         self.write_item(BASE_DEFECT, blocked_by="[B-90, S-12]")
+        self.assert_accepts()
+
+
+class TestStreamReference(QueueTestCase):
+    def test_padded_stream_value_does_not_name_the_existing_stream(self):
+        # S-05 is the item id, but the stream value is S5. S05 looks plausible
+        # while naming no stream, so normalizing the reference would hide it.
+        self.write_item(BASE_STREAM, id="S-05", filename="S-05.yaml")
+        self.write_item(BASE_DEFECT, stream="S05")
+        output = self.assert_rejects("stream-missing")
+        self.assertIn("S05", output)
+        self.write_item(BASE_DEFECT, stream="S5")
+        self.assert_accepts()
+
+    def test_unknown_stream_becomes_valid_when_its_future_item_is_added(self):
+        self.write_item(BASE_DEFECT, stream="S99")
+        self.assert_rejects("stream-missing")
+        # This also proves the enumeration comes from queue items, not a fixed
+        # list of today's streams. Being done does not erase a stream's identity.
+        self.write_item(
+            BASE_STREAM, id="S-99", filename="S-99.yaml", state="done", claimable="false"
+        )
+        self.assert_accepts()
+
+    def test_stream_is_optional_and_an_empty_quoted_value_is_not_a_reference(self):
+        self.write_item(BASE_DEFECT)
+        self.assert_accepts()
+        self.write_item(BASE_DEFECT, stream="''")
         self.assert_accepts()
 
 
@@ -1114,12 +1162,13 @@ class TestNamedBlocks(QueueTestCase):
 
 
 class TestMembersCrossCheck(QueueTestCase):
-    """The queue configuration keeps a copy of the eight-row allowlist.
+    """The domain card's role table must name exactly the configured members.
 
-    Its own comment says the copy "is safe only because the render-and-check
-    guard compares the two and fails when they disagree". This is that
-    comparison, and these are its RED demonstrations. Without them the comment
-    is a claim about a guard that does not exist.
+    `members:` in the queue configuration is the single source of the member
+    list (2026-11-24); the card renders it and keeps a hand-written role table,
+    the one hand-written list of members left. This comparison is what keeps
+    that table from becoming a stale copy, and these are its RED
+    demonstrations.
     """
 
     CARD = (
@@ -1154,21 +1203,25 @@ class TestMembersCrossCheck(QueueTestCase):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text if text is not None else self.CARD, encoding="utf-8")
 
-    def test_extra_member_in_the_configuration(self):
+    def test_a_configured_member_with_no_role_row(self):
+        # The admission shape: an entry added to the source with no role row.
         self.write_item(BASE_DEFECT)
         self.write_card()
         self.write_config(["metasalmon", "smn-data-pkg", "invented-repo"])
         output = self.assert_rejects("members-drift")
         self.assertIn("'invented-repo'", output)
+        self.assertIn("the configuration is the source of membership", output)
+        self.assertIn("add the row", output)
         self.write_config(["metasalmon", "smn-data-pkg"])
         self.assert_accepts()
 
-    def test_member_missing_from_the_configuration(self):
+    def test_a_role_row_for_a_repository_that_is_not_a_member(self):
         self.write_item(BASE_DEFECT)
         self.write_card()
         self.write_config(["metasalmon"])
         output = self.assert_rejects("members-drift")
         self.assertIn("'smn-data-pkg'", output)
+        self.assertIn("delete the row", output)
         self.write_config(["metasalmon", "smn-data-pkg"])
         self.assert_accepts()
 
@@ -1187,7 +1240,7 @@ class TestMembersCrossCheck(QueueTestCase):
     def test_a_missing_card_fails(self):
         self.write_item(BASE_DEFECT)
         self.write_config(["metasalmon"])
-        self.assert_rejects("members-source-missing")
+        self.assert_rejects("members-card-missing")
         self.write_card()
         self.write_config(["metasalmon", "smn-data-pkg"])
         self.assert_accepts()
@@ -1524,69 +1577,213 @@ class TestMemberDuplicateFields(QueueTestCase):
         self.assertIn("members-duplicate-field", output)
 
 
-class TestMemberCountBlock(QueueTestCase):
-    """The member count is the one generated block sourced from the domain card.
+def member_config(members, blocks=()) -> str:
+    """A queue configuration whose `members:` block lists `members`.
 
-    It exists because that number is one that actually drifted: the bundle said
-    eight after the ninth member was admitted on 2026-09-05, and the sentence
-    looked exactly as right as it had the week before.
+    Each entry is a repository name, or a `(repo, org, forge)` tuple when the
+    organization or forge matters to the test (`None` leaves the key out).
+    Every member reads `solo: false`, which needs no participation row.
+    `blocks` are `(block, target)` pairs for `generated_blocks:`.
+    """
+    lines = ["# configuration", "members:"]
+    for member in members:
+        repo, org, forge = (
+            member if isinstance(member, tuple) else (member, "salmon-data-mobilization", "github")
+        )
+        lines.append(f"  - repo: {repo}")
+        if org is not None:
+            lines.append(f"    org: {org}")
+        if forge is not None:
+            lines.append(f"    forge: {forge}")
+        lines.append("    solo: false")
+    if blocks:
+        lines += ["", "generated_blocks:"]
+        for block, target in blocks:
+            lines += [f"  - block: {block}", f"    target: {target}"]
+    return "\n".join(lines) + "\n"
 
-    RETIRES WHEN: no prose restates the member count, or the allowlist stops
-    living in a Markdown table.
+
+class MemberBlockCase(QueueTestCase):
+    """Shared fixture for the two member blocks.
+
+    `write_world` writes everything `check` reads besides the block itself -- the
+    configuration declaring the block, the domain card's role table naming the
+    same members, and `HUB.md` -- so that `check` fails only for the drift a
+    test introduces and not for a missing neighbour.
     """
 
-    def write_card(self, repos):
-        rows = "".join(f"| `{repo}` | A role |\n" for repo in repos)
-        path = self.root / "knowledge" / "domains" / "salmon-data-ecosystem.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            "# The salmon data ecosystem\n\n| Repo | Role |\n|---|---|\n" + rows,
-            encoding="utf-8",
-        )
+    BLOCK = ""
+    TARGET = ""
 
-    def render_count(self):
-        path = self.write_prose(
-            "knowledge/roadmap.md",
-            "<!-- hub:generated:member-count -->\n<!-- /hub:generated:member-count -->\n",
-        )
+    def markers(self) -> str:
+        return f"<!-- hub:generated:{self.BLOCK} -->\n<!-- /hub:generated:{self.BLOCK} -->\n"
+
+    def write_config(self, members):
+        path = self.root / hub_queue.QUEUE_CONFIG_FILE
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(member_config(members, [(self.BLOCK, self.TARGET)]), encoding="utf-8")
+
+    def write_world(self, members):
+        self.write_config(members)
+        repos = [m[0] if isinstance(m, tuple) else m for m in members]
+        table = "| Repo | Role |\n|---|---|\n" + "".join(f"| `{r}` | A role |\n" for r in repos)
+        if self.TARGET == hub_queue.DOMAIN_CARD_FILE:
+            self.write_prose(self.TARGET, self.markers() + "\n" + table)
+        else:
+            self.write_prose(hub_queue.DOMAIN_CARD_FILE, table)
+            self.write_prose(self.TARGET, self.markers())
+        self.write_policy({repo: False for repo in repos})
+
+    def render(self) -> str:
         code, output = self.run_hub("render")
         self.assertEqual(code, 0, output)
-        return path.read_text(encoding="utf-8")
+        return (self.root / self.TARGET).read_text(encoding="utf-8")
 
-    def test_the_count_is_spelled_out_and_comes_from_the_card(self):
+
+class TestMemberCountBlock(MemberBlockCase):
+    """The member count is generated from `members:` in the queue configuration.
+
+    It exists because that number is one that actually drifted: the bundle said
+    eight after the ninth member was admitted on 2026-09-05, and on 2026-11-24
+    the tenth admission left a hand-written copy stale through three review
+    rounds. Until that day this block counted the domain card's table; the
+    configuration became the single source then.
+
+    RETIRES WHEN: membership stops being a list in `queue/config.yaml`.
+    """
+
+    BLOCK = "member-count"
+    TARGET = "knowledge/roadmap.md"
+
+    def test_the_count_is_spelled_out_and_comes_from_the_configuration(self):
         self.write_item(BASE_DEFECT)
-        self.write_card([f"repo-{n}" for n in range(9)])
-        self.assertIn("has **nine** member repositories", self.render_count())
+        self.write_world([f"repo-{n}" for n in range(9)])
+        self.assertIn("has **nine** member repositories", self.render())
+
+    def test_the_domain_card_table_is_not_what_is_counted(self):
+        # The source moved on 2026-11-24. A card with more rows than the
+        # configuration has members must not change the count.
+        self.write_item(BASE_DEFECT)
+        self.write_world([f"repo-{n}" for n in range(7)])
+        self.write_config(["repo-0", "repo-1"])
+        self.assertIn("has **two** member repositories", self.render())
 
     def test_admitting_a_member_changes_the_rendered_sentence(self):
-        # RED for the drift itself: the card gains a row and the prose must move
-        # with it, which is the whole reason the sentence is generated.
+        # RED for the drift itself: the configuration gains a member and the
+        # prose must move with it, which is the whole reason it is generated.
         self.write_item(BASE_DEFECT)
-        self.write_card([f"repo-{n}" for n in range(8)])
-        self.assertIn("**eight**", self.render_count())
-        self.assertEqual(self.run_hub("check")[0], 0)
-        self.write_card([f"repo-{n}" for n in range(9)])
+        self.write_world([f"repo-{n}" for n in range(8)])
+        self.assertIn("**eight**", self.render())
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 0, output)
+        self.write_world([f"repo-{n}" for n in range(9)])
+        self.write_prose(self.TARGET, (self.root / self.TARGET).read_text(encoding="utf-8"))
         code, output = self.run_hub("check")
         self.assertEqual(code, 1, output)
-        self.assertIn("member-count", output)
+        self.assertIn("`hub:generated:member-count`", output)
+        self.assertIn("`members:` in queue/config.yaml is the source", output)
 
     def test_one_member_is_singular(self):
         self.write_item(BASE_DEFECT)
-        self.write_card(["metasalmon"])
-        self.assertIn("has **one** member repository.", self.render_count())
+        self.write_world(["metasalmon"])
+        self.assertIn("has **one** member repository.", self.render())
 
-    def test_a_card_that_cannot_be_counted_fails_rather_than_rendering_zero(self):
+    def test_a_configuration_that_cannot_be_counted_fails_rather_than_rendering_zero(self):
         self.write_item(BASE_DEFECT)
-        path = self.root / "knowledge" / "domains" / "salmon-data-ecosystem.md"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("# The salmon data ecosystem\n\nNo table at all.\n", encoding="utf-8")
-        self.write_prose(
-            "knowledge/roadmap.md",
-            "<!-- hub:generated:member-count -->\n<!-- /hub:generated:member-count -->\n",
+        self.write_world(["metasalmon"])
+        (self.root / hub_queue.QUEUE_CONFIG_FILE).write_text(
+            "# configuration\nlocks_repo: x\n", encoding="utf-8"
         )
         code, output = self.run_hub("render")
         self.assertEqual(code, 2, output)
-        self.assertIn("no allowlist rows", output)
+        self.assertIn("no `members:` entries", output)
+
+    def test_a_missing_configuration_fails_rather_than_rendering_zero(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose(self.TARGET, self.markers())
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 2, output)
+        self.assertIn("is not present", output)
+
+
+class TestMemberListBlock(MemberBlockCase):
+    """The member list is generated from `members:` too, with org and forge.
+
+    It replaces the hand-written lists the bundle carried on 2026-11-24 (the
+    domain card's header and `knowledge/index.md`'s opening sentence), each of
+    which had to be edited by hand at every admission.
+
+    RETIRES WHEN: membership stops being a list in `queue/config.yaml`.
+    """
+
+    BLOCK = "member-list"
+    TARGET = hub_queue.DOMAIN_CARD_FILE
+
+    def test_each_member_renders_with_its_organization_and_forge_in_order(self):
+        self.write_item(BASE_DEFECT)
+        self.write_world(
+            [
+                "metasalmon",
+                ("psc-salmon-vocabularies", "pacific-salmon-commission/psc-data-systems", "gitlab"),
+                ("dfo-salmon-ontology", "dfo-pacific-science", "github"),
+            ]
+        )
+        text = self.render()
+        self.assertIn("| Repository | Organization | Forge |", text)
+        rows = [line for line in text.splitlines() if line.startswith("| [")]
+        self.assertEqual(
+            rows,
+            [
+                "| [`metasalmon`](https://github.com/salmon-data-mobilization/metasalmon) "
+                "| `salmon-data-mobilization` | GitHub |",
+                "| [`psc-salmon-vocabularies`](https://gitlab.com/pacific-salmon-commission/"
+                "psc-data-systems/psc-salmon-vocabularies) "
+                "| `pacific-salmon-commission/psc-data-systems` | GitLab |",
+                "| [`dfo-salmon-ontology`](https://github.com/dfo-pacific-science/"
+                "dfo-salmon-ontology) | `dfo-pacific-science` | GitHub |",
+            ],
+        )
+        # The role table outside the block is left exactly as it was.
+        self.assertIn("| `metasalmon` | A role |", text)
+        self.assertEqual(self.run_hub("check")[0], 0)
+
+    def test_a_placeholder_organization_is_named_as_missing_and_not_linked(self):
+        self.write_item(BASE_DEFECT)
+        self.write_world(
+            [("salmon-science-foundry", "PLACEHOLDER-institute-organization-not-yet-created", "github")]
+        )
+        text = self.render()
+        self.assertIn("| `salmon-science-foundry` | *not yet created* | GitHub |", text)
+        self.assertNotIn("PLACEHOLDER", text)
+
+    def test_an_unknown_forge_renders_by_name_without_a_link(self):
+        self.write_item(BASE_DEFECT)
+        self.write_world([("somewhere", "an-org", "codeberg")])
+        self.assertIn("| `somewhere` | `an-org` | codeberg |", self.render())
+
+    def test_a_member_with_no_forge_stops_the_render(self):
+        self.write_item(BASE_DEFECT)
+        self.write_world([("metasalmon", "salmon-data-mobilization", None)])
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 2, output)
+        self.assertIn("no single `forge:` value", output)
+
+    def test_a_new_member_makes_the_rendered_list_stale(self):
+        self.write_item(BASE_DEFECT)
+        self.write_world(["metasalmon"])
+        self.render()
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 0, output)
+        rendered = (self.root / self.TARGET).read_text(encoding="utf-8")
+        self.write_config(["metasalmon", "smn-sci-plgn"])
+        self.write_prose(
+            self.TARGET, rendered.replace("| `metasalmon` | A role |\n",
+                                          "| `metasalmon` | A role |\n| `smn-sci-plgn` | A role |\n")
+        )
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 1, output)
+        self.assertIn("`hub:generated:member-list`", output)
+        self.assertIn("`members:` in queue/config.yaml is the source", output)
 
 
 class TestConfiguredBlocksExist(QueueTestCase):
@@ -1758,6 +1955,14 @@ class TestConfiguredBlocksExist(QueueTestCase):
         for block, target in entries:
             with self.subTest(block=block):
                 self.assertTrue(target, f"{block} has no target")
+                if block in hub_queue.EXTERNAL_BLOCKS:
+                    # Rendered by another program, which needs a sibling checkout
+                    # this test does not have. The promise kept here is that the
+                    # program and the workflow that runs it both exist; its own
+                    # tests render the block.
+                    for owned in hub_queue.EXTERNAL_BLOCKS[block]:
+                        self.assertTrue((root / owned).is_file(), f"{block}: {owned} is missing")
+                    continue
                 try:
                     hub_queue.render_block(block, items, 0, "test", root)
                 except hub_queue.BlockError as exc:
@@ -1997,15 +2202,140 @@ class TestRulesTheHeaderClaimedButNobodyWrote(QueueTestCase):
         self.assert_accepts()
 
 
+class TestQueueFactsInProse(QueueTestCase):
+    """B-209's stated syntax, with historical and conditional controls."""
+
+    def test_current_state_claimable_and_blockers_need_the_queue_owner(self):
+        self.write_item(BASE_DEFECT, state="done", claimable="false", legacy="''")
+        for sentence in (
+            "B-53 is ready.", "- **B-53** is currently `review`.",
+            "+ B-53 is ready.", "1. B-53 is ready.", "2) B-53 is ready.",
+            "B-53 is claimable.", "B-53 is currently not claimable.",
+            "`B-53` is blocked on B-90 and S-12.",
+            "B-53 has state: icebox.", "B-53 has claimable: false.",
+            "B-53 has blocked_by: [B-90, S-12].", "B-53 has blocked_by: [].",
+        ):
+            with self.subTest(sentence=sentence):
+                self.write_prose("knowledge/card.md", sentence + "\n")
+                output = self.assert_rejects("queue-fact-in-prose")
+                self.assertIn("knowledge/card.md:1:", output)
+                self.write_prose("knowledge/card.md", "Read queue/items/B-53.yaml for its state.\n")
+                self.assert_accepts()
+
+    def test_real_history_attribution_and_conditionals_are_not_current_fields(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        self.write_item(BASE_DEFECT, id="B-161", legacy="''")
+        self.write_item(BASE_DEFECT, id="B-234", legacy="''")
+        history = (
+            # questions.md Q52: the dated account of the split.
+            "The emission work moved out to `B-206` (metasalmon) and `B-207`\n"
+            "(metasalmonpy), each blocked on `B-161` and each naming the other.\n"
+            # questions.md's attributed old wording is preserved.
+            'This said `B-161` "is now the **ruling alone**" until the Codex review.\n'
+            # B-207's own condition discusses why the primary edge exists.
+            "THIS ITEM DOES NOT REDO B-145'S WORK and is blocked on it for that reason.\n"
+            "B-53 was ready at the recorded observation.\n"
+            "If B-53 is ready, an agent may try to claim it.\n"
+            "> The old note said B-53 is ready.\n"
+            "\nOn an export of `349a443`, where\n"
+            "B-234 is `done` and the register's port section names it as `**B-234**`.\n"
+        )
+        self.write_prose("knowledge/card.md", history + "\nB-53 is ready.\n")
+        self.assert_rejects("queue-fact-in-prose")
+        self.write_prose("knowledge/card.md", history)
+        self.assert_accepts()
+        for attributed in (
+            "B-53 is ready in the 2026-09-01 snapshot.",
+            "B-53 is ready, the old card said.",
+            "B-53 is blocked on B-90 in that historical snapshot.",
+            "B-53 is ready\nin the 2026-09-01 snapshot.",
+            "B-53 is ready?",
+        ):
+            with self.subTest(attributed=attributed):
+                self.write_prose("knowledge/card.md", attributed + "\n")
+                self.assert_accepts()
+
+    def test_markdown_heading_and_separator_end_a_prose_block(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        boundaries = tuple("#" * n + " Status\n" for n in range(1, 7)) + (
+            "   ## Status\n", "Status\n===\n", "Status\n---\n",
+            "***\n", "* * *\n", "_ _ _\n", "---\n", "- - -\n",
+        )
+        for boundary in boundaries:
+            with self.subTest(boundary=boundary):
+                prefix = "Earlier prose.\n" + boundary
+                self.write_prose("knowledge/card.md", prefix + "B-53 is ready.\n")
+                output = self.assert_rejects("queue-fact-in-prose")
+                self.assertIn(f"knowledge/card.md:{prefix.count(chr(10)) + 1}:", output)
+
+    def test_unpunctuated_assertion_ends_before_a_markdown_block(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        for ending in ("## Next\n", "===\n", "---\n", "* * *\n", "_ _ _\n", "- - -\n"):
+            for newline in ("\n", "\r\n"):
+                with self.subTest(ending=ending, newline=newline):
+                    text = "## Status\nB-53 is ready\n" + ending + "Separate prose.\n"
+                    self.write_prose("knowledge/card.md", text.replace("\n", newline))
+                    self.assert_rejects("queue-fact-in-prose")
+        self.write_prose("knowledge/card.md", (
+            "## History\nB-53 is ready\nin the 2026-09-01 snapshot.\n## Next\nSeparate prose.\n"
+        ))
+        self.assert_accepts()
+
+    def test_heading_boundaries_preserve_history_and_literal_controls(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        for non_boundary in ("##Status\n", "####### Status\n", "**\n", "__\n"):
+            with self.subTest(non_boundary=non_boundary):
+                self.write_prose("knowledge/card.md", "The old record said\n" +
+                                 non_boundary + "B-53 is ready.\n")
+                self.assert_accepts()
+        self.write_prose("knowledge/card.md", (
+            "## History\nB-53 was ready at that observation.\n"
+            "## Conditional\nIf B-53 is ready, try the claim.\n"
+            "```md\n## Example\nB-53 is ready.\n```\n"
+        ))
+        self.assert_accepts()
+
+    def test_news_and_retained_evidence_are_inputs_too(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        for path in ("NEWS.md", "notes/evidence/theme-a/measurement.md"):
+            with self.subTest(path=path):
+                self.write_prose(path, "B-53 is ready.\n")
+                self.assert_rejects("queue-fact-in-prose")
+                self.write_prose(path, "B-53 was ready at that measurement.\n")
+                self.assert_accepts()
+
+    def test_generated_blocks_and_fenced_examples_keep_their_existing_checks(self):
+        self.write_item(BASE_DEFECT, legacy="''")
+        text = ("~~~text\nB-53 is ready.\n~~~\n"
+                "<!-- hub:generated:items:format=ids -->\n"
+                "B-53 is ready.\n<!-- /hub:generated:items:format=ids -->\n")
+        for path in ("knowledge/card.md", "NEWS.md", "notes/evidence/theme-a/measurement.md"):
+            with self.subTest(path=path):
+                self.write_prose(path, text + "B-53 is ready.\n")
+                self.assert_rejects("queue-fact-in-prose")
+                self.write_prose(path, text)
+                self.assert_accepts()
+                code, output = self.run_hub("check")
+                self.assertEqual(code, 1)  # Exclusion never waives freshness.
+                self.assertIn("items:format=ids", output)
+                code, _ = self.run_hub("render")
+                self.assertEqual(code, 0)
+                code, _ = self.run_hub("check")
+                self.assertEqual(code, 0)
+
+
 # The two passages B-202 reads, in the shapes they really have. B-124 is the
 # fourth instance: set done while the register read "Queued as B-124, blocked by
 # B-49" (a592c23, line 190) and the roadmap listed it with no landed marker.
+# One change from the real shape: an entry opened "The development version
+# after 0.5.0 adds ...", which lint now refuses in a new entry (2026-12-12), so
+# the fixture opens with the item id, the form a new entry takes.
 REGISTER_HEAD = (
     "# Parity deviations\n\n| # | Kind |\n|---|---|\n| 1 | Idiom |\n\n"
     "## What metasalmon 0.5.0 owes the mirror (2026-08-25) -- a port\n\n"
 )
 REGISTER_OWED = (
-    "**The development version after 0.5.0 adds to what the port owes "
+    "**B-124 adds to what the port owes "
     "(2026-09-12): validation.** Queued as **B-124**, blocked by B-49.\n"
 )
 REGISTER_CLOSED = (
@@ -2020,6 +2350,563 @@ ROADMAP_HEAD = (
 ROADMAP_OWED = "validation (**B-124**, blocked by B-49"
 ROADMAP_LANDED = " -- **landed 2026-09-16 as metasalmonpy\n#29**, `1e9245c`"
 ROADMAP_TAIL = ").\n\n### salmon-domain-ontology (smn) -- current **0.0.3**\n\nNo ports.\n"
+
+
+class TestMemberCountInProse(QueueTestCase):
+    """A member count written by hand in the bundle fails lint, in the shapes it took.
+
+    THE POSITIVE CONTROL is the set of copies the bundle actually carried on
+    2026-11-24, quoted verbatim from `origin/main` at `c63d99e`: every one of them
+    must be caught, or the rule cannot see the defect it was written for. On the
+    real tree at that commit the rule reported twelve, all present-tense counts,
+    and after the copies were removed it reports none.
+
+    RETIRES WHEN: membership stops being a list in `queue/config.yaml`, or the
+    bundle's prose is generated rather than hand-written.
+    """
+
+    # (file, text): the copies as they stood at `c63d99e`, the lines verbatim and
+    # each labelled with where it was. Front matter is taken through its closing
+    # `---`, because the quote exemption starts there.
+    COPIES = (
+        # knowledge/contexts/hub-coordination.md, lines 1-9
+        ('knowledge/contexts/hub-coordination.md',
+         '---\ntype: Context\ntitle: "Hub coordination"\ndescription: "The standing coordination context: metasalmon\'s bundle is the sequencing and release-index authority for the ten-repo salmon data ecosystem, refreshed as work proceeds and as releases by other agents are discovered."\nstatus: draft\ntags: [coordination, roadmap]\npsc:\n  id: metasalmon:context:hub-coordination\n---\n'),
+        # knowledge/domains/salmon-data-ecosystem.md, lines 1-9
+        ('knowledge/domains/salmon-data-ecosystem.md',
+         '---\ntype: ScientificDataDomain\ntitle: "Salmon data ecosystem"\ndescription: "The salmon data mobilization ecosystem: SDP tooling in R and Python, the SDP specification, the shared and agency ontologies, the PSC controlled vocabulary, the salmon knowledge commons, the standards workshop, the Salmon Science Foundry, and the smn-sci-plgn skills plugin, coordinated through the metasalmon hub. Ten repositories, one hub; membership follows from this hub sequencing that repository\'s work (ruled 2026-08-24)."\nstatus: draft\ntags: [salmon, sdp, ecosystem]\npsc:\n  id: metasalmon:domain:salmon-data-ecosystem\n---\n'),
+        # knowledge/domains/salmon-data-ecosystem.md, lines 11-14
+        ('knowledge/domains/salmon-data-ecosystem.md',
+         'The domain this bundle coordinates. The table below is the complete allowlist:\n**ten repositories, one hub** (ten since 2026-11-24, when Brett admitted\n`smn-sci-plgn`; nine from 2026-09-05, when his Q19 ruling admitted\n`salmon-science-foundry`).\n'),
+        # knowledge/domains/salmon-data-ecosystem.md, lines 130-133
+        ('knowledge/domains/salmon-data-ecosystem.md',
+         "work**, not from who owns it and not from what it produces. Membership does not\nrequire sharing an organization either, and there are now two members that do\nnot: `psc-salmon-vocabularies` lives on PSC's GitLab, and\n`salmon-science-foundry` belongs to the institute rather than to\n"),
+        # knowledge/roadmap.md, lines 1-10
+        ('knowledge/roadmap.md',
+         '---\ntype: InformationObject\ntitle: "ROADMAP — salmon data ecosystem hub"\ndescription: "The single sequencing authority for metasalmon and the ten-repo salmon data ecosystem: what next, in what order, blocked by what — plus the cross-repo release index."\nstatus: draft\ntags: [roadmap, sequencing, releases]\npsc:\n  id: metasalmon:roadmap\n  contexts: [metasalmon:context:hub-coordination]\n---\n'),
+        # knowledge/roadmap.md, lines 84-85
+        ('knowledge/roadmap.md',
+         '- **Domain allowlist:** the **ten** rows in the\n  [domain card](domains/salmon-data-ecosystem.md) are exhaustive. **The\n'),
+        # knowledge/roadmap.md, lines 142-144
+        ('knowledge/roadmap.md',
+         '- This hub retains technical sequencing, mirror coordination, and the release\n  index for the ten-repository ecosystem. The bounded consumer plan is\n  [governed mapping products](plans/2026-08-14-governed-mapping-products.md).\n'),
+        # knowledge/roadmap.md, lines 320-322
+        ('knowledge/roadmap.md',
+         "**Read every row's tag line, not just its version heading.**\n**Five of the ten** members have `main` ahead of their newest tag\n(metasalmon, metasalmonpy, salmon-domain-ontology, dfo-salmon-ontology,\n"),
+        # knowledge/roadmap.md, lines 330-330
+        ('knowledge/roadmap.md',
+         'The index carries **ten sections for ten members**. The mismatch it used to\n'),
+        # knowledge/sequences/s6-ecosystem.md, lines 179-179
+        ('knowledge/sequences/s6-ecosystem.md',
+         "The **ten** repositories in the ecosystem domain card are an allowlist (eight since 2026-08-24, when Brett ruled that membership follows from this hub sequencing a repository's work and admitted `salmon-data-standards-workshop` as the eighth; nine since 2026-09-05, when Q19 admitted `salmon-science-foundry` as the ninth under the same test; ten since 2026-11-24, when Brett admitted `smn-sci-plgn` so that its skills stay current with the tools this hub releases). The\n"),
+        # knowledge/questions.md, lines 1162-1164
+        ('knowledge/questions.md',
+         "stands unamended: *a repository is a member when this hub sequences that\nrepository's work.* The eight members are unchanged and the Foundry's admission\nunder Q19 is the ninth.\n"),
+        # knowledge/questions.md, lines 1217-1219
+        ('knowledge/questions.md',
+         '**Two consequences a reader of Q37 would otherwise carry away wrong.** The\nscope test is **participation, not ownership**: three member repositories have\nhad other contributors and the grant does not reach them, so an agent working\n'),
+    )
+
+    def test_every_copy_the_bundle_carried_is_caught(self):
+        self.write_item(BASE_DEFECT)
+        for relpath, text in self.COPIES:
+            with self.subTest(copy=text):
+                self.write_prose(relpath, text)
+                output = self.assert_rejects("member-count-in-prose")
+                self.assertIn(f"{relpath}:", output)
+                self.assertIn("queue/config.yaml", output)
+                self.write_prose(
+                    relpath,
+                    "The member list is generated in the "
+                    "[domain card](domains/salmon-data-ecosystem.md).\n",
+                )
+                self.assert_accepts()
+
+    def test_a_count_in_digits_is_caught_too(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/card.md", "The salmon data ecosystem has **10** member repositories.\n")
+        self.assert_rejects("member-count-in-prose")
+        self.write_prose("knowledge/card.md", "The salmon data ecosystem's member repositories.\n")
+        self.assert_accepts()
+
+    def test_the_reported_line_is_the_line_of_the_count(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/card.md", "One.\n\nTwo.\n\nThe nine member repositories.\n")
+        output = self.assert_rejects("member-count-in-prose")
+        self.assertIn("knowledge/card.md:5:", output)
+        self.write_prose("knowledge/card.md", "One.\n\nTwo.\n\nThe member repositories.\n")
+        self.assert_accepts()
+
+    def test_history_quotation_ordinals_and_other_counts_pass(self):
+        # Each of these is in the real bundle and none is a present-tense count.
+        self.write_item(BASE_DEFECT)
+        passing = (
+            # an ordinal records admission order, which does not change
+            "The tenth member, admitted 2026-11-24 on Brett's word.\n",
+            "`salmon-science-foundry` is the ninth member.\n",
+            # a former sentence, quoted when a correction is recorded
+            'The mismatch it used to carry ("eight sections for seven members") was closed.\n',
+            "the\n\"eight repositories, one hub\" line at the top of this card\n",
+            "never carried “nine sections for eight members” either.\n",
+            # counts of other things
+            "the same commit landed in four other repos the same day.\n",
+            "None appears in any branch of any of the four repositories.\n",
+            "One item cannot finish work in two repositories.\n",
+            "the nine highest-priority defects\n",
+            # a dated count in another wording, which this rule does not claim
+            "the allowlist table (eight rows then)\n",
+            # inside a generated block, which has its own freshness check
+            "<!-- hub:generated:member-count -->\nThe salmon data ecosystem has **ten** "
+            "member repositories.\n<!-- /hub:generated:member-count -->\n",
+            # inside a fenced example
+            "```text\nthe ten-repo salmon data ecosystem\n```\n",
+        )
+        body = "\n".join(passing)
+        self.write_prose("knowledge/card.md", body + "\nThe hub has ten members.\n")
+        self.assert_rejects("member-count-in-prose")
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_a_dated_record_and_files_outside_the_bundle_are_not_read(self):
+        self.write_item(BASE_DEFECT)
+        count = "The eight members are unchanged.\n"
+        self.write_prose("knowledge/card.md", count)
+        self.assert_rejects("member-count-in-prose")
+        self.write_prose("knowledge/card.md", "No count.\n")
+        self.write_prose("knowledge/plans/2026-09-04-a-plan.md", count)
+        self.write_prose("knowledge/evidence-2026-09-08.md", count)
+        self.write_prose("queue/README.md", count)
+        self.write_prose("README.md", count)
+        self.assert_accepts()
+
+    def test_agents_and_hub_are_read(self):
+        # AGENTS.md and HUB.md joined the rule's roots on 2026-11-26, once #290
+        # had removed their hand-kept member lists.
+        self.write_item(BASE_DEFECT)
+        for relpath in ("AGENTS.md", "HUB.md"):
+            with self.subTest(relpath=relpath):
+                self.write_prose(relpath, "The hub coordinates ten member repositories.\n")
+                self.assert_rejects("member-count-in-prose")
+                self.write_prose(relpath, "The member list is generated.\n")
+                self.assert_accepts()
+
+    def test_front_matter_quotes_are_yaml_and_are_still_read(self):
+        # The quote exemption must not swallow a front-matter description, which
+        # YAML wraps in double quotes: two of the 2026-11-24 copies were there.
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            '---\ndescription: "For the ten-repo salmon data ecosystem."\n---\n\n"Quoted ten members."\n',
+        )
+        output = self.assert_rejects("member-count-in-prose")
+        self.assertIn("knowledge/card.md:2:", output)
+        self.assertNotIn("knowledge/card.md:5:", output)
+        self.write_prose(
+            "knowledge/card.md",
+            '---\ndescription: "For the salmon data ecosystem."\n---\n\n"Quoted ten members."\n',
+        )
+        self.assert_accepts()
+
+
+class TestSdpPinInProse(QueueTestCase):
+    """A present-tense SDP pin claim outside the `sdp-pins` block fails lint.
+
+    Brett, 2026-12-12. The pin is generated from the two bundle manifests by
+    `scripts/hub_sdp_pins.py`; every other copy is either dated history or a
+    pointer at the block. Each RED below is a sentence the bundle carried
+    before this rule, and each GREEN is the way it was reworded.
+
+    RETIRES WHEN: the `sdp-pins` block and `validate_sdp_pin_in_prose` go.
+    """
+
+    CLAIMS = (
+        # knowledge/roadmap.md, the metasalmon consumer row
+        "| `metasalmon` | Vendors **sdp-0.3.3** since B-443 (`main`) | **Yes** |\n",
+        # knowledge/roadmap.md, the B-443 mirror passage
+        "metasalmon pins the `sdp-0.3.3` tag and re-vendored its bundle from it.\n",
+        # knowledge/parity-deviations.md, the B-444 closure
+        "Both packages pin `sdp-0.3.3` and vendor the same eight-file bundle.\n",
+        # knowledge/parity-deviations.md, the B-443 port passage
+        "Its `SDP_SPEC_TAG` and `data/sdp-bundle-manifest.json` still name `sdp-0.3.2`.\n",
+        # knowledge/parity-deviations.md, row 38
+        "**Source verification after the Python #76 merge: both defaults name the "
+        "`sdp-0.3.2` tag.**\n",
+        # knowledge/backlog.md
+        "Python ends in `method_iri` because it still vendors sdp-0.2.0, whose slot went.\n",
+        # the passive form
+        "metasalmonpy is now pinned to `sdp-0.3.3`.\n",
+    )
+
+    def test_every_shape_the_bundle_carried_is_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in self.CLAIMS:
+            with self.subTest(claim=text):
+                self.write_prose("knowledge/card.md", text)
+                output = self.assert_rejects("sdp-pin-in-prose")
+                self.assertIn("knowledge/card.md:1:", output)
+                self.assertIn("sdp-pins", output)
+                self.write_prose(
+                    "knowledge/card.md",
+                    "Which tag each package pins is the generated `sdp-pins` table "
+                    "in the release index.\n",
+                )
+                self.assert_accepts()
+
+    def test_a_planted_claim_is_caught_among_history_that_passes(self):
+        # The positive control: one present-tense claim among every history
+        # shape the rule exempts. Without the claim the same text passes, so the
+        # exemptions are shown to be markers and not a hole the claim fell into.
+        self.write_item(BASE_DEFECT)
+        history = (
+            # a date in the sentence
+            "On 2026-12-12 both packages pin `sdp-0.3.3`.",
+            "**Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**.",
+            "metasalmonpy pinned `sdp-0.3.0` since 2026-08-22.",
+            # an amended or corrected bracket
+            "The row was rewritten [amended 2026-12-12: it read that metasalmon pins "
+            "`sdp-0.3.2`].",
+            "Fixed [corrected 2026-12-12: both packages pin `sdp-0.3.3`].",
+            # an era closed at both ends by an era marker, or by a date
+            "From B-198 to B-443 metasalmon pins `sdp-0.3.2`.",
+            "From `sdp-0.3.0` to `sdp-0.3.2` the defaults name the `sdp-0.3.0` tag.",
+            "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.",
+            # an infinitive or a modal
+            "B-199 owed the same move: to pin `sdp-0.3.2` and re-vendor every file.",
+            "The two must pin `sdp-0.3.3` together.",
+            # a queue item as the subject describes a change, not the state
+            "The two defaults must name the same ref, so B-199 pins `sdp-0.3.2` as well.",
+            # past tense
+            "metasalmon pinned the `sdp-0.3.3` tag and re-vendored its bundle.",
+            # a quotation of a former sentence
+            'This cell read "Vendors **sdp-0.3.2** since B-198".',
+            # a pin with no tag beside the verb is outside the rule's grammar
+            "Both defaults name the same release tag.",
+        )
+        body = "\n\n".join(history) + "\n"
+        body += (
+            "\n<!-- hub:generated:sdp-pins -->\n| `metasalmon` | `sdp-0.3.3` |\n"
+            "metasalmon pins the `sdp-0.3.3` tag.\n<!-- /hub:generated:sdp-pins -->\n"
+            "\n```text\nmetasalmon pins the `sdp-0.3.3` tag.\n```\n"
+        )
+        planted = "\nmetasalmon pins the `sdp-0.3.4` tag.\n"
+        self.write_prose("knowledge/card.md", body + planted)
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertEqual(output.count("[sdp-pin-in-prose]"), 1, output)
+        self.assertIn("sdp-0.3.4", output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_an_open_since_is_not_history_but_a_dated_one_is(self):
+        # Deliberately stricter than "since" as an era marker: "since B-443"
+        # opens an era without closing it, so it still states the present.
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443.\n")
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443 (2026-12-07).\n"
+        )
+        self.assert_accepts()
+
+    def test_an_era_closed_by_an_item_or_by_no_era_is_not_history(self):
+        # claude-review of pull request #300. "until B-444" is the sentence the
+        # spec row carried after B-444 landed: an era closed by an item that
+        # may not have landed still states the present. And "from it to
+        # `inst/extdata/`" is a path, not an era, so it must not exempt the
+        # claim beside it.
+        self.write_item(BASE_DEFECT)
+        for claim, history in (
+            ("metasalmonpy pins and vendors sdp-0.3.2 until B-444.\n",
+             "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.\n"),
+            ("metasalmon pins the `sdp-0.3.3` tag and re-vendors every file from it to "
+             "`inst/extdata/`.\n",
+             "From B-443 to B-445 metasalmon pins the `sdp-0.3.3` tag and re-vendors "
+             "every file from it to `inst/extdata/`.\n"),
+        ):
+            with self.subTest(claim=claim):
+                self.write_prose("knowledge/card.md", claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose("knowledge/card.md", history)
+                self.assert_accepts()
+
+    def test_a_date_inside_a_bracket_does_not_date_the_sentence_around_it(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "Vendors **sdp-0.3.3** since B-443 [amended 2026-12-07: this read sdp-0.3.2].\n",
+        )
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md",
+            "B-443 moved the vendored bundle to **sdp-0.3.3** [amended 2026-12-07: this "
+            "read sdp-0.3.2].\n",
+        )
+        self.assert_accepts()
+
+    def test_a_sentence_ends_before_a_lowercase_package_name(self):
+        # The date of one sentence must not exempt the next. Port passages open
+        # with a dated heading and continue in the present tense, and the
+        # sentence after the heading usually starts with `metasalmon`.
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon now "
+            "pins the `sdp-0.3.3` tag.\n",
+        )
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertIn("knowledge/card.md:1:", output)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon "
+            "pinned the `sdp-0.3.3` tag.\n",
+        )
+        self.assert_accepts()
+
+    def test_agents_and_hub_are_read_and_dated_files_and_other_roots_are_not(self):
+        self.write_item(BASE_DEFECT)
+        claim = "metasalmon pins the `sdp-0.3.3` tag.\n"
+        for relpath in ("AGENTS.md", "HUB.md", "knowledge/sequences/s1.md"):
+            with self.subTest(relpath=relpath):
+                self.write_prose(relpath, claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose(relpath, "The pin is generated.\n")
+                self.assert_accepts()
+        self.write_prose("knowledge/plans/2026-12-12-a-plan.md", claim)
+        self.write_prose("README.md", claim)
+        self.write_prose("NEWS.md", claim)
+        self.assert_accepts()
+
+    def test_the_real_bundle_has_no_hand_written_pin(self):
+        # The committed prose, read by the same function lint calls, so that a
+        # red run names this rule and this file.
+        if not (REPO_ROOT / "knowledge").is_dir():
+            self.skipTest("the real bundle is not in this checkout")
+        self.assertEqual(hub_queue.validate_sdp_pin_in_prose(REPO_ROOT), [])
+
+
+class TestDevVersionAfter(QueueTestCase):
+    """A new "development version after <version>" fails; the old ones are counted.
+
+    Brett, 2026-12-12. "The development version after 0.6.1" went wrong when
+    0.6.2 shipped without the change. A change's release is named by its item
+    id and left to `NEWS.md`'s development heading. The occurrences that
+    predate the rule are counted per file and the count only falls.
+
+    RETIRES WHEN: the baseline is empty and deleted; the phrase stays refused,
+    and these tests lose their baseline halves.
+    """
+
+    PHRASE = "**The development version after 0.6.1 adds to what the port owes (2026-12-07).**\n"
+    REWORDED = "**B-443 adds to what the port owes (2026-12-07).**\n"
+
+    def test_a_new_occurrence_fails_and_the_item_id_form_passes(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("knowledge/parity.md:3:", output)
+        self.assertIn("item id", output)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.REWORDED)
+        self.assert_accepts()
+
+    def test_the_wrapped_and_decorated_forms_are_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in (
+            "The development\nversion after 0.5.0 adds a test twin.\n",
+            "the development version after `v0.6.0` adds to it.\n",
+            "The Development Version After 0.6 adds one.\n",
+        ):
+            with self.subTest(text=text):
+                self.write_prose("knowledge/card.md", text)
+                self.assert_rejects("dev-version-after-in-prose")
+                self.write_prose("knowledge/card.md", "B-440 adds to it.\n")
+                self.assert_accepts()
+
+    def test_quotes_brackets_fences_and_other_wordings_pass(self):
+        self.write_item(BASE_DEFECT)
+        passing = (
+            'The header read "the development version after 0.6.1" until 0.6.2 shipped.\n',
+            "Fixed [corrected 2026-12-12: this read the development version after 0.6.1].\n",
+            "```text\nThe development version after 0.6.1 adds\n```\n",
+            "Never write the development version after <tag>.\n",
+            "It is in the development version, under NEWS.md's development heading.\n",
+        )
+        body = "\n".join(passing)
+        self.write_prose("knowledge/card.md", body + "\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertEqual(output.count("[dev-version-after-in-prose]"), 1, output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_a_listed_file_may_keep_its_count_and_no_more(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE * 3)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("occurs 3 times", output)
+        self.assertIn("lines 1, 2, 3", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE * 2)
+        self.assert_accepts()
+
+    def test_a_count_that_fell_must_be_lowered(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE + self.REWORDED)
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("lower it to 1", output)
+        self.assertIn(f"{hub_queue.DEV_VERSION_AFTER_BASELINE_FILE}:2:", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_line_for_a_file_with_none_or_listed_twice_is_stale(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/gone.md 3"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("delete the line", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.write_dev_version_baseline(["knowledge/parity.md 1", "knowledge/parity.md 1"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("listed again", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_missing_or_malformed_baseline_fails_rather_than_allowing_nothing(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.dev_version_baseline_path.unlink()
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("missing", output)
+        self.write_dev_version_baseline(["knowledge/parity.md one"])
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("is not `<path> <count>`", output)
+        # An unreadable baseline reports itself, not every occurrence on top.
+        self.assertNotIn("[dev-version-after-in-prose]", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_the_real_baseline_matches_the_real_bundle(self):
+        if not (REPO_ROOT / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE).is_file():
+            self.skipTest("the real baseline is not in this checkout")
+        self.assertEqual(hub_queue.validate_dev_version_after(REPO_ROOT), [])
+
+
+class TestExternalBlocks(QueueTestCase):
+    """A block another program owns is left alone by `render` and named by `check`.
+
+    `sdp-pins` needs a metasalmonpy checkout, which the hub-queue workflow does
+    not have, so `scripts/hub_sdp_pins.py` renders and checks it. These pin that
+    this program neither rewrites it nor reports it as matching.
+    """
+
+    BODY = (
+        "Intro.\n\n<!-- hub:generated:sdp-pins -->\nanything at all\n"
+        "<!-- /hub:generated:sdp-pins -->\n"
+    )
+
+    def test_render_leaves_it_byte_for_byte_and_check_names_it(self):
+        self.write_item(BASE_DEFECT)
+        path = self.write_prose("knowledge/roadmap.md", self.BODY)
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_text(encoding="utf-8"), self.BODY)
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 0, output)
+        self.assertIn("NOT CHECKED HERE: knowledge/roadmap.md block `hub:generated:sdp-pins`", output)
+        self.assertIn("scripts/hub_sdp_pins.py", output)
+        self.assertIn("parity-registers.yaml", output)
+
+    def test_a_name_no_program_owns_is_still_an_error(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/roadmap.md", self.BODY.replace("sdp-pins", "sdp-pinz"))
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 2, output)
+        self.assertIn("unknown block name 'sdp-pinz'", output)
+        self.assertIn("sdp-pins belong to another program", output)
+
+
+class TestRetiresWhenLength(QueueTestCase):
+    """`retires_when` is capped at 120 words, with a baseline that only shrinks.
+
+    Brett, 2026-11-24: new conditions "about 100 words". The items already over
+    the cap that day are listed in the baseline file and pass; any other item
+    over it fails, and so does a baseline line that no longer exempts anything.
+
+    RETIRES WHEN: the baseline is empty and deleted; the cap then stays, and
+    these tests lose their baseline halves.
+    """
+
+    @staticmethod
+    def words(n: int) -> str:
+        return " ".join(["word"] * n)
+
+    def test_an_item_over_the_cap_fails_and_one_at_the_cap_passes(self):
+        cap = hub_queue.RETIRES_WHEN_WORD_CAP
+        self.write_item(BASE_DEFECT, retires_when=self.words(cap + 1))
+        output = self.assert_rejects("retires-when-too-long")
+        self.assertIn(f"retires_when is {cap + 1} words", output)
+        self.assertIn("queue/items/B-53.yaml:", output)
+        self.write_item(BASE_DEFECT, retires_when=self.words(cap))
+        self.assert_accepts()
+
+    def test_every_kind_is_capped_not_only_defects(self):
+        self.write_item(BASE_DEFECT)
+        self.write_item(BASE_QUESTION, retires_when=self.words(hub_queue.RETIRES_WHEN_WORD_CAP + 5))
+        output = self.assert_rejects("retires-when-too-long")
+        self.assertIn("Q-21", output)
+        self.write_length_baseline(["Q-21"])
+        self.assert_accepts()
+
+    def test_a_listed_item_may_stay_over_the_cap(self):
+        self.write_item(BASE_DEFECT, retires_when=self.words(400))
+        self.write_length_baseline([])
+        self.assert_rejects("retires-when-too-long")
+        self.write_length_baseline(["# measured 2026-11-24", "", "B-53"])
+        self.assert_accepts()
+
+    def test_a_listed_item_back_within_the_cap_fails_until_its_line_goes(self):
+        self.write_item(BASE_DEFECT, retires_when=self.words(30))
+        self.write_length_baseline(["B-53"])
+        output = self.assert_rejects("retires-when-baseline-stale")
+        self.assertIn("within the cap", output)
+        self.assertIn(f"{hub_queue.RETIRES_WHEN_BASELINE_FILE}:2:", output)
+        self.write_length_baseline([])
+        self.assert_accepts()
+
+    def test_a_listed_id_that_names_no_item_fails(self):
+        self.write_item(BASE_DEFECT)
+        self.write_length_baseline(["B-9999"])
+        output = self.assert_rejects("retires-when-baseline-stale")
+        self.assertIn("no such item", output)
+        self.write_length_baseline([])
+        self.assert_accepts()
+
+    def test_an_id_listed_twice_fails(self):
+        self.write_item(BASE_DEFECT, retires_when=self.words(200))
+        self.write_length_baseline(["B-53", "B-53"])
+        output = self.assert_rejects("retires-when-baseline-stale")
+        self.assertIn("listed 2 times", output)
+        self.write_length_baseline(["B-53"])
+        self.assert_accepts()
+
+    def test_a_missing_or_malformed_baseline_fails_rather_than_exempting_nothing(self):
+        self.write_item(BASE_DEFECT, retires_when=self.words(200))
+        self.length_baseline_path.unlink()
+        output = self.assert_rejects("retires-when-baseline-unreadable")
+        self.assertIn("missing", output)
+        self.write_length_baseline(["B-53  # 200 words"])
+        output = self.assert_rejects("retires-when-baseline-unreadable")
+        self.assertIn("is not an item id", output)
+        # An unreadable baseline reports itself, not every long item on top.
+        self.assertNotIn("[retires-when-too-long]", output)
+        self.write_length_baseline(["B-53"])
+        self.assert_accepts()
+
+    def test_the_real_baseline_lists_only_items_still_over_the_cap(self):
+        # The committed file against the committed queue: the same check lint
+        # runs, asserted here so that a red run names this file.
+        root = REPO_ROOT
+        if not (root / hub_queue.RETIRES_WHEN_BASELINE_FILE).is_file():
+            self.skipTest("the real baseline is not in this checkout")
+        items, _ = hub_queue.load_queue(root, root / hub_queue.DEFAULT_QUEUE_DIR)
+        self.assertEqual(hub_queue.validate_retires_when_length(root, items), [])
 
 
 class TestPortRecords(QueueTestCase):
@@ -2056,6 +2943,29 @@ class TestPortRecords(QueueTestCase):
         self.assertNotIn(hub_queue.PORT_REGISTER_FILE + ":", output)
         self.write_passages(REGISTER_OWED + REGISTER_CLOSED, ROADMAP_OWED + ROADMAP_LANDED)
         self.assert_accepts()
+
+    def test_a_named_done_mirror_port_needs_a_record_without_a_blocker(self):
+        """B-394: the B-234 shape escaped B-202's dependency-based reach.
+
+        Test each passage separately, then the existing bold-id/dependency
+        control. Clearing blocked_by must never clear a named port's debt.
+        """
+        for passage in ("register", "roadmap"):
+            for blockers in ("[]", "[B-49]"):
+                with self.subTest(passage=passage, blocked_by=blockers):
+                    self.write_item(BASE_DEFECT, id="B-49", repo="metasalmon", state="done",
+                                    claimable="false", legacy="''")
+                    self.write_item(BASE_DEFECT, id="B-124", repo="metasalmonpy", state="done",
+                                    title="The mirror half of B-49", claimable="false",
+                                    blocked_by=blockers, legacy="''")
+                    register = REGISTER_OWED + (REGISTER_CLOSED if passage == "roadmap" else "")
+                    roadmap = ROADMAP_OWED + (ROADMAP_LANDED if passage == "register" else "")
+                    self.write_passages(register, roadmap)
+                    output = self.assert_rejects("port-landed-unrecorded")
+                    self.assertIn("B-124", output)
+                    self.write_passages(REGISTER_OWED + REGISTER_CLOSED,
+                                        ROADMAP_OWED + ROADMAP_LANDED)
+                    self.assert_accepts()
 
     def test_a_record_for_a_port_that_is_not_done_is_refused(self):
         """Prose ahead of the queue. B-145 sat in `review` with its pull request
@@ -2108,13 +3018,12 @@ class TestPortRecords(QueueTestCase):
         self.write_passages(REGISTER_OWED, ROADMAP_OWED)
         self.assert_accepts()
 
-    def test_blockers_r_halves_and_the_window_halves_are_not_read_as_ports(self):
-        """The retirement condition's scope, as fixtures. B-49 is a blocker and an
-        R half; B-126 and B-153 closed the 0.4.0->0.5.0 window and have no
-        metasalmon blocker; B-145 is a port in `review` whose R half's own record
-        says `as metasalmon #118`. All four are done or named with no mirror
-        record, and none may be reported. B-124 done with no record is the
-        control that shows the passages were read at all."""
+    def test_r_halves_are_excluded_but_named_window_ports_need_records(self):
+        """R blockers are not mirror ports, and an R landing cannot close one.
+
+        Named historical window halves now need records too, even with no R
+        blocker. A positive control keeps the original dependent port visible.
+        """
         self.write_ports()
         self.write_item(BASE_DEFECT, id="B-115", repo="metasalmon", state="done",
                         claimable="false", legacy="''")
@@ -2130,10 +3039,22 @@ class TestPortRecords(QueueTestCase):
                    "whose R half **landed 2026-09-16 as metasalmon #118**), once the port lands.\n")
         self.write_passages(window + REGISTER_OWED + instant, window + ROADMAP_OWED + instant)
         output = self.assert_rejects("port-landed-unrecorded")
-        for other in ("B-49 ", "B-115", "B-126", "B-145", "B-153"):
+        for other in ("B-49 ", "B-115", "B-145"):
             self.assertNotIn(other, output.replace("half of B-49)", ""))
+        for port in ("B-124", "B-126", "B-153"):
+            self.assertIn(port, output)
+        window += ("`B-126` landed as metasalmonpy pull request #28.\n\n"
+                   "`B-153` landed as metasalmonpy pull request #33.\n\n")
         self.write_passages(window + REGISTER_OWED + REGISTER_CLOSED + instant,
                             window + ROADMAP_OWED + ROADMAP_LANDED + instant)
+        self.assert_accepts()
+
+    def test_passage_discovery_needs_neither_a_title_phrase_nor_an_r_item(self):
+        self.write_item(BASE_DEFECT, id="B-124", repo="metasalmonpy", state="done",
+                        claimable="false", legacy="''")
+        self.write_passages(REGISTER_OWED, ROADMAP_OWED + ROADMAP_LANDED)
+        self.assert_rejects("port-landed-unrecorded")
+        self.write_passages(REGISTER_OWED + REGISTER_CLOSED, ROADMAP_OWED + ROADMAP_LANDED)
         self.assert_accepts()
 
     def test_a_line_that_opens_with_an_inline_code_span_is_not_a_fence(self):
@@ -2147,6 +3068,38 @@ class TestPortRecords(QueueTestCase):
         start, end = spans[0]
         self.assertTrue(lines[start].startswith("### metasalmonpy"))
         self.assertTrue(lines[end].startswith("### salmon-domain-ontology"), lines[end])
+
+    def test_a_port_named_in_only_one_debt_passage_is_refused(self):
+        """B-396: a valid landing in one passage cannot hide the absent copy."""
+        self.write_ports()
+        for present in ("register", "roadmap"):
+            with self.subTest(present=present):
+                register = REGISTER_OWED + REGISTER_CLOSED if present == "register" else "No debt.\n"
+                roadmap = ROADMAP_OWED + ROADMAP_LANDED if present == "roadmap" else "No debt.\n"
+                self.write_passages(register, roadmap)
+                output = self.assert_rejects("port-pair-missing")
+                self.assertIn("B-124", output)
+                self.write_passages(REGISTER_OWED + REGISTER_CLOSED, ROADMAP_OWED + ROADMAP_LANDED)
+                self.assert_accepts()
+
+    def test_the_row_53_exception_is_scoped_and_has_a_retirement(self):
+        self.write_item(BASE_DEFECT, id="B-111", repo="metasalmon", state="done",
+                        claimable="false", legacy="''")
+        self.write_item(BASE_DEFECT, id="B-179", repo="metasalmonpy", state="done",
+                        claimable="false", blocked_by="[B-111]", legacy="''")
+        record = "`B-179` landed as metasalmonpy pull request #39.\n"
+        self.write_passages(record, "No debt.\n")
+        self.assert_rejects("port-pair-missing")
+        self.write_passages("Recorded in row 53 outside this passage.\n", record)
+        self.assert_accepts()
+        exemption = hub_queue.PORT_PAIR_EXEMPTIONS["B-179"]
+        self.assertTrue(exemption["reason"].strip())
+        self.assertTrue(exemption["retires_when"].strip())
+        for field in ("reason", "retires_when"):
+            with self.subTest(missing=field), patch.dict(
+                    hub_queue.PORT_PAIR_EXEMPTIONS, {"B-179": {**exemption, field: ""}}):
+                self.assert_rejects("port-pair-missing")
+        self.assert_accepts()
 
 
 # --------------------------------------------------------------------------

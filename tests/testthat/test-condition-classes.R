@@ -73,15 +73,17 @@ test_that("the coverage instrument rejects missing and wrong severity classes", 
 
 test_that("the real base BioPortal warning keeps text, simpleWarning and muffling", {
   captured <- NULL
+  # The once-per-session flag lives in package state, not in an option.
+  old <- .ms_term_search_state$warned_bioportal_missing
+  withr::defer(.ms_term_search_state$warned_bioportal_missing <- old)
+  .ms_term_search_state$warned_bioportal_missing <- FALSE
   withr::with_envvar(c(BIOPORTAL_APIKEY = NA), {
-    withr::with_options(list(metasalmon.warned_bioportal_missing = FALSE), {
-      result <- withCallingHandlers(.search_bioportal("salmon", "entity"),
-        metasalmon_retrieval_warning = function(cnd) {
-          captured <<- cnd
-          invokeRestart("muffleWarning")
-        })
-      expect_equal(nrow(result), 0L)
-    })
+    result <- withCallingHandlers(.search_bioportal("salmon", "entity"),
+      metasalmon_retrieval_warning = function(cnd) {
+        captured <<- cnd
+        invokeRestart("muffleWarning")
+      })
+    expect_equal(nrow(result), 0L)
   })
   expect_s3_class(captured, "simpleWarning")
   expect_s3_class(captured, "metasalmon_warning")
