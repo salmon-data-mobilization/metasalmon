@@ -9287,11 +9287,11 @@ This is an owed port of B-119 under the mirror contract, not a deliberate differ
 
 **Measured 2026-12-23** on the B-119 branch (`6d19ea19`), with live smn and gcdfo. A property search for "catch", "escapement", "recruits", "survival", "mortality rate" or "exploitation rate" leads with `smn:Life-HistoryCharacteristic` (6.45). `smn:Abundance`, the right property for the first three, is tenth in each list (5.65). `create_sdp()` drafts that first term for `escapement`, `exploitation_rate`, `mortality_rate` and `survival_rate` columns, behind the `REVIEW:` marker.
 
-Two steps cause it. The search also tries "<query> measurement" (`R/term_search.R`), and `.smn_index_row()` puts the module name `02-observation-measurement` in the search text of each term, so the added word matches the whole module. B-119 made it visible: before, a whole measured quantity such as `smn:CatchAbundance` led these lists, and it was wrong there too.
+Two steps cause it. The search also tries "<query> measurement" (`R/term_search.R`), and `.smn_index_row()` puts the module name `02-observation-measurement` in the search text of each term that the module reader gives it, so the added word matches the whole module. The release reader has no module name to give, so a fix there touches one reader. B-119 made it visible: before, a whole measured quantity such as `smn:CatchAbundance` led these lists, and it was wrong there too.
 
 No small change fixes it. Without the module name in the search text, `smn:TotalLengthMeasurement` leads with the same score. Without the added word, the search finds nothing for catch, escapement and recruits. A fix has to connect a count of fish with `smn:Abundance`.
 
-smn has no characteristic for a rate or a survival, so for the other three queries the right result today is no candidate.
+smn has no characteristic for a rate or a survival, so for the other three queries the right result today is no candidate. That is an ontology gap. `concepts/exploitation-rate.md` in salmon-knowledge-commons (read at `1db51e4`) does not record it, and no other card there was found that does, so B-467 owes the gap record.
 
 metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives only `smn:catchYear`, "escapement" gives only `gcdfo:SpawnerAbundance` (B-464), and the other four queries give no property.
 
