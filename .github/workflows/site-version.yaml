@@ -1,0 +1,44 @@
+name: site-version
+
+# The website in docs/ is built by hand and published as committed. Four
+# releases, 0.6.0 to 0.6.3, shipped without a rebuild, and the site said 0.5.0
+# until Brett noticed on 2026-12-23. This job fails a pull request whose
+# committed site was not built at the version in DESCRIPTION, so the pull
+# request that bumps the version has to carry the rebuild.
+#
+# scripts/check-site-version.py says what the check does and does not see.
+#
+# No path filter: the change that breaks this is a version bump in DESCRIPTION
+# that leaves docs/ alone, and the job takes seconds.
+#
+# Retires with the script: when CI builds and publishes the site from source.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-version-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site-matches-package-version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: The check fails on the shapes it exists for
+        run: python3 scripts/tests/test_check_site_version.py
+
+      - name: The committed site is at the package's version
+        run: python3 scripts/check-site-version.py
