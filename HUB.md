@@ -1315,12 +1315,12 @@ him before it opens a pull request there. Once he agrees to the work, the agent
 may post the text of the pull request or issue without showing it to him first.
 For this repository only, that replaces every rule in this file that says the
 pull request text is shown to him in chat before anything is pushed or posted.
-It never pushes to that repository's default branch, and it never merges there
-without his review. The branch rule there still asks for one approving review:
-an agent does not bypass it unless Brett tells it to, for the pull requests he
-names. The grant does not apply, and the table row still records the 2026-09-10
-measurement. *Retires when* Brett says that a collaborator's review applies
-there again.
+An agent never pushes to that repository's default branch, and it never merges
+there without his review. The branch rule there still asks for one approving
+review: an agent does not bypass it unless Brett tells it to, for the pull
+requests he names. The grant does not apply, and the table row still records the
+2026-09-10 measurement. *Retires when* Brett says that a collaborator's review
+applies there again.
 
 **Do not use the collaborator list for this test.** Every repository in the
 organization shows the same eight collaborators, because the organization's
