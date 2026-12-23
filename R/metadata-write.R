@@ -29,7 +29,8 @@
 #
 # So the three builders below are the ONE spelling, and both producers call
 # them, as does the check that compares a descriptor with its CSVs
-# (`.ms_check_descriptor_agreement()`, `R/sdp-rule-checks.R`). `write_salmon_datapackage()` calls them on the frames it is about to
+# (`.ms_check_descriptor_agreement()`, `R/sdp-rule-checks.R`).
+# `write_salmon_datapackage()` calls them on the frames it is about to
 # write; the setters call them on the frames they just read and edited. That
 # makes "the patch produces the shape a rebuild would" true by construction
 # rather than by a test that has to imagine every field.
@@ -178,6 +179,61 @@
     }
   }
   datapackage
+}
+
+# The top-level descriptor keys that belong to a rebuild. `creator` and `license`
+# are the two `read_salmon_datapackage()` still reads as `dataset.csv` cells from
+# a descriptor that predates `contributors` and `licenses`.
+.ms_descriptor_rebuilt_keys <- function() {
+  c(
+    "profile", "name", "id", "title", "description", "sdp", "resources",
+    "contributors", "licenses", "temporal", "creator", "license"
+  )
+}
+
+# A resource that is a data table, which `tables.csv` alone declares. Any other
+# resource outside the SDP metadata is one a person added.
+.ms_descriptor_is_data_table <- function(resource) {
+  identical(resource$profile, "tabular-data-resource") &&
+    !isTRUE(startsWith(.ms_descriptor_text(resource$path), "metadata/"))
+}
+
+# Complete a rebuilt descriptor with what an in-place rewrite leaves standing.
+#
+# `write_salmon_datapackage()` replaces only the files it owns, so the
+# observation-structure files survive it, and a descriptor that stopped
+# declaring them is one validation refuses. They are declared from what is on
+# disk rather than copied from the previous descriptor, so a descriptor that
+# lost them, or cannot be parsed, is repaired by the same rewrite. The rest is
+# what a person added: top-level keys such as `keywords`, and resources that are
+# neither a data table nor a file the writer owns.
+.ms_descriptor_keep_unowned <- function(datapackage, path, managed_paths) {
+  if (all(file.exists(unlist(.ms_sdp_observation_paths(path))))) {
+    datapackage$resources <- c(
+      datapackage$resources, .ms_sdp_observation_descriptor_resources()
+    )
+    datapackage$sdp$metadata <- c(
+      datapackage$sdp$metadata, .ms_sdp_observation_descriptor_metadata()
+    )
+  }
+
+  previous_path <- file.path(path, "datapackage.json")
+  previous <- if (file.exists(previous_path)) {
+    tryCatch(
+      jsonlite::read_json(previous_path, simplifyVector = FALSE),
+      error = function(cnd) NULL
+    )
+  }
+  if (!is.list(previous) || is.null(names(previous))) {
+    return(datapackage)
+  }
+  owned <- c(managed_paths, unlist(.ms_sdp_observation_paths(path)))
+  added <- purrr::keep(previous$resources %||% list(), function(resource) {
+    is.list(resource) && !.ms_descriptor_is_data_table(resource) &&
+      !file.path(path, .ms_descriptor_text(resource$path)) %in% owned
+  })
+  datapackage$resources <- c(datapackage$resources, unname(added))
+  c(datapackage, previous[setdiff(names(previous), .ms_descriptor_rebuilt_keys())])
 }
 
 # The descriptor's spelling of one `dataset.csv` temporal cell.

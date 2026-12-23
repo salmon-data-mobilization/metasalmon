@@ -45,7 +45,10 @@
 #'   not), `datapackage.json`, and the ownership sentinel. Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
-#'   `publication/` artifacts. If `TRUE`, every entry in the directory is
+#'   `publication/` artifacts. The new `datapackage.json` still declares the
+#'   observation structures under `metadata/structure/`, and keeps the top-level
+#'   keys (such as `keywords`) and the non-table resources you added to the old
+#'   one. If `TRUE`, every entry in the directory is
 #'   deleted first (the pre-0.2.0 behaviour). Requires `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
@@ -269,6 +272,9 @@ write_salmon_datapackage <- function(
   )
 
   datapackage <- .ms_descriptor_apply_dataset_meta(datapackage, dataset_meta)
+  if (!isTRUE(prune)) {
+    datapackage <- .ms_descriptor_keep_unowned(datapackage, path, managed_paths)
+  }
 
   # Render canonical SDP metadata after any file_name defaults were resolved.
   writes[[.ms_metadata_path(path, "dataset.csv")]] <- .ms_sdp_extension_csv_bytes(dataset_meta)
@@ -2009,20 +2015,25 @@ read_salmon_datapackage <- function(path) {
 #' A table's `method_iri`, and the `term_iri` of each code in a
 #' `sosa:usedProcedure` column, must reach a resource typed `sosa:Procedure` by
 #' zero or more `skos:broader` steps in the published `smn` or `gcdfo`
-#' vocabulary. Validation reads those vocabularies from w3id.org, once per
-#' session and only when a package names such a term. An IRI its vocabulary does
-#' not declare, and one that reaches no procedure, are errors. An IRI that could
-#' not be checked, because its vocabulary could not be read or is neither of the
-#' two, is a warning, and an error under `require_iris = TRUE`. A `protocol_iri`
-#' outside the two is a citation: it is reported as not checked and accepted. A
-#' `statistical_modifier_iri` outside the two is reported the same way.
+#' vocabulary. A `protocol_iri` in either vocabulary must do the same, and a
+#' `statistical_modifier_iri` in either must reach an
+#' `iop:StatisticalModifier`. Validation reads those vocabularies from w3id.org,
+#' once per session and only when a package names such a term.
+#'
+#' An IRI its vocabulary does not declare, and one that reaches nothing of the
+#' right type, are errors. An IRI that could not be checked, because its
+#' vocabulary could not be read or is neither of the two, is a warning, and an
+#' error under `require_iris = TRUE`. The exception is a `protocol_iri` or a
+#' `statistical_modifier_iri` outside the two: it is reported as not checked and
+#' accepted in both modes.
 #'
 #' @section Editing the metadata CSVs by hand:
 #' `datapackage.json` repeats part of the CSV metadata. When the two disagree,
 #' validation warns, and `require_iris = TRUE` refuses the package. The CSVs are
 #' canonical: read the package with [read_salmon_datapackage()] and write it
 #' back to the same path with [write_salmon_datapackage()] and
-#' `overwrite = TRUE`.
+#' `overwrite = TRUE`. That keeps the declared observation structures and
+#' every file the writer does not own.
 #'
 #' @param path Character; directory containing the Salmon Data Package.
 #' @param require_iris Logical; if `TRUE`, require non-empty semantic IRIs for
@@ -3110,7 +3121,16 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(list(path = license_text))
   }
 
-  cli::cli_abort("Unknown SDP publication license: {.val {license}}.")
+  accepted <- .ms_writable_licenses()
+  cli::cli_abort(c(
+    "Unknown SDP publication license: {.val {license}}.",
+    "i" = "In {.file dataset.csv}, use {accepted}."
+  ))
+}
+
+# What `.ms_license_descriptor()` can write, for a person who typed another.
+.ms_writable_licenses <- function() {
+  "CC-BY-4.0, MIT, Open Government Licence - Canada, or the URL of the license text"
 }
 
 .ms_descriptor_provenance <- function(datapackage) {

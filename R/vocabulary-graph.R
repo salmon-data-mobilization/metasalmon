@@ -282,6 +282,14 @@
     dplyr::bind_rows()
 }
 
+# The level of an undecided IRI in a field whose value may come from outside the
+# shared vocabularies: one from outside is reported and accepted. One in a
+# vocabulary's own namespace is that vocabulary's to settle, so failing to read
+# the vocabulary is not a pass.
+.ms_unresolved_accepts_outside <- function(iri) {
+  if (is.na(.ms_shared_vocabulary_of(iri))) "warning" else "strict"
+}
+
 .ms_check_method_placements <- function(context) {
   package <- context$package
   tables <- list("metadata/tables.csv", c("table_id", "file_name"))
@@ -300,9 +308,6 @@
   # a vocabulary's own namespace is held to the rule, and one outside is
   # reported as unchecked without being refused.
   # *Retires when* the specification says which of the two it means.
-  protocol_level <- function(iri) {
-    if (is.na(.ms_shared_vocabulary_of(iri))) "warning" else "strict"
-  }
   check <- function(frame, place, field, ...) {
     .ms_vocabulary_findings(
       frame, field, place[[1]], place[[2]], .ms_sosa_procedure, context$reader, ...
@@ -313,8 +318,8 @@
       .ms_sdp_rule_findings(malformed$message, "strict", "malformed")
     },
     check(package$tables, tables, "method_iri"),
-    check(package$tables, tables, "protocol_iri", unresolved = protocol_level),
-    check(package$dataset, dataset, "protocol_iri", unresolved = protocol_level)
+    check(package$tables, tables, "protocol_iri", unresolved = .ms_unresolved_accepts_outside),
+    check(package$dataset, dataset, "protocol_iri", unresolved = .ms_unresolved_accepts_outside)
   )
 }
 
@@ -341,13 +346,12 @@
 }
 
 # smn holds the RECOMMENDED modifiers, so a modifier from another vocabulary is
-# unchecked and allowed in every mode. The rule states no unresolved outcome of
-# its own to say otherwise.
+# unchecked and allowed in every mode.
 .ms_check_modifier_concepts <- function(context) {
   .ms_vocabulary_findings(
     context$package$dictionary, "statistical_modifier_iri",
     "metadata/column_dictionary.csv", c("table_id", "column_name"),
     .ms_iop_statistical_modifier, context$reader,
-    unresolved = function(iri) "warning"
+    unresolved = .ms_unresolved_accepts_outside
   )
 }

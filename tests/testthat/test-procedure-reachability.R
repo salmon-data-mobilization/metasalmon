@@ -314,6 +314,17 @@ test_that("a statistical modifier the vocabulary declares must be one", {
   other <- with_modifier("https://example.org/statistics/mean")
   expect_warning(validate_quietly(other), "not checked")
   expect_warning(validate_quietly(other, TRUE), "not checked")
+
+  # That leniency is for another vocabulary's term. One in smn's own namespace
+  # that smn could not be asked about is not one that passed.
+  invented <- with_modifier(smn("NoSuchModifier"))
+  expect_error(validate_quietly(invented, TRUE), "is absent")
+  testthat::local_mocked_bindings(
+    .ms_vocabulary_graph = function(vocabulary) stop("no route to {host}")
+  )
+  expect_warning(validate_quietly(invented), "could not be read")
+  expect_error(validate_quietly(invented, TRUE), "could not be read")
+  expect_warning(validate_quietly(other, TRUE), "not checked")
 })
 
 test_that("the NuSEDS method crosswalks point at Procedures in the published gcdfo", {

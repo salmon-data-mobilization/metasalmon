@@ -370,6 +370,13 @@
     })
     if (!carried) {
       add("licenses", "license")
+      if (is.null(known)) {
+        # A rewrite stops on this value, so the general advice leads nowhere.
+        messages[[length(messages)]] <- sprintf(
+          "%s `write_salmon_datapackage()` cannot write '%s' there. In dataset.csv, use %s.",
+          messages[[length(messages)]], license, .ms_writable_licenses()
+        )
+      }
     }
   } else if (!nzchar(license) && length(entries) > 0L) {
     add("licenses", "license")
@@ -441,6 +448,11 @@
       )
     }
   }
+  # Frictionless also allows a path or a URL here; the specification does not.
+  if (!is.list(resource$schema)) {
+    add("has no inline schema.")
+    return(messages)
+  }
   key_of <- function(value) as.character(unlist(value))
   if (!identical(
     key_of(resource$schema$primaryKey), key_of(expected$schema$primaryKey)
@@ -465,9 +477,8 @@
       c("title", "type", "description", carried),
       ~ !.ms_descriptor_same(field[[.x]], entry[[.x]])
     )
-    if (!identical(
-      isTRUE(field$constraints$required), isTRUE(entry$constraints$required)
-    )) {
+    required <- is.list(field$constraints) && isTRUE(field$constraints$required)
+    if (!identical(required, isTRUE(entry$constraints$required))) {
       differs <- c(differs, "constraints.required")
     }
     if (length(differs) > 0L) {
@@ -489,9 +500,8 @@
   )
   undeclared <- purrr::keep(resources, function(resource) {
     resource_path <- .ms_descriptor_text(resource$path)
-    identical(resource$profile, "tabular-data-resource") &&
+    .ms_descriptor_is_data_table(resource) &&
       !is.na(resource_path) &&
-      !startsWith(resource_path, "metadata/") &&
       !resource_path %in% declared
   })
   sprintf(

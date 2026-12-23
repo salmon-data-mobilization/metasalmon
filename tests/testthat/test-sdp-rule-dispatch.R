@@ -402,3 +402,211 @@ test_that("descriptor drift is caught wherever the descriptor repeats the CSVs",
   unlink(file.path(absent, "datapackage.json"))
   expect_null(validation_condition(absent))
 })
+
+# The documented way back from a hand edit ----------------------------------
+
+edit_descriptor_file <- function(root, change) {
+  path <- file.path(root, "datapackage.json")
+  descriptor <- jsonlite::read_json(path, simplifyVector = FALSE)
+  writeBin(.ms_datapackage_json_bytes(change(descriptor)), path)
+  root
+}
+
+resource_paths <- function(root) {
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  vapply(descriptor$resources, function(resource) resource$path, character(1))
+}
+
+test_that("the rewrite a refusal asks for keeps the observation structures", {
+  root <- conforming_package()
+  declared <- resource_paths(root)
+  structures <- read_sdp_observation_structures(root)
+  rule_violations$datapackage_consistent_with_csv_metadata(root)
+  expect_match(
+    gsub("\\s+", " ", conditionMessage(validation_condition(root))),
+    "`write_salmon_datapackage()`", fixed = TRUE
+  )
+
+  rewrite_edited_package(root)
+  expect_no_warning(suppressMessages(
+    validate_salmon_datapackage(root, require_iris = TRUE)
+  ))
+  expect_identical(resource_paths(root), declared)
+  expect_identical(read_sdp_observation_structures(root), structures)
+})
+
+test_that("a rewrite declares the structure files that are there, whatever the descriptor said", {
+  # A descriptor that lost them, which every rewrite produced before B-48.
+  root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor$resources <- Filter(
+      function(resource) !startsWith(resource$path, "metadata/structure/"),
+      descriptor$resources
+    )
+    descriptor$sdp$metadata$observationStructures <- NULL
+    descriptor$sdp$metadata$observationComponents <- NULL
+    descriptor
+  })
+  expect_match(conditionMessage(validation_condition(root)), "exactly one resource")
+  rewrite_edited_package(root)
+  expect_null(validation_condition(root))
+
+  # One that cannot be read at all.
+  writeLines("{not json", file.path(root, "datapackage.json"))
+  rewrite_edited_package(root)
+  expect_null(validation_condition(root))
+
+  # And none where the files are gone.
+  unlink(file.path(root, "metadata", "structure"), recursive = TRUE)
+  rewrite_edited_package(root)
+  expect_false(any(startsWith(resource_paths(root), "metadata/structure/")))
+  expect_null(validation_condition(root))
+})
+
+test_that("a rewrite keeps what a person added to datapackage.json", {
+  added <- list(
+    keywords = list("coho", "Fraser"),
+    sources = list(list(title = "Field notes")),
+    homepage = NULL
+  )
+  report <- list(name = "field-report", path = "reports/field.pdf", mediatype = "application/pdf")
+  remote <- list(name = "protocol", path = "https://example.org/protocol.pdf")
+  root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    # A table `tables.csv` no longer declares is the CSVs' to settle.
+    dropped <- Filter(
+      function(resource) identical(resource$name, "stock_recruit"),
+      descriptor$resources
+    )[[1]]
+    dropped$name <- "dropped_table"
+    dropped$path <- "data/dropped_table.csv"
+    descriptor$resources <- c(descriptor$resources, list(report, remote, dropped))
+    c(descriptor, added)
+  })
+  rewrite_edited_package(root)
+
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(descriptor[names(added)], added)
+  expect_identical(utils::tail(descriptor$resources, 2L), list(report, remote))
+  expect_false("data/dropped_table.csv" %in% resource_paths(root))
+  expect_null(validation_condition(root))
+
+  # Nothing is carried twice, and a second rewrite changes nothing.
+  before <- readBin(file.path(root, "datapackage.json"), "raw", 1e6)
+  rewrite_edited_package(root)
+  expect_identical(readBin(file.path(root, "datapackage.json"), "raw", 1e6), before)
+
+  # `prune = TRUE` starts from nothing, here as for the files.
+  package <- read_salmon_datapackage(root)
+  suppressMessages(write_salmon_datapackage(
+    package$resources, package$dataset, package$tables, package$dictionary,
+    codes = package$codes, path = root, overwrite = TRUE, prune = TRUE
+  ))
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_false(any(names(added) %in% names(descriptor)))
+  expect_identical(
+    resource_paths(root),
+    c(paste0("metadata/", c("dataset", "tables", "column_dictionary", "codes"), ".csv"), "data/stock_recruit.csv")
+  )
+})
+
+test_that("a license the writer cannot write is refused with a way forward", {
+  set_license <- function(root, license) {
+    edit_csv(root, "metadata/dataset.csv", function(dataset) {
+      dataset$license <- license
+      dataset
+    })
+  }
+  root <- set_license(conforming_package(), "CC0-1.0")
+  condition <- validation_condition(root)
+  expect_identical(condition$sdp_rule_ids, "datapackage_consistent_with_csv_metadata")
+  message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(condition)))
+  expect_match(message, "cannot write 'CC0-1.0'", fixed = TRUE)
+  expect_match(message, "the URL of the license text", fixed = TRUE)
+  # The rewrite stops on the same value, and says the same.
+  expect_error(rewrite_edited_package(root), "the URL of the license text")
+
+  set_license(root, "https://creativecommons.org/publicdomain/zero/1.0/")
+  rewrite_edited_package(root)
+  expect_null(validation_condition(root))
+
+  # A license it can write needs no such advice.
+  message <- conditionMessage(validation_condition(set_license(root, "MIT")))
+  expect_match(message, "licenses does not match", fixed = TRUE)
+  expect_false(grepl("cannot write", message, fixed = TRUE))
+})
+
+test_that("no shape of datapackage.json turns the comparison into an R error", {
+  root <- conforming_package(structures = FALSE)
+  descriptor <- jsonlite::read_json(
+    file.path(root, "datapackage.json"),
+    simplifyVector = FALSE
+  )
+  # One metadata resource is every metadata resource, and two fields are all.
+  is_data <- vapply(
+    descriptor$resources,
+    function(resource) identical(resource$name, "stock_recruit"),
+    logical(1)
+  )
+  descriptor$resources <- c(descriptor$resources[!is_data][1], descriptor$resources[is_data])
+  descriptor$resources[[2]]$schema$fields <- descriptor$resources[[2]]$schema$fields[1:2]
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$dictionary <- package$dictionary[1:2, ]
+
+  nodes <- function(value, at = list()) {
+    here <- if (length(at) > 0L) list(at)
+    if (!is.list(value)) {
+      return(here)
+    }
+    c(here, unlist(
+      lapply(seq_along(value), function(i) nodes(value[[i]], c(at, i))),
+      recursive = FALSE
+    ))
+  }
+  compare <- function(descriptor) {
+    writeBin(
+      .ms_datapackage_json_bytes(descriptor), file.path(root, "datapackage.json")
+    )
+    tryCatch(
+      {
+        .ms_check_descriptor_agreement(list(package = package, path = root))
+        NULL
+      },
+      error = function(cnd) conditionMessage(cnd)
+    )
+  }
+  replacements <- list("text", 1L, list(), list("text"), list(a = list(b = "text")))
+  # Unchanged, the two agree on the table, so the comparison reaches its fields.
+  expect_identical(
+    .ms_descriptor_table_differences(
+      descriptor$resources, package$tables, package$dictionary
+    ),
+    character()
+  )
+  failures <- character()
+  for (at in nodes(descriptor)) {
+    for (replacement in replacements) {
+      changed <- descriptor
+      changed[[unlist(at)]] <- replacement
+      failures <- c(failures, compare(changed))
+    }
+  }
+  expect_identical(unique(failures), character())
+
+  # Frictionless allows a schema by reference; the specification does not.
+  by_reference <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor$resources <- lapply(descriptor$resources, function(resource) {
+      if (identical(resource$name, "stock_recruit")) {
+        resource$schema <- "schemas/stock_recruit.json"
+      }
+      resource
+    })
+    descriptor
+  })
+  expect_warning(
+    suppressMessages(validate_salmon_datapackage(by_reference)),
+    "inline schema"
+  )
+  expect_identical(
+    validation_condition(by_reference)$sdp_rule_ids,
+    "datapackage_consistent_with_csv_metadata"
+  )
+})

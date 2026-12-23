@@ -45,13 +45,17 @@ a package-first submission.
 A table's \code{method_iri}, and the \code{term_iri} of each code in a
 \code{sosa:usedProcedure} column, must reach a resource typed \code{sosa:Procedure} by
 zero or more \code{skos:broader} steps in the published \code{smn} or \code{gcdfo}
-vocabulary. Validation reads those vocabularies from w3id.org, once per
-session and only when a package names such a term. An IRI its vocabulary does
-not declare, and one that reaches no procedure, are errors. An IRI that could
-not be checked, because its vocabulary could not be read or is neither of the
-two, is a warning, and an error under \code{require_iris = TRUE}. A \code{protocol_iri}
-outside the two is a citation: it is reported as not checked and accepted. A
-\code{statistical_modifier_iri} outside the two is reported the same way.
+vocabulary. A \code{protocol_iri} in either vocabulary must do the same, and a
+\code{statistical_modifier_iri} in either must reach an
+\code{iop:StatisticalModifier}. Validation reads those vocabularies from w3id.org,
+once per session and only when a package names such a term.
+
+An IRI its vocabulary does not declare, and one that reaches nothing of the
+right type, are errors. An IRI that could not be checked, because its
+vocabulary could not be read or is neither of the two, is a warning, and an
+error under \code{require_iris = TRUE}. The exception is a \code{protocol_iri} or a
+\code{statistical_modifier_iri} outside the two: it is reported as not checked and
+accepted in both modes.
 }
 
 \section{Editing the metadata CSVs by hand}{
@@ -60,7 +64,8 @@ outside the two is a citation: it is reported as not checked and accepted. A
 validation warns, and \code{require_iris = TRUE} refuses the package. The CSVs are
 canonical: read the package with \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} and write it
 back to the same path with \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}} and
-\code{overwrite = TRUE}.
+\code{overwrite = TRUE}. That keeps the declared observation structures and
+every file the writer does not own.
 }
 
 \examples{

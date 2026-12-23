@@ -757,23 +757,11 @@
   })
 }
 
-.ms_sdp_observation_validate_descriptor <- function(root) {
-  descriptor_path <- file.path(root, "datapackage.json")
-  if (.ms_sdp_extension_is_symlink(descriptor_path)) {
-    .ms_sdp_extension_abort("Refusing symlinked {.file datapackage.json}.")
-  }
-  if (!file.exists(descriptor_path)) {
-    return(invisible(TRUE))
-  }
-  descriptor <- tryCatch(
-    jsonlite::read_json(descriptor_path, simplifyVector = FALSE),
-    error = function(error) {
-      .ms_sdp_extension_abort(
-        "Could not parse {.file datapackage.json}: {conditionMessage(error)}"
-      )
-    }
-  )
-  expected_resources <- list(
+# How `datapackage.json` declares the paired files: the entries both writers
+# produce (`write_sdp_observation_structures()` and
+# `write_salmon_datapackage()`) and validation requires.
+.ms_sdp_observation_descriptor_resources <- function() {
+  list(
     .ms_sdp_extension_resource(
       "sdp_observation_structures",
       .ms_sdp_observation_structures_path,
@@ -795,8 +783,33 @@
       "observation_components.schema.json"
     )
   )
+}
+
+.ms_sdp_observation_descriptor_metadata <- function() {
+  list(
+    observationStructures = .ms_sdp_observation_structures_path,
+    observationComponents = .ms_sdp_observation_components_path
+  )
+}
+
+.ms_sdp_observation_validate_descriptor <- function(root) {
+  descriptor_path <- file.path(root, "datapackage.json")
+  if (.ms_sdp_extension_is_symlink(descriptor_path)) {
+    .ms_sdp_extension_abort("Refusing symlinked {.file datapackage.json}.")
+  }
+  if (!file.exists(descriptor_path)) {
+    return(invisible(TRUE))
+  }
+  descriptor <- tryCatch(
+    jsonlite::read_json(descriptor_path, simplifyVector = FALSE),
+    error = function(error) {
+      .ms_sdp_extension_abort(
+        "Could not parse {.file datapackage.json}: {conditionMessage(error)}"
+      )
+    }
+  )
   purrr::walk(
-    expected_resources,
+    .ms_sdp_observation_descriptor_resources(),
     ~ .ms_sdp_extension_validate_descriptor_resource(descriptor, .x)
   )
   if (!identical(
@@ -970,32 +983,8 @@ write_sdp_observation_structures <- function(path, structures = NULL,
 
   descriptor_bytes <- .ms_sdp_extension_descriptor_bytes(
     root,
-    resources = list(
-      .ms_sdp_extension_resource(
-        "sdp_observation_structures",
-        .ms_sdp_observation_structures_path,
-        "SDP observation structures metadata",
-        paste(
-          "Optional logical observation structures that declare the grain",
-          "of individual measures in wide or mixed-grain tables."
-        ),
-        "observation_structures.schema.json"
-      ),
-      .ms_sdp_extension_resource(
-        "sdp_observation_components",
-        .ms_sdp_observation_components_path,
-        "SDP observation components metadata",
-        paste(
-          "Ordered bindings from table columns to the measure, dimensions,",
-          "and attributes of a logical observation structure."
-        ),
-        "observation_components.schema.json"
-      )
-    ),
-    metadata = list(
-      observationStructures = .ms_sdp_observation_structures_path,
-      observationComponents = .ms_sdp_observation_components_path
-    )
+    resources = .ms_sdp_observation_descriptor_resources(),
+    metadata = .ms_sdp_observation_descriptor_metadata()
   )
   writes <- list(
     structures = .ms_sdp_extension_csv_bytes(structures),
