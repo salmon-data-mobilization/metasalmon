@@ -39,6 +39,7 @@ nuseds_enumeration_method_crosswalk <- function() {
     "Tag Recovery" = "M",
     "Based on Angling Catch" = "P",
     "Biologist/Working Group" = "unknown",
+    "Net" = "unknown",
     "Other" = "unknown"
   )
 
@@ -67,6 +68,7 @@ nuseds_enumeration_method_crosswalk <- function() {
     "Tag Recovery" = "gcdfo:MarkRecaptureFieldProgram",
     "Based on Angling Catch" = "gcdfo:EnumerationMethod",
     "Biologist/Working Group" = NA_character_,
+    "Net" = NA_character_,
     "Other" = NA_character_
   )
 
@@ -95,6 +97,7 @@ nuseds_enumeration_method_crosswalk <- function() {
     "Tag Recovery" = "",
     "Based on Angling Catch" = "Catch-based index; treat as a CPUE-style index unless more detail is provided.",
     "Biologist/Working Group" = "Not a method. Treat as method-unknown unless a specific field/analysis method is documented elsewhere.",
+    "Net" = "Names no documented gear or procedure. Treat as method-unknown unless a specific field/analysis method is documented elsewhere.",
     "Other" = "Treat as method-unknown unless a specific field/analysis method is documented elsewhere."
   )
 
@@ -128,6 +131,7 @@ nuseds_enumeration_method_crosswalk <- function() {
 nuseds_estimate_method_crosswalk <- function() {
   term_family <- c(
     "Fixed Site Census" = "FS",
+    "Fence Count" = "FS",
     "Resistivity Counter" = "FS",
     "Video Counter" = "FS",
     "Sonar-ARIS" = "S",
@@ -153,11 +157,13 @@ nuseds_estimate_method_crosswalk <- function() {
     "Other Estimate Method" = "unknown",
     "Not Applicable" = "unknown",
     "Expert Opinion" = "unknown",
+    "Aerial Survey" = "unknown",
     "Cumulative New" = "V"
   )
 
   guidance <- c(
     "Fixed Site Census" = "Enumeration device/mode (often stored as estimate method)",
+    "Fence Count" = "Enumeration device/mode (often stored as estimate method)",
     "Resistivity Counter" = "Enumeration device/mode (often stored as estimate method)",
     "Video Counter" = "Enumeration device/mode (often stored as estimate method)",
     "Sonar-ARIS" = "Hydroacoustic modelling pipeline",
@@ -183,11 +189,13 @@ nuseds_estimate_method_crosswalk <- function() {
     "Other Estimate Method" = "Method unknown/administrative label",
     "Not Applicable" = "Method unknown/administrative label",
     "Expert Opinion" = "Method unknown/administrative label",
+    "Aerial Survey" = "Method unknown/administrative label",
     "Cumulative New" = "Visual-series estimation (AUC/peak variants and expansions)"
   )
 
   ontology_term <- c(
     "Fixed Site Census" = "gcdfo:FixedStationTally",
+    "Fence Count" = "gcdfo:FixedStationTally",
     "Resistivity Counter" = "gcdfo:FixedStationTally",
     "Video Counter" = "gcdfo:FixedStationTally",
     "Sonar-ARIS" = "gcdfo:HydroacousticModelling",
@@ -213,11 +221,13 @@ nuseds_estimate_method_crosswalk <- function() {
     "Other Estimate Method" = NA_character_,
     "Not Applicable" = NA_character_,
     "Expert Opinion" = NA_character_,
+    "Aerial Survey" = NA_character_,
     "Cumulative New" = "gcdfo:PeakCountAnalysis"
   )
 
   note <- c(
     "Fixed Site Census" = "",
+    "Fence Count" = "",
     "Resistivity Counter" = "Enumerated as a device/mode; ensure bypass/coverage/QA metadata are captured.",
     "Video Counter" = "Enumerated as a device/mode; ensure QA review rate and uptime/coverage metadata are captured.",
     "Sonar-ARIS" = "",
@@ -243,6 +253,7 @@ nuseds_estimate_method_crosswalk <- function() {
     "Other Estimate Method" = "",
     "Not Applicable" = "",
     "Expert Opinion" = "",
+    "Aerial Survey" = "Field method recorded in the estimate-method column, not an estimate method: gcdfo:AerialSurveyCount is an enumeration method. Deliberately unmapped.",
     "Cumulative New" = "Legacy dictionary label; mapping is provisional pending local confirmation."
   )
 
@@ -270,9 +281,9 @@ nuseds_estimate_method_crosswalk <- function() {
 #' Two families of values deliberately map to no Type concept, and the
 #' distinction is recorded here rather than forced:
 #'
-#' * `NO SURVEY THIS YEAR` is an absence-of-observation marker, not an
-#'   estimate type -- assigning any Hyatt type would assert a survey quality
-#'   for a survey that did not happen. It maps to `NA` with a note.
+#' * `NO SURVEY THIS YEAR` and `NO SURVEY` are absence-of-observation markers,
+#'   not estimate types -- assigning any Hyatt type would assert a survey
+#'   quality for a survey that did not happen. They map to `NA` with a note.
 #' * `RELATIVE: CONSTANT MULTI-YEAR METHODS` / `RELATIVE: VARYING MULTI-YEAR
 #'   METHODS` are real classifications with no released concept of their own;
 #'   they link at scheme level (`gcdfo:EstimateType`), the same convention
@@ -297,6 +308,7 @@ nuseds_estimate_classification_crosswalk <- function() {
     "RELATIVE: CONSTANT MULTI-YEAR METHODS" = NA_character_,
     "RELATIVE: VARYING MULTI-YEAR METHODS" = NA_character_,
     "NO SURVEY THIS YEAR" = NA_character_,
+    "NO SURVEY" = NA_character_,
     "UNKNOWN" = NA_character_
   )
 
@@ -310,6 +322,7 @@ nuseds_estimate_classification_crosswalk <- function() {
     "RELATIVE: CONSTANT MULTI-YEAR METHODS" = "gcdfo:EstimateType",
     "RELATIVE: VARYING MULTI-YEAR METHODS" = "gcdfo:EstimateType",
     "NO SURVEY THIS YEAR" = NA_character_,
+    "NO SURVEY" = NA_character_,
     "UNKNOWN" = NA_character_
   )
 
@@ -323,6 +336,7 @@ nuseds_estimate_classification_crosswalk <- function() {
     "RELATIVE: CONSTANT MULTI-YEAR METHODS" = "No released concept for the multi-year relative classifications; linked at EstimateType scheme level. Mint a specific term before asserting more.",
     "RELATIVE: VARYING MULTI-YEAR METHODS" = "No released concept for the multi-year relative classifications; linked at EstimateType scheme level. Mint a specific term before asserting more.",
     "NO SURVEY THIS YEAR" = "Absence-of-observation marker, not an estimate type: no survey happened, so no Hyatt classification applies. Deliberately unmapped.",
+    "NO SURVEY" = "Absence-of-observation marker, not an estimate type: no survey happened, so no Hyatt classification applies. Deliberately unmapped.",
     "UNKNOWN" = "Administrative unknown label. Treat as classification-unknown unless documented elsewhere."
   )
 
