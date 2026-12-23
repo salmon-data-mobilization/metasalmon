@@ -18,11 +18,14 @@ name: parity-registers
 # This job checks out both and runs the comparison directly, so drift fails a
 # check instead of waiting for a coincidence.
 #
-# RETIREMENT CONDITION: delete this workflow if the two registers stop being
-# separate files -- if they are ever generated from one source, or if
+# RETIREMENT CONDITION: delete the register steps if the two registers stop
+# being separate files -- if they are ever generated from one source, or if
 # metasalmonpy's PARITY.md becomes a rendering of the hub register rather than
 # an independently edited twin. Until then the two can disagree, so something
-# has to check.
+# has to check. Since 2026-12-12 the job also checks the release index's
+# `sdp-pins` block, the one other hub check that needs metasalmonpy on disk;
+# that step has its own retirement condition below, and the workflow goes only
+# when both have retired.
 
 on:
   pull_request:
@@ -75,6 +78,26 @@ jobs:
           python3 metasalmon/scripts/check-parity-registers.py \
             metasalmon/knowledge/parity-deviations.md \
             metasalmonpy/PARITY.md
+
+      # The release index's `sdp-pins` block states which SDP spec tag each
+      # package pins, rendered from the two bundle manifests (Brett,
+      # 2026-12-12). This is the only job with metasalmonpy checked out, so the
+      # block is checked here and nowhere else. It runs on every pull request
+      # and every push to main against metasalmonpy `main` as it is then, so a
+      # metasalmonpy pin change the hub has not rendered turns this step red on
+      # the next hub run; the fix is `python3 scripts/hub_sdp_pins.py render`.
+      # A missing manifest exits 2, which fails the step: an absent sibling has
+      # not agreed with anything.
+      #
+      # RETIREMENT CONDITION: delete this step with scripts/hub_sdp_pins.py,
+      # when the release index stops stating the pins or the two packages read
+      # one shared pin. It does not retire with the register check above.
+      - name: SDP pin block matches both manifests
+        run: |
+          set -euo pipefail
+          python3 metasalmon/scripts/hub_sdp_pins.py check \
+            --root metasalmon \
+            --metasalmonpy metasalmonpy
 
       # Deliberately NOT re-running the R guard here. It sources helpers that
       # `library(metasalmon)`, so proving it does not skip would mean installing

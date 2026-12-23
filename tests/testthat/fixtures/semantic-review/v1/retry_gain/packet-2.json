@@ -1,16 +1,16 @@
 {
   "packet_version": "semantic-review-packet/1.0",
-  "packet_id": "73f43623b0fd2ea6f5700f02bf7c2dd814f78b0cb196d4cb4180b85df38a45e2",
+  "packet_id": "bc4c7d769187913f99140bd27d39234f78869e4caef1fa012f7570a1bb434046",
   "pass": 2,
-  "parent_packet_id": "310ebf2a3857c19ac5502f7d94b23d46332f06d96b79dc8044fa2eb3ba15cad5",
+  "parent_packet_id": "a83ca35ded49bf680479a9ddea8a4b8b0be51d85c4b0ed15e002e1c0dbfa8179",
   "producer": {
     "implementation": "metasalmon",
-    "version": "0.5.0",
+    "version": "0.6.1",
     "function": "ingest_semantic_assessments"
   },
   "pins": {
     "sdp_profile": {
-      "version": "sdp-0.3.2",
+      "version": "sdp-0.3.3",
       "source": "vendored"
     },
     "ontologies": {
@@ -254,7 +254,7 @@
   "units": [
     {
       "unit_kind": "target",
-      "unit_key": "target:column_dictionary.csv|fixture-1/catch/GEAR_TYPE|term_iri",
+      "unit_key": "target:column_dictionary.csv|fixture-1/catch/GEAR_TYPE|term_iri|variable",
       "dictionary": {
         "dataset_id": "fixture-1",
         "table_id": "catch",

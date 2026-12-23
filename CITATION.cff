@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: If you use this software, please cite it using the metadata from this file.
+type: software
+title: "metasalmon: Utilities for Salmon Data Packages"
+abstract: >-
+  metasalmon is an R package that scaffolds, standardizes, validates,
+  transforms and packages salmon datasets as Salmon Data Packages. It writes
+  a data dictionary that explains every column and code, and links them to
+  definitions in the Salmon Domain Ontology (the shared layer), the DFO
+  Salmon Ontology (the DFO-specific layer) and other published controlled
+  vocabularies. Its review workflow drafts candidate terms for a person to
+  accept in R.
+authors:
+  - given-names: Brett
+    family-names: Johnson
+    affiliation: Pacific Salmon Commission
+    orcid: https://orcid.org/0000-0001-9317-0364
+repository-code: https://github.com/salmon-data-mobilization/metasalmon
+url: https://salmon-data-mobilization.github.io/metasalmon/
+keywords:
+  - salmon
+  - metadata
+  - data package
+  - Frictionless Data
+  - EML
+  - ontology
+  - R
+license: CC-BY-4.0

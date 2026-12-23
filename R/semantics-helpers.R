@@ -55,7 +55,15 @@
   structure(
     list(
       mode = if (omitted) "role_defaults" else "explicit",
-      sources = unname(as.character(sources))
+      # An explicit list is read the way metasalmonpy's `make_source_policy()`
+      # reads it (hub B-421), so an injected search function, the bundle
+      # payload and a review packet's recorded allowlist all see the names
+      # `find_terms()` searches.
+      sources = if (omitted) {
+        unname(as.character(sources))
+      } else {
+        .ms_normalize_explicit_sources(sources)
+      }
     ),
     class = "metasalmon_source_policy"
   )
@@ -718,6 +726,16 @@ suggest_semantics <- function(df,
   NA_character_
 }
 
+# `llm_selected` as a logical, whether it comes as one or as the text TRUE or
+# FALSE a package's `semantic_suggestions.csv` holds (and the suggestions an
+# ingest of a package path returns), where `x & TRUE` refused the text.
+.ms_llm_selected_flag <- function(x) {
+  if (is.logical(x)) {
+    return(!is.na(x) & x)
+  }
+  toupper(trimws(as.character(x))) %in% c("TRUE", "T", "1")
+}
+
 #' Apply semantic suggestions into a dictionary
 #'
 #' Copies selected IRIs from a `semantic_suggestions` tibble into the matching
@@ -761,16 +779,17 @@ suggest_semantics <- function(df,
 #' @export
 #'
 #' @examples
-#' \dontrun{
-#' dict <- infer_dictionary(my_data, dataset_id = "example", table_id = "main")
-#' dict <- suggest_semantics(my_data, dict)
-#'
-#' # Fill only the missing semantic fields for one measurement column
-#' dict <- apply_semantic_suggestions(dict, columns = "SPAWNER_COUNT")
-#'
-#' # Require stronger lexical matches when score is available
-#' dict <- apply_semantic_suggestions(dict, min_score = 2)
-#' }
+#' dict <- infer_dictionary(data.frame(spawner_count = c(12L, 19L)))
+#' # Example-only IRI: replace it with a reviewed term for a real SDP.
+#' reviewed <- tibble::tibble(
+#'   column_name = "spawner_count", dictionary_role = "variable",
+#'   iri = "https://example.org/terms/spawner-count", score = 3
+#' )
+#' filled <- apply_semantic_suggestions(
+#'   dict, suggestions = reviewed, columns = "spawner_count",
+#'   min_score = 2, verbose = FALSE
+#' )
+#' filled$term_iri
 apply_semantic_suggestions <- function(dict,
                                        suggestions = attr(dict, "semantic_suggestions"),
                                        strategy = c("top", "reviewed", "llm"),
@@ -898,7 +917,7 @@ apply_semantic_suggestions <- function(dict,
         )
       )
     }
-    selected <- !is.na(suggestions$llm_selected) & suggestions$llm_selected
+    selected <- .ms_llm_selected_flag(suggestions$llm_selected)
     # An applied row must also carry an accepting decision when the frame
     # records one (parity row 31, converged in hub item B-326). The column is
     # not yet required here -- that lands with the removal release, decision

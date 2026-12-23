@@ -406,6 +406,22 @@
 # Row-level validation
 # -----------------------------------------------------------------------------
 
+# A harness's decision as the validator reads it: trimmed, lowercased and with
+# the alias resolved, so `propose_new_term` is the `request_new_term` it names.
+# Row validation and the downgrade count both read the decision through this,
+# so the two cannot disagree about what the harness wrote. `[[` drops the
+# alias vector's name; the count used `[`, which keeps it, and a named string
+# is never `identical()` to the decision it holds, so every alias used to be
+# counted as a downgrade (hub item B-424).
+.ms_semantic_review_read_decision <- function(value) {
+  decision <- tolower(.ms_llm_non_empty_string(value %||% NA_character_))
+  aliases <- .ms_semantic_review_decision_aliases()
+  if (!is.na(decision) && decision %in% names(aliases)) {
+    decision <- aliases[[decision]]
+  }
+  decision
+}
+
 .ms_semantic_review_note <- function(row, note) {
   row$llm_rationale <- .ms_llm_append_note(
     .ms_llm_non_empty_string(row$llm_rationale[[1]] %||% NA_character_),
@@ -439,11 +455,7 @@
   }
 
   # 2. The decision, lowercased and trimmed, with the alias read.
-  decision <- tolower(text("llm_decision"))
-  aliases <- .ms_semantic_review_decision_aliases()
-  if (!is.na(decision) && decision %in% names(aliases)) {
-    decision <- aliases[[decision]]
-  }
+  decision <- .ms_semantic_review_read_decision(row$llm_decision[[1]])
   echo <- text("llm_selected_iri")
   candidate_iris <- trimws(as.character(candidates$iri))
   candidate_iris[is.na(candidate_iris)] <- ""
@@ -784,8 +796,14 @@
 # Rewrite `semantic_suggestions.csv` for the targets whose slots are still
 # undecided: their rows are replaced by the packet's shortlist carrying the
 # merged assessment columns. A slot with a recorded decision keeps its rows,
-# as does a hand-picked row; a slot the packet does not hold is untouched.
-.ms_semantic_review_rewrite_suggestions <- function(path, merged, targets) {
+# as does a hand-picked row; a target the packet does not hold is untouched.
+# A target whose packet shortlist came back empty keeps its rows, which take
+# the assessment just made (`assessments`, aligned with `targets`).
+# Rows are replaced target by target, never slot by slot: a code value of a
+# measurement column has three targets in one slot, and a pass that finalizes
+# one of them must not drop the rows of another, whether it is still awaiting
+# its second pass or was finalized a pass earlier (hub item B-424).
+.ms_semantic_review_rewrite_suggestions <- function(path, merged, targets, assessments = NULL) {
   suggestions_path <- file.path(path, "semantic_suggestions.csv")
   merged <- tibble::as_tibble(merged)
   existing <- if (file.exists(suggestions_path) && !dir.exists(suggestions_path)) {
@@ -810,20 +828,28 @@
     c("target_sdp_file", "target_row_key", "target_sdp_field", "decision", "decision_reason")
   )
   existing_slots <- .ms_review_slot_id(existing)
+  existing_targets <- .ms_semantic_review_target_address(existing)
   decided_slots <- unique(existing_slots[!is.na(existing$decision) & nzchar(trimws(existing$decision))])
   merged <- .ms_semantic_review_character_frame(merged)
-  merged_slots <- if (nrow(merged) > 0L) .ms_review_slot_id(merged) else character()
-  replace_slots <- setdiff(unique(as.character(targets$slot_id)), decided_slots)
+  merged_targets <- if (nrow(merged) > 0L) .ms_semantic_review_target_address(merged) else character()
+  targets <- tibble::as_tibble(targets)
+  target_addresses <- .ms_semantic_review_target_address(targets)
+  undecided <- !as.character(targets$slot_id) %in% decided_slots
+  replace_targets <- unique(target_addresses[undecided])
 
   pieces <- list()
   seen <- character()
-  for (slot in unique(existing_slots)) {
-    if (slot %in% replace_slots) {
-      replacement <- merged[merged_slots == slot, , drop = FALSE]
+  for (target in unique(existing_targets)) {
+    replacement <- merged[merged_targets == target, , drop = FALSE]
+    # An empty shortlist replaces nothing. Dropping the target's rows would
+    # leave a crosswalk-filled slot, whose IRI is not blank, where neither
+    # review_semantics() nor blank-slot discovery can find it again.
+    if (target %in% replace_targets && nrow(replacement) > 0L) {
       # Prefill provenance belongs to the package, not to the harness or its
-      # retrieved shortlist. Keep the slot's original stamp when an assessment
-      # refreshes candidates, so an undecided crosswalk IRI stays reviewable.
-      original <- existing[existing_slots == slot, , drop = FALSE]
+      # retrieved shortlist. Keep the target's original stamp when an
+      # assessment refreshes candidates, so an undecided crosswalk IRI stays
+      # reviewable.
+      original <- existing[existing_targets == target, , drop = FALSE]
       for (col in intersect(c("prefill_origin", "prefill_iri"), names(original))) {
         values <- unique(original[[col]][!is.na(original[[col]]) & nzchar(original[[col]])])
         if (length(values) == 1L) {
@@ -831,13 +857,17 @@
         }
       }
       pieces[[length(pieces) + 1L]] <- replacement
-      seen <- c(seen, slot)
+      seen <- c(seen, target)
+    } else if (target %in% replace_targets && !is.null(assessments)) {
+      kept <- existing[existing_targets == target, , drop = FALSE]
+      verdict <- assessments[match(target, target_addresses), , drop = FALSE]
+      pieces[[length(pieces) + 1L]] <- .ms_semantic_review_restamp_assessment(kept, verdict)
     } else {
-      pieces[[length(pieces) + 1L]] <- existing[existing_slots == slot, , drop = FALSE]
+      pieces[[length(pieces) + 1L]] <- existing[existing_targets == target, , drop = FALSE]
     }
   }
-  for (slot in setdiff(replace_slots, seen)) {
-    pieces[[length(pieces) + 1L]] <- merged[merged_slots == slot, , drop = FALSE]
+  for (target in setdiff(replace_targets, seen)) {
+    pieces[[length(pieces) + 1L]] <- merged[merged_targets == target, , drop = FALSE]
   }
   out <- dplyr::bind_rows(pieces)
   # Existing columns keep their order; the assessment columns follow. A column
@@ -845,6 +875,21 @@
   out <- .ms_semantic_add_missing_cols(out, names(existing))
   out <- out[, c(names(existing), setdiff(names(out), names(existing))), drop = FALSE]
   list(path = suggestions_path, rows = out, bytes = .ms_sdp_extension_csv_bytes(out, na = ""))
+}
+
+# The rows an empty shortlist left in place, carrying the assessment just made
+# instead of whichever one they last carried: `review_semantics()` reads the
+# verdict from these rows, so a superseded verdict, a stale accept above all,
+# would otherwise outlive the harness's current one. The packet offered nothing
+# to select, so no row is selected and none holds a shortlist rank.
+.ms_semantic_review_restamp_assessment <- function(rows, verdict) {
+  verdict <- .ms_semantic_review_character_frame(verdict)
+  for (col in setdiff(.ms_llm_assessment_cols(), .ms_semantic_assessment_join_cols())) {
+    rows[[col]] <- rep(verdict[[col]][[1]], nrow(rows))
+  }
+  rows$llm_candidate_rank <- rep(NA_character_, nrow(rows))
+  rows$llm_selected <- rep("FALSE", nrow(rows))
+  rows
 }
 
 # -----------------------------------------------------------------------------
@@ -910,6 +955,28 @@
 #'   `summary` (counts of decisions, errors, downgrades, escalations and
 #'   retries).
 #' @seealso [write_semantic_review_packet()], [semantic_llm_assessments()]
+#' @examples
+#' \dontrun{
+#' # Run in checks once a harness response fixture is bundled.
+#' # Start with an SDP whose semantic targets are ready for review.
+#' sdp_path <- "/path/to/reviewed-sdp"
+#' packet <- write_semantic_review_packet(sdp_path)
+#' # Have the external harness judge packet$path and write its 30-column
+#' # response and a matching .packet-id sidecar in the SDP's review directory.
+#' response <- file.path(sdp_path, "review", "semantic-assessments-pass-1.csv")
+#' result <- ingest_semantic_assessments(
+#'   sdp_path, assessments = response, packet_id = packet$packet_id
+#' )
+#' if (identical(result$status, "awaiting_pass_2")) {
+#'   # The harness judges result$next_packet, then ingest that second response.
+#'   second_response <- file.path(
+#'     sdp_path, "review", "semantic-assessments-pass-2.csv"
+#'   )
+#'   result <- ingest_semantic_assessments(
+#'     sdp_path, assessments = second_response
+#'   )
+#' }
+#' }
 #' @export
 ingest_semantic_assessments <- function(x,
                                         assessments = NULL,
@@ -1075,9 +1142,10 @@ ingest_semantic_assessments <- function(x,
         kept_pass_1 <- kept_pass_1 + 1L
       }
     } else {
-      harness_decision <- tolower(.ms_llm_non_empty_string(row$llm_decision[[1]]))
-      if (!identical(validated$llm_decision[[1]], harness_decision) &&
-          !identical(.ms_semantic_review_decision_aliases()[harness_decision] %||% NA_character_, validated$llm_decision[[1]])) {
+      # A downgrade is a recorded decision other than the one the harness
+      # wrote, read with the alias resolved: `propose_new_term` recorded as
+      # `request_new_term` is the harness's own decision, not a downgrade.
+      if (!identical(validated$llm_decision[[1]], .ms_semantic_review_read_decision(row$llm_decision[[1]]))) {
         downgrades <- downgrades + 1L
       }
       if (pass == 2L) {
@@ -1246,7 +1314,10 @@ ingest_semantic_assessments <- function(x,
   }
   suggestions_out <- NULL
   if (identical(input$kind, "package") && nrow(final_targets) > 0L) {
-    rewrite <- .ms_semantic_review_rewrite_suggestions(input$path, merged, final_targets)
+    rewrite <- .ms_semantic_review_rewrite_suggestions(
+      input$path, merged, final_targets,
+      assessments = final_rows[merge_slots, , drop = FALSE]
+    )
     if (!is.null(rewrite)) {
       writes[[rewrite$path]] <- rewrite$bytes
       suggestions_out <- rewrite$rows

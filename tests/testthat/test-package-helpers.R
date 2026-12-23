@@ -2648,6 +2648,183 @@ test_that("validate_salmon_datapackage catches missing codes.csv values", {
   temp_dir
 }
 
+test_that("strict dictionary validation checks the shape of all six semantic IRIs", {
+  dict <- fill_measurement_components(infer_dictionary(
+    data.frame(escapement = 1250L), dataset_id = "shape-demo", table_id = "main"
+  ))
+  malformed <- c(
+    "foo bar",
+    " ",
+    paste0(intToUtf8(0x00A0L), "https://example.org/term"),
+    paste0("REV", intToUtf8(0x0131L), "EW:https://example.org/term")
+  )
+
+  # Drive the public validator for each field, including the two optional
+  # semantic slots. A shape check limited to measurement-required fields would
+  # leave the optional slots accepting text in strict mode.
+  for (field in .ms_dictionary_iri_fields()) {
+    for (value in malformed) {
+      changed <- dict
+      changed[[field]][[1]] <- value
+      expect_error(
+        suppressMessages(validate_dictionary(changed, require_iris = TRUE)),
+        paste0(field, ".*absolute IRI"),
+        info = field
+      )
+    }
+  }
+
+  # A non-HTTP absolute scheme remains valid; malformed but populated text is
+  # still accepted in review-ready mode. Blank optional and required slots keep
+  # their existing, distinct strict-validation paths.
+  dict$term_iri[[1]] <- "urn:example:escapement"
+  expect_no_error(suppressMessages(validate_dictionary(dict, require_iris = TRUE)))
+  dict$term_iri[[1]] <- "foo bar"
+  expect_no_error(suppressWarnings(suppressMessages(validate_dictionary(dict, require_iris = FALSE))))
+  dict$term_iri[[1]] <- ""
+  expect_error(
+    suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+    "Measurement columns require"
+  )
+  dict$term_iri[[1]] <- "urn:example:escapement"
+  dict$constraint_iri[[1]] <- ""
+  expect_no_error(suppressMessages(validate_dictionary(dict, require_iris = TRUE)))
+  # Reviewed measurements can hold more than one constraint in the existing
+  # semicolon representation. Check each IRI, keeping outer whitespace and
+  # empty components malformed rather than accepting the combined text.
+  dict$constraint_iri[[1]] <- "https://example.org/a; urn:example:b"
+  expect_no_error(suppressMessages(validate_dictionary(dict, require_iris = TRUE)))
+  dict$constraint_iri[[1]] <- "https://example.org/a; foo bar"
+  expect_error(
+    suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+    "constraint_iri.*absolute IRI"
+  )
+  dict$constraint_iri[[1]] <- "https://example.org/a;"
+  expect_error(
+    suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+    "constraint_iri.*absolute IRI"
+  )
+  for (value in c(" https://example.org/a; https://example.org/b",
+                  "https://example.org/a; https://example.org/b ")) {
+    dict$constraint_iri[[1]] <- value
+    expect_error(
+      suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+      "constraint_iri.*absolute IRI"
+    )
+  }
+  dict$constraint_iri[[1]] <- "https://example.org/a; REVIEW: https://example.org/b"
+  later_marker <- tryCatch(
+    suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+    error = identity
+  )
+  expect_s3_class(later_marker, "error")
+  expect_match(conditionMessage(later_marker), "REVIEW-prefixed IRI")
+  expect_no_match(conditionMessage(later_marker), "not an absolute IRI")
+  dict$constraint_iri[[1]] <- "REVIEW: https://example.org/constraint"
+  marker <- tryCatch(
+    suppressMessages(validate_dictionary(dict, require_iris = TRUE)),
+    error = identity
+  )
+  expect_s3_class(marker, "error")
+  expect_match(conditionMessage(marker), "REVIEW-prefixed IRI")
+  expect_no_match(conditionMessage(marker), "not an absolute IRI")
+})
+
+test_that("strict package validation checks every tables.csv IRI column", {
+  pkg_path <- .ms_write_semantic_validation_fixture()
+  dict_path <- .ms_metadata_path(pkg_path, "column_dictionary.csv")
+  dictionary <- .ms_read_metadata_csv(dict_path)
+  measurement <- which(dictionary$column_name == "escapement")
+  changed_dictionary <- dictionary
+  changed_dictionary$term_iri[[measurement]] <- "foo bar"
+  readr::write_csv(changed_dictionary, dict_path, na = "")
+  expect_error(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = TRUE))),
+    "term_iri is not an absolute IRI"
+  )
+  readr::write_csv(dictionary, dict_path, na = "")
+
+  changed_dictionary <- dictionary
+  changed_dictionary$constraint_iri[[measurement]] <- "https://example.org/a; urn:example:b"
+  readr::write_csv(changed_dictionary, dict_path, na = "")
+  expect_no_error(suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+  )))
+  readr::write_csv(dictionary, dict_path, na = "")
+
+  tables_path <- .ms_metadata_path(pkg_path, "tables.csv")
+  original <- .ms_read_metadata_csv(tables_path)
+  malformed <- c(
+    "foo bar",
+    paste0(intToUtf8(0x00A0L), "https://example.org/observation"),
+    paste0("REV", intToUtf8(0x0131L), "EW:https://example.org/observation")
+  )
+
+  # The collector already refuses markers in undeclared *_iri columns, so the
+  # shape check must reach those columns too. Each case starts from the same
+  # otherwise-valid package to isolate the offending metadata cell.
+  for (field in c("observation_unit_iri", "custom_thing_iri")) {
+    for (value in malformed) {
+      tables <- original
+      tables[[field]] <- value
+      readr::write_csv(tables, tables_path, na = "")
+      expect_error(
+        suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = TRUE))),
+        paste0(field, ".*not an absolute IRI"),
+        info = field
+      )
+    }
+  }
+
+  # The required observation-unit field has its own blank collector. An
+  # undeclared optional IRI has no such path: parsed whitespace-only text
+  # must reach the shape check instead of silently passing.
+  tables <- original
+  tables$custom_thing_iri <- "\n"
+  readr::write_csv(tables, tables_path, na = "")
+  expect_error(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = TRUE))),
+    "custom_thing_iri.*not an absolute IRI"
+  )
+
+  tables <- original
+  tables$custom_thing_iri <- "urn:example:thing"
+  readr::write_csv(tables, tables_path, na = "")
+  expect_no_error(suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+  )))
+
+  tables$custom_thing_iri <- "foo bar"
+  readr::write_csv(tables, tables_path, na = "")
+  expect_no_error(suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(pkg_path, require_iris = FALSE)
+  )))
+
+  tables <- original
+  tables$custom_thing_iri <- "REVIEW: https://example.org/thing"
+  readr::write_csv(tables, tables_path, na = "")
+  marker <- tryCatch(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = TRUE))),
+    error = identity
+  )
+  expect_s3_class(marker, "error")
+  expect_match(conditionMessage(marker), "custom_thing_iri still contains a REVIEW-prefixed IRI")
+  expect_no_match(conditionMessage(marker), "custom_thing_iri is not an absolute IRI")
+
+  # Placement IRIs use a separate, older shape path. A marker that its
+  # collector recognizes must not also appear as a placement-shape issue.
+  tables <- original
+  tables$method_iri <- "REVIEW : https://example.org/method"
+  readr::write_csv(tables, tables_path, na = "")
+  marker <- tryCatch(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = TRUE))),
+    error = identity
+  )
+  expect_s3_class(marker, "error")
+  expect_match(conditionMessage(marker), "method_iri still contains a REVIEW-prefixed IRI")
+  expect_no_match(conditionMessage(marker), "method_iri is not an absolute IRI")
+})
+
 test_that("validate_salmon_datapackage warns cleanly for semantic issues without crashing cli pluralization", {
   pkg_path <- .ms_write_semantic_validation_fixture(
     dict_term_iri = "http://w3id.org/salmon/SpawnerAbundance"
@@ -4566,5 +4743,98 @@ test_that("a patch-level spec_version difference is a message, and a minor one a
   # The loaded version itself: neither.
   expect_no_warning(
     expect_no_message(write_declaring(loaded), message = "SDP schema is")
+  )
+})
+
+test_that("a package written at sdp-0.3.2 validates under the current pin, and rewriting it informs", {
+  # Hub item B-443 moved the pin from sdp-0.3.2 to sdp-0.3.3. Every package
+  # metasalmon wrote at the sdp-0.3.2 pin declares that version in
+  # dataset.csv and in datapackage.json. A patch release keeps the v0.3
+  # profile, so such a package must still pass strict validation unchanged,
+  # and rewriting it must print the patch-release message (#212) rather than
+  # a warning. The test above derives both versions from the loaded one; this
+  # one names the version those packages carry.
+  #
+  # The package is the Fraser coho gold standard with its two version strings
+  # set back. When B-443 rebuilt it, the copy shipped at the sdp-0.3.2 pin
+  # differed from the rebuild in exactly those two strings.
+  #
+  # *Retires when:* the pin leaves the v0.3 profile. A minor release names a
+  # different profile, so rewriting warns by design, and whether an sdp-0.3.2
+  # package still validates is a question for that release.
+  withr::local_options(metasalmon.sdp_schema_source = "vendored")
+  loaded <- metasalmon:::.ms_sdp_profile_version()
+  expect_false(identical(loaded, "sdp-0.3.2"))
+  expect_true(metasalmon:::.ms_sdp_same_minor_version("sdp-0.3.2", loaded))
+
+  pkg <- file.path(withr::local_tempdir(), "written-at-sdp-0.3.2")
+  dir.create(pkg)
+  expect_true(all(file.copy(
+    list.files(example_extdata_path("nuseds-fraser-coho-2023-2024-sdp"), full.names = TRUE),
+    pkg,
+    recursive = TRUE
+  )))
+  # Byte-level substitution, so nothing else in either file moves. Each file
+  # carries the loaded version exactly once.
+  set_back <- function(file, from, to) {
+    path <- file.path(pkg, file)
+    text <- rawToChar(readBin(path, "raw", file.size(path)))
+    expect_identical(
+      lengths(regmatches(text, gregexpr(from, text, fixed = TRUE))), 1L,
+      label = paste("occurrences of", from, "in", file)
+    )
+    writeBin(charToRaw(sub(from, to, text, fixed = TRUE)), path)
+  }
+  set_back("metadata/dataset.csv", paste0(",", loaded, ","), ",sdp-0.3.2,")
+  set_back(
+    "datapackage.json",
+    paste0("\"specVersion\": \"", loaded, "\""),
+    "\"specVersion\": \"sdp-0.3.2\""
+  )
+  expect_identical(
+    jsonlite::read_json(file.path(pkg, "datapackage.json"))$sdp$specVersion,
+    "sdp-0.3.2"
+  )
+
+  # Validation reads neither version, so the package passes with zero issues
+  # and prints no spec-version message or warning.
+  result <- expect_no_warning(suppressMessages(expect_no_message(
+    validate_salmon_datapackage(pkg, require_iris = TRUE),
+    message = "SDP schema is"
+  )))
+  expect_identical(nrow(result$issues), 0L)
+  expect_identical(nrow(result$semantic_validation$issues), 0L)
+
+  # Rewriting it: a message naming the patch release, no warning, and the
+  # rewritten package carries both values and still validates.
+  read_back <- suppressMessages(read_salmon_datapackage(pkg))
+  expect_identical(read_back$dataset$spec_version, "sdp-0.3.2")
+  rewritten <- file.path(withr::local_tempdir(), "rewritten")
+  expect_no_warning(suppressMessages(expect_message(
+    write_salmon_datapackage(
+      resources = read_back$resources,
+      dataset_meta = read_back$dataset,
+      table_meta = read_back$tables,
+      dict = read_back$dictionary,
+      codes = read_back$codes,
+      path = rewritten,
+      overwrite = TRUE
+    ),
+    "patch release of the same profile"
+  )))
+  written <- readr::read_csv(
+    file.path(rewritten, "metadata", "dataset.csv"),
+    col_types = readr::cols(.default = "c")
+  )
+  expect_identical(written$spec_version, "sdp-0.3.2")
+  expect_identical(
+    jsonlite::read_json(file.path(rewritten, "datapackage.json"))$sdp$specVersion,
+    loaded
+  )
+  expect_identical(
+    nrow(expect_no_warning(suppressMessages(
+      validate_salmon_datapackage(rewritten, require_iris = TRUE)
+    ))$issues),
+    0L
   )
 })

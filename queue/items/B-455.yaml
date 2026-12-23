@@ -1,0 +1,13 @@
+id: B-455
+kind: defect
+title: 'metasalmonpy''s SSSOM reader refuses the derived_from column, the mirror half of B-454'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-454]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, sssom.py''s column allow-list and canonical column order carry derived_from as metasalmon does once B-454 lands, with the same value validation, and a test reads, writes and validates a synthetic set that uses it. CHANGELOG.md has an entry under ## Unreleased. THE METASALMON HALF IS B-454, and each names the other.'
