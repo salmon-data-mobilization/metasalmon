@@ -18,6 +18,11 @@ metasalmon (development version)
 
 * `create_sdp()` no longer writes a `codes.csv` row for blank text (hub item B-48). `read.csv()` returns an empty text cell as `""`, which became a code with no value. A text column with only blank cells is now an `attribute`, not `categorical`.
 
+* **`write_sdp_sssom()` leaves out an optional mapping column that no row fills** (hub item B-452). The SSSOM/TSV specification says "There SHOULD be no empty columns", but the writer kept one, so the same mappings had different bytes and a different manifest hash when the input carried, say, an empty `predicate_modifier` or `comment` column. The four required columns are always written.
+  - **Which bytes change.** Only a mapping set whose input has an optional column in which every cell is empty or missing. A set with no mappings keeps only the required columns, so its bytes change if it had any other. For those sets the `.sssom.tsv` file and its `sha256` in `mapping-sets.json` differ from what 0.6.3 and earlier wrote. Every other set is written byte for byte as before.
+  - **Existing packages.** Nothing rewrites a package on disk. `validate_sdp_sssom()` still accepts one that carries an empty column, and `read_sssom_mapping_set()` still reads the column from it. Writing that set again gives the new bytes and hash, and the column is gone when the new file is read.
+  - metasalmonpy keeps the empty column until B-453 lands, so for these sets the two packages do not write the same bytes yet. Each still validates what the other writes.
+
 metasalmon 0.6.3
 ----------------
 
