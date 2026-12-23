@@ -404,10 +404,13 @@ write_salmon_datapackage(
 
 This replaces only the files the writer owns: the metadata CSVs,
 `datapackage.json` and the data files. Your observation structures, EML sidecar,
-SSSOM mappings and review notes stay, and so do the top-level keys (such as
-`keywords`) and the non-table resources you added to `datapackage.json`.
-Anything you added inside `contributors`, `licenses` or a table's own entry is
-rebuilt from the CSVs. The data files are written again from the values R read,
+SSSOM mappings and review notes stay, and so do the top-level keys you added to
+`datapackage.json` (such as `sources`), unless `dataset.csv` has a value in a
+column of that name. Anything you added inside `contributors`, `licenses` or a
+table's own entry is rebuilt from the CSVs. An entry you added to `resources`
+that is not a table is left out with a warning, because the SDP profile accepts
+only tables there. If you broke the JSON when you edited the file, correct it
+before you rewrite, or your additions are lost. The data files are written again from the values R read,
 so `40.0` can become `40`, and a fraction of a second in a datetime is dropped.
 If their exact text matters, copy the files under `data/` first and put them
 back afterwards.

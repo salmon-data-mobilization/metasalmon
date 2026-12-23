@@ -83,9 +83,15 @@
   )
 }
 
+# Ten seconds for each address, where a search waits 30: a network that accepts a
+# connection and then sends nothing costs the whole timeout at up to three
+# addresses, on every validation, because only a success is cached. The larger
+# file is 42 kB compressed, so a slow link still has time for it.
 .ms_vocabulary_graph <- function(vocabulary) {
   .ms_cached_term_index(.ms_vocabulary_graph_caches[[vocabulary]], FALSE, function() {
-    .ms_read_vocabulary_graph(.ms_fetch_vocabulary_rdfxml(vocabulary))
+    .ms_read_vocabulary_graph(
+      .ms_fetch_vocabulary_rdfxml(vocabulary, timeout_seconds = 10)
+    )
   })
 }
 
@@ -255,8 +261,9 @@
 
 # One finding for each cell of `frame[[field]]` whose IRI falls short. Cells
 # another check reports are left to it: a blank one, a REVIEW marker, and text
-# that is not an absolute IRI. `unresolved` is the level of an IRI that could
-# not be decided, given the IRI.
+# that is not an absolute IRI (for a modifier, that check runs only under
+# `require_iris = TRUE`). `unresolved` is the level of an IRI that could not be
+# decided, given the IRI.
 .ms_vocabulary_findings <- function(frame, field, source, id_fields, target,
                                     reader, unresolved = function(iri) "strict") {
   if (!is.data.frame(frame) || !field %in% names(frame)) {
@@ -290,6 +297,29 @@
   if (is.na(.ms_shared_vocabulary_of(iri))) "warning" else "strict"
 }
 
+# The rule leaves column_dictionary.csv no method field, and nothing reads one
+# there, so a value in it is a method the package fails to record. An empty
+# column, which a package written for sdp-0.2.0 can still have, records none.
+.ms_check_dictionary_method <- function(dictionary) {
+  if (!"method_iri" %in% names(dictionary)) {
+    return(NULL)
+  }
+  rows <- which(!.ms_sdp_extension_is_blank(dictionary$method_iri))
+  if (length(rows) == 0L) {
+    return(NULL)
+  }
+  .ms_sdp_rule_findings(
+    sprintf(
+      "metadata/column_dictionary.csv records a method_iri for %s, a field sdp-0.3.0 removed. Run `migrate_sdp_methods()` to move it.",
+      paste(
+        dictionary$table_id[rows], dictionary$column_name[rows],
+        sep = ".", collapse = ", "
+      )
+    ),
+    "error", "misplaced"
+  )
+}
+
 .ms_check_method_placements <- function(context) {
   package <- context$package
   tables <- list("metadata/tables.csv", c("table_id", "file_name"))
@@ -317,6 +347,7 @@
     if (nrow(malformed) > 0L) {
       .ms_sdp_rule_findings(malformed$message, "strict", "malformed")
     },
+    .ms_check_dictionary_method(package$dictionary),
     check(package$tables, tables, "method_iri"),
     check(package$tables, tables, "protocol_iri", unresolved = .ms_unresolved_accepts_outside),
     check(package$dataset, dataset, "protocol_iri", unresolved = .ms_unresolved_accepts_outside)

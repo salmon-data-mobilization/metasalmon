@@ -54,8 +54,10 @@ preserved — reviewed SSSOM mappings and measurement decompositions under
 \verb{metadata/semantic/}, EML and EDH XML, \code{eml-mapping.yml}, review notes, and
 \verb{publication/} artifacts. The new \code{datapackage.json} still declares the
 observation structures under \verb{metadata/structure/}, and keeps the top-level
-keys (such as \code{keywords}) and the non-table resources you added to the old
-one. If \code{TRUE}, every entry in the directory is
+keys you added to the old one (such as \code{sources}), unless \code{dataset_meta}
+has a value in a column of that name. A \code{resources} entry you added that is
+not a table is left out with a warning, because the SDP profile accepts only
+tables there. If \code{TRUE}, every entry in the directory is
 deleted first (the pre-0.2.0 behaviour). Requires \code{overwrite = TRUE}.}
 }
 \value{

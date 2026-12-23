@@ -62,7 +62,7 @@
     .ms_package_issue(
       "codes",
       sprintf(
-        "metadata/codes.csv %s has neither a code_value nor a vocabulary_iri.",
+        "metadata/codes.csv %s has neither a code_value nor a vocabulary_iri. Fill one in, or delete the row.",
         .ms_validation_row_context(codes, row, c("table_id", "column_name"))
       ),
       table_id = as.character(codes$table_id[[row]]),
@@ -271,9 +271,11 @@
 # (`R/metadata-write.R`), so this compares the file with what a rewrite would
 # put in it. It follows `validate_descriptor()` in the specification's
 # `scripts/validate_package.py`: identity, license, contributors, one resource
-# per metadata file and per table, and each table's key and fields. A key the
-# descriptor leaves out of the optional ones is not a disagreement, and neither
-# is one it carries that no CSV column holds.
+# per metadata file and per table, and each table's key and fields. An optional
+# annotation that a table or field entry leaves out is not a disagreement, and
+# neither is a key that no CSV column holds. A contact's organization that the
+# descriptor leaves out is one, and so is a table that `tables.csv` does not
+# declare: that script accepts both.
 #
 # A disagreement is a "strict" finding because the rule is about a PUBLISHED
 # descriptor. The CSVs are canonical and documented as editable by hand, and
@@ -296,7 +298,7 @@
   )
   if (!is.list(descriptor)) {
     return(.ms_sdp_rule_findings(
-      "datapackage.json could not be parsed as a JSON object.",
+      "datapackage.json could not be parsed as a JSON object. A rewrite replaces it, so correct it first if you added anything to it by hand.",
       "strict", "disagrees"
     ))
   }
@@ -395,10 +397,14 @@
   }
 
   # Carrying no temporal coverage is an omission; carrying another one is not.
-  for (bound in names(descriptor$temporal)) {
-    if (bound %in% c("start", "end") &&
-        !.ms_descriptor_same(descriptor$temporal[[bound]], expected$temporal[[bound]])) {
-      add(paste0("temporal.", bound), paste0("temporal_", bound))
+  # Each bound is compared with its own cell and not with the builder's block,
+  # which has no end where there is no start.
+  for (bound in intersect(names(descriptor$temporal), c("start", "end"))) {
+    cell <- paste0("temporal_", bound)
+    if (!.ms_descriptor_same(
+      descriptor$temporal[[bound]], .ms_descriptor_temporal_text(dataset[[cell]][1])
+    )) {
+      add(paste0("temporal.", bound), cell)
     }
   }
   messages

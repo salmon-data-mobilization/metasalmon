@@ -191,8 +191,7 @@
   )
 }
 
-# A resource that is a data table, which `tables.csv` alone declares. Any other
-# resource outside the SDP metadata is one a person added.
+# A resource that is a data table, which `tables.csv` alone declares.
 .ms_descriptor_is_data_table <- function(resource) {
   identical(resource$profile, "tabular-data-resource") &&
     !isTRUE(startsWith(.ms_descriptor_text(resource$path), "metadata/"))
@@ -204,10 +203,17 @@
 # observation-structure files survive it, and a descriptor that stopped
 # declaring them is one validation refuses. They are declared from what is on
 # disk rather than copied from the previous descriptor, so a descriptor that
-# lost them, or cannot be parsed, is repaired by the same rewrite. The rest is
-# what a person added: top-level keys such as `keywords`, and resources that are
-# neither a data table nor a file the writer owns.
-.ms_descriptor_keep_unowned <- function(datapackage, path, managed_paths) {
+# lost them, or cannot be parsed, is repaired by the same rewrite.
+#
+# The rest is the top-level keys a person added, except one that names a
+# `dataset.csv` column with a value: the CSV is canonical, so an older copy must
+# not outlive it. An added RESOURCE is not kept. The SDP profile requires every
+# resource to be a table with a schema, so keeping a document there would write a
+# descriptor the profile refuses; the writer says what it left out instead.
+#
+# Called before `.ms_descriptor_apply_dataset_meta()`, which appends its keys, so
+# that a setter's patch and a rebuild put the added keys in one place.
+.ms_descriptor_keep_unowned <- function(datapackage, path, dataset_meta) {
   if (all(file.exists(unlist(.ms_sdp_observation_paths(path))))) {
     datapackage$resources <- c(
       datapackage$resources, .ms_sdp_observation_descriptor_resources()
@@ -218,22 +224,45 @@
   }
 
   previous_path <- file.path(path, "datapackage.json")
-  previous <- if (file.exists(previous_path)) {
-    tryCatch(
-      jsonlite::read_json(previous_path, simplifyVector = FALSE),
-      error = function(cnd) NULL
-    )
-  }
-  if (!is.list(previous) || is.null(names(previous))) {
+  if (!file.exists(previous_path)) {
     return(datapackage)
   }
-  owned <- c(managed_paths, unlist(.ms_sdp_observation_paths(path)))
-  added <- purrr::keep(previous$resources %||% list(), function(resource) {
-    is.list(resource) && !.ms_descriptor_is_data_table(resource) &&
-      !file.path(path, .ms_descriptor_text(resource$path)) %in% owned
-  })
-  datapackage$resources <- c(datapackage$resources, unname(added))
-  c(datapackage, previous[setdiff(names(previous), .ms_descriptor_rebuilt_keys())])
+  previous <- tryCatch(
+    jsonlite::read_json(previous_path, simplifyVector = FALSE),
+    error = function(cnd) NULL
+  )
+  if (!is.list(previous) || is.null(names(previous))) {
+    cli::cli_warn(
+      "The old {.file datapackage.json} could not be read as a JSON object, so anything added to it by hand is not in the new one."
+    )
+    return(datapackage)
+  }
+
+  left_out <- purrr::discard(
+    purrr::keep(previous$resources %||% list(), is.list),
+    function(resource) {
+      identical(resource$profile, "tabular-data-resource") ||
+        .ms_descriptor_text(resource$path) %in%
+          purrr::map_chr(datapackage$resources, "path")
+    }
+  )
+  if (length(left_out) > 0L) {
+    named <- purrr::map_chr(left_out, function(resource) {
+      paste(unlist(resource$path %||% resource$name %||% "(no path)"), collapse = ", ")
+    })
+    cli::cli_warn(c(
+      "The new {.file datapackage.json} leaves out {length(left_out)} entr{?y/ies} of {.field resources} that {?is not a table/are not tables}.",
+      .ms_cli_bullets(named, "x"),
+      "i" = "The SDP profile accepts only tables there. Describe a document under a top-level key of its own, such as {.field sources}, which a rewrite keeps."
+    ))
+  }
+
+  stated <- names(dataset_meta)[
+    purrr::map_lgl(dataset_meta, .ms_meta_scalar_present)
+  ]
+  c(datapackage, previous[
+    setdiff(names(previous), c(.ms_descriptor_rebuilt_keys(), stated))
+  ])
 }
 
 # The descriptor's spelling of one `dataset.csv` temporal cell.

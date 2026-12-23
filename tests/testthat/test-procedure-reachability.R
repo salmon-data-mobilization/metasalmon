@@ -253,6 +253,25 @@ test_that("an unresolved method is a warning, and an error under require_iris", 
   expect_error(validate_quietly(root, TRUE), "could not be read")
 })
 
+test_that("a network that never answers does not hold up validation", {
+  # Some proxies accept a connection and then send nothing, so every address
+  # costs its whole timeout, on every validation.
+  waited <- numeric()
+  testthat::local_mocked_bindings(
+    .ms_vocabulary_graph_caches = list(
+      smn = new.env(parent = emptyenv()), gcdfo = new.env(parent = emptyenv())
+    ),
+    fetch_salmon_ontology = function(url, fallback_urls, timeout_seconds = 30, ...) {
+      waited <<- c(waited, timeout_seconds * length(c(url, fallback_urls)))
+      stop("Timeout was reached")
+    }
+  )
+  root <- method_package(method_iri = gcdfo("MarkRecaptureFieldProgram"))
+  expect_warning(validate_quietly(root), "Timeout was reached")
+  expect_length(waited, 1L)
+  expect_lte(waited, 30)
+})
+
 test_that("a protocol IRI is held to the rule where a vocabulary declares it", {
   # A published protocol is a DOI or a stable URL, which no vocabulary
   # declares: reported as unchecked, and not refused for being a citation.
@@ -277,6 +296,33 @@ test_that("a package that names no method reads no vocabulary", {
   # A marker and a malformed IRI have reports of their own.
   root <- method_package(method_iri = paste0("REVIEW: ", smn("Stock")))
   expect_error(validate_quietly(root, TRUE), "REVIEW")
+})
+
+test_that("a method recorded in column_dictionary.csv is refused, not ignored", {
+  # Where sdp-0.2.0 put it. The rule: column_dictionary carries no method field.
+  dictionary_method <- function(root, value) {
+    path <- file.path(root, "metadata", "column_dictionary.csv")
+    dictionary <- .ms_read_metadata_csv(path)
+    dictionary$method_iri <- ifelse(
+      dictionary$column_role == "measurement", value, NA_character_
+    )
+    readr::write_csv(dictionary, path, na = "")
+    root
+  }
+  root <- dictionary_method(method_package(), gcdfo("MarkRecaptureFieldProgram"))
+  for (require_iris in c(FALSE, TRUE)) {
+    condition <- tryCatch(validate_quietly(root, require_iris), error = identity)
+    expect_s3_class(condition, "error")
+    expect_identical(condition$sdp_rule_ids, "methods_are_sosa_procedures")
+    expect_match(conditionMessage(condition), "migrate_sdp_methods", fixed = TRUE)
+  }
+  # The remedy works.
+  suppressMessages(migrate_sdp_methods(root))
+  expect_no_warning(validate_quietly(root, TRUE))
+
+  # An empty column records no method.
+  root <- dictionary_method(method_package(), NA_character_)
+  expect_no_warning(validate_quietly(root, TRUE))
 })
 
 test_that("only the codes of a column bound with sosa:usedProcedure are methods", {

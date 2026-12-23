@@ -1969,12 +1969,13 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   file.path(tempdir(), "metasalmon-ontology-rdf-cache", vocabulary)
 }
 
-.ms_fetch_vocabulary_rdfxml <- function(vocabulary) {
+.ms_fetch_vocabulary_rdfxml <- function(vocabulary, timeout_seconds = 30) {
   source <- .ms_shared_vocabulary_sources()[[vocabulary]]
   fetch_salmon_ontology(
     url = source$url,
     accept = "application/rdf+xml",
     cache_dir = .ms_vocabulary_cache_dir(vocabulary),
+    timeout_seconds = timeout_seconds,
     fallback_urls = source$fallback_urls
   )
 }

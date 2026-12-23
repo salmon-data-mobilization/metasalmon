@@ -269,6 +269,17 @@ test_that("the file and code rules are refused in the default mode too", {
   }
 })
 
+test_that("a codes row with no value says what to do about it", {
+  # `create_sdp()` wrote such a row for blank text up to 0.6.3.
+  root <- rule_violations$code_value_required_without_vocabulary_iri(conforming_package())
+  condition <- validation_condition(root, require_iris = FALSE)
+  expect_match(
+    gsub("\\s+", " ", conditionMessage(condition)), "or delete the row", fixed = TRUE
+  )
+  edit_csv(root, "metadata/codes.csv", function(codes) codes[!is.na(codes$code_value), ])
+  expect_null(validation_condition(root))
+})
+
 test_that("a blank code_value beside a vocabulary_iri is a vocabulary reference", {
   root <- edit_csv(conforming_package(), "metadata/codes.csv", function(codes) {
     reference <- codes[1, ]
@@ -397,6 +408,24 @@ test_that("descriptor drift is caught wherever the descriptor repeats the CSVs",
   })
   expect_null(validation_condition(agrees))
 
+  # Each end of the temporal coverage is compared with its own cell. The writer
+  # emits no `temporal` without a start, and an end alone is still not wrong.
+  end_only <- function(end) {
+    root <- edit_descriptor(function(d, i) {
+      d$temporal <- list(end = end)
+      d
+    })
+    edit_csv(root, "metadata/dataset.csv", function(dataset) {
+      dataset$temporal_end <- "2003-01-01"
+      dataset
+    })
+  }
+  expect_null(validation_condition(end_only("2003-01-01")))
+  expect_match(
+    conditionMessage(validation_condition(end_only("2004-01-01"))), "temporal.end",
+    fixed = TRUE
+  )
+
   # No descriptor is nothing to disagree with.
   absent <- conforming_package(structures = FALSE)
   unlink(file.path(absent, "datapackage.json"))
@@ -462,37 +491,55 @@ test_that("a rewrite declares the structure files that are there, whatever the d
   expect_null(validation_condition(root))
 })
 
-test_that("a rewrite keeps what a person added to datapackage.json", {
+write_back <- function(root) {
+  package <- suppressMessages(read_salmon_datapackage(root))
+  suppressMessages(write_salmon_datapackage(
+    package$resources, package$dataset, package$tables, package$dictionary,
+    codes = package$codes, path = root, overwrite = TRUE
+  ))
+}
+
+descriptor_bytes <- function(root) {
+  readBin(file.path(root, "datapackage.json"), "raw", 1e6)
+}
+
+test_that("a rewrite keeps the top-level keys a person added to datapackage.json", {
   added <- list(
     keywords = list("coho", "Fraser"),
     sources = list(list(title = "Field notes")),
+    # Numbers survive as they were typed.
+    spatial = list(bbox = list(-123.123456, 49.987654)),
+    tolerance = 0.00001234,
     homepage = NULL
   )
-  report <- list(name = "field-report", path = "reports/field.pdf", mediatype = "application/pdf")
-  remote <- list(name = "protocol", path = "https://example.org/protocol.pdf")
   root <- edit_descriptor_file(conforming_package(), function(descriptor) {
-    # A table `tables.csv` no longer declares is the CSVs' to settle.
-    dropped <- Filter(
-      function(resource) identical(resource$name, "stock_recruit"),
-      descriptor$resources
-    )[[1]]
-    dropped$name <- "dropped_table"
-    dropped$path <- "data/dropped_table.csv"
-    descriptor$resources <- c(descriptor$resources, list(report, remote, dropped))
     c(descriptor, added)
   })
-  rewrite_edited_package(root)
-
+  expect_no_warning(write_back(root))
   descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
   expect_identical(descriptor[names(added)], added)
-  expect_identical(utils::tail(descriptor$resources, 2L), list(report, remote))
-  expect_false("data/dropped_table.csv" %in% resource_paths(root))
   expect_null(validation_condition(root))
 
-  # Nothing is carried twice, and a second rewrite changes nothing.
-  before <- readBin(file.path(root, "datapackage.json"), "raw", 1e6)
-  rewrite_edited_package(root)
-  expect_identical(readBin(file.path(root, "datapackage.json"), "raw", 1e6), before)
+  # Nothing is carried twice, and the setters and the writer agree on the bytes.
+  before <- descriptor_bytes(root)
+  write_back(root)
+  expect_identical(descriptor_bytes(root), before)
+  suppressMessages(set_sdp_dataset(root, title = "Another title"))
+  after_setter <- descriptor_bytes(root)
+  write_back(root)
+  expect_identical(descriptor_bytes(root), after_setter)
+
+  # `dataset.csv` is canonical for its own columns, so a key that names one it
+  # has filled in is not carried past it.
+  edit_csv(root, "metadata/dataset.csv", function(dataset) {
+    dataset$keywords <- "sockeye"
+    dataset
+  })
+  write_back(root)
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(
+    intersect(names(added), names(descriptor)), setdiff(names(added), "keywords")
+  )
 
   # `prune = TRUE` starts from nothing, here as for the files.
   package <- read_salmon_datapackage(root)
@@ -506,6 +553,69 @@ test_that("a rewrite keeps what a person added to datapackage.json", {
     resource_paths(root),
     c(paste0("metadata/", c("dataset", "tables", "column_dictionary", "codes"), ".csv"), "data/stock_recruit.csv")
   )
+})
+
+test_that("a rewrite lists only the resources the SDP profile accepts", {
+  profile <- jsonlite::read_json(system.file(
+    "extdata", "profiles", "salmon-data-package", "v0.3", "profile.json",
+    package = "metasalmon"
+  ))$properties$resources$items
+  accepted <- function(root) {
+    descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+    all(vapply(descriptor$resources, function(resource) {
+      all(unlist(profile$required) %in% names(resource)) &&
+        identical(resource$profile, profile$properties$profile$const)
+    }, logical(1)))
+  }
+  root <- conforming_package()
+  declared <- resource_paths(root)
+  edit_descriptor_file(root, function(descriptor) {
+    # Tables the CSVs do not declare are the CSVs' to settle, and the sdp-0.2.0
+    # method registry is one this package wrote.
+    dropped <- Filter(
+      function(resource) identical(resource$name, "stock_recruit"),
+      descriptor$resources
+    )[[1]]
+    dropped$name <- "dropped_table"
+    dropped$path <- "data/dropped_table.csv"
+    registry <- descriptor$resources[[1]]
+    registry$name <- "sdp_methods"
+    registry$path <- "metadata/methods.csv"
+    descriptor$resources <- c(descriptor$resources, list(dropped, registry))
+    descriptor
+  })
+  expect_true(accepted(root))
+  expect_no_warning(write_back(root))
+  expect_identical(resource_paths(root), declared)
+
+  # A document is not a table. The writer says that it leaves one out.
+  edit_descriptor_file(root, function(descriptor) {
+    descriptor$resources <- c(descriptor$resources, list(
+      list(name = "field-report", path = "reports/field.pdf", mediatype = "application/pdf"),
+      list(name = "protocol", path = "https://example.org/protocol{1}.pdf")
+    ))
+    descriptor
+  })
+  expect_false(accepted(root))
+  expect_warning(write_back(root), "reports/field.pdf.*protocol\\{1\\}.pdf")
+  expect_true(accepted(root))
+  expect_identical(resource_paths(root), declared)
+  expect_null(validation_condition(root))
+})
+
+test_that("a rewrite of a descriptor it cannot read says what is lost", {
+  # With structure files, validation stops on the parse error itself.
+  root <- edit_descriptor_file(conforming_package(structures = FALSE), function(descriptor) {
+    c(descriptor, list(sources = list(list(title = "Field notes"))))
+  })
+  path <- file.path(root, "datapackage.json")
+  writeLines(sub("\"sources\": [", "\"sources\": [,", readLines(path), fixed = TRUE), path)
+  # Validation says it first, while the file can still be corrected.
+  expect_warning(
+    suppressMessages(validate_salmon_datapackage(root)), "correct it first"
+  )
+  expect_warning(write_back(root), "could not be read")
+  expect_null(validation_condition(root))
 })
 
 test_that("a license the writer cannot write is refused with a way forward", {

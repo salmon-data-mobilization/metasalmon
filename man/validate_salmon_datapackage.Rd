@@ -48,7 +48,9 @@ zero or more \code{skos:broader} steps in the published \code{smn} or \code{gcdf
 vocabulary. A \code{protocol_iri} in either vocabulary must do the same, and a
 \code{statistical_modifier_iri} in either must reach an
 \code{iop:StatisticalModifier}. Validation reads those vocabularies from w3id.org,
-once per session and only when a package names such a term.
+once per session and only when a package names such a term. If one cannot be
+read, the next validation tries again; an address that does not answer is
+given ten seconds.
 
 An IRI its vocabulary does not declare, and one that reaches nothing of the
 right type, are errors. An IRI that could not be checked, because its
@@ -56,6 +58,9 @@ vocabulary could not be read or is neither of the two, is a warning, and an
 error under \code{require_iris = TRUE}. The exception is a \code{protocol_iri} or a
 \code{statistical_modifier_iri} outside the two: it is reported as not checked and
 accepted in both modes.
+
+A \code{method_iri} value in \code{column_dictionary.csv}, where sdp-0.2.0 recorded a
+method, is an error: nothing reads it there. \code{\link[=migrate_sdp_methods]{migrate_sdp_methods()}} moves it.
 }
 
 \section{Editing the metadata CSVs by hand}{

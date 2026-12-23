@@ -47,8 +47,10 @@
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
 #'   `publication/` artifacts. The new `datapackage.json` still declares the
 #'   observation structures under `metadata/structure/`, and keeps the top-level
-#'   keys (such as `keywords`) and the non-table resources you added to the old
-#'   one. If `TRUE`, every entry in the directory is
+#'   keys you added to the old one (such as `sources`), unless `dataset_meta`
+#'   has a value in a column of that name. A `resources` entry you added that is
+#'   not a table is left out with a warning, because the SDP profile accepts only
+#'   tables there. If `TRUE`, every entry in the directory is
 #'   deleted first (the pre-0.2.0 behaviour). Requires `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
@@ -271,10 +273,10 @@ write_salmon_datapackage <- function(
     resources = resource_list
   )
 
-  datapackage <- .ms_descriptor_apply_dataset_meta(datapackage, dataset_meta)
-  if (!isTRUE(prune)) {
-    datapackage <- .ms_descriptor_keep_unowned(datapackage, path, managed_paths)
+  if (isTRUE(write_datapackage) && !isTRUE(prune)) {
+    datapackage <- .ms_descriptor_keep_unowned(datapackage, path, dataset_meta)
   }
+  datapackage <- .ms_descriptor_apply_dataset_meta(datapackage, dataset_meta)
 
   # Render canonical SDP metadata after any file_name defaults were resolved.
   writes[[.ms_metadata_path(path, "dataset.csv")]] <- .ms_sdp_extension_csv_bytes(dataset_meta)
@@ -353,9 +355,13 @@ write_salmon_datapackage <- function(
 # -- `write_salmon_datapackage()` has always used; the file itself is
 # installed later by `.ms_commit_package_write()`. Deliberately NOT
 # `.ms_sdp_extension_json_bytes()`: that helper goes through `toJSON()` with
-# `na = "null"`, `digits = NA` and a trailing newline, none of which
-# `write_json()` emits, and changing the descriptor's bytes is an observable
-# behaviour change this fix must not smuggle in.
+# `na = "null"` and a trailing newline, neither of which `write_json()` emits,
+# and changing the descriptor's bytes is an observable behaviour change this fix
+# must not smuggle in.
+#
+# `digits = NA` moves none of the bytes this package writes, which hold no
+# number. It is for the numbers a person added, such as a bounding box: the
+# default rounds them to four decimal places.
 .ms_datapackage_json_bytes <- function(datapackage) {
   temporary <- tempfile(fileext = ".json")
   on.exit(unlink(temporary), add = TRUE)
@@ -364,7 +370,8 @@ write_salmon_datapackage <- function(
     temporary,
     pretty = TRUE,
     auto_unbox = TRUE,
-    null = "null"
+    null = "null",
+    digits = NA
   )
   readBin(temporary, what = "raw", n = file.info(temporary)$size)
 }
@@ -2018,7 +2025,9 @@ read_salmon_datapackage <- function(path) {
 #' vocabulary. A `protocol_iri` in either vocabulary must do the same, and a
 #' `statistical_modifier_iri` in either must reach an
 #' `iop:StatisticalModifier`. Validation reads those vocabularies from w3id.org,
-#' once per session and only when a package names such a term.
+#' once per session and only when a package names such a term. If one cannot be
+#' read, the next validation tries again; an address that does not answer is
+#' given ten seconds.
 #'
 #' An IRI its vocabulary does not declare, and one that reaches nothing of the
 #' right type, are errors. An IRI that could not be checked, because its
@@ -2026,6 +2035,9 @@ read_salmon_datapackage <- function(path) {
 #' error under `require_iris = TRUE`. The exception is a `protocol_iri` or a
 #' `statistical_modifier_iri` outside the two: it is reported as not checked and
 #' accepted in both modes.
+#'
+#' A `method_iri` value in `column_dictionary.csv`, where sdp-0.2.0 recorded a
+#' method, is an error: nothing reads it there. [migrate_sdp_methods()] moves it.
 #'
 #' @section Editing the metadata CSVs by hand:
 #' `datapackage.json` repeats part of the CSV metadata. When the two disagree,

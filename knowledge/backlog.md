@@ -1282,8 +1282,9 @@ or its check lets a violating package through.
 *The remedy strict validation asks for* is to read the package and write it back.
 Until this repair that broke every package with observation structures: the
 writer kept the two files under `metadata/structure/` and dropped their
-declaration from `datapackage.json`. It now declares them, and keeps what a
-person added to the descriptor.
+declaration from `datapackage.json`. It now declares them, and keeps the
+top-level keys a person added to the descriptor. It does not keep an added
+resource that is not a table, because the SDP profile refuses one.
 
 *The 45 `gcdfo` targets of the two NuSEDS method crosswalks, measured the same
 day:* all 45 reach a `sosa:Procedure` in the published `gcdfo` (23 enumeration,
