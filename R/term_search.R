@@ -2175,8 +2175,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # 9 is enough to put a term searched by its exact name (20) second to
   # smn:Abundance (at least 11.85), where a short shortlist still shows it. The
   # optional rerank can add 1 more, and with it on the trend and percentile
-  # classes still lead both slots for their own name. Retires when: no gcdfo
-  # term is both a whole quantity and a property.
+  # classes still lead both slots for their own name. A match on the definition
+  # alone can go below zero. Only a caller's `min_score` sees that, because
+  # drafting has a score limit only where it also requires a match on a label.
+  # Retires when: no gcdfo term is both a whole quantity and a property.
   if (identical(tolower(role %||% ""), "property") && .is_count_like_query(query, role)) {
     index$backend_score <- index$backend_score - ifelse(index$is_variable, 9, 0)
   }

@@ -62,8 +62,9 @@
 # request that introduced this script: choosing an IRI is Brett's to approve.
 # The choices this script could not make are all in `pending_decisions`. A
 # value there that is not NA is an interim answer to a slot strict validation
-# will not leave blank, not a ruling. When one is ruled, change it here,
-# rerun the script, and check its reject or accept below still says why.
+# will not leave blank, not a ruling, unless its comment says that it was ruled.
+# When one is ruled, change it here, rerun the script, and check its reject or
+# accept below still says why.
 
 pending_decisions <- list(
   # Q-09, ruled by Brett on 2026-12-23, so this value is final and not interim:
