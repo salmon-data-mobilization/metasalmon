@@ -1763,3 +1763,250 @@ test_that("a mapping both asserted and negated is a contradiction, not a duplica
     sssom_test_modifier_row(predicate = "skos:exactMatch", modifier = "Not")
   )))
 })
+
+# An optional column that no mapping fills (hub B-452) ---------------------------
+#
+# "There SHOULD be no empty columns. If none of the mappings in a set has a value
+# for a given slot, that slot SHOULD be skipped when writing the header line and
+# the individual mappings" (Mappings block, src/docs/spec-formats-tsv.md in
+# mapping-commons/sssom at 667d3c579d92ad2e1a480503625eeef1e6af8e6d).
+
+# The SDP in fixtures/sssom/v0.6.3-sdp/ was written by write_sdp_sssom() at
+# metasalmon b5d4cf01, whose R/sssom.R is the 0.6.3 release's, before this rule
+# was applied. Its table carries `record_id`, `predicate_modifier` and
+# `confidence`, which no row fills. Never regenerate it with a later writer: the
+# bytes of the old form are what it is for. *Retires when:* the package stops
+# reading mapping sets written by 0.6.3 or earlier.
+sssom_test_old_form_sdp <- function(envir = parent.frame()) {
+  sdp <- withr::local_tempdir(.local_envir = envir)
+  file.copy(
+    testthat::test_path("fixtures", "sssom", "v0.6.3-sdp", "metadata"),
+    sdp,
+    recursive = TRUE
+  )
+  list(
+    sdp = sdp,
+    path = file.path(sdp, "metadata", "semantic", "empty-columns.sssom.tsv"),
+    manifest = file.path(sdp, "metadata", "semantic", "mapping-sets.json")
+  )
+}
+
+sssom_test_sha256 <- function(mapping_set) {
+  digest::digest(
+    .ms_sssom_canonical_bytes(mapping_set),
+    algo = "sha256",
+    serialize = FALSE
+  )
+}
+
+# The header and the rows as written, each split into its fields.
+sssom_test_canonical_table <- function(mapping_set) {
+  text <- rawToChar(.ms_sssom_canonical_bytes(mapping_set))
+  lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
+  lapply(lines[!startsWith(lines, "#")], .ms_sssom_split_tabs)
+}
+
+test_that("canonical SSSOM/TSV leaves out an optional column that no row fills", {
+  old <- sssom_test_old_form_sdp()
+  with_empty <- read_sssom_mapping_set(old$path)
+  empty <- c("record_id", "predicate_modifier", "confidence")
+  expect_true(all(empty %in% names(with_empty$mappings)))
+
+  without_empty <- with_empty
+  without_empty$mappings <- with_empty$mappings[setdiff(names(with_empty$mappings), empty)]
+  expect_identical(sssom_test_sha256(with_empty), sssom_test_sha256(without_empty))
+
+  # The manifest records the same SHA-256 for both, and `object_label`, which
+  # one of the two rows fills, is kept.
+  written <- lapply(list(with_empty, without_empty), function(mapping_set) {
+    sdp <- withr::local_tempdir()
+    manifest <- sssom_test_manifest(write_sdp_sssom(sdp, mapping_set))
+    manifest$mapping_sets[[1]]$sha256
+  })
+  expect_identical(written[[1]], written[[2]])
+  expect_identical(
+    sssom_test_canonical_table(with_empty),
+    list(
+      c(
+        "subject_id", "subject_label", "predicate_id", "object_id",
+        "object_label", "mapping_justification", "mapping_date", "comment"
+      ),
+      c(
+        "exs:S-0001", "Example subject 1", "skos:exactMatch", "exo:O-0001",
+        "Example object 1", "semapv:ManualMappingCuration", "2026-07-31",
+        "Reviewed once"
+      ),
+      c(
+        "exs:S-0002", "Example subject 2", "skos:closeMatch", "exo:O-0002",
+        "", "semapv:ManualMappingCuration", "2026-07-31", "Reviewed twice"
+      )
+    )
+  )
+})
+
+test_that("every optional column is left out however its missing values are held", {
+  base <- read_sssom_mapping_set(sssom_test_old_form_sdp()$path)
+  base$mappings <- base$mappings[.ms_sssom_required_columns]
+  expected <- sssom_test_sha256(base)
+
+  # One rendering decides: these all reach the bytes as the empty string.
+  missing_values <- list(
+    empty = c("", ""),
+    character = c(NA_character_, NA_character_),
+    mixed = c("", NA),
+    logical = c(NA, NA),
+    number = c(NA_real_, NA_real_),
+    date = as.Date(c(NA, NA)),
+    factor = factor(c(NA, ""))
+  )
+  optional <- setdiff(.ms_sssom_column_order, .ms_sssom_required_columns)
+  expect_true(length(optional) > 0L)
+  moved <- character()
+  for (column in optional) {
+    for (held_as in names(missing_values)) {
+      mapping_set <- base
+      mapping_set$mappings[[column]] <- missing_values[[held_as]]
+      if (!identical(sssom_test_sha256(mapping_set), expected)) {
+        moved <- c(moved, paste(column, held_as))
+      }
+    }
+  }
+  expect_identical(moved, character())
+  # All of them at once.
+  mapping_set <- base
+  mapping_set$mappings[optional] <- ""
+  expect_identical(sssom_test_sha256(mapping_set), expected)
+})
+
+test_that("a column whose rendering is not empty is kept, whatever the value", {
+  base <- read_sssom_mapping_set(sssom_test_old_form_sdp()$path)
+  base$mappings <- base$mappings[.ms_sssom_required_columns]
+  # Values another reading of the raw cells could take for missing. `NA` as text
+  # is a value, a space is text, and zero and FALSE are not blank.
+  values <- list(
+    text_na = list(cell = c("", "NA"), written = "NA"),
+    space = list(cell = c("", " "), written = " "),
+    zero = list(cell = c(NA, 0), written = "0"),
+    false = list(cell = c(NA, FALSE), written = "FALSE")
+  )
+  for (case in names(values)) {
+    mapping_set <- base
+    mapping_set$mappings$comment <- values[[case]]$cell
+    table <- sssom_test_canonical_table(mapping_set)
+    expect_identical(table[[1]], c(.ms_sssom_required_columns, "comment"), info = case)
+    expect_identical(
+      vapply(table[-1], `[[`, character(1), 5L),
+      c("", values[[case]]$written),
+      info = case
+    )
+  }
+})
+
+test_that("a required column is written whatever it holds", {
+  # Validation refuses a blank required value, so only a direct call gets here.
+  base <- read_sssom_mapping_set(sssom_test_old_form_sdp()$path)
+  base$mappings <- base$mappings[.ms_sssom_required_columns]
+  for (column in .ms_sssom_required_columns) {
+    mapping_set <- base
+    mapping_set$mappings[[column]] <- NA_character_
+    table <- sssom_test_canonical_table(mapping_set)
+    expect_identical(table[[1]], .ms_sssom_required_columns, info = column)
+    expect_true(all(lengths(table) == length(.ms_sssom_required_columns)), info = column)
+  }
+})
+
+test_that("a set with no mappings is written with the required columns only", {
+  parsed <- read_sssom_mapping_set(sssom_test_old_form_sdp()$path)
+  parsed$mappings <- parsed$mappings[0L, ]
+  required_only <- parsed
+  required_only$mappings <- parsed$mappings[.ms_sssom_required_columns]
+  expect_identical(sssom_test_canonical_table(parsed), list(.ms_sssom_required_columns))
+  expect_identical(sssom_test_sha256(parsed), sssom_test_sha256(required_only))
+
+  sdp <- withr::local_tempdir()
+  manifest <- sssom_test_manifest(write_sdp_sssom(sdp, parsed))
+  expect_identical(manifest$mapping_sets[[1]]$row_count, 0L)
+  reread <- read_sssom_mapping_set(file.path(sdp, manifest$mapping_sets[[1]]$path))
+  expect_identical(names(reread$mappings), .ms_sssom_required_columns)
+  expect_identical(nrow(reread$mappings), 0L)
+  expect_true(isTRUE(validate_sdp_sssom(sdp)))
+})
+
+test_that("leaving out empty columns does not move the rows", {
+  parsed <- read_sssom_mapping_set(sssom_test_old_form_sdp()$path)
+  # Rows out of order, with an empty column before and between the slots that
+  # decide the order: subject_id ties, so predicate_id and then object_id do.
+  parsed$mappings <- tibble::tibble(
+    object_id = c("exo:O-0002", "exo:O-0001", "exo:O-0001", "exo:O-0009"),
+    record_id = "",
+    predicate_modifier = NA_character_,
+    subject_id = c("exs:S-0002", "exs:S-0002", "exs:S-0001", "exs:S-0002"),
+    object_label = c("b", "", "", "a"),
+    predicate_id = c(
+      "skos:exactMatch", "skos:exactMatch", "skos:exactMatch", "skos:closeMatch"
+    ),
+    subject_label = "",
+    mapping_justification = "semapv:ManualMappingCuration"
+  )
+  table <- sssom_test_canonical_table(parsed)
+  expect_identical(
+    table[[1]],
+    c("subject_id", "predicate_id", "object_id", "object_label", "mapping_justification")
+  )
+  expect_identical(
+    vapply(table[-1], function(fields) paste(fields[1:3], collapse = " "), character(1)),
+    c(
+      "exs:S-0001 skos:exactMatch exo:O-0001",
+      "exs:S-0002 skos:closeMatch exo:O-0009",
+      "exs:S-0002 skos:exactMatch exo:O-0001",
+      "exs:S-0002 skos:exactMatch exo:O-0002"
+    )
+  )
+  permuted <- parsed
+  permuted$mappings <- parsed$mappings[c(3L, 1L, 4L, 2L), ]
+  expect_identical(sssom_test_sha256(permuted), sssom_test_sha256(parsed))
+})
+
+test_that("read_sssom_mapping_set reads the set back without the empty columns", {
+  old <- sssom_test_old_form_sdp()
+  parsed <- read_sssom_mapping_set(old$path)
+  sdp <- withr::local_tempdir()
+  write_sdp_sssom(sdp, old$path)
+  written <- file.path(sdp, "metadata", "semantic", "empty-columns.sssom.tsv")
+
+  reread <- read_sssom_mapping_set(written)
+  empty <- c("record_id", "predicate_modifier", "confidence")
+  expect_identical(
+    reread$mappings,
+    parsed$mappings[setdiff(names(parsed$mappings), empty)]
+  )
+  expect_identical(reread$metadata, parsed$metadata)
+  # Writing what was read gives the same bytes again.
+  expect_identical(
+    sssom_test_sha256(reread),
+    sssom_test_manifest(
+      file.path(sdp, "metadata", "semantic", "mapping-sets.json")
+    )$mapping_sets[[1]]$sha256
+  )
+})
+
+test_that("validate_sdp_sssom still accepts a package that carries empty columns", {
+  old <- sssom_test_old_form_sdp()
+  bytes <- readBin(old$path, what = "raw", n = file.info(old$path)$size)
+  # The 0.6.3 writer's own bytes, bound by its own manifest.
+  old_sha256 <- "feb2fc70666c4bf4a5147c4bb6678616dd31c5555f7d1e601047abe2dad1eabe"
+  expect_identical(digest::digest(bytes, algo = "sha256", serialize = FALSE), old_sha256)
+  expect_identical(sssom_test_manifest(old$manifest)$mapping_sets[[1]]$sha256, old_sha256)
+
+  expect_true(isTRUE(validate_sdp_sssom(old$sdp)))
+  expect_true(isTRUE(validate_sdp_sssom(old$path)))
+
+  # Writing it again in place moves the bytes and the hash, and the package
+  # still validates.
+  write_sdp_sssom(old$sdp, old$path, overwrite = TRUE)
+  expect_identical(
+    sssom_test_manifest(old$manifest)$mapping_sets[[1]]$sha256,
+    "a43fa501132217e6627e8f6d42970c93fa024228059a233dd591fd15c5a7cfce"
+  )
+  expect_true(isTRUE(validate_sdp_sssom(old$sdp)))
+})
