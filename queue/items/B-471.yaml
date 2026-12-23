@@ -1,0 +1,12 @@
+id: B-471
+kind: defect
+title: 'The smn reader gives an OWL datatype property such as smn:catchYear no resource kind'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+severity: P4
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, .smn_resource_kind() names a kind for a term typed owl:DatatypeProperty, so smn:broodYear, smn:catchYear and smn:returnYear do not come back with NA there. A test pins it, and it fails on the present code. THE METASALMONPY HALF IS B-472, and each names the other.'

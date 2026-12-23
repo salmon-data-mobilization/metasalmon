@@ -1,0 +1,12 @@
+id: B-472
+kind: defect
+title: 'metasalmonpy gives an OWL datatype property such as smn:catchYear no resource kind, the mirror half of B-471'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+severity: P4
+blocked_by: [B-471]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, _smn_resource_kind() names the same kind as metasalmon for a term typed owl:DatatypeProperty, and a test pins it. THE METASALMON HALF IS B-471, and each names the other.'
