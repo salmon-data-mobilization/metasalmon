@@ -1,0 +1,13 @@
+id: B-477
+kind: defect
+title: 'R refuses a numeric procedure code such as 100000, because it prints the data value as 1e+05'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a sosa:usedProcedure column of numbers such as 100000 matches a code_value of 100000 in codes.csv, because .ms_sdp_observation_typed_character() renders a number with .ms_format_number_token(). A test pins 100000 and 2019, and NEWS.md has an entry.'
