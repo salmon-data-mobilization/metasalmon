@@ -22,11 +22,12 @@ gcdfo_excerpt <- function() {
       "<obo:IAO_0000115>", definition, "</obo:IAO_0000115></owl:Class>"
     )
   }
-  metric <- function(id, label, property) {
+  metric <- function(id, label, property, definition = "") {
     paste0(
       "<owl:NamedIndividual rdf:about=\"", g, id, "\"><skos:prefLabel>", label, "</skos:prefLabel>",
       "<iadoptEntity rdf:resource=\"", g, "ConservationUnit\"/>",
-      "<iadoptProperty rdf:resource=\"", property, "\"/></owl:NamedIndividual>"
+      "<iadoptProperty rdf:resource=\"", property, "\"/>",
+      "<obo:IAO_0000115>", definition, "</obo:IAO_0000115></owl:NamedIndividual>"
     )
   }
   xml2::read_xml(paste0(
@@ -39,13 +40,13 @@ gcdfo_excerpt <- function() {
     owl_class(paste0(g, "SpawnerAbundance"), "Spawner abundance", paste0(s, "ObservedRateOrAbundance"),
               "The abundance (count) of adult salmon that reach spawning grounds."),
     owl_class(paste0(g, "SpawnerAbundanceTrend"), "Spawner abundance trend", paste0(s, "ObservedRateOrAbundance"),
-              "A trend metric computed from spawner abundance values over time."),
+              "A trend metric computed from spawner abundance over time using a defined trend method (e.g., slope over a specified window)."),
     owl_class(paste0(g, "SpawnerAbundanceChange"), "Spawner abundance change", paste0(s, "ObservedRateOrAbundance"),
-              "A change metric computed from spawner abundance values over time."),
+              "A change metric (delta or percent change, as defined by the workflow) computed from spawner abundance values over time; in rapid-status workflows, percent change is quantified as a linear change in log-transformed abundance over the most recent three generations."),
     owl_class(paste0(g, "SpawnerAbundancePercentile"), "Spawner abundance percentile",
-              paste0(s, "ObservedRateOrAbundance"), "The percentile rank of a spawner abundance value."),
+              paste0(s, "ObservedRateOrAbundance"), "The percentile rank of a spawner abundance value (annual or period-specific) against a defined historical reference distribution."),
     owl_class(paste0(g, "RelativeSpawnerAbundance"), "Relative spawner abundance",
-              paste0(s, "ObservedRateOrAbundance"), "Spawner abundance relative to a defined reference."),
+              paste0(s, "ObservedRateOrAbundance"), "Spawner abundance expressed as a relative (dimensionless) abundance metric to a defined reference (commonly benchmarks), for within-series comparison; in rapid-status workflows, relative abundance is computed using the current generational average (geometric mean) divided by CU-specific lower and/or upper benchmarks."),
     owl_class(paste0(g, "RelativeSpawnerAbundanceTrend"), "Relative spawner abundance trend",
               paste0(g, "SpawnerAbundanceTrend"), "A trend computed from relative spawner abundance."),
     owl_class(paste0(g, "ObservedExploitationRate"), "Observed exploitation rate",
@@ -60,9 +61,12 @@ gcdfo_excerpt <- function() {
     metric("GenerationalAverageAbundance", "Generational average abundance", paste0(s, "Abundance")),
     metric("ProbabilityDeclineBelowLowerBenchmarkMetric", "Probability of decline below lower benchmark metric",
            paste0(g, "SpawnerAbundance")),
-    metric("LongTermTrendMetric", "Long-term trend metric", paste0(g, "SpawnerAbundanceTrend")),
-    metric("PercentChangeMetric", "Percent change metric", paste0(g, "SpawnerAbundanceChange")),
-    metric("AbundancePercentileMetric", "Abundance percentile metric", paste0(g, "SpawnerAbundancePercentile")),
+    metric("LongTermTrendMetric", "Long-term trend metric", paste0(g, "SpawnerAbundanceTrend"),
+           "A long-term trend metric comparing the current generational average (geometric mean) spawner abundance to the long-term average (geometric mean) spawner abundance for an assessed time series."),
+    metric("PercentChangeMetric", "Percent change metric", paste0(g, "SpawnerAbundanceChange"),
+           "A short-term trend metric quantifying the percent (linear) change in spawner abundance over the most recent three generations."),
+    metric("AbundancePercentileMetric", "Abundance percentile metric", paste0(g, "SpawnerAbundancePercentile"),
+           "An abundance percentile metric giving the percentile rank of the current generational average spawner abundance relative to a historical reference distribution."),
     metric("BenchmarkRatioMetric", "Benchmark ratio metric", paste0(g, "RelativeSpawnerAbundance")),
     metric("AbsoluteAbundanceMetricStatus", "Absolute abundance metric status", paste0(g, "WSPBiologicalStatusZone")),
     "</rdf:RDF>"
@@ -155,6 +159,22 @@ test_that("those four do not take the property slot of a measurement column", {
     property <- search_iris(query, "property", both)
     expect_equal(property[1:2], c("smn:Abundance", status_metric_properties[[query]]), info = query)
     expect_equal(search_iris(query, "variable", both)[[1]], status_metric_properties[[query]], info = query)
+  }
+})
+
+test_that("a status metric's own words lead with the property the metric keeps", {
+  # These words do not ask for a count of fish, so smn:Abundance is not the
+  # answer: the class that Brett ruled is the metric's property leads.
+  metrics <- list(
+    "trend" = c("gcdfo:LongTermTrendMetric", "gcdfo:SpawnerAbundanceTrend"),
+    "percent change" = c("gcdfo:PercentChangeMetric", "gcdfo:SpawnerAbundanceChange"),
+    "percent change metric" = c("gcdfo:PercentChangeMetric", "gcdfo:SpawnerAbundanceChange"),
+    "percentile" = c("gcdfo:AbundancePercentileMetric", "gcdfo:SpawnerAbundancePercentile")
+  )
+  both <- c("smn", "gcdfo")
+  for (query in names(metrics)) {
+    expect_equal(search_iris(query, "variable", both)[[1]], metrics[[query]][[1]], info = query)
+    expect_equal(search_iris(query, "property", both)[[1]], metrics[[query]][[2]], info = query)
   }
 })
 
