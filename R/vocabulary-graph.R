@@ -151,7 +151,8 @@
 # Whether `iri` reaches a resource typed `target` by zero or more skos:broader
 # steps. Returns the outcome and, for anything but "reached", why:
 #
-#   absent       the vocabulary that owns the namespace does not declare the IRI
+#   absent       the vocabulary that owns the namespace does not declare the IRI,
+#                or mentions it without a type, which neither does for its own
 #   unreachable  it does, and no path ends at a typed resource
 #   unresolved   a vocabulary that would have decided it could not be read
 .ms_vocabulary_reach <- function(iri, target, reader) {

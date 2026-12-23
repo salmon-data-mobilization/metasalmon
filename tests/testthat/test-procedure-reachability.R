@@ -180,6 +180,25 @@ test_that("a document with no terms in it is unread, not a vocabulary of nothing
   expect_error(.ms_read_vocabulary_graph(path), "no terms")
 })
 
+test_that("one unreadable vocabulary does not stop the verdicts of the other", {
+  graph <- vocabulary_graph(c(
+    concept(gcdfo("Reaches"), broader = gcdfo("Method")),
+    concept(gcdfo("Method"), types = procedure),
+    concept(gcdfo("Ends"))
+  ))
+  testthat::local_mocked_bindings(.ms_vocabulary_graph = function(vocabulary) {
+    if (identical(vocabulary, "gcdfo")) graph else stop("offline")
+  })
+  # One reader serves a whole validation, and the unreadable one comes first.
+  reader <- .ms_vocabulary_reader()
+  outcomes <- vapply(
+    c(smn("First"), gcdfo("Reaches"), gcdfo("Ends"), smn("Last")),
+    function(iri) .ms_vocabulary_reach(iri, procedure, reader)$outcome,
+    character(1), USE.NAMES = FALSE
+  )
+  expect_identical(outcomes, c("unresolved", "reached", "unreachable", "unresolved"))
+})
+
 test_that("an unreadable vocabulary is asked for once per validation", {
   calls <- 0L
   testthat::local_mocked_bindings(.ms_vocabulary_graph = function(vocabulary) {

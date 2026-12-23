@@ -631,7 +631,10 @@
   data
 }
 
-# The rows in which a structure's measure is observed.
+# The rows in which a structure's measure is observed. Every structure has a
+# measure here because `one_measure_per_observation_structure` comes before the
+# rules that call this in `sdp.rules.yaml`, and it stops at a structure without
+# one. A schema that drops or reorders that rule would fail here instead.
 .ms_sdp_observation_observed_rows <- function(bound, data) {
   measure <- bound$column_name[bound$component_role == "measure"][[1]]
   which(!.ms_sdp_extension_is_blank(data[[measure]]))
