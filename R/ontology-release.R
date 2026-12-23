@@ -39,7 +39,7 @@
     cli::cli_abort(c(
       "A release is named by its version, three numbers such as {.val 0.0.3}.",
       "x" = "The {ontology} release was given {.val {shown}}."
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   invisible(version)
 }
@@ -56,7 +56,7 @@
   cli::cli_abort(c(
     "A pinned read needs {.arg url} to name smn or gcdfo.",
     "i" = "Use {.url https://w3id.org/smn/} or {.url https://w3id.org/gcdfo/salmon}."
-  ), class = "metasalmon_ontology_release_error")
+  ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
 }
 
 # The release files `accept` asks for, most preferred first, named by the media
@@ -79,7 +79,7 @@
     cli::cli_abort(c(
       "{.arg accept} names no representation a release snapshot carries.",
       "i" = "A snapshot carries {.val text/turtle}, {.val application/rdf+xml} and {.val application/ld+json}."
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   stats::setNames(paste0(stem, ".", media[types]), types)
 }
@@ -96,14 +96,14 @@
   if (!is.character(x) || length(x) == 0L) {
     cli::cli_abort(
       "{.arg {arg}} must be a named character vector, such as {.code c(smn = \"0.0.3\")}.",
-      class = "metasalmon_ontology_release_error"
+      class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
     )
   }
   ontologies <- names(x)
   if (is.null(ontologies) || anyNA(ontologies) || !all(nzchar(trimws(ontologies)))) {
     cli::cli_abort(
       "Each entry of {.arg {arg}} must be named by its ontology, such as {.code c(smn = \"0.0.3\")}.",
-      class = "metasalmon_ontology_release_error"
+      class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
     )
   }
   ontologies <- tolower(trimws(ontologies))
@@ -112,18 +112,18 @@
     cli::cli_abort(c(
       "{.arg {arg}} can name only smn and gcdfo.",
       .ms_cli_bullets(paste0("Not an ontology with release snapshots: ", unknown))
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   if (anyDuplicated(ontologies)) {
     cli::cli_abort(
       "{.arg {arg}} names an ontology more than once.",
-      class = "metasalmon_ontology_release_error"
+      class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
     )
   }
   if (anyNA(x) || !all(nzchar(trimws(x)))) {
     cli::cli_abort(
       "Every entry of {.arg {arg}} must be a non-empty string.",
-      class = "metasalmon_ontology_release_error"
+      class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
     )
   }
   stats::setNames(trimws(as.character(x)), ontologies)
@@ -162,7 +162,7 @@
     cli::cli_abort(c(
       "Could not read {.path {path}}.",
       .ms_cli_bullets(conditionMessage(read_or_why), "x")
-    ), class = "metasalmon_ontology_release_error", call = NULL)
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"), call = NULL)
   }
   read_or_why
 }
@@ -181,7 +181,7 @@
     cli::cli_abort(c(
       "{.file MANIFEST.sha256} at {.path {path}} is not in {.code sha256sum} format.",
       .ms_cli_bullets(paste0("Unreadable line: ", utils::head(lines[malformed], 3L)))
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   digests <- tolower(vapply(hits, `[[`, character(1), 2L))
   files <- sub("^\\./", "", vapply(hits, `[[`, character(1), 3L))
@@ -193,7 +193,7 @@
     cli::cli_abort(c(
       "{.file MANIFEST.sha256} at {.path {path}} gives two digests for one file.",
       .ms_cli_bullets(conflicting)
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   stats::setNames(digests, files)[!duplicated(files)]
 }
@@ -227,7 +227,7 @@
       if (!file.rename(temp, dest)) {
         cli::cli_abort(
           "Failed to store the downloaded release file at {.path {dest}}.",
-          class = "metasalmon_ontology_release_error"
+          class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
         )
       }
       return("stored")
@@ -242,7 +242,7 @@
   cli::cli_abort(c(
     "Could not establish whether the release serves {.file {basename(dest)}}.",
     .ms_cli_bullets(failures, "i")
-  ), class = "metasalmon_ontology_release_error")
+  ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
 }
 
 # Downloads the release into `dir`, once: the first of `files` it serves, then
@@ -283,7 +283,7 @@
     cli::cli_abort(c(
       "The {ontology} {version} release serves none of the files asked for.",
       .ms_cli_bullets(paste0(release_url, files), "i")
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
 
   if (!complete) {
@@ -314,7 +314,7 @@
     if (!dir.exists(dir)) {
       cli::cli_abort(
         "The {ontology} snapshot directory {.path {dir}} does not exist.",
-        class = "metasalmon_ontology_release_error"
+        class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
       )
     }
     present <- files[file.exists(file.path(dir, files))]
@@ -322,7 +322,7 @@
       cli::cli_abort(c(
         "The {ontology} snapshot directory {.path {dir}} holds none of the files asked for.",
         .ms_cli_bullets(unname(files), "i")
-      ), class = "metasalmon_ontology_release_error")
+      ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
     }
     file <- present[[1]]
     source <- dir
@@ -330,7 +330,7 @@
     if (is.na(version)) {
       cli::cli_abort(
         "A pinned {ontology} read needs a release version or a snapshot directory.",
-        class = "metasalmon_ontology_release_error"
+        class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
       )
     }
     dir <- file.path(cache_root, ontology, version)
@@ -350,7 +350,7 @@
       cli::cli_abort(c(
         "The {ontology} snapshot's {.file MANIFEST.sha256} does not list {.file {file}}.",
         "i" = "Snapshot: {.path {dir}}"
-      ), class = "metasalmon_ontology_release_error")
+      ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
     }
     if (!identical(expected, sha256)) {
       # A copy this package downloaded is removed, so the next call fetches it
@@ -362,7 +362,7 @@
         "{.file {file}} does not match the {ontology} snapshot's {.file MANIFEST.sha256}.",
         "i" = "Expected SHA-256 {.val {expected}}; the file read has {.val {sha256}}.",
         "i" = "Snapshot: {.path {dir}}"
-      ), class = "metasalmon_ontology_release_error")
+      ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
     }
     verified <- TRUE
   }
@@ -411,7 +411,7 @@
         cli::cli_abort(c(
           "The {ontology} snapshot file {.path {resolved$path}} is not readable RDF/XML.",
           .ms_cli_bullets(conditionMessage(e), "i")
-        ), class = "metasalmon_ontology_release_error")
+        ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
       }
     )
     ns <- .ms_rdfxml_ns()
@@ -428,7 +428,7 @@
     if (nrow(index) == 0L) {
       cli::cli_abort(
         "The {ontology} snapshot file {.path {resolved$path}} holds no {ontology} terms.",
-        class = "metasalmon_ontology_release_error"
+        class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
       )
     }
     cached <- list(index = index, version_iri = if (is.na(declared)) NA_character_ else declared)
@@ -444,7 +444,7 @@
         "The {ontology} snapshot is not release {version}.",
         "x" = "Its {.code owl:versionIRI} is {.url {declared}}.",
         "i" = "Snapshot: {.path {resolved$source}}"
-      ), class = "metasalmon_ontology_release_error")
+      ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
     }
     if (is.na(version)) {
       version <- declared_version
@@ -521,7 +521,7 @@
     cli::cli_abort(c(
       "Give {.arg release} or {.arg snapshot_dir}, not both.",
       "i" = "This call does not parse the file, so it cannot check that the directory holds that release."
-    ), class = "metasalmon_ontology_release_error")
+    ), class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error"))
   }
   version <- NA_character_
   if (!is.null(release)) {
@@ -534,7 +534,7 @@
         is.na(snapshot_dir) || !nzchar(trimws(snapshot_dir))) {
       cli::cli_abort(
         "{.arg snapshot_dir} must be one directory path.",
-        class = "metasalmon_ontology_release_error"
+        class = .ms_condition_classes("error", "retrieval", "metasalmon_ontology_release_error")
       )
     }
     dir <- unname(snapshot_dir)

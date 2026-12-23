@@ -15,7 +15,7 @@
   cli::cli_abort(c(
     "Invalid `commons_gaps` export.",
     "x" = .ms_cli_escape(.ms_redact_secrets(detail))
-  ))
+  ), class = .ms_condition_classes("error", NULL))
 }
 
 .ms_validate_commons_gap <- function(row) {
@@ -207,7 +207,7 @@
   } else if (length(issue_labels) %in% c(1L, nrow(out))) {
     out$issue_labels <- rep(issue_labels, length.out = nrow(out))
   } else {
-    cli::cli_abort("`issue_labels` must have length one or the number of gaps.")
+    cli::cli_abort("`issue_labels` must have length one or the number of gaps.", class = .ms_condition_classes("error", NULL))
   }
   # Match the existing SDP normalization: exact empty strings become missing,
   # whitespace is preserved, and duplicates are removed on both input shapes.

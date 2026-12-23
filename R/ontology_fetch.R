@@ -77,7 +77,8 @@ fetch_salmon_ontology <- function(
   if (!is.null(release) || !is.null(snapshot_dir)) {
     if (!missing(fallback_urls)) {
       cli::cli_warn(
-        "{.arg fallback_urls} is not used: a pinned release is read only from its own snapshot."
+        "{.arg fallback_urls} is not used: a pinned release is read only from its own snapshot.",
+        class = .ms_condition_classes("warning", "retrieval")
       )
     }
     return(.ms_fetch_release_file(url, accept, cache_dir, timeout_seconds, release, snapshot_dir))
@@ -158,7 +159,7 @@ fetch_salmon_ontology <- function(
       cli::cli_warn(c(
         "Failed to refresh Salmon ontology; using cached copy at {.path {cached_path}}.",
         .ms_cli_bullets(paste0("Last fetch error: ", last_error), "i")
-      ))
+      ), class = .ms_condition_classes("warning", "retrieval"))
       return(cached_path)
     }
   }
@@ -227,21 +228,21 @@ fetch_salmon_ontology <- function(
   # next time, rather than a new body paired with an old body's validators.
   unlink(c(entry$etag, entry$last_modified), force = TRUE)
   if (any(file.exists(c(entry$etag, entry$last_modified)))) {
-    cli::cli_abort("Failed to reset cached ontology validators.")
+    cli::cli_abort("Failed to reset cached ontology validators.", class = .ms_condition_classes("error", "retrieval"))
   }
 
   temp_ttl <- tempfile(tmpdir = dirname(entry$body), fileext = ".ttl")
   on.exit(unlink(temp_ttl, force = TRUE), add = TRUE)
   writeBin(content, temp_ttl)
   if (!file.rename(temp_ttl, entry$body)) {
-    cli::cli_abort("Failed to update cached ontology file at {.path {entry$body}}.")
+    cli::cli_abort("Failed to update cached ontology file at {.path {entry$body}}.", class = .ms_condition_classes("error", "retrieval"))
   }
 
   .ms_ontology_store_validator(httr::headers(res)[["etag"]], entry$etag)
   .ms_ontology_store_validator(httr::headers(res)[["last-modified"]], entry$last_modified)
   unlink(paste0(entry$body, ".invalid"), force = TRUE)
   if (file.exists(paste0(entry$body, ".invalid"))) {
-    cli::cli_abort("Failed to complete cached ontology replacement.")
+    cli::cli_abort("Failed to complete cached ontology replacement.", class = .ms_condition_classes("error", "retrieval"))
   }
 
   entry$body

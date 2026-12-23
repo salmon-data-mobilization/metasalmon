@@ -35,7 +35,7 @@
   rows <- .ms_read_metadata_csv(path)
   if (accepted_only) {
     if (!all(c("decision", "iri") %in% names(rows))) {
-      cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {path}}.")
+      cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {path}}.", class = .ms_condition_classes("error", NULL))
     }
     rows <- rows[!is.na(rows$decision) & rows$decision == "accepted", , drop = FALSE]
     fields <- "iri"
@@ -89,7 +89,8 @@
     ), use.names = FALSE)
   } else {
     cli::cli_abort(
-      "An SDP needs complete canonical metadata CSVs or {.file datapackage.json} for semantic IRI verification."
+      "An SDP needs complete canonical metadata CSVs or {.file datapackage.json} for semantic IRI verification.",
+      class = .ms_condition_classes("error", NULL)
     )
   }
 
@@ -383,14 +384,14 @@ verify_sdp_semantic_iris <- function(
     sleep_fn = Sys.sleep) {
   root <- .ms_sdp_extension_root(path)
   if (length(report_path) != 1L || is.na(report_path) || !nzchar(report_path)) {
-    cli::cli_abort("{.arg report_path} must be one non-empty file path.")
+    cli::cli_abort("{.arg report_path} must be one non-empty file path.", class = .ms_condition_classes("error", NULL))
   }
   if (!is.function(requester) || !is.function(sleep_fn)) {
-    cli::cli_abort("{.arg requester} and {.arg sleep_fn} must both be functions.")
+    cli::cli_abort("{.arg requester} and {.arg sleep_fn} must both be functions.", class = .ms_condition_classes("error", NULL))
   }
   iris <- .ms_selected_sdp_semantic_iris(root)
   if (length(iris) == 0L) {
-    cli::cli_abort("At least one HTTP semantic IRI is required for dereference checking.")
+    cli::cli_abort("At least one HTTP semantic IRI is required for dereference checking.", class = .ms_condition_classes("error", NULL))
   }
   rows <- lapply(iris, function(iri) {
     for (attempt in seq_len(length(.ms_semantic_iri_retry_delays) + 1L)) {
@@ -440,7 +441,7 @@ verify_sdp_semantic_iris <- function(
     rlang::abort(paste0(
       "Semantic IRI(s) did not dereference successfully: ",
       paste(details, collapse = ", "), "."
-    ))
+    ), class = .ms_condition_classes("error", NULL))
   }
   invisible(results)
 }

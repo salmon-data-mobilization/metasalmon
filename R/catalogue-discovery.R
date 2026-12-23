@@ -221,7 +221,11 @@ capture_catalogue_query <- function(query, out, catalogue = "knb",
   handle_failure <- function(error) {
     warn_cleanup <- function(message) {
       tryCatch(
-        warning(message, call. = FALSE),
+        warning(warningCondition(
+          message,
+          call = NULL,
+          class = .ms_condition_classes("warning", NULL, "simpleWarning")
+        )),
         error = function(e) invisible(NULL),
         interrupt = function(e) invisible(NULL)
       )

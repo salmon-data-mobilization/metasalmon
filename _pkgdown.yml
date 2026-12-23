@@ -39,6 +39,7 @@ reference:
     contents:
       - metasalmon
       - metasalmon_configuration
+      - metasalmon_conditions
       - create_sdp
       - infer_salmon_datapackage_artifacts
       - read_salmon_datapackage

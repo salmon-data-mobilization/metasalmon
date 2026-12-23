@@ -216,14 +216,14 @@
     cli::cli_abort(c(
       "{.arg evidence} must be a data frame of hand-supplied closure rows.",
       "i" = "Got {.cls {class(evidence)}}; supply one row per IRI with an {.field iri} column."
-    ))
+    ), class = .ms_condition_classes("error", "validation"))
   }
   evidence <- tibble::as_tibble(evidence)
   if (nrow(evidence) == 0L) {
     return(NULL)
   }
   if (!"iri" %in% names(evidence)) {
-    cli::cli_abort("{.arg evidence} must have an {.field iri} column.")
+    cli::cli_abort("{.arg evidence} must have an {.field iri} column.", class = .ms_condition_classes("error", "validation"))
   }
   known <- c("iri", "target_sdp_field", .ms_closure_evidence_fields())
   unknown <- setdiff(names(evidence), known)
@@ -231,11 +231,11 @@
     cli::cli_abort(c(
       "{.arg evidence} has column{?s} this closure cannot use: {.field {unknown}}.",
       "i" = "Supported column{?s}: {.field {known}}."
-    ))
+    ), class = .ms_condition_classes("error", "validation"))
   }
   evidence[] <- lapply(evidence, .ms_closure_column)
   if (any(!nzchar(evidence$iri))) {
-    cli::cli_abort("Every {.arg evidence} row must name a non-empty {.field iri}.")
+    cli::cli_abort("Every {.arg evidence} row must name a non-empty {.field iri}.", class = .ms_condition_classes("error", "validation"))
   }
   if (!"target_sdp_field" %in% names(evidence)) {
     evidence$target_sdp_field <- rep("", nrow(evidence))
@@ -245,7 +245,7 @@
     cli::cli_abort(c(
       "{.arg evidence} must carry at most one row per IRI and target field.",
       .ms_cli_bullets(unique(evidence$iri[duplicated(keys)]))
-    ))
+    ), class = .ms_condition_classes("error", "validation"))
   }
   evidence
 }
@@ -486,13 +486,13 @@
     # nonexistent codes.csv method_iri field or choosing the first code.
     required <- c("dataset_id", "table_id", "column_name", "code_value", "term_iri")
     if (is.null(codes) || !all(required %in% names(codes))) {
-      cli::cli_abort("A measurement IRI without a review target needs canonical codes.csv columns.")
+      cli::cli_abort("A measurement IRI without a review target needs canonical codes.csv columns.", class = .ms_condition_classes("error", "validation"))
     }
     matches <- .ms_closure_column(codes$term_iri) == iri
     code_rows <- codes[matches, , drop = FALSE]
     if (nrow(code_rows) == 0L) {
       safe_iri <- .ms_cli_escape(iri)
-      cli::cli_abort("No codes.csv term_iri row carries measurement IRI {.val {safe_iri}}.")
+      cli::cli_abort("No codes.csv term_iri row carries measurement IRI {.val {safe_iri}}.", class = .ms_condition_classes("error", "validation"))
     }
     code_rows <- code_rows[
       order(
@@ -816,7 +816,7 @@
     cli::cli_abort(c(
       "The reviewed EML sidecar declares an absolute closure path.",
       .ms_cli_bullets(relative)
-    ))
+    ), class = .ms_condition_classes("error", "validation"))
   }
   tryCatch(
     {
@@ -833,7 +833,8 @@
           "A closure output path is one this package refuses to write.",
           .ms_cli_bullets(relative)
         ),
-        parent = cnd
+        parent = cnd,
+        class = .ms_condition_classes("error", "validation")
       )
     }
   )
@@ -1063,13 +1064,13 @@ write_sdp_semantic_closure <- function(path,
                                        sources = c("smn", "gcdfo"),
                                        quiet = FALSE) {
   if (!is.character(path) || length(path) != 1L || is.na(path)) {
-    cli::cli_abort("{.arg path} must be a single package directory path.")
+    cli::cli_abort("{.arg path} must be a single package directory path.", class = .ms_condition_classes("error", "validation"))
   }
   if (!dir.exists(path)) {
-    cli::cli_abort("Directory {.path {path}} does not exist.")
+    cli::cli_abort("Directory {.path {path}} does not exist.", class = .ms_condition_classes("error", "validation"))
   }
   if (!is.function(search_fn)) {
-    cli::cli_abort("{.arg search_fn} must be a function.")
+    cli::cli_abort("{.arg search_fn} must be a function.", class = .ms_condition_classes("error", "validation"))
   }
   # One reading of a source list for the whole package: the rule find_terms()
   # and the source policy apply (hub B-421), and the one metasalmonpy's closure
@@ -1077,7 +1078,7 @@ write_sdp_semantic_closure <- function(path,
   # `unique()` alone, so " SMN" and "smn" were two sources here.
   sources <- .ms_normalize_explicit_sources(sources)
   if (length(sources) == 0L) {
-    cli::cli_abort("{.arg sources} must name at least one vocabulary source.")
+    cli::cli_abort("{.arg sources} must name at least one vocabulary source.", class = .ms_condition_classes("error", "validation"))
   }
   evidence <- .ms_closure_normalize_evidence(evidence)
 
@@ -1275,7 +1276,7 @@ write_sdp_semantic_closure <- function(path,
       )),
       "i" = "A degraded search is unknown, not an ontology gap: none of these is a term request.",
       "i" = "Re-run when the sources answer, or supply the evidence through {.arg evidence}."
-    ))
+    ), class = .ms_condition_classes("error", "validation"))
   }
 
   vocabulary <- if (length(vocabulary_rows) > 0L) {
@@ -1430,7 +1431,7 @@ write_sdp_semantic_closure <- function(path,
       # is exactly what happened, and was found only because this otherwise
       # unreachable path got a test.
       "i" = "Rewrite each as a block mapping with {.field path} and {.field sha256} on their own lines, then re-run."
-    ))
+    ), class = .ms_condition_classes("warning", "validation"))
   }
 
   gaps <- if (length(gap_rows) > 0L) {
@@ -1457,7 +1458,7 @@ write_sdp_semantic_closure <- function(path,
         " [", gaps$target_row_key, "] = ", gaps$unresolved_iri
       )),
       "i" = "Each is a row of the returned {.field gaps} table; pass it to {.fn render_ontology_term_request} to file a term request, or supply a row through {.arg evidence}."
-    ))
+    ), class = .ms_condition_classes("warning", "validation"))
   }
 
   incomplete <- if (length(incomplete_rows) > 0L) {
@@ -1485,7 +1486,7 @@ write_sdp_semantic_closure <- function(path,
       # this is a field to supply or annotate.
       "i" = "This is not an ontology gap: the term was found. Each is a row of the returned {.field incomplete} table.",
       "i" = "Supply the named field through {.arg evidence}, or annotate the term in its ontology, then re-run."
-    ))
+    ), class = .ms_condition_classes("warning", "validation"))
   }
 
   placeholder_rows <- review[placeholders, , drop = FALSE]
@@ -1503,7 +1504,7 @@ write_sdp_semantic_closure <- function(path,
         placeholder_rows$target_sdp_field
       )),
       "i" = "Supply {.field review_rationale} through {.arg evidence}, or record decision reasons with {.fn accept_suggestion}, before publication."
-    ))
+    ), class = .ms_condition_classes("warning", "validation"))
   }
 
   if (!quiet) {

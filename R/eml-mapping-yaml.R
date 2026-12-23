@@ -245,7 +245,7 @@
     cli::cli_abort(c(
       "EML mapping sidecar contains an unsupported YAML tag.",
       .ms_cli_bullets(mapping_file)
-    ), class = "metasalmon_eml_mapping_tag")
+    ), class = .ms_condition_classes("error", NULL, "metasalmon_eml_mapping_tag"))
   }
   # No option can enable expression evaluation on the original text.
   yaml::yaml.load(text, error.label = mapping_file, eval.expr = FALSE)
