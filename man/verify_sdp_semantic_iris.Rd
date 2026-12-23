@@ -31,7 +31,9 @@ the complete CSV is written before an aggregate error is raised.
 \description{
 Collects exact HTTP(S) identifiers from selected SDP semantic metadata,
 including manifest-bound reviewed SSSOM mappings. Candidate suggestions,
-arbitrary data URLs, and non-HTTP identifiers are excluded. GET requests
+arbitrary data URLs, and non-HTTP identifiers are excluded, and so is every
+SSSOM row whose \code{predicate_modifier} is \code{Not}, a reviewed non-match; an IRI
+a positive row also carries is still checked. GET requests
 follow redirects and stop after complete final response headers, with a
 30-second timeout across connection and redirects. The final body is not
 retained or required for HTTP resolution. Only HTTP 408,

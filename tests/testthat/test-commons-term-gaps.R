@@ -97,6 +97,18 @@ test_that("commons holds remain visible and cannot be revived by renderer contro
   expect_true(any(grepl("blocked; conflicted", gaps$commons_hold_reason, fixed = TRUE)))
 })
 
+test_that("a profile gap is held without changing adjacent registry routes", {
+  gaps <- detect_semantic_term_gaps(commons_gaps = commons_fixture("profile-mixed.json"))
+  expect_identical(gaps$commons_mint_target, c("smn", "profile", "gcdfo"))
+  expect_identical(gaps$commons_hold_reason, c("", "profile-target", ""))
+  requests <- render_ontology_term_request(gaps, ask = FALSE)
+  expect_identical(requests$request_scope, c("smn", "skip", "gcdfo"))
+  expect_identical(requests$ontology_repo, c("salmon-data-mobilization/salmon-domain-ontology",
+                                            NA_character_, "dfo-pacific-science/dfo-salmon-ontology"))
+  preview <- submit_term_request_issues(requests, dry_run = TRUE)
+  expect_identical(preview$request_scope, c("smn", "gcdfo"))
+})
+
 test_that("commons request bodies carry source evidence and require curator choices", {
   gaps <- detect_semantic_term_gaps(commons_gaps = commons_fixture())
   requests <- render_ontology_term_request(gaps, ask = FALSE)
@@ -166,7 +178,7 @@ test_that("commons reader rejects malformed envelopes and invalid typed lifecycl
   }
   base <- commons_export()$gaps[[1L]]
   mutations <- list(
-    list(registry = "invalid"), list(status = "minted"), list(mint_target = "profile"),
+    list(registry = "invalid"), list(status = "minted"), list(mint_target = "invalid"),
     list(state = "minted"), list(state = "proposed"), list(state = "rejected"),
     list(card_status = "unknown"), list(context = "unknown"), list(verified = "false"),
     list(title = c("one", "two")), list(concept = 2), list(note = "short"),

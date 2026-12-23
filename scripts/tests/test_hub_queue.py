@@ -158,7 +158,8 @@ class QueueTestCase(unittest.TestCase):
 
     Every fixture also gets a retirement-debt baseline file, because the client
     has no built-in default and refuses to guess one, an empty `retires_when`
-    length baseline for the same reason, and the evidence files the
+    length baseline and an empty "development version after" count baseline
+    for the same reason, and the evidence files the
     base fixtures point at, because `evidence` must resolve from the repository
     root. Creating them here rather than inside `write_item` is deliberate: a
     fixture that conjured its own evidence file would make the dangling-pointer
@@ -183,6 +184,8 @@ class QueueTestCase(unittest.TestCase):
         self.write_baseline(0)
         self.length_baseline_path = self.root / hub_queue.RETIRES_WHEN_BASELINE_FILE
         self.write_length_baseline([])
+        self.dev_version_baseline_path = self.root / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE
+        self.write_dev_version_baseline([])
         for relpath in self.BASE_EVIDENCE:
             self.write_evidence(relpath)
         self.addCleanup(self._tmp.cleanup)
@@ -197,6 +200,13 @@ class QueueTestCase(unittest.TestCase):
     def write_length_baseline(self, lines) -> Path:
         """Write the `retires_when` length baseline: a comment, then `lines`."""
         path = self.length_baseline_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
+        return path
+
+    def write_dev_version_baseline(self, lines) -> Path:
+        """Write the per-file count baseline for "development version after"."""
+        path = self.dev_version_baseline_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("# fixture\n" + "".join(f"{line}\n" for line in lines), encoding="utf-8")
         return path
@@ -1945,6 +1955,14 @@ class TestConfiguredBlocksExist(QueueTestCase):
         for block, target in entries:
             with self.subTest(block=block):
                 self.assertTrue(target, f"{block} has no target")
+                if block in hub_queue.EXTERNAL_BLOCKS:
+                    # Rendered by another program, which needs a sibling checkout
+                    # this test does not have. The promise kept here is that the
+                    # program and the workflow that runs it both exist; its own
+                    # tests render the block.
+                    for owned in hub_queue.EXTERNAL_BLOCKS[block]:
+                        self.assertTrue((root / owned).is_file(), f"{block}: {owned} is missing")
+                    continue
                 try:
                     hub_queue.render_block(block, items, 0, "test", root)
                 except hub_queue.BlockError as exc:
@@ -2309,12 +2327,15 @@ class TestQueueFactsInProse(QueueTestCase):
 # The two passages B-202 reads, in the shapes they really have. B-124 is the
 # fourth instance: set done while the register read "Queued as B-124, blocked by
 # B-49" (a592c23, line 190) and the roadmap listed it with no landed marker.
+# One change from the real shape: an entry opened "The development version
+# after 0.5.0 adds ...", which lint now refuses in a new entry (2026-12-12), so
+# the fixture opens with the item id, the form a new entry takes.
 REGISTER_HEAD = (
     "# Parity deviations\n\n| # | Kind |\n|---|---|\n| 1 | Idiom |\n\n"
     "## What metasalmon 0.5.0 owes the mirror (2026-08-25) -- a port\n\n"
 )
 REGISTER_OWED = (
-    "**The development version after 0.5.0 adds to what the port owes "
+    "**B-124 adds to what the port owes "
     "(2026-09-12): validation.** Queued as **B-124**, blocked by B-49.\n"
 )
 REGISTER_CLOSED = (
@@ -2485,6 +2506,320 @@ class TestMemberCountInProse(QueueTestCase):
             '---\ndescription: "For the salmon data ecosystem."\n---\n\n"Quoted ten members."\n',
         )
         self.assert_accepts()
+
+
+class TestSdpPinInProse(QueueTestCase):
+    """A present-tense SDP pin claim outside the `sdp-pins` block fails lint.
+
+    Brett, 2026-12-12. The pin is generated from the two bundle manifests by
+    `scripts/hub_sdp_pins.py`; every other copy is either dated history or a
+    pointer at the block. Each RED below is a sentence the bundle carried
+    before this rule, and each GREEN is the way it was reworded.
+
+    RETIRES WHEN: the `sdp-pins` block and `validate_sdp_pin_in_prose` go.
+    """
+
+    CLAIMS = (
+        # knowledge/roadmap.md, the metasalmon consumer row
+        "| `metasalmon` | Vendors **sdp-0.3.3** since B-443 (`main`) | **Yes** |\n",
+        # knowledge/roadmap.md, the B-443 mirror passage
+        "metasalmon pins the `sdp-0.3.3` tag and re-vendored its bundle from it.\n",
+        # knowledge/parity-deviations.md, the B-444 closure
+        "Both packages pin `sdp-0.3.3` and vendor the same eight-file bundle.\n",
+        # knowledge/parity-deviations.md, the B-443 port passage
+        "Its `SDP_SPEC_TAG` and `data/sdp-bundle-manifest.json` still name `sdp-0.3.2`.\n",
+        # knowledge/parity-deviations.md, row 38
+        "**Source verification after the Python #76 merge: both defaults name the "
+        "`sdp-0.3.2` tag.**\n",
+        # knowledge/backlog.md
+        "Python ends in `method_iri` because it still vendors sdp-0.2.0, whose slot went.\n",
+        # the passive form
+        "metasalmonpy is now pinned to `sdp-0.3.3`.\n",
+    )
+
+    def test_every_shape_the_bundle_carried_is_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in self.CLAIMS:
+            with self.subTest(claim=text):
+                self.write_prose("knowledge/card.md", text)
+                output = self.assert_rejects("sdp-pin-in-prose")
+                self.assertIn("knowledge/card.md:1:", output)
+                self.assertIn("sdp-pins", output)
+                self.write_prose(
+                    "knowledge/card.md",
+                    "Which tag each package pins is the generated `sdp-pins` table "
+                    "in the release index.\n",
+                )
+                self.assert_accepts()
+
+    def test_a_planted_claim_is_caught_among_history_that_passes(self):
+        # The positive control: one present-tense claim among every history
+        # shape the rule exempts. Without the claim the same text passes, so the
+        # exemptions are shown to be markers and not a hole the claim fell into.
+        self.write_item(BASE_DEFECT)
+        history = (
+            # a date in the sentence
+            "On 2026-12-12 both packages pin `sdp-0.3.3`.",
+            "**Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**.",
+            "metasalmonpy pinned `sdp-0.3.0` since 2026-08-22.",
+            # an amended or corrected bracket
+            "The row was rewritten [amended 2026-12-12: it read that metasalmon pins "
+            "`sdp-0.3.2`].",
+            "Fixed [corrected 2026-12-12: both packages pin `sdp-0.3.3`].",
+            # an era closed at both ends by an era marker, or by a date
+            "From B-198 to B-443 metasalmon pins `sdp-0.3.2`.",
+            "From `sdp-0.3.0` to `sdp-0.3.2` the defaults name the `sdp-0.3.0` tag.",
+            "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.",
+            # an infinitive or a modal
+            "B-199 owed the same move: to pin `sdp-0.3.2` and re-vendor every file.",
+            "The two must pin `sdp-0.3.3` together.",
+            # a queue item as the subject describes a change, not the state
+            "The two defaults must name the same ref, so B-199 pins `sdp-0.3.2` as well.",
+            # past tense
+            "metasalmon pinned the `sdp-0.3.3` tag and re-vendored its bundle.",
+            # a quotation of a former sentence
+            'This cell read "Vendors **sdp-0.3.2** since B-198".',
+            # a pin with no tag beside the verb is outside the rule's grammar
+            "Both defaults name the same release tag.",
+        )
+        body = "\n\n".join(history) + "\n"
+        body += (
+            "\n<!-- hub:generated:sdp-pins -->\n| `metasalmon` | `sdp-0.3.3` |\n"
+            "metasalmon pins the `sdp-0.3.3` tag.\n<!-- /hub:generated:sdp-pins -->\n"
+            "\n```text\nmetasalmon pins the `sdp-0.3.3` tag.\n```\n"
+        )
+        planted = "\nmetasalmon pins the `sdp-0.3.4` tag.\n"
+        self.write_prose("knowledge/card.md", body + planted)
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertEqual(output.count("[sdp-pin-in-prose]"), 1, output)
+        self.assertIn("sdp-0.3.4", output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_an_open_since_is_not_history_but_a_dated_one_is(self):
+        # Deliberately stricter than "since" as an era marker: "since B-443"
+        # opens an era without closing it, so it still states the present.
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443.\n")
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md", "metasalmon vendors `sdp-0.3.3` since B-443 (2026-12-07).\n"
+        )
+        self.assert_accepts()
+
+    def test_an_era_closed_by_an_item_or_by_no_era_is_not_history(self):
+        # claude-review of pull request #300. "until B-444" is the sentence the
+        # spec row carried after B-444 landed: an era closed by an item that
+        # may not have landed still states the present. And "from it to
+        # `inst/extdata/`" is a path, not an era, so it must not exempt the
+        # claim beside it.
+        self.write_item(BASE_DEFECT)
+        for claim, history in (
+            ("metasalmonpy pins and vendors sdp-0.3.2 until B-444.\n",
+             "metasalmonpy pins and vendors sdp-0.3.2 until 2026-12-12.\n"),
+            ("metasalmon pins the `sdp-0.3.3` tag and re-vendors every file from it to "
+             "`inst/extdata/`.\n",
+             "From B-443 to B-445 metasalmon pins the `sdp-0.3.3` tag and re-vendors "
+             "every file from it to `inst/extdata/`.\n"),
+        ):
+            with self.subTest(claim=claim):
+                self.write_prose("knowledge/card.md", claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose("knowledge/card.md", history)
+                self.assert_accepts()
+
+    def test_a_date_inside_a_bracket_does_not_date_the_sentence_around_it(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "Vendors **sdp-0.3.3** since B-443 [amended 2026-12-07: this read sdp-0.3.2].\n",
+        )
+        self.assert_rejects("sdp-pin-in-prose")
+        self.write_prose(
+            "knowledge/card.md",
+            "B-443 moved the vendored bundle to **sdp-0.3.3** [amended 2026-12-07: this "
+            "read sdp-0.3.2].\n",
+        )
+        self.assert_accepts()
+
+    def test_a_sentence_ends_before_a_lowercase_package_name(self):
+        # The date of one sentence must not exempt the next. Port passages open
+        # with a dated heading and continue in the present tense, and the
+        # sentence after the heading usually starts with `metasalmon`.
+        self.write_item(BASE_DEFECT)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon now "
+            "pins the `sdp-0.3.3` tag.\n",
+        )
+        output = self.assert_rejects("sdp-pin-in-prose")
+        self.assertIn("knowledge/card.md:1:", output)
+        self.write_prose(
+            "knowledge/card.md",
+            "**Owed (2026-12-07): the bundle** (hub item **B-443**). metasalmon "
+            "pinned the `sdp-0.3.3` tag.\n",
+        )
+        self.assert_accepts()
+
+    def test_agents_and_hub_are_read_and_dated_files_and_other_roots_are_not(self):
+        self.write_item(BASE_DEFECT)
+        claim = "metasalmon pins the `sdp-0.3.3` tag.\n"
+        for relpath in ("AGENTS.md", "HUB.md", "knowledge/sequences/s1.md"):
+            with self.subTest(relpath=relpath):
+                self.write_prose(relpath, claim)
+                self.assert_rejects("sdp-pin-in-prose")
+                self.write_prose(relpath, "The pin is generated.\n")
+                self.assert_accepts()
+        self.write_prose("knowledge/plans/2026-12-12-a-plan.md", claim)
+        self.write_prose("README.md", claim)
+        self.write_prose("NEWS.md", claim)
+        self.assert_accepts()
+
+    def test_the_real_bundle_has_no_hand_written_pin(self):
+        # The committed prose, read by the same function lint calls, so that a
+        # red run names this rule and this file.
+        if not (REPO_ROOT / "knowledge").is_dir():
+            self.skipTest("the real bundle is not in this checkout")
+        self.assertEqual(hub_queue.validate_sdp_pin_in_prose(REPO_ROOT), [])
+
+
+class TestDevVersionAfter(QueueTestCase):
+    """A new "development version after <version>" fails; the old ones are counted.
+
+    Brett, 2026-12-12. "The development version after 0.6.1" went wrong when
+    0.6.2 shipped without the change. A change's release is named by its item
+    id and left to `NEWS.md`'s development heading. The occurrences that
+    predate the rule are counted per file and the count only falls.
+
+    RETIRES WHEN: the baseline is empty and deleted; the phrase stays refused,
+    and these tests lose their baseline halves.
+    """
+
+    PHRASE = "**The development version after 0.6.1 adds to what the port owes (2026-12-07).**\n"
+    REWORDED = "**B-443 adds to what the port owes (2026-12-07).**\n"
+
+    def test_a_new_occurrence_fails_and_the_item_id_form_passes(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("knowledge/parity.md:3:", output)
+        self.assertIn("item id", output)
+        self.write_prose("knowledge/parity.md", "One.\n\n" + self.REWORDED)
+        self.assert_accepts()
+
+    def test_the_wrapped_and_decorated_forms_are_caught(self):
+        self.write_item(BASE_DEFECT)
+        for text in (
+            "The development\nversion after 0.5.0 adds a test twin.\n",
+            "the development version after `v0.6.0` adds to it.\n",
+            "The Development Version After 0.6 adds one.\n",
+        ):
+            with self.subTest(text=text):
+                self.write_prose("knowledge/card.md", text)
+                self.assert_rejects("dev-version-after-in-prose")
+                self.write_prose("knowledge/card.md", "B-440 adds to it.\n")
+                self.assert_accepts()
+
+    def test_quotes_brackets_fences_and_other_wordings_pass(self):
+        self.write_item(BASE_DEFECT)
+        passing = (
+            'The header read "the development version after 0.6.1" until 0.6.2 shipped.\n',
+            "Fixed [corrected 2026-12-12: this read the development version after 0.6.1].\n",
+            "```text\nThe development version after 0.6.1 adds\n```\n",
+            "Never write the development version after <tag>.\n",
+            "It is in the development version, under NEWS.md's development heading.\n",
+        )
+        body = "\n".join(passing)
+        self.write_prose("knowledge/card.md", body + "\n" + self.PHRASE)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertEqual(output.count("[dev-version-after-in-prose]"), 1, output)
+        self.write_prose("knowledge/card.md", body)
+        self.assert_accepts()
+
+    def test_a_listed_file_may_keep_its_count_and_no_more(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE * 3)
+        output = self.assert_rejects("dev-version-after-in-prose")
+        self.assertIn("occurs 3 times", output)
+        self.assertIn("lines 1, 2, 3", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE * 2)
+        self.assert_accepts()
+
+    def test_a_count_that_fell_must_be_lowered(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/parity.md 2"])
+        self.write_prose("knowledge/parity.md", self.PHRASE + self.REWORDED)
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("lower it to 1", output)
+        self.assertIn(f"{hub_queue.DEV_VERSION_AFTER_BASELINE_FILE}:2:", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_line_for_a_file_with_none_or_listed_twice_is_stale(self):
+        self.write_item(BASE_DEFECT)
+        self.write_dev_version_baseline(["knowledge/gone.md 3"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("delete the line", output)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.write_dev_version_baseline(["knowledge/parity.md 1", "knowledge/parity.md 1"])
+        output = self.assert_rejects("dev-version-after-baseline-stale")
+        self.assertIn("listed again", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_a_missing_or_malformed_baseline_fails_rather_than_allowing_nothing(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/parity.md", self.PHRASE)
+        self.dev_version_baseline_path.unlink()
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("missing", output)
+        self.write_dev_version_baseline(["knowledge/parity.md one"])
+        output = self.assert_rejects("dev-version-after-baseline-unreadable")
+        self.assertIn("is not `<path> <count>`", output)
+        # An unreadable baseline reports itself, not every occurrence on top.
+        self.assertNotIn("[dev-version-after-in-prose]", output)
+        self.write_dev_version_baseline(["knowledge/parity.md 1"])
+        self.assert_accepts()
+
+    def test_the_real_baseline_matches_the_real_bundle(self):
+        if not (REPO_ROOT / hub_queue.DEV_VERSION_AFTER_BASELINE_FILE).is_file():
+            self.skipTest("the real baseline is not in this checkout")
+        self.assertEqual(hub_queue.validate_dev_version_after(REPO_ROOT), [])
+
+
+class TestExternalBlocks(QueueTestCase):
+    """A block another program owns is left alone by `render` and named by `check`.
+
+    `sdp-pins` needs a metasalmonpy checkout, which the hub-queue workflow does
+    not have, so `scripts/hub_sdp_pins.py` renders and checks it. These pin that
+    this program neither rewrites it nor reports it as matching.
+    """
+
+    BODY = (
+        "Intro.\n\n<!-- hub:generated:sdp-pins -->\nanything at all\n"
+        "<!-- /hub:generated:sdp-pins -->\n"
+    )
+
+    def test_render_leaves_it_byte_for_byte_and_check_names_it(self):
+        self.write_item(BASE_DEFECT)
+        path = self.write_prose("knowledge/roadmap.md", self.BODY)
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 0, output)
+        self.assertEqual(path.read_text(encoding="utf-8"), self.BODY)
+        code, output = self.run_hub("check")
+        self.assertEqual(code, 0, output)
+        self.assertIn("NOT CHECKED HERE: knowledge/roadmap.md block `hub:generated:sdp-pins`", output)
+        self.assertIn("scripts/hub_sdp_pins.py", output)
+        self.assertIn("parity-registers.yaml", output)
+
+    def test_a_name_no_program_owns_is_still_an_error(self):
+        self.write_item(BASE_DEFECT)
+        self.write_prose("knowledge/roadmap.md", self.BODY.replace("sdp-pins", "sdp-pinz"))
+        code, output = self.run_hub("render")
+        self.assertEqual(code, 2, output)
+        self.assertIn("unknown block name 'sdp-pinz'", output)
+        self.assertIn("sdp-pins belong to another program", output)
 
 
 class TestRetiresWhenLength(QueueTestCase):

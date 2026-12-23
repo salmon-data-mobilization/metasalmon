@@ -1,0 +1,14 @@
+id: B-459
+kind: defect
+title: metasalmonpy has no licence and no CITATION.cff, so it does not carry the CC BY 4.0 licence Brett ruled for it with metasalmon 0.6.3
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S6
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/roadmap.md
+# Brett, in chat, 2026-12-15: "yes", answering "Should metasalmonpy also get metasalmon 0.6.3's CC BY 4.0 licence and CITATION.cff?"
+retires_when: 'IN METASALMONPY, LICENSE.md holds the CC BY 4.0 legal code, byte-identical to metasalmon''s LICENSE.md. pyproject.toml declares CC-BY-4.0, and the built sdist and wheel carry LICENSE.md. CITATION.cff, modelled on metasalmon''s, names metasalmonpy, its repository and documentation site and license CC-BY-4.0, validates against CFF 1.2.0, and carries no version field, so it is not a seventh version place. CHANGELOG.md has an entry under ## Unreleased saying that releases up to 0.6.3 carried no licence file. The suite stays green in both dependency legs.'

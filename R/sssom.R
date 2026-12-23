@@ -675,6 +675,55 @@
   invisible(TRUE)
 }
 
+# SSSOM 1.1's predicate_modifier_enum: `Not`, which negates the predicate
+# ("subject_id is not a predicate_id match to object_id"), is its only
+# permissible value. Same schema snapshot as the predicate types above. A `Not`
+# row records a reviewed non-match: it is never a positive mapping. Hub B-450.
+.ms_sssom_predicate_modifiers <- "Not"
+
+# TRUE for each row whose predicate_modifier negates it. A missing column or a
+# missing value is no modifier, as for the other optional slots. Every value of
+# the enum negates, so membership is the test.
+.ms_sssom_negated_rows <- function(mappings) {
+  if (!"predicate_modifier" %in% names(mappings)) {
+    return(rep(FALSE, nrow(mappings)))
+  }
+  modifier <- mappings$predicate_modifier
+  !is.na(modifier) & modifier %in% .ms_sssom_predicate_modifiers
+}
+
+.ms_sssom_validate_predicate_modifier <- function(mappings) {
+  if (!"predicate_modifier" %in% names(mappings)) {
+    return(invisible(TRUE))
+  }
+  modifier <- mappings$predicate_modifier
+  invalid <- which(!is.na(modifier) & nzchar(modifier) &
+    !modifier %in% .ms_sssom_predicate_modifiers)
+  if (length(invalid) > 0L) {
+    row <- invalid[[1]]
+    .ms_sssom_abort(
+      "SSSOM predicate_modifier in row {row} must be empty or {.val Not}, the only value of the SSSOM predicate_modifier_enum."
+    )
+  }
+  invisible(TRUE)
+}
+
+.ms_sssom_validate_negated_gaps <- function(mappings) {
+  # "The meaning of the NOT predicate modifier in a mapping that refers to
+  # `sssom:NoTermFound` is unspecified" (spec-model.md, "Representing unmapped
+  # entities", at 667d3c5), so this strict profile refuses it.
+  negated_gap <- which(.ms_sssom_negated_rows(mappings) &
+    (mappings$subject_id == "sssom:NoTermFound" |
+      mappings$object_id == "sssom:NoTermFound"))
+  if (length(negated_gap) > 0L) {
+    row <- negated_gap[[1]]
+    .ms_sssom_abort(
+      "SSSOM predicate_modifier {.val Not} in row {row} cannot negate a {.val sssom:NoTermFound} mapping; the SSSOM specification leaves that meaning unspecified."
+    )
+  }
+  invisible(TRUE)
+}
+
 .ms_sssom_reference_columns <- c(
   "record_id",
   "subject_id",
@@ -722,6 +771,7 @@
       .ms_sssom_validate_predicate_type(mappings$predicate_type[[row]], row)
     }
   }
+  .ms_sssom_validate_predicate_modifier(mappings)
 
   # Tabs and newlines are structural in embedded TSV. The parser has already
   # split tabs, while this catches other controls before deterministic writing.
@@ -770,6 +820,7 @@
       "{.val sssom:NoTermFound} is only valid in {.field subject_id} or {.field object_id}."
     )
   }
+  .ms_sssom_validate_negated_gaps(mappings)
 
   invalid_justification <- !mappings$mapping_justification %in%
     .ms_sssom_justifications
@@ -846,28 +897,40 @@
   # A 1:0 row asserts that the subject has no term in the target source. It is
   # contradictory to carry a positive mapping for that subject and target
   # source in the same mapping set, even when the two rows use different SKOS
-  # predicates.
+  # predicates. A negated row is not a positive mapping: "A is not a match to
+  # B" agrees with "A has no term in B's source" (hub B-450).
+  negated <- .ms_sssom_negated_rows(mappings)
+  positive <- !object_gap & !negated
   scope_key <- paste(
     mappings$subject_id,
     effective_object_source,
     effective_object_version,
     sep = "\u001f"
   )
-  if (length(intersect(scope_key[object_gap], scope_key[!object_gap])) > 0L) {
+  if (length(intersect(scope_key[object_gap], scope_key[positive])) > 0L) {
     .ms_sssom_abort(
       "A subject/object-source scope cannot contain both a positive mapping and {.val sssom:NoTermFound}; the records contradict each other."
     )
   }
 
-  identity <- paste(
+  # A mapping is a "subject-predicate-object-predicate modifier quadruple" (the
+  # SSSOM schema's `derived_from` description), so the same quadruple twice is
+  # a duplicate, and one subject/predicate/object both asserted and negated is
+  # a contradiction rather than a duplicate (hub B-450).
+  triple <- paste(
     mappings$subject_id,
     mappings$predicate_id,
     mappings$object_id,
     sep = "\u001f"
   )
-  if (anyDuplicated(identity)) {
+  if (anyDuplicated(paste(triple, negated, sep = "\u001f"))) {
     .ms_sssom_abort(
       "SSSOM mapping set at {.file {path}} contains a duplicate subject/predicate/object mapping."
+    )
+  }
+  if (length(intersect(triple[negated], triple[!negated])) > 0L) {
+    .ms_sssom_abort(
+      "SSSOM mapping set at {.file {path}} both asserts and negates one subject/predicate/object mapping; the records contradict each other."
     )
   }
   invisible(TRUE)
@@ -905,6 +968,14 @@
 #' `predicate_type` uses SSSOM's entity-type enum, excluding the values the
 #' specification forbids for predicates. `subject_category`, `object_category`
 #' and `similarity_measure` are text, so their values need no CURIE declaration.
+#'
+#' `predicate_modifier` is empty or `Not`, the one value of SSSOM's
+#' `predicate_modifier_enum`. A `Not` row records a reviewed non-match: the
+#' subject is not a `predicate_id` match to the object. It is never read as an
+#' alignment, so it may sit beside a `sssom:NoTermFound` row for the same
+#' subject and object source. `Not` cannot negate a `sssom:NoTermFound` row,
+#' whose meaning the specification leaves unspecified, and a set may not both
+#' assert and negate one subject, predicate and object.
 #'
 #' @param path Path to one `.sssom.tsv` file.
 #' @param validate Logical; validate metadata, CURIEs, mappings, and no-match

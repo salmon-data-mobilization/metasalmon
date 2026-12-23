@@ -283,11 +283,15 @@ members:
 # which is the whole point: the five stale copies measured in section 9.1 were
 # each readable for days without looking wrong.
 #
-# Every block listed here derives from this directory: the item files under
-# `queue/items/`, or the `members:` list above. Facts that derive from neither
-# are deliberately absent: the release index and the mirror window are not
-# queue state, they are release facts whose home is the roadmap, and inventing
-# a block for them would put a second answer where the design just removed one.
+# Every block listed here but one derives from this directory: the item files
+# under `queue/items/`, or the `members:` list above. The exception is
+# `sdp-pins`, which derives from the two packages' SDP bundle manifests and the
+# release index's spec table (Brett, 2026-12-12); `scripts/hub_sdp_pins.py`
+# renders and checks it because one manifest is in metasalmonpy, and it is
+# declared here so `check` still fails when its markers go missing. Other
+# release facts, such as the mirror window, are not generated: their home is the
+# roadmap, and a block whose source is the same hand-written roadmap would be a
+# second answer rather than a derived one.
 # ---------------------------------------------------------------------------
 # Prose blocks regenerated from the queue, each guarded by `hub_queue.py check`
 # so a stale copy fails the build instead of waiting for a reader to notice.
@@ -309,3 +313,7 @@ generated_blocks:
     target: knowledge/domains/salmon-data-ecosystem.md
   - block: member-list
     target: knowledge/domains/salmon-data-ecosystem.md
+  # Which SDP tag each package pins, rendered and checked by
+  # `scripts/hub_sdp_pins.py` in the parity-registers workflow (2026-12-12).
+  - block: sdp-pins
+    target: knowledge/roadmap.md

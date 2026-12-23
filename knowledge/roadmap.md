@@ -52,7 +52,7 @@ Rules that keep this from decaying:
   against the repos' own version sources and fixes drift.
 - **Mirror rule:** metasalmonpy mirrors metasalmon — same functionality, same
   version numbers, bumped only when parity actually lands. Stated firmly in
-  both repos' `AGENTS.md`. **Both packages read 0.6.1 for the joint patch, so
+  both repos' `AGENTS.md`. **Both packages read 0.6.3 for the joint patch, so
   no window is open.** The bumps merge Python first. The `0.4.0→0.5.0`
   window metasalmon's `v0.5.0` opened on
   2026-08-25 closed in two halves: **B-126** ported the S5 behaviour
@@ -329,14 +329,16 @@ never carried "nine sections for eight members" either. The tenth section,
 `smn-sci-plgn`, was added 2026-11-24 in the same change as its domain-card
 row, on Brett's word admitting it.
 
-### metasalmon (R) — current **0.6.1**
+### metasalmon (R) — current **0.6.3**
 
 *0.6.0 was ruled on 2026-09-25 (decision 3 of the S16 execplan) to ship in both
 packages together, so both bumps landed with no window. The removal is 0.7.0,
-after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`.*
+after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`, `v0.6.1` to `324956b`, and `v0.6.2` to `7513097`.*
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.3 | Approved 2026-12-15 | Joint patch: a reviewed "not a match" in SSSOM (`predicate_modifier` `Not`) is validated as SSSOM defines it, and `verify_sdp_semantic_iris()` skips it (B-450, #302); the SDP schema pin and vendored bundle move to `sdp-0.3.3` (B-443, #295). R only and not mirrored: the CC BY 4.0 licence and `CITATION.cff` (#298), which carry no behaviour, so the parity claim holds. metasalmonpy has no licence or citation file (measured 2026-12-15: no `LICENSE`, no `CITATION.cff`, no `license` in `pyproject.toml`); stream S-06 requires both in every member repository. Brett ruled in chat on 2026-12-15 that metasalmonpy takes the same CC BY 4.0 licence and a `CITATION.cff` (B-459). |
+| 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target`, outside the term-request route (#296). |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: `find_terms()` reports unsupported sources; measurement vocabulary queries agree with Python, including paired-unit ties. The complete Fraser coho example is R-only (parity row 46). |
 | 0.6.0 | 2026-10-15 (bump merge) | S16 step 1: model judgement leaves the package. `write_semantic_review_packet()` / `ingest_semantic_assessments()` and a review-packet contract shared byte for byte with metasalmonpy; the in-package model call is deprecated and leaves in 0.7.0. `find_terms()` and `fetch_salmon_ontology()` can read a pinned smn or gcdfo release (tern M-12). Breaking: Theme A keeps only offline `replay`/`compare`; no implicit smn fallback for a custom ontology URL; `find_terms()` with a role and no sources searches `sources_for_role(role)`; the shared `.sdp-package` sentinel |
 | 0.5.0 | 2026-08-25 | S5 R-native review and editing — `review_semantics()` / `accept_suggestion()` / `reject_suggestion()` / `apply_sdp_semantics()` / `review_metadata()` and the four `set_sdp_*()` setters, plus the `semantic_suggestions()` / `semantic_llm_assessments()` accessors. A package reaches `validate_salmon_datapackage(require_iris = TRUE)` **without a spreadsheet**; closes #74, #118 and #60's accessor clause |
@@ -358,7 +360,7 @@ historical gap remains an S6 governance note, not a task.
 current R release on main at merge `5a37b11` — which is the only valid port
 baseline for [S10](sequences/s10-metasalmonpy-parity.md); no intermediate
 review-round commit is. The spec-tag schema pin from PR #37 shipped inside it.
-**Tag state, measured 2026-12-02**: `v0.6.0` points to the joint bump in each package.
+**Tag state, measured 2026-12-15**: `v0.6.2` points to the joint bump in each package.
 `v0.4.0` (2026-08-24) closed the 153-commit post-0.3.0 gap per Q7, and `v0.5.0`
 released S5's 35 commits one day later. Details under *metasalmon current
 state* below. **Q7's other half fell due and was
@@ -370,7 +372,7 @@ port had landed there and been documented (B-126, then B-153). 0.6.0 skips the
 two-step: it was ruled a joint release (decision 3 of the S16 execplan), so both
 packages bumped together.
 
-### metasalmonpy (Python mirror) — current **0.6.1** (= metasalmon 0.6.1 parity; joint patch)
+### metasalmonpy (Python mirror) — current **0.6.3** (= metasalmon 0.6.3 parity; joint patch)
 
 **Strict IRI-shape port landed, 2026-10-01.** `B-343` landed as metasalmonpy
 pull request **#92**, merged as `feb724a2809a808c32ffad1ba0e5844b389c6012`;
@@ -460,6 +462,8 @@ recorded in the same form as later port landings.
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.3 | Approved 2026-12-15 | Joint patch: SSSOM `predicate_modifier` `Not` is validated as metasalmon validates it (B-451, **landed 2026-12-15 as metasalmonpy #127**, `22c0130`), mirroring metasalmon #302; the `sdp-0.3.3` pin and bundle (B-444, #126, `c62a3f8`). |
+| 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target` (#124), mirroring metasalmon #296. |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: unsupported term sources, measurement and coverage inference, and the R measurement-query port, `B-446`, which **landed 2026-12-02 as metasalmonpy #122**, `47bd244`. |
 | 0.6.0 | 2026-10-15 (bump merge; `v0.6.0` through the Release workflow on Brett's word) | Released together with metasalmon 0.6.0 (S16 step 1): B-327's packet writer and ingester on metasalmon's vendored contract, then the 0.6.0 ports (#75's ontology-fetch family, #80, #108 to #113) and the pinned smn/gcdfo release reads (#114, tern M-12). No window opened, so no row in either register records one |
 | 0.5.0 | 2026-09-16 (tagged `v0.5.0` at `67fb486` on 2026-09-24, GitHub Release published) | Closes the `0.4.0→0.5.0` window in two halves: **B-126** / #28 ported metasalmon 0.5.0's S5 review-and-edit surface — the nine functions, the two accessors, `decision_reason` with decision replay on queue rebuild, the first `constraints.required` consumer, the #118 auto-apply exemption — and **B-153** wrote the documentation half and moved the number. `guides/semantic-review.qmd` is now built around `create_sdp()` → `review_semantics()` → `accept_suggestion()` / `reject_suggestion()` → `apply_sdp_semantics()` → `review_metadata()` → `set_sdp_*()` → strict validation, with the spreadsheet named as the fallback. **the version turned out to live in six places, not the four `AGENTS.md` enumerated** — `_quarto.yml`'s `quartodoc.version` was still reading 0.4.0 while the other four moved, and a Codex review caught `guides/parity.qmd` as a sixth that the same paragraph claimed was already listed — so four new tests pin `uv.lock`, `_quarto.yml`, `guides/parity.qmd` and the guide's coverage of the review surface against `__version__`, and the checklist now pairs each entry with a guard. Two prose copies claiming metasalmon **0.1.6** parity (`index.qmd`, `README.md`) were deleted rather than updated. Both dependency legs green (951 extras / 810 core, 1 and 142 skipped), and CI's docs job rendered the site with Quarto |
@@ -629,7 +633,7 @@ tag in the same change, with a manifest naming the tag and each file's SHA-256
 (hub item **B-198**). metasalmonpy owed the same move: the same tag, and a
 re-vendor that brings its whole bundle to the same bytes. The two pins must name
 one ref. The semantic review conformance fixtures, which this change regenerated
-because a packet records the vendored bundle's version, now pin `sdp-0.3.2`.
+because a packet records the vendored bundle's version, moved to `sdp-0.3.2` with it.
 At that observation, metasalmonpy did not vendor them yet, and its packet half (B-327) could match them only once B-199 landed. B-327’s dependency remains governed by B-199’s authoritative queue state; this source comparison does not close that dependency. The debt is specified under *What metasalmon 0.5.0 owes the mirror* in
 `parity-deviations.md`. There, register **row 38** was amended in place to record
 the window rather than a new number being spent. It did not land in the same
@@ -704,6 +708,20 @@ because the R fix was asked for on its own, after a contractor's R output
 showed the gaps, and metasalmonpy shares all three today; this is an owed
 port, with no deliberate difference to register.
 **This one is closed:** `B-441` **landed 2026-11-24 as metasalmonpy #120**, `ee05cc956666ab1ca3810a9425f3b852ac633809`.
+
+**The development version after 0.6.1 [corrected 2026-12-12: after 0.6.2, which shipped without it] adds a further debt (2026-12-07): the
+`sdp-0.3.3` bundle and the remote schema pin.** The R/Python pair is **B-443**
+(metasalmon pull request 295) and **B-444**, specified in the corresponding
+port passage of [`parity-deviations.md`](parity-deviations.md), where register
+**row 38** is amended in place rather than a new number being spent.
+metasalmon pinned the `sdp-0.3.3` tag and re-vendored its eight-file bundle from
+it; metasalmonpy owed the same tag, the same bytes, and a recopy of the
+regenerated semantic-review conformance fixtures, whose `packet_id`s moved
+with the pin, before either package is released. Until then metasalmonpy's
+parity job, which clones metasalmon `main`, was expected to be red. It did not
+land in the same stream because a hub claim covers one branch in one
+repository; this is an owed port, with no deliberate difference to register.
+**This one is closed:** `B-444` **landed 2026-12-12 as metasalmonpy #126**, `c62a3f8399beb0576fdd206aac3a226f675aef4b`.
 
 **The removal of the in-package model call owes a mirror port:** the
 provider configuration and presets, every read of a provider key, the request
@@ -1261,7 +1279,7 @@ repo's `docs/tech-debt.md` with its retirement condition.
 
 | Version | Date | One line |
 |---|---|---|
-| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. **Neither package is current with it yet:** both pin and vendor sdp-0.3.2 until B-443 (metasalmon) and B-444 (metasalmonpy) land |
+| sdp-0.3.3 | 2026-11-24; tag and release the same day, on `466d3e8` | The methods prose states the ruled `skos:broader` path to a `sosa:Procedure` (B-167); the minimal example's placeholder IRIs become released `gcdfo:SpawnerAbundance` and `smn:NaturalOrigin` (B-99). No rule or schema constraint changes. B-443 (metasalmon pull request 295, recorded 2026-12-07) and B-444 (metasalmonpy #126, merged 2026-12-12) moved the two packages' pins to it, and B-444 recopied metasalmon's regenerated conformance fixtures, because a packet's bytes move with the pin. On 2026-12-12 no release of either package carried it. Which tag each package pins now is the generated table under *The spec-version spread* below [amended 2026-12-12: this cell stated each package's pin by hand, and its metasalmonpy half went stale when B-444 landed] |
 | sdp-0.3.2 | 2026-09-26; tag and release 2026-09-27, on `6806319` | The dataset licence is recommended, not required; a method term qualifies through a `skos:broader` path to a `sosa:Procedure`; descriptor field entries may carry the dictionary's semantic keys; `temporal_start`/`temporal_end` accept an ISO 8601 UTC instant; the release workflow. `sdp-0.3.1` was filed but never tagged, and its entries ship here |
 | sdp-0.3.0 | 2026-08-14 | **Breaking:** methods leave the column dictionary (three placements, no registry); `statistical_modifier_iri` added; frozen-profile versioning (v0.3 URL) |
 | sdp-0.2.0 | tag cut 2026-08-14; **no changelog heading of its own** — see below | Frictionless-first schemas, v0.2 profile, `sdp.rules.yaml`, canonical `metadata/`+`data/` layout |
@@ -1301,12 +1319,46 @@ for B-198: the eight files metasalmon's schema loader reads are byte-identical
 to `sdp-0.3.2`'s and its pin names that tag, so it is current; metasalmonpy is not
 until B-199.)*
 
+**What the two packages pin and vendor** is generated from each package's
+bundle manifest (`inst/extdata/sdp-bundle-manifest.json` in this tree, and
+metasalmonpy's `data/sdp-bundle-manifest.json`, read from its `main` in CI) and
+from the newest `sdp-` row of the spec release table above. Each package
+vendors every file its schema loader reads (the six metadata schemas, the v0.3
+profile and `sdp.rules.yaml`) byte for byte from one tag; its manifest names
+the tag, the commit and each file's SHA-256; its remote pin names the same tag;
+and its own tests hold the three together. A package either one writes with a
+blank `spec_version` declares that tag in `dataset.csv$spec_version` and in
+`datapackage.json`'s `sdp.specVersion`. `python3 scripts/hub_sdp_pins.py check`
+fails in the parity-registers workflow when the block is stale, and `render`
+rewrites it; lint's `sdp-pin-in-prose` rule fails on a present-tense pin
+written anywhere else.
+
+<!-- hub:generated:sdp-pins -->
+<!-- Generated from each package's SDP bundle manifest and the spec release table above. Edit those, not this block; regenerate with `python3 scripts/hub_sdp_pins.py render`. -->
+
+| Package | Pins and vendors | Bundle commit | Files | Newest spec release? |
+|---|---|---|---|---|
+| `metasalmon` | `sdp-0.3.3` | `466d3e8` | 8 | Yes |
+| `metasalmonpy` | `sdp-0.3.3` | `466d3e8` | 8 | Yes |
+
+The two manifests list the same 8 files with the same SHA-256 values.
+<!-- /hub:generated:sdp-pins -->
+
 | Consumer | Declares or pins | Current? |
 |---|---|---|
-| `metasalmon` | Vendors **sdp-0.3.2** since B-198: every file the schema loader reads (the six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) is byte-identical to the tag, `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's SHA-256, and the remote pin names the same tag; stamps `sdp-0.3.2` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion` | **Yes** |
-| `metasalmonpy` | **Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**; `SDP_SPEC_TAG` and the remote-loader default name that release tag, and `data/sdp-bundle-manifest.json` binds the eight files the remote loader reads (six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) to commit `6806319c6e88d14064688be7f981e8735269c558` with the same SHA-256 values as metasalmon. The default inferred `dataset.csv$spec_version` and the descriptor `sdp.specVersion` use `sdp-0.3.2`; an explicitly declared dataset version remains preserved, and callers can still select another schema source or base URL. **Historical 2026-08-22/2026-09-25 consumer wording, retained verbatim:** Vendors **sdp-0.3.0** since S10 chunk A (2026-08-22): a verbatim copy of the upstream tag, with `SDP_SPEC_TAG` and the remote-loader pin moved in the same change; stamps `sdp-0.3.0` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion`. `sdp.rules.yaml` is the one exception to the tag copy: B-166 re-vendored it from smn-data-pkg `main` (metasalmonpy #52, `4cc9ea8`), as metasalmon #120 did, so metasalmonpy's nine vendored files are byte-identical to metasalmon's (measured 2026-09-25, and true until B-198 moved metasalmon's to `sdp-0.3.2`) | **Yes**, for the source verified after Python #76. This SDP patch identity does not release or bump the Python package. **Historical previous Current? cell, retained verbatim:** **No** since `sdp-0.3.2`: B-199 re-vendors from that tag. Until then **Yes** — and the package *version* is now 0.4.0 too, released 2026-08-24 once Q7 was ruled; this cell read "stays 0.2.1 pending Q7" while the bump was outstanding |
-| `smn-data-pkg`'s own shipped examples | `minimal-example` and `mixed-grain-example` both declare `"specVersion": "sdp-0.3.2"` at the `sdp-0.3.2` tag | Yes |
+| `metasalmon` | The generated table above | The generated table above |
+| `metasalmonpy` | The generated table above | The generated table above |
+| `smn-data-pkg`'s own shipped examples | `minimal-example` and `mixed-grain-example` both declare `"specVersion": "sdp-0.3.3"` at the `sdp-0.3.3` tag [amended 2026-12-12: this read `sdp-0.3.2` at the `sdp-0.3.2` tag, true until `sdp-0.3.3` was tagged] | Yes |
 | the Fraser recipe (`psc-data-transformations`, external) | Pins engine `metasalmon` **0.1.8** at revision `886e01d` | No |
+
+**Pin history of the two packages, dated.** The present is the generated table
+above; these rows record how each pin moved and are never edited to say what
+holds now.
+
+| Package | History |
+|---|---|
+| `metasalmon` | B-198 (2026-09-27) moved the pin and the vendored bundle from `sdp-0.3.0` to `sdp-0.3.2`, and B-443 (metasalmon pull request 295, recorded 2026-12-07) moved them to `sdp-0.3.3`, at smn-data-pkg `466d3e8`. [amended 2026-12-12: until the generated table replaced it, this package's consumer row stated the current pin by hand and marked it current] |
+| `metasalmonpy` | B-444 (metasalmonpy #126, merged 2026-12-12) moved `SDP_SPEC_TAG`, the remote-loader default and `data/sdp-bundle-manifest.json` to `sdp-0.3.3`, binding the same eight files to commit `466d3e8` with the same SHA-256 values as metasalmon, and the default inferred spec version with them; the consumer row's "Yes" had been stale from B-443 until then. **Verified Python #76 source (`2026-10-06`):** Vendors **sdp-0.3.2**; `SDP_SPEC_TAG` and the remote-loader default name that release tag, and `data/sdp-bundle-manifest.json` binds the eight files the remote loader reads (six metadata schemas, the v0.3 profile and `sdp.rules.yaml`) to commit `6806319c6e88d14064688be7f981e8735269c558` with the same SHA-256 values as metasalmon. The default inferred `dataset.csv$spec_version` and the descriptor `sdp.specVersion` use `sdp-0.3.2`; an explicitly declared dataset version remains preserved, and callers can still select another schema source or base URL. **Historical 2026-08-22/2026-09-25 consumer wording, retained verbatim:** Vendors **sdp-0.3.0** since S10 chunk A (2026-08-22): a verbatim copy of the upstream tag, with `SDP_SPEC_TAG` and the remote-loader pin moved in the same change; stamps `sdp-0.3.0` into `dataset.csv$spec_version` and `datapackage.json` `sdp.specVersion`. `sdp.rules.yaml` is the one exception to the tag copy: B-166 re-vendored it from smn-data-pkg `main` (metasalmonpy #52, `4cc9ea8`), as metasalmon #120 did, so metasalmonpy's nine vendored files are byte-identical to metasalmon's (measured 2026-09-25, and true until B-198 moved metasalmon's to `sdp-0.3.2`). **Current? cell after Python #76, retained verbatim:** **Yes**, for the source verified after Python #76. This SDP patch identity does not release or bump the Python package. **Historical previous Current? cell, retained verbatim:** **No** since `sdp-0.3.2`: B-199 re-vendors from that tag. Until then **Yes** — and the package *version* is now 0.4.0 too, released 2026-08-24 once Q7 was ruled; this cell read "stays 0.2.1 pending Q7" while the bump was outstanding [amended 2026-12-12: these records sat in this package's consumer row until the generated table replaced it] |
 
 Two things the spread made visible, both now resolved. First —
 resolved at S10 chunk A (2026-08-22): the vendored Python bundle used to carry
@@ -1469,7 +1521,7 @@ current with both packages' latest release and need no edit for the spec's
 `sdp-0.3.3`. The eval packets under `evals/` are a different case: they carry
 `sdp-0.3.2`, the version the v0.6.0 packages write, and move when the packages
 re-vendor, through B-443 and B-444. The plugin's `main` was at its `v0.2.0` tag.)* The next move they owe is to the release that removes the
-in-package model call, B-329 and B-330. That is queue item B-442.
+in-package model call, B-329 and B-330. That is queue item B-442. The move to the current 0.6.x release, which they missed at `v0.6.2`, is B-456. *(Measured 2026-12-15 at the plugin's `87836e4`: `skills/` names `v0.6.1` 31 times across 10 files, though `v0.6.2` was tagged 2026-12-08, and 9 eval packets under `evals/sdp-semantic-review/` read `sdp-0.3.2`, while B-443 and B-444 moved both packages to `sdp-0.3.3`.)*
 
 ---
 
@@ -1585,7 +1637,7 @@ S4's only remaining hard blocker. Ruling A holds the arrow as drawn.
 
 ## metasalmon current state
 
-**Tagged: 0.6.0** (`v0.6.0` at `ab496ac`). **Bumped: 0.6.1** together with
+**Tagged: 0.6.2** (`v0.6.2` at `7513097`). **Bumped: 0.6.3** together with
 metasalmonpy. The release sequence:
 
 | Release | What |
@@ -1602,6 +1654,8 @@ metasalmonpy. The release sequence:
 | 0.5.0 | S5 R-native review and editing — #74, #118, #60's accessor clause; nine new exports and the two accessors, and the spreadsheet leaves the documented path |
 | 0.6.0 | S16 step 1 — model judgement leaves the package: the review-packet writer and ingester on a contract shared with metasalmonpy, the in-package model call deprecated; plus tern M-12's pinned smn and gcdfo release reads. Bumped 2026-10-15 |
 | 0.6.1 | Joint patch — unsupported-source reporting, measurement queries and paired-unit ties; the complete Fraser coho example ships in R. |
+| 0.6.2 | Joint patch — the Commons gap reader holds `mint_target: profile` gaps as `profile-target`. |
+| 0.6.3 | Joint patch — SSSOM `predicate_modifier` `Not` validated as SSSOM defines it; the `sdp-0.3.3` pin and bundle; the CC BY 4.0 licence and `CITATION.cff`. |
 
 S8's 0.3.0 merged 2026-08-15 (PR #39, merge `5a37b11`, five review rounds)
 and is tagged and released per the 0.3.0-forward tagging policy.

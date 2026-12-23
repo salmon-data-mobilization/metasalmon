@@ -99,6 +99,12 @@ touched. The names are:
 The first four are aliases for an `items:` query rather than separate
 generators, so a reader can see exactly which items a named block stands for.
 
+One block in the same syntax is not rendered here: `sdp-pins`, which states the
+SDP spec tag each package pins, is rendered and checked by
+`scripts/hub_sdp_pins.py` because one of its sources is in a metasalmonpy
+checkout. `render` leaves it byte for byte and `check` names it rather than
+comparing it; see `EXTERNAL_BLOCKS`.
+
 `member-count` and `member-list` are the two blocks whose source is not an item
 file: both read the `members:` list in `queue/config.yaml`, which is the single
 source of the member count and the member list (Brett, 2026-11-24, after
@@ -161,11 +167,20 @@ for what it does not check.
 items already over it on 2026-11-24 listed in
 `scripts/hub-retires-when-length-baseline.txt` so that the list can only
 shrink. See `validate_retires_when_length`.
+
+`lint` fails on a present-tense claim, outside the `sdp-pins` block, about which
+SDP spec tag a package pins or vendors (`validate_sdp_pin_in_prose`), and on
+any new "development version after <version>" (`validate_dev_version_after`,
+with today's occurrences counted per file in
+`scripts/hub-dev-version-after-baseline.txt`). Both are instances of one
+`AGENTS.md` rule (Brett, 2026-12-12): a present-tense fact about the current
+state of something else has one home.
 """
 
 from __future__ import annotations
 
 import argparse
+import bisect
 import os
 import re
 import sys
@@ -1571,13 +1586,33 @@ def render_block(name: str, items: list[Item], baseline: int, source: str, root:
         f"unknown block name {name!r}; known blocks are "
         + ", ".join(sorted(BLOCK_ALIASES))
         + ", queue-summary, retirement-debt, member-count, member-list and "
-        "items:<key=value,...>"
+        "items:<key=value,...>, and "
+        + ", ".join(sorted(EXTERNAL_BLOCKS))
+        + " belong to another program (see EXTERNAL_BLOCKS)"
     )
 
 
 # The blocks whose source is the configuration's `members:` list rather than an
 # item file, so `check` can name the right file to edit when one drifts.
 MEMBER_BLOCKS = ("member-count", "member-list")
+
+# Blocks in the same marker syntax that another program renders and checks,
+# because their source is not in this repository alone. `render` leaves their
+# bytes as they are, and `check` names them instead of comparing them, so its
+# "OK" never covers them; `generated_blocks:` in the configuration still makes
+# `check` fail when their markers go missing. Each value is the program that
+# owns the block and the workflow that runs it.
+#
+# `sdp-pins` (Brett, 2026-12-12) reads metasalmonpy's bundle manifest, which
+# only a sibling checkout has; the hub-queue workflow has none, and a renderer
+# that skipped when the sibling was absent would pass while checking nothing.
+#
+# RETIRES WHEN: each entry's owner is deleted, or this program gains a way to
+# read the sibling and fail loudly without it, at which point the entry moves
+# into `render_block`.
+EXTERNAL_BLOCKS = {
+    "sdp-pins": ("scripts/hub_sdp_pins.py", ".github/workflows/parity-registers.yaml"),
+}
 
 
 def block_source(name: str) -> str:
@@ -2853,21 +2888,30 @@ def _blank(match: re.Match) -> str:
     return "".join("\n" if char == "\n" else " " for char in match.group(0))
 
 
+def unquoted_visible_prose(text: str) -> str:
+    """`visible_prose` with every double-quoted span blanked as well.
+
+    A double-quoted span is how the bundle quotes a former sentence when it
+    records a correction, so it states nothing current. Front matter is YAML,
+    where the double quotes delimit the value rather than quoting anyone, so the
+    quote exemption starts after it.
+    """
+    prose = visible_prose(text)
+    body_start = 0
+    if prose.startswith("---\n"):
+        end = prose.find("\n---", 4)
+        if end != -1:
+            body_start = end + 4
+    return prose[:body_start] + QUOTED_SPAN_RE.sub(_blank, prose[body_start:])
+
+
 def validate_member_count_in_prose(root: Path) -> list[Problem]:
     """Fail on a hand-written member count in the bundle; see the comment above."""
     problems = []
     for path in find_prose_files(root, MEMBER_COUNT_PROSE_ROOTS):
         if DATED_FILE_NAME_RE.search(path.name):
             continue
-        prose = visible_prose(path.read_text(encoding="utf-8"))
-        # Front matter is YAML, where the double quotes delimit the value rather
-        # than quoting anyone, so the quote exemption starts after it.
-        body_start = 0
-        if prose.startswith("---\n"):
-            end = prose.find("\n---", 4)
-            if end != -1:
-                body_start = end + 4
-        prose = prose[:body_start] + QUOTED_SPAN_RE.sub(_blank, prose[body_start:])
+        prose = unquoted_visible_prose(path.read_text(encoding="utf-8"))
         for match in MEMBER_COUNT_PROSE_RE.finditer(prose):
             phrase = " ".join(match.group(0).split())
             problems.append(Problem(
@@ -2877,6 +2921,294 @@ def validate_member_count_in_prose(root: Path) -> list[Problem]:
                 f"are generated from `members:` in {QUEUE_CONFIG_FILE} into "
                 f"{DOMAIN_CARD_FILE}; point at that list instead of stating a "
                 "number, or, for a dated record, quote the former wording",
+            ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# Which SDP tag a package pins, written by hand (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. When metasalmon pull request 295 and metasalmonpy pull
+# request 126 moved both pins to `sdp-0.3.3`, the fact "which SDP tag each
+# package pins and vendors" was stated by hand in the release index, in register
+# row 38 and in the port passages, and review found the stale copies one at a
+# time. The fact is now the generated `sdp-pins` block (scripts/hub_sdp_pins.py)
+# in the release index. This rule keeps a hand-written copy from growing back.
+#
+# WHAT IT RECOGNIZES, one sentence at a time: a present-tense pin or vendor
+# verb (pins, pin, vendors, vendor, re-vendors, names, name, is or are pinned
+# to) directly governing an `sdp-X.Y.Z` tag, with at most three of `the`,
+# `its`, `their`, `a`, `same`, `upstream`, `release`, `spec` between them:
+#
+#     metasalmon pins the `sdp-0.3.3` tag     Both packages pin `sdp-0.3.3`
+#     Vendors **sdp-0.3.3** since B-443       SDP_SPEC_TAG ... still name `sdp-0.3.2`
+#
+# A sentence ends at a blank line, a table-cell bar, or `.`, `!` or `?` before
+# whitespace.
+#
+# WHAT COUNTS AS HISTORY, and passes:
+#   * a sentence carrying an ISO date (YYYY-MM-DD) outside any bracket below;
+#   * anything inside an `[amended ...]` or `[corrected ...]` bracket;
+#   * an era closed at both ends by an era marker: `from <end> to <end>` (or
+#     `until`), where each end is a date, a version, an `sdp-` tag or a queue
+#     item, as in "from B-198 to B-443";
+#   * a verb after `to` or a modal ("must pin", "will vendor"), which asserts
+#     nothing about now;
+#   * a verb whose subject is a queue item ("B-199 pins `sdp-0.3.2`"), which
+#     describes what a change does rather than the state.
+#
+# A bare `since <item>` or `until <item>` is NOT history, although the brief
+# that asked for this rule listed both. "Vendors sdp-0.3.3 since B-443" opens
+# an era without closing it, and "pins and vendors sdp-0.3.2 until B-444" closes
+# it on an item that may not have landed, so each still states the present:
+# the first is the shape the release index's metasalmon row had, and the second
+# is the exact sentence the spec row carried after B-444 landed (claude-review
+# of pull request #300). A `since` or `until` with a date passes on the date. A
+# `from ... to ...` whose ends are not eras ("re-vendors every file from it to
+# `inst/extdata/`") is not one either.
+#
+# WHAT IT DOES NOT SEE, so that green is not read as more than it is:
+#   * a pin stated without its tag beside the verb ("both defaults name the
+#     same release tag", "B-444 moves them");
+#   * a past-tense verb ("pinned `sdp-0.3.3`"), read as history even when the
+#     writer meant the present;
+#   * double-quoted text, fenced code, generated blocks, files whose names
+#     carry a date, and anything outside `knowledge/`, `AGENTS.md` and `HUB.md`;
+#   * the same fact in another repository, such as row 38 of metasalmonpy's
+#     `PARITY.md`;
+#   * a `from <item> to <item>` era whose closing item has not landed, which
+#     passes like a landed one.
+#
+# On the tree it was written against it reported nine sentences, each a
+# present-tense pin claim that had gone or would go stale, and every one was
+# reworded or dated in the same change, so it needs no baseline.
+#
+# RETIRES WHEN: the `sdp-pins` block retires (see scripts/hub_sdp_pins.py).
+
+SDP_PIN_PROSE_ROOTS = MEMBER_COUNT_PROSE_ROOTS
+_SDP_PIN_VERB = (
+    r"(?:re-?vendors?|vendors?|pins?|names?|(?:is|are)" + _MC_SPACE
+    + r"(?:now" + _MC_SPACE + r")?pinned" + _MC_SPACE + r"(?:to|at))"
+)
+SDP_PIN_CLAIM_RE = re.compile(
+    r"(?<![\w-])" + _SDP_PIN_VERB
+    + r"(?:(?:[ \t]*,|" + _MC_SPACE + r"(?:and|or))" + _MC_SPACE + _SDP_PIN_VERB + r")?"
+    + r"(?:" + _MC_SPACE + r"(?:the|its|their|a|same|upstream|release|spec)){0,3}"
+    + _MC_SPACE + r"[*_`]*sdp-\d+\.\d+\.\d+\b[*_`]*",
+    re.IGNORECASE,
+)
+SENTENCE_BOUNDARY_RE = re.compile(
+    r"\n[ \t]*\n|\||(?<!\be\.g)(?<!\bi\.e)(?<!\betc)(?<!\bcf)(?<!\bvs)[.!?][*_)`]*(?=\s|$)"
+)
+ISO_DATE_RE = re.compile(r"(?<!\d)\d{4}-\d{2}-\d{2}(?!\d)")
+_ERA_END = (
+    r"(?:the" + _MC_SPACE + r")?[*_`]*(?:\d{4}-\d{2}-\d{2}|sdp-\d+\.\d+\.\d+"
+    r"|v?\d+\.\d+(?:\.\d+)?|[BSQ]-\d+)\b"
+)
+CLOSED_ERA_RE = re.compile(
+    r"\bfrom" + _MC_SPACE + _ERA_END + r".{0,160}?\b(?:to|until|till)" + _MC_SPACE + _ERA_END,
+    re.IGNORECASE | re.DOTALL,
+)
+NOT_A_PRESENT_CLAIM_RE = re.compile(
+    r"(?:(?<![\w-])(?:to|must|should|shall|will|would|could|can|may|might)"
+    r"|(?<![\w-])[BSQ]-\d+[*_`]*)"
+    + r"(?:" + _MC_SPACE + r"(?:now|also|still|then|only|first))?" + _MC_SPACE + r"$",
+    re.IGNORECASE,
+)
+HISTORY_BRACKET_RE = re.compile(r"\[(?:amended|corrected)\b", re.IGNORECASE)
+BLANK_LINE_RE = re.compile(r"\n[ \t]*\n")
+
+
+def blank_history_brackets(text: str) -> str:
+    """`text` with each `[amended ...]` and `[corrected ...]` bracket blanked.
+
+    The bracket is matched to its own closing `]`, counting nested brackets such
+    as a Markdown link, and never across a blank line; one that does not close
+    inside its paragraph is left as it is. Newlines survive, so line numbers do.
+    """
+    out = list(text)
+    position = 0
+    while True:
+        opening = HISTORY_BRACKET_RE.search(text, position)
+        if opening is None:
+            return "".join(out)
+        depth, end = 0, None
+        for index in range(opening.start(), len(text)):
+            char = text[index]
+            if char == "[":
+                depth += 1
+            elif char == "]":
+                depth -= 1
+                if depth == 0:
+                    end = index
+                    break
+            elif char == "\n" and BLANK_LINE_RE.match(text, index):
+                break
+        if end is None:
+            position = opening.end()
+            continue
+        for index in range(opening.start(), end + 1):
+            if out[index] != "\n":
+                out[index] = " "
+        position = end + 1
+
+
+def validate_sdp_pin_in_prose(root: Path) -> list[Problem]:
+    """Fail on a present-tense SDP pin claim outside its block; see the comment above."""
+    problems = []
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        bounds = [m.end() for m in SENTENCE_BOUNDARY_RE.finditer(prose)]
+        for match in SDP_PIN_CLAIM_RE.finditer(prose):
+            after_start = bisect.bisect_right(bounds, match.start())
+            start = bounds[after_start - 1] if after_start else 0
+            after_end = bisect.bisect_left(bounds, match.end())
+            end = bounds[after_end] if after_end < len(bounds) else len(prose)
+            sentence = prose[start:end]
+            if (
+                ISO_DATE_RE.search(sentence)
+                or CLOSED_ERA_RE.search(sentence)
+                or NOT_A_PRESENT_CLAIM_RE.search(prose[start:match.start()])
+            ):
+                continue
+            phrase = " ".join(match.group(0).split())
+            problems.append(Problem(
+                relative(path, root), prose.count("\n", 0, match.start()) + 1,
+                "sdp-pin-in-prose",
+                f"{phrase!r} states which SDP tag a package pins, in the present tense. "
+                "That fact is generated from the two bundle manifests into the `sdp-pins` "
+                "block of knowledge/roadmap.md (`python3 scripts/hub_sdp_pins.py render`); "
+                "point at that block, or write dated history: a date in the sentence, an "
+                "`[amended YYYY-MM-DD: ...]` bracket, or a closed era (`until ...`, "
+                "`from ... to ...`)",
+            ))
+    return problems
+
+
+# --------------------------------------------------------------------------
+# "The development version after <version>" (Brett, 2026-12-12)
+# --------------------------------------------------------------------------
+#
+# WHAT THIS GUARDS. A port passage dated 2026-12-07 opened "The development
+# version after 0.6.1 adds to what the port owes", and 0.6.2 then shipped
+# without the change, so the phrase named a release the change was not in. The
+# phrase forecasts which release carries a change, and only the release can
+# say. A change's release is named by its item id and left to `NEWS.md`'s
+# development heading, which `scripts/check-changelog-window.py` already keeps
+# honest.
+#
+# WHY A COUNT AND NOT A HISTORY TEST. Every occurrence on 2026-12-12 sat in a
+# dated sentence, including the one that went wrong, so no history test can
+# tell a correct use from that one. A date exemption would pass the defect, and
+# no exemption flags every dated record in the port passages. So today's
+# occurrences are counted per file in `DEV_VERSION_AFTER_BASELINE_FILE` and the
+# count may only fall: lint fails on a file over its count, on one under it
+# (lower the line), and on a line for a file that no longer has any.
+#
+# WHAT IT DOES NOT SEE: a new occurrence added in the same change that removes
+# an old one from the same file, which leaves the count unchanged; the phrase
+# in double quotes, fenced code, a generated block, an amended or corrected
+# bracket, or a file whose name carries a date; and anything outside
+# `knowledge/`, `AGENTS.md` and `HUB.md`.
+#
+# RETIRES WHEN: the baseline is empty. The file and its exemption go then, and
+# the phrase stays refused.
+
+DEV_VERSION_AFTER_BASELINE_FILE = "scripts/hub-dev-version-after-baseline.txt"
+DEV_VERSION_AFTER_RE = re.compile(
+    r"development" + _MC_SPACE + r"version" + _MC_SPACE + r"after" + _MC_SPACE
+    + r"[*_`]*v?\d+\.\d+(?:\.\d+)?\b",
+    re.IGNORECASE,
+)
+_BASELINE_COUNT_LINE_RE = re.compile(r"^(?P<path>\S+)[ \t]+(?P<count>\d+)$")
+
+
+def read_dev_version_after_baseline(root: Path) -> tuple[dict | None, list[Problem]]:
+    """Return ({path: (count, line)}, problems) from the per-file count baseline.
+
+    None when the file is missing or a line is malformed, because a count that
+    cannot be read allows nothing reliably.
+    """
+    path = root / DEV_VERSION_AFTER_BASELINE_FILE
+    if not path.is_file():
+        return None, [Problem(
+            DEV_VERSION_AFTER_BASELINE_FILE, 0, "dev-version-after-baseline-unreadable",
+            "the file is missing, so lint cannot tell which occurrences of \"the "
+            "development version after <version>\" predate the rule. Restore it; there "
+            "is deliberately no default",
+        )]
+    listed: dict[str, tuple[int, int]] = {}
+    problems: list[Problem] = []
+    for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        text = line.strip()
+        if not text or text.startswith("#"):
+            continue
+        match = _BASELINE_COUNT_LINE_RE.match(text)
+        if not match:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-unreadable",
+                f"{text!r} is not `<path> <count>`; each line that is neither blank nor a "
+                "`#` comment is one file and its count",
+            ))
+            continue
+        if match.group("path") in listed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{match.group('path')} is listed again (first at line "
+                f"{listed[match.group('path')][1]}); keep one line",
+            ))
+            continue
+        listed[match.group("path")] = (int(match.group("count")), number)
+    if any(p.rule == "dev-version-after-baseline-unreadable" for p in problems):
+        return None, problems
+    return listed, problems
+
+
+def validate_dev_version_after(root: Path) -> list[Problem]:
+    """Refuse a new "development version after <version>"; see the comment above."""
+    listed, problems = read_dev_version_after_baseline(root)
+    if listed is None:
+        return problems
+    found: dict[str, list[int]] = {}
+    for path in find_prose_files(root, SDP_PIN_PROSE_ROOTS):
+        if DATED_FILE_NAME_RE.search(path.name):
+            continue
+        prose = blank_history_brackets(unquoted_visible_prose(path.read_text(encoding="utf-8")))
+        lines = [prose.count("\n", 0, m.start()) + 1 for m in DEV_VERSION_AFTER_RE.finditer(prose)]
+        if lines:
+            found[relative(path, root)] = lines
+    advice = (
+        "names a change's release by the version before it, which is wrong as soon as "
+        "a release ships without the change (0.6.2 did, 2026-12-12). Name the change "
+        "by its item id and leave its release to NEWS.md's development heading"
+    )
+    for display, lines in sorted(found.items()):
+        allowed = listed.get(display, (0, 0))[0]
+        if allowed == 0:
+            for line in lines:
+                problems.append(Problem(
+                    display, line, "dev-version-after-in-prose",
+                    f"\"the development version after <version>\" {advice}",
+                ))
+        elif len(lines) > allowed:
+            problems.append(Problem(
+                display, 0, "dev-version-after-in-prose",
+                f"\"the development version after <version>\" occurs {len(lines)} times "
+                f"(lines {', '.join(str(n) for n in lines)}) and "
+                f"{DEV_VERSION_AFTER_BASELINE_FILE} allows the {allowed} that predate "
+                f"the rule. The new one {advice}",
+            ))
+    for display, (allowed, number) in sorted(listed.items()):
+        have = len(found.get(display, []))
+        if have < allowed:
+            problems.append(Problem(
+                DEV_VERSION_AFTER_BASELINE_FILE, number, "dev-version-after-baseline-stale",
+                f"{display} is listed with {allowed} but has {have}; "
+                + ("delete the line" if have == 0 else f"lower it to {have}")
+                + ", so the count only falls",
             ))
     return problems
 
@@ -2915,6 +3247,8 @@ def render_text(
 
     def substitute(match: re.Match) -> str:
         name = match.group("name")
+        if name in EXTERNAL_BLOCKS:
+            return match.group(0)
         body_lines = [DO_NOT_EDIT, ""] + render_block(name, items, baseline, source, root)
         body = newline + newline.join(body_lines) + newline
         if body != match.group("body"):
@@ -2943,6 +3277,8 @@ def command_lint(args, root: Path, queue_dir: Path, out) -> int:
         + validate_queue_facts_in_prose(root, items)
         + validate_port_pair_presence(root, items)
         + validate_member_count_in_prose(root)
+        + validate_sdp_pin_in_prose(root)
+        + validate_dev_version_after(root)
         + validate_retires_when_length(root, items)
     )
 
@@ -3064,6 +3400,14 @@ def command_check(args, root: Path, queue_dir: Path, out) -> int:
                     file=out,
                 )
                 drift += 1
+        for name in sorted({m.group("name") for m in BLOCK_RE.finditer(text)} & set(EXTERNAL_BLOCKS)):
+            owner, workflow = EXTERNAL_BLOCKS[name]
+            print(
+                f"NOT CHECKED HERE: {display} block `hub:generated:{name}` is rendered and "
+                f"checked by `python3 {owner} check`, which needs a sibling checkout; "
+                f"{workflow} runs it.",
+                file=out,
+            )
     if missing:
         print(
             f"\n{missing} configured block(s) missing from their target file(s).",

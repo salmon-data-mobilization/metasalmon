@@ -28,7 +28,7 @@
     context = c("biology", "ecology", "population-structure", "assessment", "management-governance", "data-informatics"),
     registry = c("smn", "gcdfo", "psc-cv", "external"),
     status = c("no-term", "wrong-granularity", "contested"),
-    mint_target = c("smn", "gcdfo", "psc-cv", "new-scheme", "do-not-mint", "undecided"),
+    mint_target = c("smn", "gcdfo", "psc-cv", "profile", "new-scheme", "do-not-mint", "undecided"),
     # A minted term is not a gap: the source schema requires its removal.
     state = c("open", "proposed", "rejected"),
     card_status = c("draft", "stable", "deprecated")
@@ -84,6 +84,7 @@
   if (row$state == "proposed") reasons <- c(reasons, "proposed")
   if (row$state == "rejected") reasons <- c(reasons, "rejected")
   if (row$mint_target == "do-not-mint") reasons <- c(reasons, "do-not-mint")
+  if (row$mint_target == "profile") reasons <- c(reasons, "profile-target")
   if (length(row$blocked_by)) reasons <- c(reasons, "blocked")
   if (!is.null(row$conflicts)) reasons <- c(reasons, "conflicted")
   if (row$status == "contested") reasons <- c(reasons, "contested")

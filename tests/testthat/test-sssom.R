@@ -1557,3 +1557,209 @@ test_that("agent matching support still refuses unknown justifications", {
     )
   }
 })
+
+# SSSOM predicate_modifier (hub B-450) ------------------------------------------
+#
+# psc-salmon-vocabularies MR !23 (merged as 3c8f1c0) lets a released PSC mapping
+# set record a reviewed non-match: the column `predicate_modifier`, directly
+# after `predicate_id`, with the value `Not`, which negates the predicate
+# (`predicate_modifier_enum` in sssom_schema.yaml at mapping-commons/sssom
+# 667d3c5, whose only permissible value is `Not`). Every file below is
+# synthetic, with example.org identifiers only, so no row states a real
+# non-match between real terms.
+
+# A synthetic set shaped like the MR's example, with one positive row and one
+# `Not` row. `rows` and `cardinality` let a test vary it.
+sssom_test_modifier_text <- function(rows = NULL, cardinality = FALSE) {
+  if (is.null(rows)) {
+    rows <- c(
+      paste(
+        "https://example.org/subject/S-0001", "Example subject 1",
+        "skos:closeMatch", "", "https://example.org/object/O-0001",
+        "Example object 1", "semapv:ManualMappingCuration", "2026-07-31",
+        sep = "\t"
+      ),
+      paste(
+        "https://example.org/subject/S-0017",
+        "Example subject 17", "skos:closeMatch", "Not",
+        "https://example.org/object/O-0001", "Example object 1",
+        "semapv:ManualMappingCuration", "2026-11-23",
+        sep = "\t"
+      )
+    )
+  }
+  columns <- c(
+    "subject_id", "subject_label", "predicate_id", "predicate_modifier",
+    "object_id", "object_label", "mapping_justification", "mapping_date",
+    if (isTRUE(cardinality)) "mapping_cardinality"
+  )
+  paste0(
+    paste(
+      c(
+        "# sssom_version: \"1.1\"",
+        "# mapping_set_id: https://example.org/mappings/negation-test",
+        "# mapping_set_version: v1",
+        "# license: https://creativecommons.org/licenses/by/4.0/",
+        "# subject_source: https://example.org/subject/",
+        "# subject_source_version: v1",
+        "# object_source: https://example.org/object/",
+        "# object_source_version: v1",
+        "# curie_map:",
+        "#   skos: http://www.w3.org/2004/02/skos/core#",
+        "#   semapv: https://w3id.org/semapv/vocab/",
+        paste(columns, collapse = "\t"),
+        rows
+      ),
+      collapse = "\n"
+    ),
+    "\n"
+  )
+}
+
+# One row of the modifier fixture, with a mapping_cardinality cell.
+sssom_test_modifier_row <- function(subject = "S-0017",
+                                    predicate = "skos:closeMatch",
+                                    modifier = "",
+                                    object = "https://example.org/object/O-0001",
+                                    cardinality = "") {
+  if (!startsWith(subject, "sssom:")) {
+    subject <- paste0("https://example.org/subject/", subject)
+  }
+  paste(
+    subject, "Label", predicate, modifier, object, "Object label",
+    "semapv:ManualMappingCuration", "2026-11-23", cardinality,
+    sep = "\t"
+  )
+}
+
+sssom_test_read_modifier <- function(rows, cardinality = TRUE) {
+  path <- withr::local_tempfile(
+    fileext = ".sssom.tsv",
+    .local_envir = parent.frame()
+  )
+  sssom_test_write_raw(path, sssom_test_modifier_text(rows, cardinality))
+  read_sssom_mapping_set(path)
+}
+
+test_that("a set with predicate_modifier keeps empty and Not and writes the column after predicate_id", {
+  root <- withr::local_tempdir()
+  source <- file.path(root, "negation-test.sssom.tsv")
+  sssom_test_write_raw(source, sssom_test_modifier_text())
+
+  result <- read_sssom_mapping_set(source)
+  expect_identical(result$mappings$predicate_modifier, c("", "Not"))
+
+  sdp <- file.path(root, "sdp")
+  dir.create(sdp)
+  write_sdp_sssom(sdp, source)
+  written <- file.path(sdp, "metadata", "semantic", "negation-test.sssom.tsv")
+  lines <- readLines(written, encoding = "UTF-8")
+  header <- strsplit(lines[!startsWith(lines, "#")][[1]], "\t", fixed = TRUE)[[1]]
+  expect_identical(
+    header[seq_len(5L)],
+    c("subject_id", "subject_label", "predicate_id", "predicate_modifier", "object_id")
+  )
+  expect_identical(
+    read_sssom_mapping_set(written)$mappings$predicate_modifier,
+    c("", "Not")
+  )
+  expect_true(isTRUE(validate_sdp_sssom(sdp)))
+})
+
+test_that("predicate_modifier is empty or exactly Not, the one value SSSOM defines", {
+  for (value in c("not", "NOT", "Yes", "true", " Not", "Not ", "sssom:NegatedPredicate")) {
+    expect_error(
+      sssom_test_read_modifier(sssom_test_modifier_row(modifier = value)),
+      "predicate_modifier.*Not",
+      info = value
+    )
+  }
+
+  # A missing value in memory is an empty one, as for predicate_type.
+  parsed <- sssom_test_read_modifier(sssom_test_modifier_row(modifier = "Not"))
+  parsed$mappings$predicate_modifier <- NA_character_
+  sdp <- withr::local_tempdir()
+  expect_no_error(write_sdp_sssom(sdp, parsed))
+
+  parsed$mappings$predicate_modifier <- "Maybe"
+  other <- withr::local_tempdir()
+  expect_error(write_sdp_sssom(other, parsed), "predicate_modifier.*Not")
+  expect_false(dir.exists(file.path(other, "metadata")))
+})
+
+test_that("a Not row is not a positive mapping beside sssom:NoTermFound", {
+  rejected_and_gap <- c(
+    sssom_test_modifier_row(modifier = "Not"),
+    sssom_test_modifier_row(
+      predicate = "skos:exactMatch",
+      object = "sssom:NoTermFound",
+      cardinality = "1:0"
+    )
+  )
+  result <- sssom_test_read_modifier(rejected_and_gap)
+  expect_identical(result$mappings$predicate_modifier, c("Not", ""))
+
+  # Control: the same rows with the negation removed still contradict.
+  matched_and_gap <- c(
+    sssom_test_modifier_row(),
+    sssom_test_modifier_row(
+      predicate = "skos:exactMatch",
+      object = "sssom:NoTermFound",
+      cardinality = "1:0"
+    )
+  )
+  expect_error(sssom_test_read_modifier(matched_and_gap), "contradict")
+})
+
+test_that("Not cannot negate a sssom:NoTermFound row", {
+  negated_object_gap <- sssom_test_modifier_row(
+    modifier = "Not",
+    object = "sssom:NoTermFound",
+    cardinality = "1:0"
+  )
+  expect_error(
+    sssom_test_read_modifier(negated_object_gap),
+    "predicate_modifier.*NoTermFound"
+  )
+
+  negated_subject_gap <- sssom_test_modifier_row(
+    subject = "sssom:NoTermFound",
+    modifier = "Not",
+    cardinality = "0:1"
+  )
+  expect_error(
+    sssom_test_read_modifier(negated_subject_gap),
+    "predicate_modifier.*NoTermFound"
+  )
+
+  # Control: the same gaps without the modifier are read.
+  expect_no_error(sssom_test_read_modifier(c(
+    sssom_test_modifier_row(object = "sssom:NoTermFound", cardinality = "1:0"),
+    sssom_test_modifier_row(subject = "sssom:NoTermFound", cardinality = "0:1")
+  )))
+})
+
+test_that("a mapping both asserted and negated is a contradiction, not a duplicate", {
+  asserted_and_negated <- c(
+    sssom_test_modifier_row(),
+    sssom_test_modifier_row(modifier = "Not")
+  )
+  error <- expect_error(sssom_test_read_modifier(asserted_and_negated))
+  expect_match(conditionMessage(error), "asserts and negates")
+  expect_no_match(conditionMessage(error), "duplicate")
+
+  # The same quadruple twice is still a duplicate, negated or not.
+  for (modifier in c("", "Not")) {
+    expect_error(
+      sssom_test_read_modifier(rep(sssom_test_modifier_row(modifier = modifier), 2L)),
+      "duplicate",
+      info = modifier
+    )
+  }
+
+  # A negation of a different predicate is a different mapping.
+  expect_no_error(sssom_test_read_modifier(c(
+    sssom_test_modifier_row(predicate = "skos:closeMatch"),
+    sssom_test_modifier_row(predicate = "skos:exactMatch", modifier = "Not")
+  )))
+})

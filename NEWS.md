@@ -79,6 +79,67 @@ metasalmon (development version)
   changelog. metasalmonpy removes the same paths under hub item B-330; until
   it does, it still carries its in-package call.
 
+metasalmon 0.6.3
+----------------
+
+Joint patch with metasalmonpy 0.6.3. A reviewed "not a match" in SSSOM (`predicate_modifier` `Not`) is validated as SSSOM defines it, the SDP schema pin and vendored bundle move to `sdp-0.3.3`, so every semantic-review `packet_id` changes, and metasalmon is licensed under CC BY 4.0 with a `CITATION.cff`.
+
+* metasalmon is now licensed under CC BY 4.0 (Creative Commons Attribution 4.0 International) instead of MIT. `LICENSE.md` holds the full text, and releases up to 0.6.2 stay available under MIT.
+* `CITATION.cff` gives the title, author, abstract, keywords and licence that GitHub's citation box and a Zenodo archive of a release read.
+
+* **A reviewed "not a match" in SSSOM is validated as SSSOM defines it** (hub item B-450). psc-salmon-vocabularies can now publish a mapping row whose `predicate_modifier` is `Not`, which negates the predicate. `read_sssom_mapping_set()` already read and kept the column, and `write_sdp_sssom()` already wrote it after `predicate_id` and `predicate_label`, but the validator and the IRI verifier did not treat it as a negation:
+  - `predicate_modifier` must be empty or exactly `Not`, the one value of SSSOM's `predicate_modifier_enum`. Any other value, such as `not` or `Yes`, is now refused.
+  - A `Not` row is never a positive mapping. It may sit beside a `sssom:NoTermFound` row for the same subject and object source, which was refused as a contradiction.
+  - `Not` on a `sssom:NoTermFound` row is now refused, because the SSSOM specification leaves its meaning unspecified.
+  - One subject, predicate and object both asserted and negated is refused as a contradiction rather than reported as a duplicate. The same row twice is still a duplicate.
+  - `verify_sdp_semantic_iris()` skips a `Not` row, as it skips a review-ledger row that was not accepted, so a rejected candidate that no longer resolves cannot fail verification. An IRI that a positive row also carries is still checked.
+
+  Files without the column, and canonical bytes, are unchanged. metasalmonpy makes the same change under B-451.
+
+* **The SDP schema pin and the vendored bundle move to the `sdp-0.3.3`
+  release, together and byte for byte** (hub item B-443).
+  `.ms_sdp_schema_pinned_base_url()` names the `sdp-0.3.3` tag (smn-data-pkg
+  `466d3e8`, tagged 2026-11-24). The eight files the schema loader reads are
+  re-vendored from that tag with `git cat-file blob`, and
+  `inst/extdata/sdp-bundle-manifest.json` names the tag and each file's
+  SHA-256. Four of the eight change. In three, only the version string
+  changes: the v0.3 profile's `sdp:version`, `sdp.rules.yaml`'s `version` and
+  the `spec_version` example in `dataset.schema.json`. The fourth,
+  `tables.schema.json`, rewords the `method_iri` description to state the
+  ruled vocabulary-graph check: a method IRI may reach a resource typed
+  `sosa:Procedure` through zero or more `skos:broader` steps. Nothing a
+  validator reads changes. `sdp-0.3.3` is a patch release, so the profile
+  keeps its `v0.3` path, and a written `datapackage.json` carries the same
+  profile, rules and schema URIs.
+
+  - **metasalmon writes `sdp-0.3.3`.** A package written with a blank
+    `spec_version` declares it in `metadata/dataset.csv` and in
+    `datapackage.json`, and `migrate_sdp_methods()` stamps it. A package
+    written at `sdp-0.3.2` passes `validate_salmon_datapackage(require_iris =
+    TRUE)` unchanged. Rewriting one prints the patch-release message, not a
+    warning, and a new test holds both.
+  - **One hint changes.** `review_metadata()` takes the hint for a bare
+    placeholder in `tables.csv`'s `method_iri` from the new description.
+  - **Semantic review packets record `sdp-0.3.3`.** A packet's
+    `pins.sdp_profile.version` is the vendored bundle's version, so every
+    `packet_id` changes. The conformance fixtures under
+    `tests/testthat/fixtures/semantic-review/v1/` are regenerated with
+    `scripts/build-semantic-review-fixtures.R`. Apart from the version, the
+    packet ids and each packet's `producer.version` (now `0.6.1`), nothing in
+    them moved. metasalmonpy vendors the same tree, and takes the regenerated
+    copy under hub item B-444 before either package is released.
+  - **The Fraser coho gold standard declares `sdp-0.3.3`.** It is rebuilt
+    with `data-raw/fraser_coho_gold_standard.R`, and its two version strings
+    are the only bytes that moved.
+
+metasalmon 0.6.2
+----------------
+
+Joint patch with metasalmonpy 0.6.2. The Commons gap reader holds a
+`mint_target: profile` gap as `profile-target`.
+
+* The Commons gap reader accepts `mint_target: profile` and holds the row as `profile-target`, so it does not produce a term request or prevent other gaps from being routed.
+
 metasalmon 0.6.1
 ----------------
 

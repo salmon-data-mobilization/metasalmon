@@ -2,6 +2,7 @@
 ^.*\.Rproj$
 ^README\.Rmd$
 ^LICENSE\.md$
+^CITATION\.cff$
 ^docs$
 ^docs/entrypoints\.md$
 ^\.github$
