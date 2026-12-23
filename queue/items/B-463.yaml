@@ -1,7 +1,7 @@
 id: B-463
 kind: defect
 title: 'metasalmonpy never executes three of the 14 sdp.rules.yaml rules, and checks four more only in part'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code

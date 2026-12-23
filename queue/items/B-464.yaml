@@ -1,7 +1,7 @@
 id: B-464
 kind: defect
 title: 'metasalmonpy types a whole measured quantity such as gcdfo:SpawnerAbundance as a property and never finds it as the variable'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
