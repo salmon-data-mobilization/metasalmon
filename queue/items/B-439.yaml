@@ -1,7 +1,7 @@
 id: B-439
 kind: defect
 title: Port B-438's four NuSEDS crosswalk rows to metasalmonpy
-state: ready
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -9,4 +9,5 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-22: waits on Brett in https://github.com/salmon-data-mobilization/metasalmonpy/pull/130. Merge it together with metasalmon 306.
 retires_when: 'IN METASALMONPY, nuseds.py carries the same four crosswalk rows as B-438 -- NO SURVEY, Aerial Survey and Net unmapped with notes, and Fence Count mapped to gcdfo:FixedStationTally -- with nuseds_value, family, ontology_term and notes strings identical to R, tests pinning each row, and a CHANGELOG.md entry. Catch-up to the same 2026-10-23 ruling under the mirror contract, not a new parity row. Twin of B-438 in metasalmon.'
