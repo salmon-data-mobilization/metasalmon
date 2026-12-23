@@ -2943,6 +2943,10 @@ test_that("validate_salmon_datapackage keeps review-ready placeholder packages v
     dataset_meta,
     table_meta,
     dict,
+    codes = infer_codes_from_resources(
+      resources,
+      dataset_id = "cu-composite-guardrail"
+    ),
     path = temp_dir,
     overwrite = TRUE
   )

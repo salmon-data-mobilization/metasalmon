@@ -49,10 +49,10 @@ make_structure_test_sdp <- function(path, inconsistent_spawners = FALSE) {
     ~code_description, ~vocabulary_iri, ~term_iri, ~term_type,
     "structure-test", "stock_recruit", "estimate_method", "mark_recapture",
     "Mark-recapture estimate", "Mark-recapture procedure", NA_character_,
-    "https://example.org/methods/mark-recapture", "owl_named_individual",
+    "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram", "owl_named_individual",
     "structure-test", "stock_recruit", "estimate_method", "expanded_count",
     "Expanded count", "Expanded-count procedure", NA_character_,
-    "https://example.org/methods/expanded-count", "owl_named_individual"
+    "https://w3id.org/gcdfo/salmon#VisualGroundCount", "owl_named_individual"
   )
 
   write_salmon_datapackage(
@@ -69,7 +69,7 @@ make_structure_test_sdp <- function(path, inconsistent_spawners = FALSE) {
       table_label = "Stock recruit",
       description = "Mixed-grain stock-recruit estimates",
       # The table-constant procedure, placed where sdp-0.3.0 expects it.
-      method_iri = "https://example.org/methods/spawning-ground-survey"
+      method_iri = "https://w3id.org/gcdfo/salmon#FixedSiteCensusManual"
     ),
     dict = dictionary,
     codes = codes,

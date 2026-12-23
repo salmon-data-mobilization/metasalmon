@@ -132,6 +132,7 @@ test_that("the review round trip clears every REVIEW: marker and leaves the data
   expect_identical(readBin(data_path, "raw", file.info(data_path)$size), data_before)
 
   resolve_free_text_placeholders(path)
+  rewrite_edited_package(path)
   expect_no_error(suppressMessages(
     validate_salmon_datapackage(path, require_iris = TRUE)
   ))

@@ -2028,6 +2028,7 @@ read_salmon_datapackage <- function(path) {
 #' }
 validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   pkg <- read_salmon_datapackage(path)
+  .ms_report_unchecked_sdp_rules(require_iris)
 
   .ms_validate_dataset_id_alignment(
     pkg$dataset,
@@ -2044,7 +2045,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   # SDP procedure and observation-structure resources are optional. Their
   # absence preserves the historic validation path; when present, validate the
   # canonical files and their data-level bindings before semantic checks.
-  .ms_validate_optional_sdp_observation_metadata(path)
+  structures <- .ms_validate_optional_sdp_observation_metadata(path)
   .ms_validate_optional_sdp_semantic_artifacts(path)
 
   final_review_issues <- if (isTRUE(require_iris)) {
@@ -2086,36 +2087,45 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (nrow(metadata_review_issues) > 0) {
     semantic_validation$issues <- dplyr::bind_rows(semantic_validation$issues, metadata_review_issues)
   }
-  # Unconditional: a method or protocol placement that is not an absolute IRI
-  # is malformed in every validation mode, not only under `require_iris`.
-  placement_issues <- dplyr::bind_rows(
-    .ms_collect_placement_iri_issues(
-      pkg$tables,
-      source_name = "metadata/tables.csv",
-      id_fields = c("table_id", "file_name")
+  rule_findings <- dplyr::bind_rows(
+    tibble::tibble(
+      message = character(), level = character(), outcome = character(),
+      sdp_rule_id = character()
     ),
-    .ms_collect_placement_iri_issues(
-      pkg$dataset,
-      source_name = "metadata/dataset.csv",
-      id_fields = "dataset_id",
-      fields = "protocol_iri"
-    )
+    .ms_run_sdp_rule_checks("metadata", list(
+      package = pkg,
+      path = path,
+      components = structures$components,
+      reader = .ms_vocabulary_reader()
+    ))
   )
+  # Unconditional: a method or protocol placement that is not an absolute IRI
+  # is malformed in every validation mode, not only under `require_iris`. It is
+  # reported with the semantic issues, which the result returns.
+  malformed <- rule_findings$outcome == "malformed"
+  placement_issues <- rule_findings[malformed, c("message", "sdp_rule_id")]
+  rule_findings <- rule_findings[!malformed, , drop = FALSE]
   if (nrow(placement_issues) > 0) {
-    semantic_validation$issues <- dplyr::bind_rows(semantic_validation$issues, placement_issues)
+    semantic_validation$issues <- dplyr::bind_rows(
+      semantic_validation$issues, placement_issues["message"]
+    )
   }
 
   if (isTRUE(require_iris)) {
     # A malformed placement IRI is worse than an unreviewed one: strict
     # validation must block it, exactly as it blocks a REVIEW: marker.
+    refused <- rule_findings$level != "warning"
     final_review_issues <- dplyr::bind_rows(
       final_review_issues,
       metadata_review_issues,
-      placement_issues
+      placement_issues,
+      rule_findings[refused, c("message", "sdp_rule_id")]
     )
   }
+  .ms_report_sdp_rule_findings(rule_findings, require_iris)
 
   if (isTRUE(require_iris) && nrow(final_review_issues) > 0) {
+    rule_ids <- .ms_issue_rule_ids(final_review_issues)
     preview <- utils::head(unique(final_review_issues$message), 10)
     abort_lines <- c(
       sprintf(
@@ -2124,7 +2134,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         ifelse(nrow(final_review_issues) == 1, "", "s")
       ),
       .ms_cli_bullets(preview, "x"),
-      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, and any REVIEW-prefixed IRIs before strict validation."
+      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, any REVIEW-prefixed IRIs, and every SDP rule finding before strict validation."
     )
     if (nrow(final_review_issues) > length(preview)) {
       abort_lines <- c(
@@ -2136,7 +2146,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         )
       )
     }
-    cli::cli_abort(abort_lines)
+    abort_lines <- c(
+      abort_lines,
+      .ms_cli_bullets(.ms_rule_hint(rule_ids), "i"),
+      .ms_cli_bullets(.ms_rule_id_line(rule_ids), "i")
+    )
+    cli::cli_abort(abort_lines, sdp_rule_ids = rule_ids)
   }
 
   if (nrow(semantic_validation$issues) > 0) {
@@ -2552,35 +2567,22 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
 
+  # The `sdp.rules.yaml` rules about the package's files. The checks below this
+  # line are metasalmon's own, and skip a table those rules already refused.
+  issues <- c(issues, list(.ms_run_sdp_rule_checks(
+    "package", list(package = pkg, path = path)
+  )))
+
   for (i in seq_len(nrow(pkg$tables))) {
     table_row <- pkg$tables[i, , drop = FALSE]
     table_id <- .ms_scalar_text(table_row$table_id)
-    if (!nzchar(table_id)) {
-      next
-    }
-
-    file_name <- .ms_scalar_text(table_row$file_name)
     if (!table_id %in% names(pkg$resources)) {
-      add_issue(
-        "resource",
-        sprintf(
-          "Table '%s' points to resource '%s', but that file could not be loaded.",
-          table_id,
-          file_name
-        ),
-        table_id = table_id
-      )
       next
     }
 
     table_dict <- pkg$dictionary[pkg$dictionary$table_id == table_id, , drop = FALSE]
     dict_cols <- trimmed_unique(table_dict$column_name)
     if (length(dict_cols) == 0) {
-      add_issue(
-        "dictionary",
-        sprintf("No dictionary rows found for table '%s'.", table_id),
-        table_id = table_id
-      )
       next
     }
 
@@ -2670,34 +2672,6 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         table_id = table_id,
         column_name = mismatch$column,
         value = paste(mismatch$examples, collapse = ", ")
-      )
-    }
-
-    missing_in_data <- setdiff(dict_cols, data_cols)
-    if (length(missing_in_data) > 0) {
-      add_issue(
-        "columns",
-        sprintf(
-          "Table '%s' is missing dictionary columns in data: %s.",
-          table_id,
-          paste(missing_in_data, collapse = ", ")
-        ),
-        table_id = table_id,
-        column_name = paste(missing_in_data, collapse = ", ")
-      )
-    }
-
-    extra_in_data <- setdiff(data_cols, dict_cols)
-    if (length(extra_in_data) > 0) {
-      add_issue(
-        "columns",
-        sprintf(
-          "Table '%s' has data columns not listed in column_dictionary.csv: %s.",
-          table_id,
-          paste(extra_in_data, collapse = ", ")
-        ),
-        table_id = table_id,
-        column_name = paste(extra_in_data, collapse = ", ")
       )
     }
 
@@ -2868,7 +2842,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
 
-  if (length(issues) == 0) {
+  issues <- dplyr::bind_rows(issues)
+  if (nrow(issues) == 0L) {
     return(tibble::tibble(
       issue_type = character(),
       table_id = character(),
@@ -2878,7 +2853,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     ))
   }
 
-  dplyr::bind_rows(issues)
+  issues
 }
 
 .ms_abort_package_validation_issues <- function(issues) {
@@ -2903,8 +2878,10 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       )
     )
   }
+  rule_ids <- .ms_issue_rule_ids(issues)
+  cli_lines <- c(cli_lines, .ms_cli_bullets(.ms_rule_id_line(rule_ids), "i"))
 
-  cli::cli_abort(cli_lines)
+  cli::cli_abort(cli_lines, sdp_rule_ids = rule_ids)
 }
 
 # The one missing-value token, used by every canonical read and write.

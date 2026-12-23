@@ -165,12 +165,7 @@
 # default is then already offline, and the first branch has nothing left to say.
 .ms_metadata_schema_fields <- function(file_name) {
   table_name <- .ms_metadata_schema_tables()[[file_name]]
-  schema <- if (.ms_sdp_schema_options_are_default()) {
-    .ms_vendored_sdp_schema()
-  } else {
-    .ms_load_sdp_schema(quiet = TRUE)
-  }
-  schema$metadata_tables[[table_name]]$fields
+  .ms_sdp_contract_schema()$metadata_tables[[table_name]]$fields
 }
 
 # The fields the schema declares `constraints.required`. THE FIRST CONSUMER of
