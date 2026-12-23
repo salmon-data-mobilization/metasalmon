@@ -21,7 +21,10 @@ find_terms(
 \code{"entity"} (thing measured), \code{"constraint"} (qualifier),
 \code{"statistical_modifier"}, \code{"method"}, or \code{"unit"}. Results are ranked
 higher when they match preferred ontologies for the role, and when
-\code{sources} is \code{NULL} the role also chooses which sources are searched.}
+\code{sources} is \code{NULL} the role also chooses which sources are searched.
+A term that smn or gcdfo defines as a whole measured quantity, such as
+\code{gcdfo:SpawnerAbundance}, is found as a \code{"variable"} and not as a
+\code{"property"}, whose terms are characteristics such as \code{smn:Abundance}.}
 
 \item{sources}{Character vector of vocabulary sources to query, or \code{NULL}
 (the default) to query the sources \code{\link[=sources_for_role]{sources_for_role()}} names for \code{role};

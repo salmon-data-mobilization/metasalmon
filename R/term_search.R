@@ -196,6 +196,9 @@
 #'   `"statistical_modifier"`, `"method"`, or `"unit"`. Results are ranked
 #'   higher when they match preferred ontologies for the role, and when
 #'   `sources` is `NULL` the role also chooses which sources are searched.
+#'   A term that smn or gcdfo defines as a whole measured quantity, such as
+#'   `gcdfo:SpawnerAbundance`, is found as a `"variable"` and not as a
+#'   `"property"`, whose terms are characteristics such as `smn:Abundance`.
 #' @param sources Character vector of vocabulary sources to query, or `NULL`
 #'   (the default) to query the sources [sources_for_role()] names for `role`;
 #'   with no role, that is `c("smn", "gcdfo", "ols", "nvs")`. Options:
@@ -1820,6 +1823,27 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   )
 }
 
+# The IRIs in a parsed ontology that are whole measured quantities: IAO's
+# "measurement datum" and every class below it, however many steps down.
+#
+# A whole quantity is a column's term, and its property is the characteristic
+# measured, never the same IRI (Q9, knowledge/questions.md). The class tree says
+# which is which, and it outranks `iadoptProperty` here, because gcdfo 0.0.9
+# names whole quantities such as gcdfo:SpawnerAbundance with that predicate.
+# The walk needs the whole document: gcdfo's file carries the smn classes
+# between its own and the datum. Retires when: both ontologies give each of
+# these classes its I-ADOPT role themselves.
+.ms_measured_quantity_iris <- function(iris, superclasses) {
+  found <- "http://purl.obolibrary.org/obo/IAO_0000109"
+  repeat {
+    below <- iris[vapply(superclasses, function(x) any(x %in% found), logical(1))]
+    if (all(below %in% found)) {
+      return(found)
+    }
+    found <- union(found, below)
+  }
+}
+
 .parse_salmon_rdfxml <- function(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)") {
   ns <- .ms_rdfxml_ns()
   nodes <- xml2::xml_find_all(doc, "/*/*[@rdf:about][not(self::owl:Ontology)]", ns = ns)
@@ -1842,10 +1866,8 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     alt_labels <- .xml_text_values(node, "./skos:altLabel", ns)
     in_scheme <- .xml_resource_values(node, "./skos:inScheme", ns)
     rdf_types <- .xml_resource_values(node, "./rdf:type", ns)
-    parents <- unique(c(
-      .xml_resource_values(node, "./skos:broader", ns),
-      .xml_resource_values(node, "./rdfs:subClassOf", ns)
-    ))
+    superclasses <- .xml_resource_values(node, "./rdfs:subClassOf", ns)
+    parents <- unique(c(.xml_resource_values(node, "./skos:broader", ns), superclasses))
     iadopt_property <- .xml_resource_values(node, "./*[local-name()='iadoptProperty']", ns)
     iadopt_entity <- .xml_resource_values(node, "./*[local-name()='iadoptEntity']", ns)
     iadopt_constraint <- .xml_resource_values(node, "./*[local-name()='iadoptConstraint']", ns)
@@ -1875,6 +1897,7 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
       type_iris = paste(rdf_types, collapse = " | "),
       search_text = tolower(search_text),
       is_variable = length(c(iadopt_property, iadopt_entity, iadopt_constraint)) > 0,
+      superclass_targets = list(superclasses),
       iadopt_property_targets = list(iadopt_property),
       iadopt_entity_targets = list(iadopt_entity),
       iadopt_constraint_targets = list(iadopt_constraint),
@@ -1882,6 +1905,7 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     )
   })
 
+  measured_quantities <- .ms_measured_quantity_iris(rows$iri, rows$superclass_targets)
   rows <- dplyr::filter(rows, grepl(iri_pattern, .data$iri))
 
   property_targets <- unique(unlist(rows$iadopt_property_targets, use.names = FALSE))
@@ -1891,7 +1915,8 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 
   rows %>%
     dplyr::mutate(
-      is_property = .data$iri %in% property_targets,
+      is_variable = .data$is_variable | .data$iri %in% measured_quantities,
+      is_property = .data$iri %in% property_targets & !.data$iri %in% measured_quantities,
       is_entity = .data$iri %in% entity_targets,
       is_constraint = .data$iri %in% constraint_targets,
       is_method = .data$iri %in% method_targets | grepl("method|procedure|enumeration", tolower(.data$in_scheme)),
@@ -1994,16 +2019,27 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 
   role <- tolower(role)
   scheme_text <- tolower(paste(index$in_scheme, index$label, index$role_hints))
+  relation <- grepl(
+    "(object|datatype|annotation)property",
+    tolower(paste(index$resource_kind, index$type_iris))
+  )
   keep <- switch(role,
     unit = rep(FALSE, nrow(index)),
     variable = index$is_variable | (
       grepl("count|rate|abundance|estimate|escapement|spawner|recruit|run", index$search_text) &
         !grepl("context|scheme|method|procedure", scheme_text)
     ),
-    property = index$is_property | (
-      grepl("abundance|count|rate|length|weight|size|status|confidence|level|phase", index$search_text) &
+    # The word match stands in for a role the term does not have, so it never
+    # offers a term typed only as a variable as its own property (Q9).
+    # Relations are left out because `.ms_validate_semantic_role_type()` refuses
+    # one in every slot, and with the variables gone smn:catchYear would lead
+    # the list for "catch". Retires when: `.smn_role_flags()` stops reading the
+    # type `owl:ObjectProperty` as the word "property", and this word match goes.
+    property = !relation & (index$is_property | (
+      !index$is_variable &
+        grepl("abundance|count|rate|length|weight|size|status|confidence|level|phase", index$search_text) &
         !grepl("context|scheme|method|procedure", scheme_text)
-    ),
+    )),
     entity = index$is_entity | (
       tolower(index$resource_kind) %in% c("class", "namedindividual") &
         !grepl("theme|scheme|measurement|assessment|benchmark|reference point|procedure|method|property|characteristic|context",

@@ -1,6 +1,14 @@
 metasalmon (development version)
 --------------------------------
 
+* **A whole measured quantity is no longer offered as its own property** (hub item B-119). `find_terms(role = "property")` returned `gcdfo:SpawnerAbundance` first for "spawner abundance", as `role = "variable"` does, so a seeded draft could carry one IRI in both `term_iri` and `property_iri`. The term is the whole quantity and the property is only the characteristic measured (hub question Q9, ruled 2026-12-23), so that search now returns `smn:Abundance` first.
+  - A term that descends from IAO's "measurement datum" in smn or gcdfo is a variable and not a property. The property search loses 24 such gcdfo terms and 6 smn terms, for example `gcdfo:ObservedExploitationRate` and `smn:CatchAbundance`.
+  - The property search also leaves out ontology relations, such as `smn:catchYear` and `gcdfo:hasYearBasis`. The semantic review already refused one in every slot.
+  - The variable search loses nothing and gains `gcdfo:MarineSurvivalIndex`.
+  - `role_hints` for these gcdfo terms now reads `variable`. gcdfo 0.0.9 marks `gcdfo:SpawnerAbundance` as a property, so the review refused it as a column's term and accepted it as the property.
+
+  Neither smn nor gcdfo has a property for some measurements, such as an exploitation rate or a survival. A search for one now leads with a weak match rather than with the measurement's own term. No shipped dictionary changes.
+
 metasalmon 0.6.3
 ----------------
 
