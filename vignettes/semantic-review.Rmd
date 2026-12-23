@@ -311,7 +311,9 @@ writing your decisions.
 
 ## Spreadsheet fallback
 
-You can still edit `metadata/*.csv` in a spreadsheet, save them as CSV and run
+You can still edit `metadata/*.csv` in a spreadsheet, save them as CSV,
+[rewrite the package](post-review-package-publication.html#run-strict-final-validation)
+so that `datapackage.json` agrees with them, and run
 validation again. Preserve row keys and column names. This route requires you
 to keep the reasoning for your choices alongside the package; the R decision
 calls record shortlist rejections directly. Neither route makes a retrieved

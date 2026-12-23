@@ -192,9 +192,8 @@ test_that("the surgical patch produces the descriptor a full rebuild would", {
   # The assertion the execplan asked for, and the reason the three descriptor
   # builders were extracted rather than re-spelled: a patched descriptor and a
   # rebuilt one must be the same JSON. Anything less and the two producers
-  # drift, which nothing would detect -- the rule that would
-  # (`datapackage_consistent_with_csv_metadata`) is one of the dead rules in
-  # `sdp.rules.yaml`.
+  # drift. Validation compares the keys the rule
+  # `datapackage_consistent_with_csv_metadata` covers, not the whole document.
   pkg <- setter_fixture_package()
   suppressMessages(set_sdp_dataset(
     pkg,

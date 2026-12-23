@@ -10,9 +10,8 @@
 # change `metadata/column_dictionary.csv`, `metadata/codes.csv`,
 # `metadata/tables.csv`, `semantic_suggestions.csv` AND the field entries
 # `datapackage.json` duplicates. Replacing each atomically still leaves a window
-# where the CSV is new and the descriptor is old, and the rule that would catch
-# that drift (`datapackage_consistent_with_csv_metadata`) is one of the dead
-# rules in `sdp.rules.yaml` -- nothing would detect it. So every affected file
+# where the CSV is new and the descriptor is old, which strict validation refuses
+# (`datapackage_consistent_with_csv_metadata`). So every affected file
 # is rendered to bytes first and installed as one set by
 # `.ms_commit_package_write()`, which stages every replacement before moving any
 # current file and restores the originals on failure.
@@ -26,13 +25,11 @@
 # builds the whole descriptor, and the setters/write-back below, which change a
 # few cells and must leave the descriptor in the state a rebuild would have
 # produced. Two producers of one shape is the defect class `AGENTS.md` calls
-# "one value, one rendering": they look correct separately and disagree in
-# ways nothing checks, because the rule that would catch CSV/descriptor drift
-# (`datapackage_consistent_with_csv_metadata`) is one of the dead rules in
-# `sdp.rules.yaml`.
+# "one value, one rendering": they look correct separately and disagree.
 #
 # So the three builders below are the ONE spelling, and both producers call
-# them. `write_salmon_datapackage()` calls them on the frames it is about to
+# them, as does the check that compares a descriptor with its CSVs
+# (`.ms_check_descriptor_agreement()`, `R/sdp-rule-checks.R`). `write_salmon_datapackage()` calls them on the frames it is about to
 # write; the setters call them on the frames they just read and edited. That
 # makes "the patch produces the shape a rebuild would" true by construction
 # rather than by a test that has to imagine every field.

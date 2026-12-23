@@ -11,7 +11,7 @@ validate_salmon_datapackage(path, require_iris = FALSE)
 
 \item{require_iris}{Logical; if \code{TRUE}, require non-empty semantic IRIs for
 measurement fields (\code{term_iri}, \code{property_iri}, \code{entity_iri}, and
-\code{unit_iri}).}
+\code{unit_iri}), and refuse a package that is not ready to publish.}
 }
 \value{
 Invisibly returns a list with components:
@@ -30,6 +30,9 @@ the dictionary declares \code{required} has no missing values; that coded values
 appear in \code{codes.csv} when present; that the optional observation-structure,
 SSSOM mapping-set and measurement-decomposition artifacts validate when
 present; and then runs \code{\link[=validate_dictionary]{validate_dictionary()}} plus \code{\link[=validate_semantics]{validate_semantics()}}.
+It checks every rule the Salmon Data Package specification declares in
+\code{sdp.rules.yaml}, and an error from one names the rule's id, in its message
+or in its \code{sdp_rule_ids} field.
 Under \code{require_iris = TRUE} it additionally refuses \verb{REVIEW:} markers,
 unresolved \verb{MISSING ...:} placeholders, blank schema-required metadata
 fields and blank table \code{observation_unit_iri} values (a column a metadata
@@ -37,6 +40,29 @@ file does not have counts as blank in every row); in the default mode
 those are reported as warnings. This is the pre-flight check before sharing
 a package-first submission.
 }
+\section{Rules that read a published vocabulary}{
+
+A table's \code{method_iri}, and the \code{term_iri} of each code in a
+\code{sosa:usedProcedure} column, must reach a resource typed \code{sosa:Procedure} by
+zero or more \code{skos:broader} steps in the published \code{smn} or \code{gcdfo}
+vocabulary. Validation reads those vocabularies from w3id.org, once per
+session and only when a package names such a term. An IRI its vocabulary does
+not declare, and one that reaches no procedure, are errors. An IRI that could
+not be checked, because its vocabulary could not be read or is neither of the
+two, is a warning, and an error under \code{require_iris = TRUE}. A \code{protocol_iri}
+outside the two is a citation: it is reported as not checked and accepted. A
+\code{statistical_modifier_iri} outside the two is reported the same way.
+}
+
+\section{Editing the metadata CSVs by hand}{
+
+\code{datapackage.json} repeats part of the CSV metadata. When the two disagree,
+validation warns, and \code{require_iris = TRUE} refuses the package. The CSVs are
+canonical: read the package with \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} and write it
+back to the same path with \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}} and
+\code{overwrite = TRUE}.
+}
+
 \examples{
 \donttest{
 # `path` is explicit: without it `create_sdp()` writes `<dataset_id>-sdp/`

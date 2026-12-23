@@ -1,6 +1,20 @@
 metasalmon (development version)
 --------------------------------
 
+* **`validate_salmon_datapackage()` checks every rule the specification declares** (hub item B-48). It now runs one check for each rule id in the bundled `sdp.rules.yaml`. Three of the 14 rules had no check, and four were checked in part. An error from a rule names its id, in the message and in the condition's `sdp_rule_ids` field. A package that passed before can now be refused:
+  - A dictionary with a `categorical` column needs a `metadata/codes.csv`.
+  - A `codes.csv` row needs a `code_value`, or a `vocabulary_iri`.
+  - A `tables.csv` `file_name` must stay inside the package. An absolute path, a `..` segment, a URL or a link that leads outside is refused.
+  - `datapackage.json` must agree with the metadata CSVs. A difference is a warning, and an error under `require_iris = TRUE`. After you edit the CSVs by hand, read the package with `read_salmon_datapackage()` and write it back with `write_salmon_datapackage(overwrite = TRUE)`. `apply_sdp_semantics()` and the `set_sdp_*()` functions already keep the two in step.
+  - A table's `method_iri`, and each `term_iri` in a `sosa:usedProcedure` code column, must reach a resource typed `sosa:Procedure` by zero or more `skos:broader` steps in the published `smn` or `gcdfo`. A path through an OWL class does not count, and neither does a Hyatt estimate type. The three failures have their own messages: the term is absent from its vocabulary, it reaches no procedure, or it was not checked. The first two are errors. The third is a warning, and an error under `require_iris = TRUE`.
+  - A `statistical_modifier_iri` in `smn` or `gcdfo` must reach an `iop:StatisticalModifier` the same way. One from another vocabulary is reported as not checked and accepted.
+
+  Validating a package that names a method now reads those vocabularies from w3id.org, once per session. `write_eml_from_sdp()` and `publish_sdp_to_knb()` run strict validation, so they need that connection too, and they refuse a method outside `smn` and `gcdfo`. A `protocol_iri` outside the two is still accepted, with a warning that it was not checked.
+
+  metasalmonpy makes the same change under B-463.
+
+* `create_sdp()` no longer writes a `codes.csv` row for blank text (hub item B-48). `read.csv()` returns an empty text cell as `""`, which became a code with no value. A text column with only blank cells is now an `attribute`, not `categorical`.
+
 metasalmon 0.6.3
 ----------------
 

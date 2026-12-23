@@ -910,8 +910,7 @@ print.ms_metadata_review <- function(x, ...) {
 # a metadata CSV AND the descriptor keys that duplicate it, so both are
 # rendered to bytes first and installed as ONE transactional set -- per-file
 # atomicity would still leave a window where the CSV is new and the descriptor
-# is old, and `datapackage_consistent_with_csv_metadata` is one of the dead
-# rules in `sdp.rules.yaml`, so nothing would ever detect it.
+# is old, a package strict validation refuses.
 .ms_set_sdp_metadata <- function(path, file_name, keys, values, quiet = FALSE,
                                  call = parent.frame()) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !dir.exists(path)) {

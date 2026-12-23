@@ -143,17 +143,18 @@ before semantic review:
   unannotated. Its `entity_iri` is `smn:Population`, **not** the
   `gcdfo:ConservationUnit` the 30-row demo uses: this slice keys on `POP_ID`,
   which is a finer grain than a CU.
-- **It clears metasalmon's strict gate, not the specification's.** Build a
-  package from the 173-row CSV, put this dictionary in `metadata/`, fill the
+- **It clears the strict gate once the package is rewritten.** Build a
+  package from the 173-row CSV, put this dictionary in `metadata/`, and fill the
   `MISSING METADATA:` placeholders `create_sdp()` writes into `dataset.csv` and
-  `tables.csv`, and `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`
-  passes. Its six coded columns are `categorical`, matching the `codes.csv` rows
-  `create_sdp()` writes for them. The specification's
-  `scripts/validate_package.py` still fails that package, because copying a
-  dictionary into `metadata/` by hand leaves `datapackage.json` describing the
-  dictionary `create_sdp()` wrote, and metasalmon's validator does not compare
-  the two. The gold standard, whose build writes every field through the
-  package's own functions, is the one that passes both.
+  `tables.csv`. Its six coded columns are `categorical`, matching the `codes.csv`
+  rows `create_sdp()` writes for them. Copying a dictionary into `metadata/` by
+  hand leaves `datapackage.json` describing the dictionary `create_sdp()` wrote,
+  which both the specification's `scripts/validate_package.py` and
+  `validate_salmon_datapackage(pkg_path, require_iris = TRUE)` refuse. Read the
+  package with `read_salmon_datapackage()` and write it back
+  with `write_salmon_datapackage(overwrite = TRUE)`, and it passes. The gold
+  standard, whose build writes every field through the package's own functions,
+  needs no rewrite.
 - **No method or protocol binding ships with it, or with the gold standard.**
   `ESTIMATE_METHOD` varies from row to row in the data, but nothing here carries
   a `protocol_iri` and nothing declares the column as `sosa:usedProcedure`.

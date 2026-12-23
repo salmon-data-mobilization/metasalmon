@@ -13,8 +13,9 @@
 # the generator's own output on both bundled examples, so a regression in
 # either the role heuristic or the seeder fails here rather than in a sibling
 # repository's validator. metasalmon's own `validate_salmon_datapackage()` does
-# not report this class yet (backlog #48/#49, stream S1); when it does, the
-# helper below can go and the create_sdp() tests can assert on the validator.
+# not report this class: it runs the rules `sdp.rules.yaml` declares, and none
+# of them states this one. When it does, the helper below can go and the
+# create_sdp() tests can assert on the validator.
 
 codes_rows_off_categorical <- function(pkg_path) {
   read_meta <- function(name) {

@@ -1995,6 +1995,9 @@ read_salmon_datapackage <- function(path) {
 #' appear in `codes.csv` when present; that the optional observation-structure,
 #' SSSOM mapping-set and measurement-decomposition artifacts validate when
 #' present; and then runs [validate_dictionary()] plus [validate_semantics()].
+#' It checks every rule the Salmon Data Package specification declares in
+#' `sdp.rules.yaml`, and an error from one names the rule's id, in its message
+#' or in its `sdp_rule_ids` field.
 #' Under `require_iris = TRUE` it additionally refuses `REVIEW:` markers,
 #' unresolved `MISSING ...:` placeholders, blank schema-required metadata
 #' fields and blank table `observation_unit_iri` values (a column a metadata
@@ -2002,10 +2005,29 @@ read_salmon_datapackage <- function(path) {
 #' those are reported as warnings. This is the pre-flight check before sharing
 #' a package-first submission.
 #'
+#' @section Rules that read a published vocabulary:
+#' A table's `method_iri`, and the `term_iri` of each code in a
+#' `sosa:usedProcedure` column, must reach a resource typed `sosa:Procedure` by
+#' zero or more `skos:broader` steps in the published `smn` or `gcdfo`
+#' vocabulary. Validation reads those vocabularies from w3id.org, once per
+#' session and only when a package names such a term. An IRI its vocabulary does
+#' not declare, and one that reaches no procedure, are errors. An IRI that could
+#' not be checked, because its vocabulary could not be read or is neither of the
+#' two, is a warning, and an error under `require_iris = TRUE`. A `protocol_iri`
+#' outside the two is a citation: it is reported as not checked and accepted. A
+#' `statistical_modifier_iri` outside the two is reported the same way.
+#'
+#' @section Editing the metadata CSVs by hand:
+#' `datapackage.json` repeats part of the CSV metadata. When the two disagree,
+#' validation warns, and `require_iris = TRUE` refuses the package. The CSVs are
+#' canonical: read the package with [read_salmon_datapackage()] and write it
+#' back to the same path with [write_salmon_datapackage()] and
+#' `overwrite = TRUE`.
+#'
 #' @param path Character; directory containing the Salmon Data Package.
 #' @param require_iris Logical; if `TRUE`, require non-empty semantic IRIs for
 #'   measurement fields (`term_iri`, `property_iri`, `entity_iri`, and
-#'   `unit_iri`).
+#'   `unit_iri`), and refuse a package that is not ready to publish.
 #'
 #' @return Invisibly returns a list with components:
 #'   - `package`: loaded package list from [read_salmon_datapackage()].
@@ -4079,7 +4101,11 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     "",
     "Editing metadata/*.csv in a spreadsheet still works and is still supported. It is the fallback,",
     "not the recommended path: a spreadsheet edit leaves no record of why a term was chosen.",
-    "If you do use one, save the files back as CSV before re-validating in R.",
+    "If you do use one, save the files back as CSV, then rewrite the package before validating it,",
+    "so that datapackage.json agrees with them:",
+    "  pkg <- read_salmon_datapackage(pkg_path)",
+    "  write_salmon_datapackage(pkg$resources, pkg$dataset, pkg$tables, pkg$dictionary,",
+    "                           codes = pkg$codes, path = pkg_path, overwrite = TRUE)",
     "Guide: https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html"
   )
   # Rendered to bytes before anything on disk is touched, then installed by
