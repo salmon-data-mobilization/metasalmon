@@ -810,6 +810,13 @@ Correctness-neutral today; drift risks. Cross-referenced to plan refactors R1–
   semantic path (#3). The i-adopt roadmap wants decomposition to be one mode in a
   shared curation engine; converging the request builders is the request-side half of
   that (R4 only unifies the response-validation seam).
+- **The code is gone (B-329, 2026-11-24).** *(Moved here on 2026-12-07 from
+  hub item B-31's `retires_when`, which it took over the 120-word cap that
+  pull request 289 put on that field.)* Metasalmon pull request 287 deletes `R/chat-decomposition.R`,
+  `chat_decomposition()` and the shared request builder `.ms_llm_chat_request()`
+  along with the rest of the semantic path's provider code. Neither engine is
+  left to converge, so B-31 retires by its last clause ("B-329 deletes the
+  decomposition path") when that pull request merges.
 
 ---
 

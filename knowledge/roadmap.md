@@ -723,6 +723,16 @@ land in the same stream because a hub claim covers one branch in one
 repository; this is an owed port, with no deliberate difference to register.
 **This one is closed:** `B-444` **landed 2026-12-12 as metasalmonpy #126**, `c62a3f8399beb0576fdd206aac3a226f675aef4b`.
 
+**The removal of the in-package model call owes a mirror port:** the
+provider configuration and presets, every read of a provider key, the request
+and retry code, the injected request function, the `llm_*` and `chat_*`
+arguments and `chat_decomposition()`, with the deprecation that warned about
+them. The R/Python pair is **B-329** and **B-330**, specified in the
+corresponding port passage of [`parity-deviations.md`](parity-deviations.md).
+The Python half is deferred to B-330, which the S16 card sequences in the
+same removal train; this is an owed port, with no deliberate difference to
+register. Register rows 44 and 63 are retired on the R side only.
+
 **The REVIEW-marker ruling is mirrored:** R **B-177** landed in metasalmon
 #225, and **B-230** **landed 2026-10-05 as metasalmonpy #103**, `6e26d614`.
 Strict/default marker findings, the EDH gate and the schema-declared metadata
@@ -962,7 +972,9 @@ fixes owe metasalmonpy nothing, which was measured: its `find_terms()` has no
 parallel worker to fail, and its ICES helpers already behaved as R now does.
 **Why not in the same stream:** a hub claim covers one branch in one
 repository. Its metasalmonpy queue item is `B-302`, **landed 2026-10-10 as
-metasalmonpy #80** (`27e37de`).
+metasalmonpy #80** (`27e37de`). *(2026-11-24: B-329 removed the `llm_top_n`
+widening from R with the rest of the in-package model call, so the shortlist
+half of this port no longer describes R; metasalmonpy's copy goes with B-330.)*
 
 **The development version after 0.5.0 changes what the mirror owes on row 51
 (2026-09-25): one shared ownership sentinel, `.sdp-package` holding
