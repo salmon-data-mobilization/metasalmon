@@ -4,9 +4,11 @@
 #
 # Both ontologies already say which is which, and these tests hold the package
 # to it: a whole quantity descends from IAO's "measurement datum", and a
-# characteristic does not. The gcdfo excerpt keeps the published 0.0.9 file's
-# own statements, including the one that contradicts the ruling: two status
-# metrics name gcdfo:SpawnerAbundance as their `iadoptProperty`.
+# characteristic does not. The gcdfo excerpt keeps the statements of the file
+# published on 2026-12-23, after gcdfo pull request 95. Four status metrics there
+# use a whole quantity as their `iadoptProperty`, and Brett ruled the same day
+# that they keep it, so those four classes are properties too. A fifth still
+# names gcdfo:SpawnerAbundance, which Q9 rules out (B-460).
 
 gcdfo_excerpt <- function() {
   datum <- "http://purl.obolibrary.org/obo/IAO_0000109"
@@ -38,6 +40,12 @@ gcdfo_excerpt <- function() {
               "The abundance (count) of adult salmon that reach spawning grounds."),
     owl_class(paste0(g, "SpawnerAbundanceTrend"), "Spawner abundance trend", paste0(s, "ObservedRateOrAbundance"),
               "A trend metric computed from spawner abundance values over time."),
+    owl_class(paste0(g, "SpawnerAbundanceChange"), "Spawner abundance change", paste0(s, "ObservedRateOrAbundance"),
+              "A change metric computed from spawner abundance values over time."),
+    owl_class(paste0(g, "SpawnerAbundancePercentile"), "Spawner abundance percentile",
+              paste0(s, "ObservedRateOrAbundance"), "The percentile rank of a spawner abundance value."),
+    owl_class(paste0(g, "RelativeSpawnerAbundance"), "Relative spawner abundance",
+              paste0(s, "ObservedRateOrAbundance"), "Spawner abundance relative to a defined reference."),
     owl_class(paste0(g, "RelativeSpawnerAbundanceTrend"), "Relative spawner abundance trend",
               paste0(g, "SpawnerAbundanceTrend"), "A trend computed from relative spawner abundance."),
     owl_class(paste0(g, "ObservedExploitationRate"), "Observed exploitation rate",
@@ -49,8 +57,13 @@ gcdfo_excerpt <- function() {
               "The biological status of a unit."),
     "<owl:ObjectProperty rdf:about=\"", g, "hasTargetOrLimitExploitationRate\">",
     "<rdfs:label>has target or limit exploitation rate</rdfs:label></owl:ObjectProperty>",
-    metric("GenerationalAverageAbundance", "Generational average abundance", paste0(g, "SpawnerAbundance")),
+    metric("GenerationalAverageAbundance", "Generational average abundance", paste0(s, "Abundance")),
+    metric("ProbabilityDeclineBelowLowerBenchmarkMetric", "Probability of decline below lower benchmark metric",
+           paste0(g, "SpawnerAbundance")),
     metric("LongTermTrendMetric", "Long-term trend metric", paste0(g, "SpawnerAbundanceTrend")),
+    metric("PercentChangeMetric", "Percent change metric", paste0(g, "SpawnerAbundanceChange")),
+    metric("AbundancePercentileMetric", "Abundance percentile metric", paste0(g, "SpawnerAbundancePercentile")),
+    metric("BenchmarkRatioMetric", "Benchmark ratio metric", paste0(g, "RelativeSpawnerAbundance")),
     metric("AbsoluteAbundanceMetricStatus", "Absolute abundance metric status", paste0(g, "WSPBiologicalStatusZone")),
     "</rdf:RDF>"
   ))
@@ -85,6 +98,14 @@ smn_index <- function() {
   .parse_smn_ttl_modules(stats::setNames(path, "https://w3id.org/smn/modules/03-assessment-benchmarks"))
 }
 
+# The four classes the status metrics keep as their properties.
+status_metric_properties <- c(
+  "spawner abundance trend" = "gcdfo:SpawnerAbundanceTrend",
+  "spawner abundance change" = "gcdfo:SpawnerAbundanceChange",
+  "spawner abundance percentile" = "gcdfo:SpawnerAbundancePercentile",
+  "relative spawner abundance" = "gcdfo:RelativeSpawnerAbundance"
+)
+
 search_iris <- function(query, role, sources) {
   local_mocked_bindings(
     .gcdfo_term_index = function(refresh = FALSE) gcdfo_index(),
@@ -98,14 +119,40 @@ test_that("a whole measured quantity in gcdfo is found as the variable and never
   variable <- search_iris("spawner abundance", "variable", "gcdfo")
   property <- search_iris("spawner abundance", "property", "gcdfo")
 
-  whole_quantities <- paste0("gcdfo:", c(
-    "SpawnerAbundance", "SpawnerAbundanceTrend", "RelativeSpawnerAbundanceTrend"
-  ))
+  whole_quantities <- c("gcdfo:SpawnerAbundance", "gcdfo:RelativeSpawnerAbundanceTrend")
   expect_equal(variable[[1]], "gcdfo:SpawnerAbundance")
-  expect_true(all(whole_quantities %in% variable))
-  # Every one of them, however many steps below the datum it sits, and whether
-  # or not a status metric names it as an `iadoptProperty`.
+  expect_true(all(c(whole_quantities, status_metric_properties) %in% variable))
+  # However many steps below the datum it sits, and for gcdfo:SpawnerAbundance
+  # although a status metric names it as an `iadoptProperty`.
   expect_equal(intersect(property, whole_quantities), character())
+})
+
+test_that("the four classes the status metrics keep as properties can be a property", {
+  index <- gcdfo_index()
+  for (query in names(status_metric_properties)) {
+    iri <- status_metric_properties[[query]]
+    expect_true(iri %in% search_iris(query, "property", "gcdfo"), info = query)
+
+    row <- index[index$iri == sub("^gcdfo:", "https://w3id.org/gcdfo/salmon#", iri), ]
+    expect_equal(row$role_hints, "variable|property", info = query)
+    for (role in c("variable", "property")) {
+      expect_equal(nrow(.ms_validate_semantic_role_type(role, row)), 0L, info = paste(query, role))
+    }
+  }
+})
+
+test_that("those four do not take the property slot of a measurement column", {
+  # Their labels hold the whole phrase "spawner abundance", so on their label
+  # match they would outrank smn:Abundance for a spawner count, and each would
+  # lead both slots for its own name. Q9: one IRI never fills both.
+  both <- c("smn", "gcdfo")
+  expect_equal(search_iris("spawner abundance", "property", both)[[1]], "smn:Abundance")
+  for (query in names(status_metric_properties)) {
+    property <- search_iris(query, "property", both)
+    expect_equal(property[[1]], "smn:Abundance", info = query)
+    expect_true(status_metric_properties[[query]] %in% property, info = query)
+    expect_equal(search_iris(query, "variable", both)[[1]], status_metric_properties[[query]], info = query)
+  }
 })
 
 test_that("gcdfo's role hints name a whole measured quantity a variable", {
