@@ -6,7 +6,7 @@ claimable: true
 repo: metasalmon
 venue: either
 severity: P2
-blocked_by: [Q-09]
+blocked_by: []
 legacy: '#119'
 evidence: knowledge/backlog.md
 retires_when: 'The two roles return materially different candidate sets for a measurement query against gcdfo, or the overlap is ruled correct and this item closes as expected behaviour with that ruling recorded.'

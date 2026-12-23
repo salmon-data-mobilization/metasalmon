@@ -67,15 +67,6 @@ questions changing; 5 has a merge-order coupling only. The count above is left
 as written because it records what was asked on 2026-08-24; the live count is
 queue item `Q-06`, and the split is `Q-48`.
 
-### Q9 — For a spawner count, is `property_iri` `smn:Abundance` or `gcdfo:SpawnerAbundance`?
-**Unblocks:** the gold standard's single annotated column, which currently
-teaches two contradictory answers (shipped dictionary vs seeder output).
-**Recommendation:** `smn:Abundance` as property, `gcdfo:SpawnerAbundance` as
-term/variable — the decomposition the example README already argues for. If so,
-the R seeder is wrong (it writes the same IRI into both slots) and gets fixed
-with a test. Record as an ecosystem I-ADOPT ruling, not a metasalmon fix.
-**Owner:** [S12](sequences/s12-fraser-coho-gold-standard.md).
-
 ### Q13 — The stuck production KNB deposit: send the support request?
 **Unblocks:** the ecosystem's only open publication incident, and the Fraser
 recipe's migration off metasalmon 0.1.8 (migrating first risks two live heads
@@ -476,6 +467,19 @@ answered entry: it records that the frame moved *before* the ruling, which is
 exactly the thing a reader of the ruling alone cannot see.
 
 ## Answered
+
+### Q9 — For a spawner count, is `property_iri` `smn:Abundance` or `gcdfo:SpawnerAbundance`? — ANSWERED 2026-12-23 (Brett)
+
+**Ruling:** `smn:Abundance` is the property and `gcdfo:SpawnerAbundance` is the term. Brett said "yes to all five" in chat, and one of the five questions was: "do the DFO status metrics use `smn:Abundance` as the property and `gcdfo:SpawnerAbundance` as the term?" This is the recommendation the entry carried. It is a ruling for the ecosystem, not a metasalmon fix.
+
+**What it decides.** A measurement column's `term_iri` holds the whole variable, "spawner abundance", and its `property_iri` holds only the thing measured, "abundance". One IRI never fills both slots.
+
+**What already agrees.** Both shipped dictionaries carry the two IRIs this way, so no shipped value changes.
+
+**What still has to change:**
+
+- `B-119`: the search returns the same gcdfo list for both roles, so a seeded draft can carry one IRI in both slots. Q-09 no longer blocks it. The "Interim" comment on `spawner_property_iri` in `data-raw/fraser_coho_gold_standard.R` goes in the same change.
+- `B-460`: `gcdfo:GenerationalAverageAbundance` and `gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric` name `gcdfo:SpawnerAbundance` as their property. Four more status metrics use a gcdfo class for a trend, a change, a ratio or a percentile. The ruling does not name those four, so their property is proposed in that pull request.
 
 ### Q12 — When R turns a `Date` into text, which renderer wins? — ANSWERED 2026-08-24 (Brett)
 

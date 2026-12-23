@@ -9224,3 +9224,18 @@ Brett authorized the check, the fix, the merges and the release in chat on 2026-
 - The same row with `predicate_modifier` `Not` is accepted, although B-450 refuses `Not` on the CURIE form.
 
 The profile accepts full IRIs as `subject_id` and `object_id`, so a producer could write the gap either way. This is older than B-450 and is not about `predicate_modifier`, so it is filed rather than absorbed.
+
+### B-460 — the gcdfo and smn border, in one gcdfo pull request
+
+**Measured 2026-12-23** on gcdfo pull request 93 (`c9fdc7b`) loaded together with smn pull request 37 (`440b175c`), with rdflib. Neither file shows these faults alone.
+
+- gcdfo makes 7 logical statements about terms smn owns that smn does not make, 6 once smn pull request 47 merges, and gives 11 smn terms a second, different definition.
+- One of the 7 puts `smn:IndicatorRiver` under `smn:ReportingOrManagementStratum`, an information record, while smn makes it a geographic feature. So a river is also a record. Brett approved the repair in chat on 2026-12-23.
+- `gcdfo:ObservedExploitationRate` and `smn:TotalExploitationRate` are both an observed value and a target or limit. smn pull request 47 repairs the cause in smn. The check for it belongs in gcdfo's CI, where both files can be loaded.
+- `gcdfo:RelativeSpawnerAbundanceChange`, `gcdfo:RelativeSpawnerAbundanceTrend` and `gcdfo:RelativeSpawnerAbundancePercentile` are each a subclass of the non-relative class. gcdfo pull request 91 repairs that pattern for the count only, so propose the same for these three.
+
+They go in one pull request because each needs smn 0.0.4 as the pin, and each regenerates the same published files.
+
+### B-461 and B-462 — an invented smn or gcdfo term passes strict validation
+
+**Measured 2026-12-23.** `https://w3id.org/smn/ThisTermDoesNotExist` and `https://w3id.org/gcdfo/salmon#ThisTermDoesNotExist` both answer HTTP 200, because each site serves the whole ontology for any name. `verify_sdp_semantic_iris()` in metasalmon, and its metasalmonpy counterpart, accept any status from 200 to 299 (`R/semantic-iri-verification.R`, `semantic_iri_verification.py`), so the check cannot tell a real term from an invented one. metasalmon's own `README.md` shows `https://w3id.org/smn/SpawnerAbundance`, which does not exist.

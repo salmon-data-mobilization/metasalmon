@@ -1,0 +1,14 @@
+id: B-460
+kind: defect
+title: 'gcdfo repeats and extends smn''s own terms, so one gcdfo pull request must clean the border after smn 0.0.4'
+state: icebox
+claimable: false
+repo: dfo-salmon-ontology
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+# Waits on Brett: gcdfo pull request 93 merged, then smn 0.0.4 released.
+retires_when: 'IN GCDFO, with SMN_PIN at smn 0.0.4 and the published docs regenerated: gcdfo makes no logical statement about an smn term and gives none a second definition; smn:IndicatorRiver has no information-record ancestor; the mapping set has no duplicated row; the two spawner-abundance status metrics use smn:Abundance as their property (Q9); and make ci loads gcdfo and smn together and fails when a class is both an observed value and a target, shown failing on a known-bad file. The measurements are in knowledge/backlog.md.'
