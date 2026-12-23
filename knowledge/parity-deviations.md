@@ -138,6 +138,20 @@ is an owed port, not a register row; row 11 records the byte-identity window.
 **This one is closed.** `B-351` landed as metasalmonpy pull request **#109**,
 merged 2026-10-10 as `52611c7`.
 
+**B-452 empty SSSOM columns owe metasalmonpy their half, B-453 (2026-12-23).**
+metasalmon's `write_sdp_sssom()` now leaves out an optional mapping column that
+no row fills, as the Mappings block section of the SSSOM/TSV specification says
+a writer SHOULD. metasalmonpy keeps the column until **B-453**, so in that
+window the two packages write different bytes, and different manifest `sha256`
+values, for a set that carries such a column, and identical bytes for every
+other set. That is the one exception to row 11's byte-identity claim until
+then. Measured 2026-12-23 against metasalmonpy `5f11c6d`: no fixture under its
+`tests/data/sssom/` holds such a column, this writer reproduces every
+mapping-set fixture there byte for byte, and each package validates what the
+other writes. The Python half is its own pull request because a queue item
+covers one repository. **No new numbered row**: this is an owed port, not a
+chosen difference.
+
 **B-130 transport fixes verified in paired drafts (2026-10-01).** The paired
 [metasalmon PR244](https://github.com/salmon-data-mobilization/metasalmon/pull/244)
 and [metasalmonpy PR85](https://github.com/salmon-data-mobilization/metasalmonpy/pull/85)

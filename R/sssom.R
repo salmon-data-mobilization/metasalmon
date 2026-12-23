@@ -1340,6 +1340,16 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
     cells[[column]] <- .ms_sssom_canonical_double(cells[[column]])
   }
   cells <- lapply(cells, function(column) ifelse(is.na(column), "", column))
+  # "If none of the mappings in a set has a value for a given slot, that slot
+  # SHOULD be skipped" (the specification's Mappings block section, hub B-452),
+  # so an empty column cannot change the bytes. Read off `cells`, the text the
+  # rows are written from, never off the raw cells: a value is empty exactly
+  # when it is written as nothing. A set with no rows therefore keeps the
+  # required columns alone. The sort does not depend on this, because a column
+  # that is empty in every row cannot order two rows.
+  filled <- vapply(cells, function(column) any(nzchar(column)), logical(1))
+  cells <- cells[names(cells) %in% .ms_sssom_required_columns | filled]
+  columns <- names(cells)
   if (nrow(mappings) > 0L) {
     ordering <- do.call(
       order,
@@ -1437,8 +1447,11 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #' versions, licenses, and writer provenance in
 #' `metadata/semantic/mapping-sets.json`. Bytes and manifest ordering are
 #' deterministic, and each mapping set is written in the canonical SSSOM/TSV
-#' format, except that slots are not condensed. This function does not turn semantic suggestions or variable
-#' decompositions into mappings; `mapping_sets = NULL` is therefore a no-op.
+#' format, except that slots are not condensed. An optional mapping column that
+#' no row fills is left out, so the same mappings have the same bytes and hash
+#' whether or not the input carried the column. This function does not turn
+#' semantic suggestions or variable decompositions into mappings;
+#' `mapping_sets = NULL` is therefore a no-op.
 #'
 #' @param path Existing Salmon Data Package directory.
 #' @param mapping_sets `NULL`, one or more paths to reviewed `.sssom.tsv`

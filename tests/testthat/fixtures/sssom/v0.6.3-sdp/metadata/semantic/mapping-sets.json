@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0",
+  "sssom_version": "1.1",
+  "mapping_sets": [
+    {
+      "path": "metadata/semantic/empty-columns.sssom.tsv",
+      "sha256": "feb2fc70666c4bf4a5147c4bb6678616dd31c5555f7d1e601047abe2dad1eabe",
+      "row_count": 2,
+      "mapping_set_id": "https://example.org/mappings/empty-columns",
+      "mapping_set_version": "v1",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "subject_source": "https://example.org/subject/",
+      "subject_source_version": "v1",
+      "object_source": "https://example.org/object/",
+      "object_source_version": "v1"
+    }
+  ],
+  "provenance": {
+    "generated_by": "metasalmon::write_sdp_sssom",
+    "metasalmon_version": "0.6.3",
+    "specification": "https://mapping-commons.github.io/sssom/1.1/"
+  }
+}
