@@ -10,6 +10,11 @@ metasalmon (development version)
 
   **Check the drafted property of a catch, an escapement, recruits, a long-term trend, a rate or a survival.** `find_terms(role = "property")` now leads with an unrelated term, `smn:Life-HistoryCharacteristic`, for "catch", "escapement", "recruits", "long-term trend", "exploitation rate", "mortality rate" and "survival", and `create_sdp()` can draft it behind `REVIEW:`. For a catch, an escapement or recruits the right property is `smn:Abundance`, and for a long-term trend it is `gcdfo:SpawnerAbundanceTrend`. Each is lower in the same list. For an exploitation rate, a mortality rate or a survival, neither smn nor gcdfo has a property yet. With the default sources, "spawner count" itself leads with unrelated counts from ZOOMA, but a drafted spawner count still gets `smn:Abundance`, because the draft searches for "spawner abundance". No shipped dictionary changes.
 
+* **`write_sdp_sssom()` leaves out an optional mapping column that no row fills** (hub item B-452). The SSSOM/TSV specification says "There SHOULD be no empty columns", but the writer kept one, so the same mappings had different bytes and a different manifest hash when the input carried, say, an empty `predicate_modifier` or `comment` column. The four required columns are always written.
+  - **Which bytes change.** Only a mapping set whose input has an optional column in which every cell is empty or missing. A set with no mappings keeps only the required columns, so its bytes change if it had any other. For those sets the `.sssom.tsv` file and its `sha256` in `mapping-sets.json` differ from what 0.6.3 and earlier wrote. Every other set is written byte for byte as before.
+  - **Existing packages.** Nothing rewrites a package on disk. `validate_sdp_sssom()` still accepts one that carries an empty column, and `read_sssom_mapping_set()` still reads the column from it. Writing that set again gives the new bytes and hash, and the column is gone when the new file is read.
+  - metasalmonpy keeps the empty column until B-453 lands, so for these sets the two packages do not write the same bytes yet. Each still validates what the other writes.
+
 metasalmon 0.6.3
 ----------------
 
