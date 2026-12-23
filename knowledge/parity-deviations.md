@@ -151,6 +151,8 @@ mapping-set fixture there byte for byte, and each package validates what the
 other writes. The Python half is its own pull request because a queue item
 covers one repository. **No new numbered row**: this is an owed port, not a
 chosen difference.
+**This one is closed.** `B-453` landed as metasalmonpy pull request **#132**,
+merged 2026-12-23 as `7dac24f`.
 
 **B-130 transport fixes verified in paired drafts (2026-10-01).** The paired
 [metasalmon PR244](https://github.com/salmon-data-mobilization/metasalmon/pull/244)

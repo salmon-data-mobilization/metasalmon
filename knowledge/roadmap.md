@@ -693,7 +693,8 @@ either half. Specified in the port passage of
 **Empty SSSOM columns also owe a mirror port:** `write_sdp_sssom()` leaves out
 an optional mapping column that no row fills, which changes the bytes and the
 manifest sha256 of a set that carries one. The R/Python pair is **B-452** and
-**B-453**, specified in the corresponding port passage of
+**B-453**, which **landed 2026-12-23 as metasalmonpy #132** (`7dac24f`),
+specified in the corresponding port passage of
 [`parity-deviations.md`](parity-deviations.md). The Python half is its own pull
 request because a queue item covers one repository; this is an owed port, with
 no deliberate difference to register.
