@@ -27,7 +27,8 @@ A term that smn or gcdfo defines as a whole measured quantity, such as
 \code{"property"}, whose terms are characteristics such as \code{smn:Abundance}. The
 exceptions are the four that gcdfo uses as the property of a status metric,
 such as \code{gcdfo:SpawnerAbundanceTrend}: a property search finds those too,
-ranked lower.}
+ranked lower when the query names a count, a number, an abundance or
+spawners.}
 
 \item{sources}{Character vector of vocabulary sources to query, or \code{NULL}
 (the default) to query the sources \code{\link[=sources_for_role]{sources_for_role()}} names for \code{role};

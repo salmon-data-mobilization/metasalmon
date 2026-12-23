@@ -201,7 +201,8 @@
 #'   `"property"`, whose terms are characteristics such as `smn:Abundance`. The
 #'   exceptions are the four that gcdfo uses as the property of a status metric,
 #'   such as `gcdfo:SpawnerAbundanceTrend`: a property search finds those too,
-#'   ranked lower.
+#'   ranked lower when the query names a count, a number, an abundance or
+#'   spawners.
 #' @param sources Character vector of vocabulary sources to query, or `NULL`
 #'   (the default) to query the sources [sources_for_role()] names for `role`;
 #'   with no role, that is `c("smn", "gcdfo", "ols", "nvs")`. Options:
@@ -1845,11 +1846,14 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   }
 }
 
-# Terms that are never a property, although an ontology names them with
-# `iadoptProperty`. The class tree cannot decide this: gcdfo:SpawnerAbundance
-# has the same parent as the trend, change, percentile and ratio classes, and
-# Brett ruled those four are the properties of their status metrics but
+# Terms whose `iadoptProperty` typing the parser ignores, because each is never a
+# property. The class tree cannot decide this: gcdfo:SpawnerAbundance has the
+# same parent as the trend, change, percentile and ratio classes, and Brett
+# ruled those four are the properties of their status metrics but
 # gcdfo:SpawnerAbundance is only ever a term (Q9 and its note on the metrics).
+# This removes a role and gives none. The class tree gives the variable role,
+# and that role is what keeps the property search's word match from offering the
+# term, so both are needed.
 # Retires when: no gcdfo file the package reads, pinned releases included, names
 # it with `iadoptProperty` (B-460 changes the last metric that does).
 .ms_never_a_property <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
@@ -2157,14 +2161,18 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   }
 
   # A gcdfo term can be a whole quantity and the property of a status metric,
-  # such as gcdfo:SpawnerAbundanceTrend. A match with a column's words then says
-  # that it is the column's term, so as a property it ranks lower. Without this,
-  # gcdfo:RelativeSpawnerAbundance outranks smn:Abundance for a spawner count,
-  # and each such term leads both slots for its own name (Q9). 9 is enough to
-  # put a term searched by its exact name (20) second to smn:Abundance (at least
-  # 11.85), where a short shortlist still shows it. Retires when: no gcdfo term
-  # is both a whole quantity and a property.
-  if (identical(tolower(role %||% ""), "property")) {
+  # such as gcdfo:SpawnerAbundanceTrend. When the query asks for a count of fish,
+  # a match with its words says that the term is the column's term, so as a
+  # property it ranks lower. Without this, gcdfo:RelativeSpawnerAbundance
+  # outranks smn:Abundance for a spawner count, and each such term leads both
+  # slots for its own name (Q9). A query without such a word, "percent change"
+  # for example, asks for the status metric, and there the ruled class leads.
+  # 9 is enough to put a term searched by its exact name (20) second to
+  # smn:Abundance (at least 11.85), where a short shortlist still shows it. The
+  # optional rerank can add 1 more, and with it on the trend and percentile
+  # classes still lead both slots for their own name. Retires when: no gcdfo
+  # term is both a whole quantity and a property.
+  if (identical(tolower(role %||% ""), "property") && .is_count_like_query(query, role)) {
     index$backend_score <- index$backend_score - ifelse(index$is_variable, 9, 0)
   }
 
