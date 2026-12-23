@@ -82,6 +82,7 @@ smn_index <- function() {
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
     "",
     "smn:Abundance a owl:Class ;", "  rdfs:label \"Abundance\"@en ;",
+    "  rdfs:comment \"Use units, statistical modifiers, measurement context, and procedures to distinguish absolute counts, relative indices, estimates, expansions, and other representations.\"@en ;",
     "  rdfs:subClassOf smn:Characteristic .",
     "",
     "smn:ObservedRateOrAbundance a owl:Class ;", "  rdfs:label \"Observed rate or abundance\"@en ;",
@@ -144,13 +145,15 @@ test_that("the four classes the status metrics keep as properties can be a prope
 test_that("those four do not take the property slot of a measurement column", {
   # Their labels hold the whole phrase "spawner abundance", so on their label
   # match they would outrank smn:Abundance for a spawner count, and each would
-  # lead both slots for its own name. Q9: one IRI never fills both.
+  # lead both slots for its own name. Q9: one IRI never fills both. Second place
+  # matters too, because a shortlist of three is what a reviewer sees.
   both <- c("smn", "gcdfo")
-  expect_equal(search_iris("spawner abundance", "property", both)[[1]], "smn:Abundance")
+  for (query in c("spawner abundance", "spawner count", "mean spawner count trend")) {
+    expect_equal(search_iris(query, "property", both)[[1]], "smn:Abundance", info = query)
+  }
   for (query in names(status_metric_properties)) {
     property <- search_iris(query, "property", both)
-    expect_equal(property[[1]], "smn:Abundance", info = query)
-    expect_true(status_metric_properties[[query]] %in% property, info = query)
+    expect_equal(property[1:2], c("smn:Abundance", status_metric_properties[[query]]), info = query)
     expect_equal(search_iris(query, "variable", both)[[1]], status_metric_properties[[query]], info = query)
   }
 })

@@ -198,7 +198,10 @@
 #'   `sources` is `NULL` the role also chooses which sources are searched.
 #'   A term that smn or gcdfo defines as a whole measured quantity, such as
 #'   `gcdfo:SpawnerAbundance`, is found as a `"variable"` and not as a
-#'   `"property"`, whose terms are characteristics such as `smn:Abundance`.
+#'   `"property"`, whose terms are characteristics such as `smn:Abundance`. The
+#'   exceptions are the four that gcdfo uses as the property of a status metric,
+#'   such as `gcdfo:SpawnerAbundanceTrend`: a property search finds those too,
+#'   ranked lower.
 #' @param sources Character vector of vocabulary sources to query, or `NULL`
 #'   (the default) to query the sources [sources_for_role()] names for `role`;
 #'   with no role, that is `c("smn", "gcdfo", "ols", "nvs")`. Options:
@@ -1828,11 +1831,9 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 #
 # A whole quantity is a column's term, and its property is the characteristic
 # measured, never the same IRI (Q9, knowledge/questions.md). The class tree says
-# which is which, and it outranks `iadoptProperty` here, because gcdfo 0.0.9
-# names whole quantities such as gcdfo:SpawnerAbundance with that predicate.
-# The walk needs the whole document: gcdfo's file carries the smn classes
-# between its own and the datum. Retires when: both ontologies give each of
-# these classes its I-ADOPT role themselves.
+# which terms are whole quantities. The walk needs the whole document: gcdfo's
+# file carries the smn classes between its own and the datum. Retires when: both
+# ontologies give each of these classes its I-ADOPT role themselves.
 .ms_measured_quantity_iris <- function(iris, superclasses) {
   found <- "http://purl.obolibrary.org/obo/IAO_0000109"
   repeat {
@@ -1843,6 +1844,15 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     found <- union(found, below)
   }
 }
+
+# Terms that are never a property, although an ontology names them with
+# `iadoptProperty`. The class tree cannot decide this: gcdfo:SpawnerAbundance
+# has the same parent as the trend, change, percentile and ratio classes, and
+# Brett ruled those four are the properties of their status metrics but
+# gcdfo:SpawnerAbundance is only ever a term (Q9 and its note on the metrics).
+# Retires when: no gcdfo file the package reads, pinned releases included, names
+# it with `iadoptProperty` (B-460 changes the last metric that does).
+.ms_never_a_property <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 
 .parse_salmon_rdfxml <- function(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)") {
   ns <- .ms_rdfxml_ns()
@@ -1908,7 +1918,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   measured_quantities <- .ms_measured_quantity_iris(rows$iri, rows$superclass_targets)
   rows <- dplyr::filter(rows, grepl(iri_pattern, .data$iri))
 
-  property_targets <- unique(unlist(rows$iadopt_property_targets, use.names = FALSE))
+  property_targets <- setdiff(
+    unlist(rows$iadopt_property_targets, use.names = FALSE),
+    .ms_never_a_property
+  )
   entity_targets <- unique(unlist(rows$iadopt_entity_targets, use.names = FALSE))
   constraint_targets <- unique(unlist(rows$iadopt_constraint_targets, use.names = FALSE))
   method_targets <- unique(unlist(rows$used_procedure_targets, use.names = FALSE))
@@ -1916,7 +1929,7 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   rows %>%
     dplyr::mutate(
       is_variable = .data$is_variable | .data$iri %in% measured_quantities,
-      is_property = .data$iri %in% property_targets & !.data$iri %in% measured_quantities,
+      is_property = .data$iri %in% property_targets,
       is_entity = .data$iri %in% entity_targets,
       is_constraint = .data$iri %in% constraint_targets,
       is_method = .data$iri %in% method_targets | grepl("method|procedure|enumeration", tolower(.data$in_scheme)),
@@ -2141,6 +2154,18 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   index <- .gcdfo_match_terms(index, query)
   if (nrow(index) == 0) {
     return(.empty_terms(role))
+  }
+
+  # A gcdfo term can be a whole quantity and the property of a status metric,
+  # such as gcdfo:SpawnerAbundanceTrend. A match with a column's words then says
+  # that it is the column's term, so as a property it ranks lower. Without this,
+  # gcdfo:RelativeSpawnerAbundance outranks smn:Abundance for a spawner count,
+  # and each such term leads both slots for its own name (Q9). 9 is enough to
+  # put a term searched by its exact name (20) second to smn:Abundance (at least
+  # 11.85), where a short shortlist still shows it. Retires when: no gcdfo term
+  # is both a whole quantity and a property.
+  if (identical(tolower(role %||% ""), "property")) {
+    index$backend_score <- index$backend_score - ifelse(index$is_variable, 9, 0)
   }
 
   tibble::tibble(

@@ -2,12 +2,13 @@ metasalmon (development version)
 --------------------------------
 
 * **A whole measured quantity is no longer offered as its own property** (hub item B-119). `find_terms(role = "property")` returned `gcdfo:SpawnerAbundance` first for "spawner abundance", as `role = "variable"` does, so a seeded draft could carry one IRI in both `term_iri` and `property_iri`. The term is the whole quantity and the property is only the characteristic measured (hub question Q9, ruled 2026-12-23), so that search now returns `smn:Abundance` first.
-  - A term that descends from IAO's "measurement datum" in smn or gcdfo is a variable and not a property. The property search loses 24 such gcdfo terms and 6 smn terms, for example `gcdfo:ObservedExploitationRate` and `smn:CatchAbundance`.
+  - A term that descends from IAO's "measurement datum" in smn or gcdfo is a variable and not a property. The property search loses 20 such gcdfo terms and 6 smn terms, for example `gcdfo:ObservedExploitationRate` and `smn:CatchAbundance`.
+  - Four gcdfo terms are both, because gcdfo uses them as the property of a status metric: `gcdfo:SpawnerAbundanceTrend`, `gcdfo:SpawnerAbundanceChange`, `gcdfo:SpawnerAbundancePercentile` and `gcdfo:RelativeSpawnerAbundance`. A property search still finds them, below `smn:Abundance`.
   - The property search also leaves out ontology relations, such as `smn:catchYear` and `gcdfo:hasYearBasis`. The semantic review already refused one in every slot.
   - The variable search loses nothing and gains `gcdfo:MarineSurvivalIndex`.
-  - `role_hints` for these gcdfo terms now reads `variable`. gcdfo 0.0.9 marks `gcdfo:SpawnerAbundance` as a property, so the review refused it as a column's term and accepted it as the property.
+  - `role_hints` for these gcdfo terms now reads `variable`, and `variable|property` for those four. gcdfo 0.0.9 marks `gcdfo:SpawnerAbundance` as a property, so the review refused it as a column's term and accepted it as the property.
 
-  Neither smn nor gcdfo has a property for some measurements, such as an exploitation rate or a survival. A search for one now leads with a weak match rather than with the measurement's own term. No shipped dictionary changes.
+  **Check the drafted property of a catch, an escapement, a recruit count, a rate or a survival.** `find_terms(role = "property")` now leads with an unrelated term, `smn:Life-HistoryCharacteristic`, for each of them, and `create_sdp()` can draft it behind `REVIEW:`. For a catch, an escapement or a recruit count the right property is `smn:Abundance`, which is lower in the same list. For an exploitation rate, a mortality rate or a survival, neither smn nor gcdfo has a property yet. No shipped dictionary changes.
 
 metasalmon 0.6.3
 ----------------

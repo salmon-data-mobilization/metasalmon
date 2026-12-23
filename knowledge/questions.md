@@ -479,7 +479,9 @@ exactly the thing a reader of the ruling alone cannot see.
 **What still has to change:**
 
 - [`B-119`](../queue/items/B-119.yaml): the search offered `gcdfo:SpawnerAbundance` first for both roles, so a seeded draft could carry one IRI in both slots. That item also owned the two places that still called the property interim. metasalmon changed both on 2026-12-23, and [`B-464`](../queue/items/B-464.yaml) is the metasalmonpy half.
-- [`B-460`](../queue/items/B-460.yaml): `gcdfo:GenerationalAverageAbundance` and `gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric` name `gcdfo:SpawnerAbundance` as their property. Four more status metrics use a gcdfo class for a trend, a change, a ratio or a percentile. The ruling does not name those four, so that item asks for a proposal.
+- [`B-460`](../queue/items/B-460.yaml): two gcdfo status metrics named `gcdfo:SpawnerAbundance` as their property. gcdfo pull request 95 corrected `gcdfo:GenerationalAverageAbundance`, and `gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric` is what is left.
+
+**The trend, change, ratio and percentile metrics, ruled later the same day.** These four status metrics keep the gcdfo classes they use as their properties: `gcdfo:SpawnerAbundanceTrend`, `gcdfo:SpawnerAbundanceChange`, `gcdfo:RelativeSpawnerAbundance` and `gcdfo:SpawnerAbundancePercentile`. Brett said "yes to all three" in chat, and one of the three was this; `B-460` records it. So those four classes can be a property, and `gcdfo:SpawnerAbundance` still cannot.
 
 ### Q12 — When R turns a `Date` into text, which renderer wins? — ANSWERED 2026-08-24 (Brett)
 
