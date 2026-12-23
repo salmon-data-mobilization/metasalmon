@@ -10,4 +10,4 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, validate_salmon_datapackage() reports a bare value as the whole datapackage.json, as resources or as an entry of resources, and a tables.csv with no file_name column, in both modes, with a message that names the file and what to fix. It reads the keys of datapackage.json by exact name, so licensesX is not licenses. Tests pin each, NEWS.md has an entry, and the parity row on a hand-edited datapackage.json (metasalmonpy PARITY.md row 67) is amended.'
+retires_when: 'IN METASALMON, validate_salmon_datapackage() reports a bare value as the whole datapackage.json, as resources or as an entry of resources, and a tables.csv with no file_name column, in both modes, with a message that names the file and what to fix. It reads the keys of datapackage.json by exact name, so licensesX is not licenses. Tests pin each, NEWS.md has an entry, and the parity row that B-463 adds for a hand-edited datapackage.json is amended.'

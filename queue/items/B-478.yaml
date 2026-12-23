@@ -9,4 +9,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, with the default sources, find_terms("spawner count", role = "property") leads with smn:Abundance, as metasalmonpy does. Tests pin it with a stubbed ZOOMA answer, NEWS.md has an entry, and metasalmonpy PARITY.md row 32 with its twin here drops the difference.'
+retires_when: 'IN METASALMON, with the default sources, find_terms("spawner count", role = "property") leads with smn:Abundance, as metasalmonpy does. Tests pin it with a stubbed ZOOMA answer, NEWS.md has an entry, and the parity row where B-464 records this difference drops it, in both registers.'
