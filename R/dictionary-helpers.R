@@ -1212,6 +1212,11 @@ infer_value_type <- function(col) {
 # values come back exactly as the seeder has always written them -- the
 # `as.character()` of the non-missing cells, in first-occurrence order --
 # because the `code_value` bytes of shipped packages depend on them.
+#
+# Blank text is not one of the values. The data file is read back with a blank
+# cell as missing, so no data value could match its code row, and the
+# specification's `code_value_required_without_vocabulary_iri` rule refuses the
+# row (hub item B-48).
 .ms_code_list_limit <- function() {
   30L
 }
@@ -1241,6 +1246,7 @@ infer_value_type <- function(col) {
     return(character())
   }
   vals <- unique(stats::na.omit(as.character(col)))
+  vals <- vals[nzchar(trimws(vals))]
   if (length(vals) == 0 || length(vals) > code_limit) {
     return(character())
   }
@@ -1539,6 +1545,114 @@ infer_column_role <- function(col_name, col) {
   any(.ms_is_review_iri(.ms_constraint_iri_components(value)))
 }
 
+# measurement_columns_require_iadopt_fields, in the dictionary stage of the rule
+# dispatch (`.ms_sdp_rule_checks()`). A measurement column may go without its
+# I-ADOPT identifiers until final validation, and says so loudly meanwhile.
+.ms_check_measurement_iris <- function(context) {
+  dict <- context$dictionary
+  measurement_rows <- !is.na(dict$column_role) & dict$column_role == "measurement"
+  fields <- c("term_iri", "property_iri", "entity_iri", "unit_iri")
+  missing_fields <- lapply(fields, function(field) {
+    which(measurement_rows & (is.na(dict[[field]]) | dict[[field]] == ""))
+  })
+  names(missing_fields) <- fields
+  missing_fields <- missing_fields[lengths(missing_fields) > 0L]
+  if (length(missing_fields) == 0L) {
+    return(invisible(TRUE))
+  }
+
+  if (isTRUE(context$require_iris)) {
+    field <- names(missing_fields)[[1]]
+    bad_rows <- missing_fields[[1]]
+    cli::cli_abort(
+      "Measurement columns require {.field {field}}; missing in rows {bad_rows}.",
+      call = context$call
+    )
+  }
+
+  missing_summary <- vapply(names(missing_fields), function(field) {
+    rows <- missing_fields[[field]]
+    sprintf(
+      "%s: %s", field,
+      paste0(sprintf("%s (rows %s)", dict$column_name[rows], rows), collapse = ", ")
+    )
+  }, character(1), USE.NAMES = FALSE)
+
+  if (identical(context$message_mode, "review_ready")) {
+    missing_lines <- c(
+      "Some measurement semantic IRI fields are still blank in this review-ready package.",
+      "i" = "That does not block review-ready creation, but those gaps must be filled before final validation or publication.",
+      " " = paste("  ", .ms_cli_escape(missing_summary), collapse = "\n"),
+      "i" = "Review {.file metadata/column_dictionary.csv} first (and {.file metadata/tables.csv} if present), then fill the remaining gaps there."
+    )
+    if (isTRUE(context$semantics_seeded)) {
+      missing_lines <- c(
+        missing_lines,
+        "i" = "Use {.file semantic_suggestions.csv} only as fallback context when you want more detail or a better match; there is no need to rerun {.fn suggest_semantics} before the initial review pass."
+      )
+    } else {
+      missing_lines <- c(
+        missing_lines,
+        "i" = "If you want candidate IRIs later, run {.fn suggest_semantics} or recreate the package with {.code seed_semantics = TRUE} before final validation."
+      )
+    }
+    cli::cli_inform(missing_lines)
+  } else {
+    cli::cli_warn(c(
+      "Hey, you definitely should fill those out before publishing.",
+      "x" = "Missing semantic fields for measurement columns:",
+      " " = paste("  ", .ms_cli_escape(missing_summary), collapse = "\n"),
+      "i" = "Next step: run {.fn suggest_semantics} to generate semantic candidates, then set term_iri, property_iri, entity_iri, and unit_iri for your measurement fields.",
+      "i" = "See {.url https://salmon-data-mobilization.github.io/metasalmon/articles/reusing-standards-salmon-data-terms.html} for how to choose IRI values."
+    ))
+  }
+  invisible(TRUE)
+}
+
+# statistical_modifier_is_variable_identity: the shape. Whether the vocabulary
+# calls it a modifier is `.ms_check_modifier_concepts()`.
+.ms_check_modifier_shape <- function(context) {
+  if (isTRUE(context$require_iris)) {
+    .ms_assert_dictionary_iri_shape(
+      context$dictionary, "statistical_modifier_iri", context$call
+    )
+  }
+  invisible(TRUE)
+}
+
+# The REVIEW and exact NA/empty checks own those states. Every other semantic
+# IRI, including whitespace-only text and optional constraint/modifier slots,
+# must have the same absolute-IRI shape used by the package's other IRI
+# validators. Check the rendered value rather than a trimmed copy: leading
+# whitespace is part of the malformed value, even when it is not ASCII.
+.ms_assert_dictionary_iri_shape <- function(dict, field, call = parent.frame()) {
+  vals <- as.character(dict[[field]])
+  populated <- !is.na(vals) & vals != ""
+  if (identical(field, "constraint_iri")) {
+    marked <- vapply(
+      vals, .ms_constraint_iri_has_review_marker, logical(1),
+      USE.NAMES = FALSE
+    )
+    shape_ok <- vapply(vals, function(value) {
+      if (is.na(value) || value == "") {
+        return(FALSE)
+      }
+      all(.ms_absolute_iri_shape(.ms_constraint_iri_components(value)))
+    }, logical(1), USE.NAMES = FALSE)
+  } else {
+    marked <- .ms_is_review_iri(vals)
+    shape_ok <- .ms_absolute_iri_shape(vals)
+  }
+  malformed <- which(populated & !marked & !shape_ok)
+  if (length(malformed) > 0L) {
+    cli::cli_abort(
+      "{.field {field}} is not an absolute IRI in rows {malformed}.",
+      call = call
+    )
+  }
+  invisible(TRUE)
+}
+
 #' Validate a salmon data dictionary
 #'
 #' Validates a dictionary tibble against the salmon data package schema.
@@ -1627,10 +1741,6 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
     cli::cli_abort("{.field required} must be logical (TRUE/FALSE)")
   }
 
-  # Measurement columns are allowed to proceed without I-ADOPT identifiers in non-strict
-  # mode; still surface a high-signal warning because missing fields reduce package quality.
-  measurement_rows <- !is.na(dict$column_role) & dict$column_role == "measurement"
-  semantic_fields <- c("term_iri", "property_iri", "entity_iri", "unit_iri")
   iri_fields <- intersect(.ms_dictionary_iri_fields(), names(dict))
 
   review_marker_rows <- lapply(iri_fields, function(field) {
@@ -1690,97 +1800,18 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
     }
   }
 
-  if (!require_iris) {
-    missing_fields <- lapply(semantic_fields, function(field) {
-      measurement_rows & (is.na(dict[[field]]) | dict[[field]] == "")
-    })
-    names(missing_fields) <- semantic_fields
+  .ms_run_sdp_rule_checks("dictionary", list(
+    dictionary = dict,
+    require_iris = require_iris,
+    message_mode = validation_message_mode,
+    semantics_seeded = validation_semantics_seeded,
+    call = environment()
+  ))
 
-    any_missing <- Reduce(`|`, missing_fields)
-    if (any(any_missing, na.rm = TRUE)) {
-      missing_summary <- character(0)
-      for (field in names(missing_fields)) {
-        rows <- which(missing_fields[[field]])
-        if (length(rows) == 0) {
-          next
-        }
-        fields <- dict$column_name[rows]
-        missing_summary <- c(
-          missing_summary,
-          sprintf("%s: %s", field, paste0(sprintf("%s (rows %s)", fields, rows), collapse = ", "))
-        )
-      }
-
-      if (identical(validation_message_mode, "review_ready")) {
-        missing_lines <- c(
-          "Some measurement semantic IRI fields are still blank in this review-ready package.",
-          "i" = "That does not block review-ready creation, but those gaps must be filled before final validation or publication.",
-          " " = paste("  ", .ms_cli_escape(missing_summary), collapse = "\n"),
-          "i" = "Review {.file metadata/column_dictionary.csv} first (and {.file metadata/tables.csv} if present), then fill the remaining gaps there."
-        )
-        if (isTRUE(validation_semantics_seeded)) {
-          missing_lines <- c(
-            missing_lines,
-            "i" = "Use {.file semantic_suggestions.csv} only as fallback context when you want more detail or a better match; there is no need to rerun {.fn suggest_semantics} before the initial review pass."
-          )
-        } else {
-          missing_lines <- c(
-            missing_lines,
-            "i" = "If you want candidate IRIs later, run {.fn suggest_semantics} or recreate the package with {.code seed_semantics = TRUE} before final validation."
-          )
-        }
-        cli::cli_inform(missing_lines)
-      } else {
-        cli::cli_warn(c(
-          "Hey, you definitely should fill those out before publishing.",
-          "x" = "Missing semantic fields for measurement columns:",
-          " " = paste("  ", .ms_cli_escape(missing_summary), collapse = "\n"),
-          "i" = "Next step: run {.fn suggest_semantics} to generate semantic candidates, then set term_iri, property_iri, entity_iri, and unit_iri for your measurement fields.",
-          "i" = "See {.url https://salmon-data-mobilization.github.io/metasalmon/articles/reusing-standards-salmon-data-terms.html} for how to choose IRI values."
-        ))
-      }
-    }
-  }
-
-  required_measurement_fields <- semantic_fields
   if (require_iris) {
-    for (field in required_measurement_fields) {
-      missing_field <- measurement_rows & (is.na(dict[[field]]) | dict[[field]] == "")
-      if (any(missing_field, na.rm = TRUE)) {
-        bad_rows <- which(missing_field)
-        cli::cli_abort(
-          "Measurement columns require {.field {field}}; missing in rows {bad_rows}."
-        )
-      }
-    }
-
-    # The REVIEW and exact NA/empty checks above own those states. Every other
-    # semantic IRI, including whitespace-only text and optional
-    # constraint/modifier slots,
-    # must have the same absolute-IRI shape used by the package's other IRI
-    # validators. Check the rendered value rather than a trimmed copy: leading
-    # whitespace is part of the malformed value, even when it is not ASCII.
-    for (field in iri_fields) {
-      vals <- as.character(dict[[field]])
-      populated <- !is.na(vals) & vals != ""
-      shape_ok <- if (identical(field, "constraint_iri")) {
-        vapply(vals, function(value) {
-          if (is.na(value) || value == "") {
-            return(FALSE)
-          }
-          all(.ms_absolute_iri_shape(.ms_constraint_iri_components(value)))
-        }, logical(1), USE.NAMES = FALSE)
-      } else {
-        .ms_absolute_iri_shape(vals)
-      }
-      malformed <- which(
-        populated & !review_marker_rows[[field]] & !shape_ok
-      )
-      if (length(malformed) > 0) {
-        cli::cli_abort(
-          "{.field {field}} is not an absolute IRI in rows {malformed}."
-        )
-      }
+    # The modifier has a rule of its own, which checks its shape.
+    for (field in setdiff(iri_fields, "statistical_modifier_iri")) {
+      .ms_assert_dictionary_iri_shape(dict, field)
     }
   }
 

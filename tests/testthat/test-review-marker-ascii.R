@@ -230,6 +230,7 @@ test_that("ordinary review narratives survive public EML export", {
   dataset$title <- title
   dataset$description <- narrative
   readr::write_csv(dataset, dataset_path, na = "")
+  rewrite_edited_package(root)
 
   built <- suppressMessages(write_eml_from_sdp(root))
   expect_true(file.exists(built$path))

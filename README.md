@@ -267,7 +267,7 @@ For the current package-native review path, use this order:
    - DFO-specific policy/operations terms -> <https://github.com/dfo-pacific-science/dfo-salmon-ontology/issues/new/choose>
 8. Follow the [After Excel Review](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html) guide to reload the package, detect unresolved semantic gaps, and produce a concrete shared-vs-DFO term-request plan.
 9. If you are preparing EDH metadata, regenerate the XML from the reviewed package with `write_edh_xml_from_sdp(pkg_path)` (the reviewed-package wrapper around the canonical `edh_build_hnap_xml()` builder). It now refuses to rebuild while `REVIEW:` markers or unresolved dataset/table placeholder text remain.
-10. Re-run validation with `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`.
+10. Re-run validation with `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`. If you edited the metadata CSVs in a spreadsheet, [rewrite the package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation) first, so that `datapackage.json` agrees with them.
 11. For KNB, add the reviewed `metadata/eml-mapping.yml` sidecar, generate
     schema-valid EML 2.2.0 with `write_eml_from_sdp(pkg_path)`, and inspect the
     credential-free restricted-review plan with

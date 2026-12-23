@@ -165,12 +165,7 @@
 # default is then already offline, and the first branch has nothing left to say.
 .ms_metadata_schema_fields <- function(file_name) {
   table_name <- .ms_metadata_schema_tables()[[file_name]]
-  schema <- if (.ms_sdp_schema_options_are_default()) {
-    .ms_vendored_sdp_schema()
-  } else {
-    .ms_load_sdp_schema(quiet = TRUE)
-  }
-  schema$metadata_tables[[table_name]]$fields
+  .ms_sdp_contract_schema()$metadata_tables[[table_name]]$fields
 }
 
 # The fields the schema declares `constraints.required`. THE FIRST CONSUMER of
@@ -915,8 +910,7 @@ print.ms_metadata_review <- function(x, ...) {
 # a metadata CSV AND the descriptor keys that duplicate it, so both are
 # rendered to bytes first and installed as ONE transactional set -- per-file
 # atomicity would still leave a window where the CSV is new and the descriptor
-# is old, and `datapackage_consistent_with_csv_metadata` is one of the dead
-# rules in `sdp.rules.yaml`, so nothing would ever detect it.
+# is old, a package strict validation refuses.
 .ms_set_sdp_metadata <- function(path, file_name, keys, values, quiet = FALSE,
                                  call = parent.frame()) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !dir.exists(path)) {

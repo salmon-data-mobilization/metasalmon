@@ -1,0 +1,13 @@
+id: B-473
+kind: defect
+title: 'metasalmon-skill says strict validation fails on REVIEW IRIs and placeholder metadata, which leaves out the rule checks that B-48 adds'
+state: icebox
+claimable: false
+repo: smn-sci-plgn
+venue: claude-code
+stream: S6
+severity: P3
+blocked_by: [B-48, B-463]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-SCI-PLGN, in the change that moves the pins to the release that carries B-48 and B-463: the validate_salmon_datapackage entry in skills/metasalmon-skill/SKILL.md says that strict validation also refuses a package that breaks a rule the SDP specification declares, that it reads the published smn and gcdfo when a package names a method or a statistical modifier and so needs a connection, and that a package whose CSVs were edited by hand is read and written back first. The local CSV recipe and the hand-off steps in sdp-semantic-review are rerun on that release and still pass.'

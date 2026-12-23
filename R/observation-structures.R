@@ -194,8 +194,10 @@
   invisible(TRUE)
 }
 
-.ms_sdp_observation_validate_bindings <- function(root, structures, components,
-                                                   package) {
+# The keys the binding rules below rely on. No rule in `sdp.rules.yaml` states
+# them, so they are checked for every package rather than dispatched.
+.ms_sdp_observation_validate_keys <- function(root, structures, components,
+                                              package) {
   dataset_id <- .ms_sdp_extension_dataset_id(root)
   if (any(structures$dataset_id != dataset_id) ||
       any(components$dataset_id != dataset_id)) {
@@ -233,23 +235,126 @@
       "Observation components reference an unknown observation structure."
     )
   }
-  dictionary_keys <- .ms_sdp_observation_column_key(package$dictionary)
-  component_column_keys <- .ms_sdp_observation_column_key(components)
-  if (any(!component_column_keys %in% dictionary_keys)) {
+  empty <- which(!structure_keys %in% component_structure_keys)
+  if (length(empty) > 0L) {
+    .ms_sdp_extension_abort(
+      "Observation structure {.val {structures$observation_structure_id[[empty[[1]]]]}} has no components."
+    )
+  }
+  invisible(TRUE)
+}
+
+# --------------------------------------------------------------------------
+# The structure stage of the rule dispatch
+# --------------------------------------------------------------------------
+#
+# One function per `sdp.rules.yaml` rule, registered in `.ms_sdp_rule_checks()`
+# (`R/schema-helpers.R`). `context` is `list(structures, components, package)`,
+# with the keys above already checked. Each aborts on the first violation.
+
+.ms_sdp_observation_each_structure <- function(context, check) {
+  for (index in seq_len(nrow(context$structures))) {
+    structure <- context$structures[index, , drop = FALSE]
+    check(
+      structure,
+      .ms_sdp_observation_structure_rows(context$components, structure)
+    )
+  }
+  invisible(TRUE)
+}
+
+.ms_sdp_observation_bound_dictionary <- function(context, bound) {
+  dictionary <- context$package$dictionary
+  dictionary[
+    match(
+      .ms_sdp_observation_column_key(bound),
+      .ms_sdp_observation_column_key(dictionary)
+    ),
+    ,
+    drop = FALSE
+  ]
+}
+
+.ms_sdp_observation_uses_procedure <- function(components) {
+  components$component_relation_iri %in% .ms_sosa_used_procedure
+}
+
+# one_measure_per_observation_structure
+.ms_check_structure_measures <- function(context) {
+  measure_bindings <- character()
+  .ms_sdp_observation_each_structure(context, function(structure, bound) {
+    measure <- bound[bound$component_role == "measure", , drop = FALSE]
+    if (nrow(measure) != 1L) {
+      .ms_sdp_extension_abort(
+        "Each observation structure must have exactly one measure component."
+      )
+    }
+    measure_key <- .ms_sdp_observation_column_key(measure)
+    if (measure_key %in% measure_bindings) {
+      .ms_sdp_extension_abort(
+        "A measurement column can be the measure of at most one observation structure."
+      )
+    }
+    measure_bindings <<- c(measure_bindings, measure_key)
+  })
+
+  # Once the optional extension is present it is a complete measure-level
+  # structural inventory, not a selective annotation. Partial coverage would
+  # leave consumers unable to tell whether an omitted measure shares a table
+  # grain or was simply forgotten.
+  dictionary <- context$package$dictionary
+  measurements <- dictionary[
+    dictionary$column_role %in% "measurement",
+    ,
+    drop = FALSE
+  ]
+  unbound <- measurements[
+    !.ms_sdp_observation_column_key(measurements) %in% measure_bindings,
+    ,
+    drop = FALSE
+  ]
+  if (nrow(unbound) > 0L) {
+    missing_labels <- paste(unbound$table_id, unbound$column_name, sep = ".")
+    .ms_sdp_extension_abort(c(
+      "When observation structures are present, every measurement column must be bound as exactly one measure.",
+      "x" = "Not bound as a measure: {.field {missing_labels}}."
+    ))
+  }
+  invisible(TRUE)
+}
+
+# observation_components_reference_columns
+.ms_check_component_columns <- function(context) {
+  dictionary_keys <- .ms_sdp_observation_column_key(context$package$dictionary)
+  if (any(!.ms_sdp_observation_column_key(context$components) %in% dictionary_keys)) {
     .ms_sdp_extension_abort(
       "Observation components must reference columns in the same declared table."
     )
   }
-
-  measure_bindings <- character()
-  for (index in seq_len(nrow(structures))) {
-    structure <- structures[index, , drop = FALSE]
-    bound <- .ms_sdp_observation_structure_rows(components, structure)
-    if (nrow(bound) == 0L) {
+  .ms_sdp_observation_each_structure(context, function(structure, bound) {
+    roles <- .ms_sdp_observation_bound_dictionary(context, bound)$column_role
+    if (any(bound$component_role == "measure" & !roles %in% "measurement")) {
       .ms_sdp_extension_abort(
-        "Observation structure {.val {structure$observation_structure_id[[1]]}} has no components."
+        "Every measure component must bind a {.val measurement} dictionary column."
       )
     }
+    used_procedure <- .ms_sdp_observation_uses_procedure(bound)
+    if (any(used_procedure & bound$component_role != "attribute")) {
+      .ms_sdp_extension_abort(
+        "A {.val sosa:usedProcedure} component must have the attribute role."
+      )
+    }
+    if (any(used_procedure & !roles %in% "categorical")) {
+      .ms_sdp_extension_abort(
+        "A {.val sosa:usedProcedure} component must bind a categorical dictionary column."
+      )
+    }
+  })
+}
+
+# observation_component_order
+.ms_check_component_order <- function(context) {
+  .ms_sdp_observation_each_structure(context, function(structure, bound) {
     if (anyDuplicated(bound$component_order)) {
       .ms_sdp_extension_abort(
         "{.field component_order} must be unique within each observation structure."
@@ -265,98 +370,12 @@
         "A column can be bound at most once within an observation structure."
       )
     }
-    measure <- bound[bound$component_role == "measure", , drop = FALSE]
-    if (nrow(measure) != 1L) {
-      .ms_sdp_extension_abort(
-        "Each observation structure must have exactly one measure component."
-      )
-    }
-    if (sum(bound$component_role == "dimension") < 1L) {
-      .ms_sdp_extension_abort(
-        "Each observation structure must have at least one dimension component."
-      )
-    }
-    measure_key <- .ms_sdp_observation_column_key(measure)
-    if (measure_key %in% measure_bindings) {
-      .ms_sdp_extension_abort(
-        "A measurement column can be the measure of at most one observation structure."
-      )
-    }
-    measure_bindings <- c(measure_bindings, measure_key)
-
-    dictionary_index <- match(
-      .ms_sdp_observation_column_key(bound),
-      dictionary_keys
-    )
-    bound_dictionary <- package$dictionary[dictionary_index, , drop = FALSE]
-    if (!identical(
-      as.character(bound_dictionary$column_role[bound$component_role == "measure"]),
-      "measurement"
-    )) {
-      .ms_sdp_extension_abort(
-        "Every measure component must bind a {.val measurement} dictionary column."
-      )
-    }
-    structural <- bound$component_role %in% c("measure", "dimension")
-    if (any(structural & !bound$required_when_observed)) {
-      .ms_sdp_extension_abort(
-        "Measure and dimension components must set {.field required_when_observed} to TRUE."
-      )
-    }
-    used_procedure <-
-      bound$component_relation_iri == .ms_sosa_used_procedure
-    used_procedure[is.na(used_procedure)] <- FALSE
-    if (any(used_procedure & bound$component_role != "attribute")) {
-      .ms_sdp_extension_abort(
-        "A {.val sosa:usedProcedure} component must have the attribute role."
-      )
-    }
-    if (any(used_procedure &
-            bound_dictionary$column_role != "categorical")) {
-      .ms_sdp_extension_abort(
-        "A {.val sosa:usedProcedure} component must bind a categorical dictionary column."
-      )
-    }
-  }
-
-  # Once the optional extension is present it is a complete measure-level
-  # structural inventory, not a selective annotation. Partial coverage would
-  # leave consumers unable to tell whether an omitted measure shares a table
-  # grain or was simply forgotten.
-  measurement_dictionary <- package$dictionary[
-    package$dictionary$column_role == "measurement",
-    ,
-    drop = FALSE
-  ]
-  expected_measure_bindings <- .ms_sdp_observation_column_key(
-    measurement_dictionary
-  )
-  missing_measure_bindings <- setdiff(
-    expected_measure_bindings,
-    measure_bindings
-  )
-  if (length(missing_measure_bindings) > 0L) {
-    missing_rows <- measurement_dictionary[
-      expected_measure_bindings %in% missing_measure_bindings,
-      ,
-      drop = FALSE
-    ]
-    missing_labels <- paste(
-      missing_rows$table_id,
-      missing_rows$column_name,
-      sep = "."
-    )
-    .ms_sdp_extension_abort(c(
-      "When observation structures are present, every measurement column must be bound as exactly one measure.",
-      "x" = "Not bound as a measure: {.field {missing_labels}}."
-    ))
-  }
-  invisible(TRUE)
+  })
 }
 
 # Lexical form for an already-typed column.
 #
-# Since 0.2.0 `.ms_sdp_observation_validate_data()` reads resources through
+# Since 0.2.0 the structure checks read resources through
 # `read_salmon_datapackage()`, which types each column from the dictionary, so
 # these normalizers no longer receive raw CSV text. `as.character()` on the
 # typed vectors is not the identity: `as.character()` of a POSIXct is
@@ -542,10 +561,7 @@
 .ms_sdp_observation_validate_procedure_codes <- function(
     structure, bound, data, observed_rows, codes) {
   procedure_components <- bound[
-    !.ms_sdp_extension_is_blank(bound$component_relation_iri) &
-      bound$component_relation_iri == .ms_sosa_used_procedure,
-    ,
-    drop = FALSE
+    .ms_sdp_observation_uses_procedure(bound), , drop = FALSE
   ]
   for (procedure_index in seq_len(nrow(procedure_components))) {
     column <- procedure_components$column_name[[procedure_index]]
@@ -604,62 +620,94 @@
   invisible(TRUE)
 }
 
-.ms_sdp_observation_validate_data <- function(root, structures, components,
-                                               package) {
-  # sdp-0.3.0: a table-constant procedure lives in tables.csv$method_iri and
-  # must point straight at the shared vocabulary — there is no registry.
-  static_methods <- if ("method_iri" %in% names(package$tables)) {
-    unique(as.character(package$tables$method_iri))
+.ms_sdp_observation_data <- function(context, structure) {
+  table_id <- structure$table_id[[1]]
+  data <- context$package$resources[[table_id]]
+  if (is.null(data)) {
+    .ms_sdp_extension_abort(
+      "Could not load data table {.val {table_id}} for observation-structure validation."
+    )
+  }
+  data
+}
+
+# The rows in which a structure's measure is observed. Every structure has a
+# measure here because `one_measure_per_observation_structure` comes before the
+# rules that call this in `sdp.rules.yaml`, and it stops at a structure without
+# one. A schema that drops or reorders that rule would fail here instead.
+.ms_sdp_observation_observed_rows <- function(bound, data) {
+  measure <- bound$column_name[bound$component_role == "measure"][[1]]
+  which(!.ms_sdp_extension_is_blank(data[[measure]]))
+}
+
+# methods_are_sosa_procedures: the shape of a table-constant procedure, which
+# lives in tables.csv$method_iri and points straight at the shared vocabulary.
+# Whether the vocabulary agrees is `.ms_check_method_placements()`; this half
+# also guards `write_sdp_observation_structures()`, which stays offline.
+.ms_check_table_method_shape <- function(context) {
+  tables <- context$package$tables
+  static_methods <- if ("method_iri" %in% names(tables)) {
+    unique(as.character(tables$method_iri))
   } else {
     character()
   }
   static_methods <- static_methods[
     !.ms_sdp_extension_is_blank(static_methods)
   ]
-  if (length(static_methods) > 0L) {
-    invalid_static <- static_methods[
-      !.ms_sdp_extension_is_absolute_iri(static_methods)
-    ]
-    if (length(invalid_static) > 0L) {
-      .ms_sdp_extension_abort(c(
-        "Every table-level {.field method_iri} must be an absolute shared-vocabulary IRI.",
-        "x" = "Invalid {.field method_iri}: {.val {invalid_static}}."
-      ))
-    }
+  invalid_static <- static_methods[
+    !.ms_sdp_extension_is_absolute_iri(static_methods)
+  ]
+  if (length(invalid_static) > 0L) {
+    .ms_sdp_extension_abort(c(
+      "Every table-level {.field method_iri} must be an absolute shared-vocabulary IRI.",
+      "x" = "Invalid {.field method_iri}: {.val {invalid_static}}."
+    ))
   }
-  codes <- package$codes
-  if (is.null(codes)) {
-    codes <- tibble::tibble(
-      dataset_id = character(),
-      table_id = character(),
-      column_name = character(),
-      code_value = character(),
-      term_iri = character()
-    )
-  }
+  invisible(TRUE)
+}
 
-  for (index in seq_len(nrow(structures))) {
-    structure <- structures[index, , drop = FALSE]
-    bound <- .ms_sdp_observation_structure_rows(components, structure)
-    table_id <- structure$table_id[[1]]
-    data <- package$resources[[table_id]]
-    if (is.null(data)) {
-      .ms_sdp_extension_abort(
-        "Could not load data table {.val {table_id}} for observation-structure validation."
-      )
-    }
-    measure <- bound$column_name[bound$component_role == "measure"][[1]]
-    observed <- !.ms_sdp_extension_is_blank(data[[measure]])
-    observed_rows <- which(observed)
+# row_varying_procedures_use_codes: every code of a bound column has a term.
+# Whether each term is a method is `.ms_check_procedure_code_terms()`.
+.ms_check_procedure_codes <- function(context) {
+  codes <- context$package$codes %||% tibble::tibble(
+    dataset_id = character(),
+    table_id = character(),
+    column_name = character(),
+    code_value = character(),
+    term_iri = character()
+  )
+  .ms_sdp_observation_each_structure(context, function(structure, bound) {
+    data <- .ms_sdp_observation_data(context, structure)
     .ms_sdp_observation_validate_procedure_codes(
       structure,
       bound,
       data,
-      observed_rows,
+      .ms_sdp_observation_observed_rows(bound, data),
       codes
     )
+  })
+}
+
+# dimensions_define_measure_grain
+.ms_check_measure_grain <- function(context) {
+  .ms_sdp_observation_each_structure(context, function(structure, bound) {
+    if (!any(bound$component_role == "dimension")) {
+      .ms_sdp_extension_abort(
+        "Each observation structure must have at least one dimension component."
+      )
+    }
+    structural <- bound$component_role %in% c("measure", "dimension")
+    if (any(structural & !bound$required_when_observed)) {
+      .ms_sdp_extension_abort(
+        "Measure and dimension components must set {.field required_when_observed} to TRUE."
+      )
+    }
+
+    table_id <- structure$table_id[[1]]
+    data <- .ms_sdp_observation_data(context, structure)
+    observed_rows <- .ms_sdp_observation_observed_rows(bound, data)
     if (length(observed_rows) == 0L) {
-      next
+      return(invisible(TRUE))
     }
 
     required <- bound$column_name[bound$required_when_observed]
@@ -673,12 +721,7 @@
       }
     }
 
-    dictionary_keys <- .ms_sdp_observation_column_key(package$dictionary)
-    bound_dictionary <- package$dictionary[
-      match(.ms_sdp_observation_column_key(bound), dictionary_keys),
-      ,
-      drop = FALSE
-    ]
+    bound_dictionary <- .ms_sdp_observation_bound_dictionary(context, bound)
     normalized_components <- lapply(seq_len(nrow(bound)), function(component_index) {
       column <- bound$column_name[[component_index]]
       .ms_sdp_observation_normalize_typed_values(
@@ -700,6 +743,7 @@
         na = "null"
       )
     }, character(1))
+    measure <- bound$column_name[bound$component_role == "measure"]
     invariants <- c(measure, attributes)
     for (grain_key in unique(grain_keys)) {
       positions <- which(grain_keys == grain_key)
@@ -713,28 +757,14 @@
         ))
       }
     }
-
-  }
-  invisible(TRUE)
+  })
 }
 
-.ms_sdp_observation_validate_descriptor <- function(root) {
-  descriptor_path <- file.path(root, "datapackage.json")
-  if (.ms_sdp_extension_is_symlink(descriptor_path)) {
-    .ms_sdp_extension_abort("Refusing symlinked {.file datapackage.json}.")
-  }
-  if (!file.exists(descriptor_path)) {
-    return(invisible(TRUE))
-  }
-  descriptor <- tryCatch(
-    jsonlite::read_json(descriptor_path, simplifyVector = FALSE),
-    error = function(error) {
-      .ms_sdp_extension_abort(
-        "Could not parse {.file datapackage.json}: {conditionMessage(error)}"
-      )
-    }
-  )
-  expected_resources <- list(
+# How `datapackage.json` declares the paired files: the entries both writers
+# produce (`write_sdp_observation_structures()` and
+# `write_salmon_datapackage()`) and validation requires.
+.ms_sdp_observation_descriptor_resources <- function() {
+  list(
     .ms_sdp_extension_resource(
       "sdp_observation_structures",
       .ms_sdp_observation_structures_path,
@@ -756,8 +786,33 @@
       "observation_components.schema.json"
     )
   )
+}
+
+.ms_sdp_observation_descriptor_metadata <- function() {
+  list(
+    observationStructures = .ms_sdp_observation_structures_path,
+    observationComponents = .ms_sdp_observation_components_path
+  )
+}
+
+.ms_sdp_observation_validate_descriptor <- function(root) {
+  descriptor_path <- file.path(root, "datapackage.json")
+  if (.ms_sdp_extension_is_symlink(descriptor_path)) {
+    .ms_sdp_extension_abort("Refusing symlinked {.file datapackage.json}.")
+  }
+  if (!file.exists(descriptor_path)) {
+    return(invisible(TRUE))
+  }
+  descriptor <- tryCatch(
+    jsonlite::read_json(descriptor_path, simplifyVector = FALSE),
+    error = function(error) {
+      .ms_sdp_extension_abort(
+        "Could not parse {.file datapackage.json}: {conditionMessage(error)}"
+      )
+    }
+  )
   purrr::walk(
-    expected_resources,
+    .ms_sdp_observation_descriptor_resources(),
     ~ .ms_sdp_extension_validate_descriptor_resource(descriptor, .x)
   )
   if (!identical(
@@ -784,20 +839,23 @@
   }
   .ms_sdp_observation_validate_required_fields(structures, components)
   package <- read_salmon_datapackage(root)
-  .ms_sdp_observation_validate_bindings(
-    root,
-    structures,
-    components,
-    package
-  )
-  .ms_sdp_observation_validate_data(
-    root,
-    structures,
-    components,
-    package
+  .ms_sdp_observation_validate_keys(root, structures, components, package)
+  .ms_run_sdp_rule_checks(
+    "structure",
+    list(structures = structures, components = components, package = package)
   )
   if (isTRUE(check_descriptor)) {
     .ms_sdp_observation_validate_descriptor(root)
+  }
+  invisible(TRUE)
+}
+
+# observation_structure_files_are_paired
+.ms_check_structure_files_paired <- function(context) {
+  if (xor(context$present[[1]], context$present[[2]])) {
+    .ms_sdp_extension_abort(
+      "{.file observation_structures.csv} and {.file observation_components.csv} must be present together."
+    )
   }
   invisible(TRUE)
 }
@@ -811,11 +869,7 @@
       "Refusing symlinked observation-structure metadata files."
     )
   }
-  if (xor(present[[1]], present[[2]])) {
-    .ms_sdp_extension_abort(
-      "{.file observation_structures.csv} and {.file observation_components.csv} must be present together."
-    )
-  }
+  .ms_run_sdp_rule_checks("structure_files", list(present = present))
   if (isTRUE(require_present) && !all(present)) {
     .ms_sdp_extension_abort(
       "The paired observation-structure metadata files are absent."
@@ -824,6 +878,8 @@
   invisible(all(present))
 }
 
+# Returns the validated structures and components, or NULL when the package has
+# none.
 .ms_validate_optional_sdp_observation_metadata <- function(path) {
   root <- .ms_sdp_extension_root(path)
   methods_path <- file.path(root, .ms_sdp_methods_path)
@@ -838,10 +894,10 @@
   structure_present <- vapply(structure_paths, function(candidate) {
     file.exists(candidate) || .ms_sdp_extension_is_symlink(candidate)
   }, logical(1))
-  if (any(structure_present)) {
-    validate_sdp_observation_structures(root)
+  if (!any(structure_present)) {
+    return(invisible(NULL))
   }
-  invisible(TRUE)
+  invisible(read_sdp_observation_structures(root, validate = TRUE))
 }
 
 #' Write measure-specific SDP observation structures
@@ -930,32 +986,8 @@ write_sdp_observation_structures <- function(path, structures = NULL,
 
   descriptor_bytes <- .ms_sdp_extension_descriptor_bytes(
     root,
-    resources = list(
-      .ms_sdp_extension_resource(
-        "sdp_observation_structures",
-        .ms_sdp_observation_structures_path,
-        "SDP observation structures metadata",
-        paste(
-          "Optional logical observation structures that declare the grain",
-          "of individual measures in wide or mixed-grain tables."
-        ),
-        "observation_structures.schema.json"
-      ),
-      .ms_sdp_extension_resource(
-        "sdp_observation_components",
-        .ms_sdp_observation_components_path,
-        "SDP observation components metadata",
-        paste(
-          "Ordered bindings from table columns to the measure, dimensions,",
-          "and attributes of a logical observation structure."
-        ),
-        "observation_components.schema.json"
-      )
-    ),
-    metadata = list(
-      observationStructures = .ms_sdp_observation_structures_path,
-      observationComponents = .ms_sdp_observation_components_path
-    )
+    resources = .ms_sdp_observation_descriptor_resources(),
+    metadata = .ms_sdp_observation_descriptor_metadata()
   )
   writes <- list(
     structures = .ms_sdp_extension_csv_bytes(structures),

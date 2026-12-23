@@ -172,6 +172,16 @@ test_that("the fuller example with its starter dictionary validates as documente
     na = ""
   )
 
+  # The CSVs were edited by hand, so datapackage.json is out of date until the
+  # package is rewritten, and strict validation says so.
+  expect_error(
+    suppressMessages(suppressWarnings(
+      validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+    )),
+    "datapackage_consistent_with_csv_metadata"
+  )
+  rewrite_edited_package(pkg_path)
+
   expect_no_error(suppressMessages(suppressWarnings(
     validate_salmon_datapackage(pkg_path, require_iris = TRUE)
   )))

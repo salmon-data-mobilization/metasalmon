@@ -106,6 +106,23 @@ The value must be an **absolute IRI**. Since 0.3.0, a table or dataset
 method/protocol field holding something like `methods/weir-count` is reported by
 `validate_salmon_datapackage()` rather than silently accepted.
 
+The IRI must also name a method that the Salmon Domain Ontology (`smn`) or the
+DFO Salmon Ontology (`gcdfo`) declares. `validate_salmon_datapackage()` reads the
+published vocabulary, so it needs a network connection, and follows
+`skos:broader` from the term up to something typed `sosa:Procedure`. It reports
+three different problems:
+
+| Message | What it means | What to do |
+|---|---|---|
+| `is absent` | The vocabulary was read and does not contain the IRI | Correct the IRI |
+| `is unreachable` | The IRI exists and is not a kind of procedure | Choose a method term |
+| `was not checked` | The vocabulary could not be read, or is not one metasalmon reads | Try again online, or use an `smn` or `gcdfo` method |
+
+The first two are errors. The third is a warning, and an error under
+`require_iris = TRUE`. The `example.org` address above is a placeholder, so
+replace it with a published method. The same check covers the `term_iri` of
+every code in a `sosa:usedProcedure` column (placement 3).
+
 A table-level `method_iri` is a genuine vocabulary term, so it carries the same
 obligations as any other reviewed IRI when you export or publish: EML export
 requires an accepted semantic-review ledger row for it, and requires it to
@@ -118,8 +135,9 @@ your method yet, see
 
 Use this when what you want to record is a **document** — a published field
 manual, a standard operating procedure, a methods paper — rather than a
-vocabulary concept. Protocols are citations, not vocabulary terms, so they are
-not checked against the ontology.
+vocabulary concept. Protocols are citations, not vocabulary terms, so
+validation reports a protocol outside `smn` and `gcdfo` as not checked and
+accepts it.
 
 Put them on `tables.csv` when the protocol governs one table, and on
 `dataset.csv` when it governs the whole dataset.

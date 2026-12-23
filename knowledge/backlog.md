@@ -1263,6 +1263,35 @@ metasalmon is the workshop's designated final gate before DataONE deposit. Drive
 the checks from the parsed rule `id`s so spec and implementation cannot silently
 diverge. `R/schema-helpers.R`.
 
+*Measured 2026-12-23, before the repair:* one package that passes strict
+validation, broken once per rule. **Seven of the 14 violations passed strict
+validation.** Three rules had no check: `codes_required_for_categorical_columns`,
+`code_value_required_without_vocabulary_iri` and
+`datapackage_consistent_with_csv_metadata`. Four were checked in part:
+`table_file_paths_exist` accepted `../outside.csv`, and
+`methods_are_sosa_procedures`, `row_varying_procedures_use_codes` and
+`statistical_modifier_is_variable_identity` checked the shape of an IRI and
+never asked the vocabulary. The other seven were enforced by code that named no
+rule id.
+
+*The repair (B-48):* `.ms_sdp_rule_checks()` in `R/schema-helpers.R` holds the
+checks behind each id, validation walks the ids the schema declares, and
+`tests/testthat/test-sdp-rule-dispatch.R` fails when a declared id has no check
+or its check lets a violating package through.
+
+*The remedy strict validation asks for* is to read the package and write it back.
+Until this repair that broke every package with observation structures: the
+writer kept the two files under `metadata/structure/` and dropped their
+declaration from `datapackage.json`. It now declares them, and keeps the
+top-level keys a person added to the descriptor. It does not keep an added
+resource that is not a table, because the SDP profile refuses one.
+
+*The 45 `gcdfo` targets of the two NuSEDS method crosswalks, measured the same
+day:* all 45 reach a `sosa:Procedure` in the published `gcdfo` (23 enumeration,
+22 estimate). In the 0.0.9 release, the newest snapshot that day, 22 reach one,
+22 do not and 1 is absent, so a validator pinned to that release would refuse
+half of them.
+
 **#49 `validate_salmon_datapackage()` checks far less than it claims** — no
 declared primary keys, no required-column nullability, no schema-required
 metadata fields, and it reports success on corrupt SSSOM/decomposition artifacts
@@ -9268,6 +9297,16 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 ### B-461 and B-462 — an invented smn or gcdfo term passes strict validation
 
 **Measured 2026-12-23.** `https://w3id.org/smn/ThisTermDoesNotExist` and `https://w3id.org/gcdfo/salmon#ThisTermDoesNotExist` both answer HTTP 200, because each site serves the whole ontology for any name. `verify_sdp_semantic_iris()` in metasalmon, and its metasalmonpy counterpart, accept any status from 200 to 299 (`R/semantic-iri-verification.R`, `semantic_iri_verification.py`), so the check cannot tell a real term from an invented one. metasalmon's own `README.md` shows `https://w3id.org/smn/SpawnerAbundance`, which does not exist.
+
+### B-463 — the metasalmonpy half of the rule dispatch
+
+**Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.
+
+*The rewrite, measured the same day:* reading the specification's `examples/mixed-grain-example` and writing it back with `overwrite=True` drops the two `metadata/structure/` resources from `datapackage.json`. `validate_salmon_datapackage()` passes before and refuses after: "datapackage.json must declare exactly one resource for metadata/structure/observation_structures.csv". metasalmon's writer did the same until B-48.
+
+### B-473 — `metasalmon-skill` describes strict validation as it was before B-48
+
+**Read 2026-12-23** in smn-sci-plgn `main`. `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-48 adds the specification's other rules, a network need for a package that names a method or a statistical modifier, and a rewrite step after a hand edit. The review steps in `skills/sdp-semantic-review/references/handoff.md` still hold, because `apply_sdp_semantics()` keeps `datapackage.json` in step with the CSVs; this was run in metasalmon on the B-48 branch. B-442 owns the pins for the release that removes the model call, and this item is only about the validation text.
 
 ### B-464 — metasalmonpy types a whole measured quantity as a property
 

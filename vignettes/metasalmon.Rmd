@@ -219,7 +219,7 @@ pkg <- read_salmon_datapackage(pkg_path)
 validate_salmon_datapackage(pkg_path, require_iris = FALSE)
 ```
 
-That review-state validation is the first follow-up check. For the full post-review workflow — reloading the package, detecting unresolved semantic gaps, deciding shared salmon-domain vs DFO-specific routing, drafting term requests, rebuilding EDH XML if needed, and only then running strict final validation — continue with:
+That review-state validation is the first follow-up check. It also warns when `datapackage.json` no longer agrees with the CSVs you edited; [rewrite the package](post-review-package-publication.html#run-strict-final-validation) before strict validation. For the full post-review workflow — reloading the package, detecting unresolved semantic gaps, deciding shared salmon-domain vs DFO-specific routing, drafting term requests, rebuilding EDH XML if needed, and only then running strict final validation — continue with:
 
 - [After Excel Review: Finalize and Publish Your Package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html)
 

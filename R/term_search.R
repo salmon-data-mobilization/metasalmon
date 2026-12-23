@@ -1993,12 +1993,46 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   index
 }
 
+# Where the published smn and gcdfo RDF/XML is, and which IRIs each owns: one
+# spelling for the term indexes below and for the validator's vocabulary graph
+# (`R/vocabulary-graph.R`), which fetch through the same session cache.
+.ms_shared_vocabulary_sources <- function() {
+  list(
+    smn = list(
+      url = "https://w3id.org/smn/",
+      fallback_urls = "https://w3id.org/smn",
+      iri_pattern = "^https?://w3id\\.org/smn(#|/|$)"
+    ),
+    gcdfo = list(
+      url = "https://w3id.org/gcdfo/salmon",
+      fallback_urls = c(
+        "https://w3id.org/gcdfo/salmon/",
+        "https://dfo-pacific-science.github.io/dfo-salmon-ontology/gcdfo.owl"
+      ),
+      iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)"
+    )
+  )
+}
+
+.ms_vocabulary_cache_dir <- function(vocabulary) {
+  file.path(tempdir(), "metasalmon-ontology-rdf-cache", vocabulary)
+}
+
+.ms_fetch_vocabulary_rdfxml <- function(vocabulary, timeout_seconds = 30) {
+  source <- .ms_shared_vocabulary_sources()[[vocabulary]]
+  fetch_salmon_ontology(
+    url = source$url,
+    accept = "application/rdf+xml",
+    cache_dir = .ms_vocabulary_cache_dir(vocabulary),
+    timeout_seconds = timeout_seconds,
+    fallback_urls = source$fallback_urls
+  )
+}
+
 .smn_term_index <- function(refresh = FALSE) {
   .ms_cached_term_index(.smn_index_cache, refresh, function() {
-    cache_dir <- file.path(tempdir(), "metasalmon-ontology-rdf-cache", "smn")
-
     module_index <- tryCatch(
-      .smn_module_index_bundle(cache_dir)$index,
+      .smn_module_index_bundle(.ms_vocabulary_cache_dir("smn"))$index,
       error = function(e) NULL
     )
     if (!is.null(module_index) && nrow(module_index) > 0) {
@@ -2007,14 +2041,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 
     # The modules are Turtle-first on W3ID; the root is the RDF/XML fallback for
     # when they are unavailable or parse to nothing.
-    path <- fetch_salmon_ontology(
-      url = "https://w3id.org/smn/",
-      accept = "application/rdf+xml",
-      cache_dir = cache_dir,
-      fallback_urls = c("https://w3id.org/smn")
-    )
-    doc <- suppressWarnings(xml2::read_xml(path))
-    suppressWarnings(.parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)"))
+    doc <- suppressWarnings(xml2::read_xml(.ms_fetch_vocabulary_rdfxml("smn")))
+    suppressWarnings(.parse_salmon_rdfxml(
+      doc, iri_pattern = .ms_shared_vocabulary_sources()$smn$iri_pattern
+    ))
   })
 }
 
@@ -2022,17 +2052,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # Same shape as the SMN index: the fetch preceded the cache check, so the
   # cache could never prevent the network round trip it existed to avoid.
   .ms_cached_term_index(.gcdfo_index_cache, refresh, function() {
-    path <- fetch_salmon_ontology(
-      url = "https://w3id.org/gcdfo/salmon",
-      accept = "application/rdf+xml",
-      cache_dir = file.path(tempdir(), "metasalmon-ontology-rdf-cache", "gcdfo"),
-      fallback_urls = c(
-        "https://w3id.org/gcdfo/salmon/",
-        "https://dfo-pacific-science.github.io/dfo-salmon-ontology/gcdfo.owl"
-      )
+    doc <- xml2::read_xml(.ms_fetch_vocabulary_rdfxml("gcdfo"))
+    .parse_salmon_rdfxml(
+      doc, iri_pattern = .ms_shared_vocabulary_sources()$gcdfo$iri_pattern
     )
-    doc <- xml2::read_xml(path)
-    .parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)")
   })
 }
 

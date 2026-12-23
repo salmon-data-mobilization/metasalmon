@@ -52,7 +52,13 @@ replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
 not), \code{datapackage.json}, and the ownership sentinel. Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
 \verb{metadata/semantic/}, EML and EDH XML, \code{eml-mapping.yml}, review notes, and
-\verb{publication/} artifacts. If \code{TRUE}, every entry in the directory is
+\verb{publication/} artifacts. The new \code{datapackage.json} still declares the
+observation structures under \verb{metadata/structure/}, and keeps the top-level
+keys you added to the old one (such as \code{sources}), unless \code{dataset_meta}
+has a value in a column of that name. Keys added to the descriptor of
+another dataset are left out with a warning. So is a \code{resources} entry you
+added that is not a table, because the SDP profile accepts only
+tables there. If \code{TRUE}, every entry in the directory is
 deleted first (the pre-0.2.0 behaviour). Requires \code{overwrite = TRUE}.}
 }
 \value{
