@@ -9337,3 +9337,16 @@ metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives
 ### B-471 and B-472 — a datatype property in smn has no resource kind
 
 **Measured 2026-12-23** on metasalmon `7e467deb` with the live smn modules. `.smn_resource_kind()` (`R/term_search_smn.R`) looks for a type that ends in `owl#DataProperty`. OWL's name is `owl:DatatypeProperty`, so `smn:broodYear`, `smn:catchYear` and `smn:returnYear` have `NA` as their resource kind. metasalmonpy's `_smn_resource_kind()` (`term_search_smn.py`) has the same line. The effect is small: B-119 left these relations out of the property search by reading their type as well as their kind. Found by the B-119 worker and confirmed by `claude-review` on pull request 311.
+
+### B-474 to B-482 — found beside the metasalmonpy ports of B-452, B-48 and B-119
+
+**Measured 2026-12-23** on metasalmon `8143c8e2` and on the metasalmonpy branches of B-463 and B-464. All are older than those ports except where a line says otherwise.
+
+- **B-474.** `write_sdp_sssom()` on a set built in memory: a filled numeric or Date optional column stops with "non-character argument", from `strsplit()` in the `sssom:NoTermFound` check of `R/sssom.R`. A factor stops in `nzchar()`. A numeric `NaN` is written as the text `NaN`, which also keeps the column. metasalmonpy writes an empty cell, and the recommendation is that R moves.
+- **B-475.** `yaml::yaml.load()` in `R/sssom.R` reads an unquoted `1.10` as a number, so the `.sssom.tsv` file and `mapping-sets.json` say `1.1`, and `2026.10` becomes `2026.1`. metasalmonpy reads the same file as the text `1.10` and `2026.10`.
+- **B-476.** `validate_salmon_datapackage()` stops with internal R errors when `datapackage.json`, its `resources` or an entry of `resources` is a bare value, because `.ms_collect_composite_hint_values()` indexes it before the descriptor check reads it. A `tables.csv` with no `file_name` column stops with "missing value where TRUE/FALSE needed". `$` matches a key partially, so `licensesX` is read as `licenses`.
+- **B-477.** `.ms_sdp_observation_typed_character()` uses `as.character()`, which gives `1e+05` for 100000, so the code is reported as not registered.
+- **B-478.** `.count_like_query_bonus()` (`R/term_search.R`) scores every source. With the default sources ZOOMA's "foam row count" leads the property search for "spawner count", above `smn:Abundance`. A drafted spawner count is not affected. metasalmonpy limits the bonus to smn and gcdfo from B-464.
+- **B-479 and B-480.** Both packages search `spawner_abundance_trend` and `relative_spawner_abundance` as "spawner abundance", so the first draft is `gcdfo:SpawnerAbundance`, behind the `REVIEW:` marker.
+- **B-481.** Excel's "CSV UTF-8" adds a byte-order mark. metasalmonpy reads `tables.csv` with one, but refuses `observation_structures.csv`: "does not have the exact SDP schema". `set_sdp_dataset()` stops on one in `datapackage.json`, which validation accepts.
+- **B-482.** An added `1e400` is rewritten as `Infinity`, which the reader refuses; this one is new in B-463, which is the first to keep added keys. The setters write `2019.0` and `True`. A float data column is written `1` and its float codes `1.0`, so a package that declares the column `string` is refused.
