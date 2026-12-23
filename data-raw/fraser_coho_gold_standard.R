@@ -62,15 +62,16 @@
 # request that introduced this script: choosing an IRI is Brett's to approve.
 # The choices this script could not make are all in `pending_decisions`. A
 # value there that is not NA is an interim answer to a slot strict validation
-# will not leave blank, not a ruling. When one is ruled, change it here,
-# rerun the script, and check its reject or accept below still says why.
+# will not leave blank, not a ruling, unless its comment says that it was ruled.
+# When one is ruled, change it here, rerun the script, and check its reject or
+# accept below still says why.
 
 pending_decisions <- list(
-  # Q-09: is a spawner count's property smn:Abundance or
-  # gcdfo:SpawnerAbundance? Interim: smn:Abundance, the value the starter
-  # dictionary shipped and the answer knowledge/questions.md Q9 recommends,
-  # with gcdfo:SpawnerAbundance as the variable (term_iri). Strict validation
-  # requires a property_iri, so this one cannot be left blank.
+  # Q-09, ruled by Brett on 2026-12-23, so this value is final and not interim:
+  # a spawner count's property is smn:Abundance, the thing measured, and
+  # gcdfo:SpawnerAbundance is its term (term_iri), the whole variable. One IRI
+  # never fills both slots. The ruling is Q9 in knowledge/questions.md. It
+  # confirmed the value already here, so nothing shipped changed.
   spawner_property_iri = "https://w3id.org/smn/Abundance",
 
   # The external taxonomy the SPECIES code `Coho` points at. Q8 ruled that

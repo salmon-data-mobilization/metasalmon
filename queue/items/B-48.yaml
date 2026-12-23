@@ -1,7 +1,7 @@
 id: B-48
 kind: defect
 title: Three error-severity sdp.rules.yaml rules are loaded and never executed
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
