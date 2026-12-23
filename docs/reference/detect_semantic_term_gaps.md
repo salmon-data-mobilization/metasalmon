@@ -104,9 +104,9 @@ with dataset, candidate and LLM evidence missing. They are followed by
 `commons_` columns for all fifteen emitted fields and
 `commons_hold_reason`. Only open, unheld rows explicitly targeted to SMN
 or GCDFO can become a new request. Proposed/rejected, do-not-mint,
-blocked, conflicted, contested, evidence-needed, unsupported-target and
-deprecated-card rows remain visible on hold. Draft/unverified cards
-remain draft provenance, not approval.
+blocked, conflicted, contested, evidence-needed, profile-target,
+unsupported-target and deprecated-card rows remain visible on hold.
+Draft/unverified cards remain draft provenance, not approval.
 
 ## See also
 

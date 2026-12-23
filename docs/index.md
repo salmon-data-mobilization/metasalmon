@@ -163,12 +163,12 @@ review_metadata(pkg_path)
 #> ── dataset.csv ────────────────────────────────────────────────────────
 #>    creator: placeholder text, refused by strict validation
 #>       MISSING METADATA: add creator, team, or originating program.
-#>    license: placeholder text, refused by strict validation
-#>       MISSING METADATA: add dataset license (for example, CC-BY-4.0).
+#>    contact_email: placeholder text, refused by strict validation
+#>       MISSING METADATA: add primary contact email.
 #>
 #>    set_sdp_dataset(pkg_path,
 #>      creator = "<add creator, team, or originating program>",
-#>      license = "<add dataset license (for example, CC-BY-4.0)>"
+#>      contact_email = "<add primary contact email>"
 #>    )
 ```
 
@@ -212,9 +212,16 @@ example
 which is useful when you want a ready-made context file for the
 package-native LLM review path.
 
+To see what a finished package looks like, open the gold standard: the
+same 173 rows as a complete Salmon Data Package, annotated and clean
+under strict validation
+(`system.file("extdata", "nuseds-fraser-coho-2023-2024-sdp", package = "metasalmon")`).
+`data-raw/fraser_coho_gold_standard.R` in this repository builds it with
+the functions above.
+
 See `example-data-README.md` for the record/resource URLs, row counts,
-licensing note, and the `data-raw/` script that reproduces the 2023-2024
-example.
+licensing note, and the `data-raw/` scripts that reproduce the 2023-2024
+example and the gold standard.
 
 To continue:
 

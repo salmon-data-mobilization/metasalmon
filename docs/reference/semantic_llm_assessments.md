@@ -27,8 +27,14 @@ semantic_llm_assessments(x)
 ## Value
 
 A tibble of target-level assessment rows, or `NULL` when none are
-attached. A package path always returns `NULL` — assessments are not
-written into the package, so a package on disk cannot carry them.
+attached. For a package path, the record
+[`ingest_semantic_assessments()`](https://salmon-data-mobilization.github.io/metasalmon/reference/ingest_semantic_assessments.md)
+persisted in `review/semantic-llm-assessments.csv`, typed as the
+30-column assessment row and carrying the validator findings as its
+`semantic_validator_findings` attribute, or `NULL` when no record has
+been ingested. The in-package model call never writes one. A `review/`
+directory or record that is a symbolic link is refused rather than
+followed.
 
 ## Examples
 

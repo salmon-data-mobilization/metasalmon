@@ -214,7 +214,9 @@ cannot be combined with a dictionary, suggestions or SDP-only filters.
 Only an open gap with an explicit SMN or GCDFO target and no hold
 reaches the issue preview. Proposed/rejected and do-not-mint records,
 unresolved blockers, conflicts, contested meanings, evidence needs and
-deprecated cards remain visible with `commons_hold_reason`. PSC CV,
+deprecated cards remain visible with `commons_hold_reason`. A profile
+gap stays visible as `profile-target` because profile concepts are
+minted in `salmon-domain-ontology`, not requested through a gap. PSC CV,
 new-scheme and undecided targets are held because this pipeline has no
 defined route for them. `scope`, `scope_overrides` and `ask` cannot
 reopen or redirect these source declarations. Draft/unverified cards can
@@ -358,8 +360,13 @@ you provide a repository workflow for them.
 Use SSSOM for reviewed relationships between whole vocabulary concepts.
 That includes an explicit `sssom:NoTermFound` row when a released PSC
 compound measurement has no defensible match in another versioned
-vocabulary. Do not put property/entity/unit decomposition columns into
-SSSOM.
+vocabulary. A row whose `predicate_modifier` is `Not` records a reviewed
+candidate that is not a match; metasalmon never reads it as an
+alignment, and
+[`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md)
+skips the row, so it checks one of that row’s identifiers only when a
+positive row also carries it. Do not put property/entity/unit
+decomposition columns into SSSOM.
 
 ``` r
 

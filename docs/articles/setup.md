@@ -5,9 +5,7 @@ Quickstart](https://salmon-data-mobilization.github.io/metasalmon/articles/metas
 
 It covers three things:
 
-1.  GitHub credentials so
-    [`remotes::install_github()`](https://remotes.r-lib.org/reference/install_github.html)
-    works reliably.
+1.  GitHub credentials so `remotes::install_github()` works reliably.
 2.  Optional LLM provider setup if you want `llm_assess = TRUE` later.
 3.  Short-lived DataONE credentials for an explicit live KNB deposit.
 

@@ -32,14 +32,28 @@ A `metasalmon_sssom_mapping_set` list containing `metadata`, a
 
 ## Details
 
-Every CURIE prefix must be declared in `curie_map` except the SSSOM
-built-in prefixes (`owl`, `rdf`, `rdfs`, `semapv`, `skos`, `sssom`,
-`xsd` and `linkml`), which the SSSOM specification lets a file omit, so
-a canonical SSSOM/TSV file that leaves them out is read. A `curie_map`
-that does declare a built-in prefix must give it the expansion the
-specification fixes for it (for example
-`http://www.w3.org/2004/02/skos/core#` for `skos`); any other expansion
-is refused.
+CURIE prefixes in identifier/reference fields must be declared in
+`curie_map` except the SSSOM built-in prefixes (`owl`, `rdf`, `rdfs`,
+`semapv`, `skos`, `sssom`, `xsd` and `linkml`), which the SSSOM
+specification lets a file omit, so a canonical SSSOM/TSV file that
+leaves them out is read. A `curie_map` that does declare a built-in
+prefix must give it the expansion the specification fixes for it (for
+example `http://www.w3.org/2004/02/skos/core#` for `skos`); any other
+expansion is refused.
+
+`predicate_type` uses SSSOM's entity-type enum, excluding the values the
+specification forbids for predicates. `subject_category`,
+`object_category` and `similarity_measure` are text, so their values
+need no CURIE declaration.
+
+`predicate_modifier` is empty or `Not`, the one value of SSSOM's
+`predicate_modifier_enum`. A `Not` row records a reviewed non-match: the
+subject is not a `predicate_id` match to the object. It is never read as
+an alignment, so it may sit beside a `sssom:NoTermFound` row for the
+same subject and object source. `Not` cannot negate a
+`sssom:NoTermFound` row, whose meaning the specification leaves
+unspecified, and a set may not both assert and negate one subject,
+predicate and object.
 
 ## Examples
 

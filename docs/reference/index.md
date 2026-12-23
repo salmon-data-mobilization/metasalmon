@@ -8,8 +8,8 @@ One-shot package creation from raw tables
   [`metasalmon`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon.md)
   : metasalmon: Utilities for Salmon Data Packages
 - [`metasalmon_configuration`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon_configuration.md)
+  [`metasalmon-options`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon_configuration.md)
   : Configure MetaSalmon
-
 - [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
   : Create a Salmon Data Package directly from raw tables
 - [`infer_salmon_datapackage_artifacts()`](https://salmon-data-mobilization.github.io/metasalmon/reference/infer_salmon_datapackage_artifacts.md)

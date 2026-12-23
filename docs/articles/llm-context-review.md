@@ -7,6 +7,16 @@ or
 to review semantic candidates with an LLM **and** you have supporting
 files such as README notes, data dictionaries, or technical reports.
 
+**From 0.6.0 the in-package model call this guide describes is
+deprecated:** `llm_assess = TRUE` and the `llm_*` arguments warn on use,
+and 0.7.0 removes them. For new work, have your own harness judge the
+shortlists, as [Semantic Review in
+R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes.
+[`write_semantic_review_packet()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_semantic_review_packet.md)
+reads the same context files, passed as `context_files`, and makes no
+model call.
+
 ## What Context Files Are Supported
 
 `llm_context_files` accepts local files that can add domain context to

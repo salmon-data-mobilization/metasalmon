@@ -163,12 +163,12 @@ review_metadata(pkg_path)
 #> ── dataset.csv ────────────────────────────────────────────────────────
 #>    creator: placeholder text, refused by strict validation
 #>       MISSING METADATA: add creator, team, or originating program.
-#>    license: placeholder text, refused by strict validation
-#>       MISSING METADATA: add dataset license (for example, CC-BY-4.0).
+#>    contact_email: placeholder text, refused by strict validation
+#>       MISSING METADATA: add primary contact email.
 #>
 #>    set_sdp_dataset(pkg_path,
 #>      creator = "<add creator, team, or originating program>",
-#>      license = "<add dataset license (for example, CC-BY-4.0)>"
+#>      contact_email = "<add primary contact email>"
 #>    )
 ```
 
@@ -212,9 +212,16 @@ example
 which is useful when you want a ready-made context file for the
 package-native LLM review path.
 
+To see what a finished package looks like, open the gold standard: the
+same 173 rows as a complete Salmon Data Package, annotated and clean
+under strict validation
+(`system.file("extdata", "nuseds-fraser-coho-2023-2024-sdp", package = "metasalmon")`).
+`data-raw/fraser_coho_gold_standard.R` in this repository builds it with
+the functions above.
+
 See `example-data-README.md` for the record/resource URLs, row counts,
-licensing note, and the `data-raw/` script that reproduces the 2023-2024
-example.
+licensing note, and the `data-raw/` scripts that reproduce the 2023-2024
+example and the gold standard.
 
 To continue:
 
@@ -686,6 +693,9 @@ One-shot package creation from raw tables
 - [`metasalmon-package`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon.md)
   [`metasalmon`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon.md)
   : metasalmon: Utilities for Salmon Data Packages
+- [`metasalmon_configuration`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon_configuration.md)
+  [`metasalmon-options`](https://salmon-data-mobilization.github.io/metasalmon/reference/metasalmon_configuration.md)
+  : Configure MetaSalmon
 - [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
   : Create a Salmon Data Package directly from raw tables
 - [`infer_salmon_datapackage_artifacts()`](https://salmon-data-mobilization.github.io/metasalmon/reference/infer_salmon_datapackage_artifacts.md)
@@ -739,6 +749,16 @@ the remaining metadata, and write it all back — no spreadsheet required
   : Semantic suggestions attached to a dictionary or package
 - [`semantic_llm_assessments()`](https://salmon-data-mobilization.github.io/metasalmon/reference/semantic_llm_assessments.md)
   : Target-level LLM assessments attached to a dictionary
+
+## Harness Review (packet and ingest)
+
+Model judgement runs outside the package: write a review packet, have
+your harness judge it, and read the assessments back
+
+- [`write_semantic_review_packet()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_semantic_review_packet.md)
+  : Write a semantic review packet for a harness to judge
+- [`ingest_semantic_assessments()`](https://salmon-data-mobilization.github.io/metasalmon/reference/ingest_semantic_assessments.md)
+  : Ingest a harness's semantic assessments
 
 ## Semantic Helpers
 
@@ -931,6 +951,8 @@ Step-by-step guides for common workflows
 
 - [Tidy Data for Salmon Data
   Packages](https://salmon-data-mobilization.github.io/metasalmon/articles/tidy-data-for-sdp.md):
+- [Semantic Review in
+  R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.md):
 - [After Excel Review: Finalize and Publish Your
   Package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.md):
 - [Publishing Data
