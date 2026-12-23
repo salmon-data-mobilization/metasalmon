@@ -118,9 +118,10 @@ an empty queue under a mistyped `columns` filter printed the *completion*
 message. Their shared shape is worth carrying: **a feature that writes a record
 and never reads it back has not been round-tripped, and no test that only
 writes will say so.** `prune = TRUE` now warns before destroying recorded
-decisions. **#119** is filed, not fixed — `variable` and `property` retrieve an
-identical ranked list from `gcdfo`, which is a retrieval-filter question
-intersecting Q9, not a review one.
+decisions. **#119** was filed, not fixed, in that change: `variable` and
+`property` retrieved an identical ranked list from `gcdfo`, which is a
+retrieval-filter question intersecting Q9, not a review one. It was fixed on
+2026-12-23, after Q9 was ruled.
 
 **#58 was judged, 2026-08-25, and does not need to be in the same PR.** The
 argument for bundling is about the *release*, not the change: both want a

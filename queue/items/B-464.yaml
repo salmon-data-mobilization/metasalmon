@@ -1,0 +1,12 @@
+id: B-464
+kind: defect
+title: 'metasalmonpy types a whole measured quantity such as gcdfo:SpawnerAbundance as a property and never finds it as the variable'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+severity: P2
+blocked_by: [B-119]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a gcdfo or smn term that descends from IAO_0000109 (measurement datum) is typed as a variable, and as a property only if iadoptProperty names it and it is not gcdfo:SpawnerAbundance; role_hints say so. With sources smn and gcdfo, "spawner abundance" and "spawner count" give gcdfo:SpawnerAbundance first as the variable, smn:Abundance first as the property, and gcdfo:SpawnerAbundance never as the property. The four classes the metrics keep (trend, change, percentile, relative) are found as properties, and none leads both roles for its own name; "trend", "percent change" and "percentile" lead with the class their metric uses. A property search returns no ontology relation. Tests pin each on the metasalmon excerpt; CHANGELOG.md has an entry. THE METASALMON HALF: B-119.'

@@ -95,10 +95,11 @@ What is annotated, and what is not:
   BC watershed code or the inspection dates, nor for the codes `Not Applicable`,
   `Fence`, `NO SURVEY THIS YEAR` and `FINAL`. Two more are open decisions: which
   external taxonomy the species code `Coho` points at, and a term for the
-  estimate method `Combined Methods`. The spawner count's `property_iri` is the
-  interim answer to an open question (hub question Q9), and the dataset's
-  creator, contact and licence are interim too. The script lists every one of
-  these in `pending_decisions`.
+  estimate method `Combined Methods`. The dataset's creator, contact and licence
+  are interim answers. The script lists every one of these in
+  `pending_decisions`. The spawner count's `property_iri` is listed there too, but
+  it is settled: `smn:Abundance` is the property and `gcdfo:SpawnerAbundance` is
+  the term (hub question Q9, ruled 2026-12-23).
 
 **`AREA` holds DFO sub-districts, not Pacific Fishery Management Areas.** NuSEDS
 defines `AREA` as the subdistrict, which in most cases is the same as the
