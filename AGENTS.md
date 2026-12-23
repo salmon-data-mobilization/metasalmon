@@ -207,6 +207,11 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   the tag stays on the bump commit (Brett, 2026-09-16). Only a dated correction
   (`*(Correction, YYYY-MM-DD: …)*` or `[corrected YYYY-MM-DD: …]`) may be
   appended to a shipped entry.
+- The pull request that bumps the version also carries a full site build
+  (`Rscript scripts/build-pkgdown.R`), because `docs/` is the public site as
+  committed (Brett, 2026-12-23). `python3 scripts/check-site-version.py` fails
+  on every PR while any page is at another version. *Retires when:* CI builds
+  and publishes the site from source.
 - Before tagging, run `python3 scripts/check-changelog-window.py` on an
   up-to-date `main` in a full clone; a red run moves the entry to the
   development heading first. It also runs on every PR, and its docstring says

@@ -163,5 +163,5 @@ attr(dict, "semantic_suggestions") <- dplyr::bind_cols(
 review_dir <- file.path(tempdir(), "review-packet-example")
 packet <- write_semantic_review_packet(dict, review_dir = review_dir, quiet = TRUE)
 packet$packet_id
-#> [1] "c39b7fc0df2632fb3767fa06e484d2bf2ab3c7d9ebff9d1b6a56c7601ba8b0f6"
+#> [1] "f049811121e38b17fa86aafdfff80bf1f6be21f7608f9bdf0af4e5dd47e6ce05"
 ```

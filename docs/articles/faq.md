@@ -317,12 +317,15 @@ Source selection distinguishes an omitted argument from an explicit
 value:
 
 - omit `sources` in
-  [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  [`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  or
+  [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md),
   or `semantic_sources` in
-  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md),
   to use role-aware defaults;
 - supply a vector to make it a strict allowlist for initial and retry
-  retrieval.
+  retrieval. Names are matched whatever their case or surrounding
+  whitespace, so `"SMN"` and `" smn "` both mean smn.
 
 For example, `sources = "smn"` deliberately excludes QUDT even for a
 unit slot. Use `sources_for_role("unit")` when you want the normal unit
