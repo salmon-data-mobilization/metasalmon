@@ -9278,3 +9278,19 @@ It has the cause, and the result is the reverse of [Q9](questions.md). `_parse_s
 **Retyping is only half of the port.** With `gcdfo:SpawnerAbundance` typed as a variable only, and nothing else changed, the property search for "spawner abundance" with smn and gcdfo leads with `gcdfo:RelativeSpawnerAbundance` and does not offer `smn:Abundance` at all, and "spawner count" finds no property. The four classes that Brett ruled are properties (`gcdfo:SpawnerAbundanceTrend`, `gcdfo:SpawnerAbundanceChange`, `gcdfo:SpawnerAbundancePercentile` and `gcdfo:RelativeSpawnerAbundance`) are typed as properties there today, and must stay so. "Trend", "percent change" and "percentile" lead with the class of their metric there today, as they do in metasalmon, so a lower rank for the four applies only to a query about a count of fish.
 
 This is an owed port of B-119 under the mirror contract, not a deliberate difference, so it has no parity row.
+
+### B-465 and B-466 — a missing `mapping_cardinality` is refused in memory
+
+**Measured 2026-12-23** on metasalmon `7e467deb`, with a synthetic one-row set that is read from a file and then edited in memory. With `NA` in `predicate_modifier` or `mapping_date`, `write_sdp_sssom()` writes the set. With `NA` in `mapping_cardinality`, it stops with "SSSOM mapping_cardinality contains an invalid value". The cause is `nzchar(NA)`, which is `TRUE` in R, so the enum check in `R/sssom.R` reads `NA` as a value. metasalmonpy's `sssom.py` refuses `None` there on purpose, with a comment that names the R behaviour. A set read from a file is not affected, because an empty cell is read as `""`. It is older than B-452, whose review found it.
+
+### B-467 and B-468 — a property search that matches nothing leads with an unrelated term
+
+**Measured 2026-12-23** on the B-119 branch (`6d19ea19`), with live smn and gcdfo. A property search for "catch", "escapement", "recruits", "survival", "mortality rate" or "exploitation rate" leads with `smn:Life-HistoryCharacteristic` (6.45). `smn:Abundance`, the right property for the first three, is tenth in each list (5.65). `create_sdp()` drafts that first term for `escapement`, `exploitation_rate`, `mortality_rate` and `survival_rate` columns, behind the `REVIEW:` marker.
+
+Two steps cause it. The search also tries "<query> measurement" (`R/term_search.R`), and `.smn_index_row()` puts the module name `02-observation-measurement` in the search text of each term, so the added word matches the whole module. B-119 made it visible: before, a whole measured quantity such as `smn:CatchAbundance` led these lists, and it was wrong there too.
+
+No small change fixes it. Without the module name in the search text, `smn:TotalLengthMeasurement` leads with the same score. Without the added word, the search finds nothing for catch, escapement and recruits. A fix has to connect a count of fish with `smn:Abundance`.
+
+smn has no characteristic for a rate or a survival, so for the other three queries the right result today is no candidate.
+
+metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives only `smn:catchYear`, "escapement" gives only `gcdfo:SpawnerAbundance` (B-464), and the other four queries give no property.

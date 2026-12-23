@@ -1,0 +1,13 @@
+id: B-465
+kind: defect
+title: 'R refuses a mapping_cardinality of NA in a mapping set built in memory, but reads NA as no value in the other optional columns'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P4
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_sssom() writes a set whose mapping_cardinality holds NA with the same bytes as the same set with an empty string there, as it does for predicate_modifier and mapping_date. A sssom:NoTermFound row with NA there is still refused, with the message that names the value it needs. Tests pin both, and NEWS.md has an entry. THE METASALMONPY HALF IS B-466, and each names the other.'
