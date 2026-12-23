@@ -1,7 +1,7 @@
 id: B-452
 kind: defect
 title: 'R''s canonical SSSOM writer keeps an optional column that no mapping fills'
-state: icebox
+state: ready
 claimable: true
 repo: metasalmon
 venue: claude-code
