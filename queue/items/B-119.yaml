@@ -1,7 +1,7 @@
 id: B-119
 kind: defect
 title: Stop variable and property retrieving the identical gcdfo ranked list
-state: claimed
+state: done
 claimable: true
 repo: metasalmon
 venue: either
