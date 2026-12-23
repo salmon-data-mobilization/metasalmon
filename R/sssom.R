@@ -1449,8 +1449,9 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #' deterministic, and each mapping set is written in the canonical SSSOM/TSV
 #' format, except that slots are not condensed. An optional mapping column that
 #' no row fills is left out, so the same mappings have the same bytes and hash
-#' whether or not the input carried the column. This function does not turn semantic suggestions or variable
-#' decompositions into mappings; `mapping_sets = NULL` is therefore a no-op.
+#' whether or not the input carried the column. This function does not turn
+#' semantic suggestions or variable decompositions into mappings;
+#' `mapping_sets = NULL` is therefore a no-op.
 #'
 #' @param path Existing Salmon Data Package directory.
 #' @param mapping_sets `NULL`, one or more paths to reviewed `.sssom.tsv`
