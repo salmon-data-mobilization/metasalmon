@@ -478,8 +478,8 @@ exactly the thing a reader of the ruling alone cannot see.
 
 **What still has to change:**
 
-- `B-119`: the search returns the same gcdfo list for both roles, so a seeded draft can carry one IRI in both slots. Q-09 no longer blocks it. The "Interim" comment on `spawner_property_iri` in `data-raw/fraser_coho_gold_standard.R` goes in the same change.
-- `B-460`: `gcdfo:GenerationalAverageAbundance` and `gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric` name `gcdfo:SpawnerAbundance` as their property. Four more status metrics use a gcdfo class for a trend, a change, a ratio or a percentile. The ruling does not name those four, so their property is proposed in that pull request.
+- [`B-119`](../queue/items/B-119.yaml): the search returns the same gcdfo list for both roles, so a seeded draft can carry one IRI in both slots. That item also owns the two places that still call the property interim.
+- [`B-460`](../queue/items/B-460.yaml): `gcdfo:GenerationalAverageAbundance` and `gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric` name `gcdfo:SpawnerAbundance` as their property. Four more status metrics use a gcdfo class for a trend, a change, a ratio or a percentile. The ruling does not name those four, so that item asks for a proposal.
 
 ### Q12 — When R turns a `Date` into text, which renderer wins? — ANSWERED 2026-08-24 (Brett)
 
