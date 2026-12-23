@@ -1838,8 +1838,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 # file carries the smn classes between its own and the datum. Only the RDF/XML
 # reader calls this. smn's Turtle modules and releases take their roles from the
 # words `.smn_role_flags()` reads, which make the seven smn classes below the
-# datum variables and not properties (measured 2026-12-23). Retires when: both ontologies give
-# each of these classes its I-ADOPT role themselves.
+# datum variables and not properties (measured 2026-12-23). When the modules
+# cannot be read, `.smn_term_index()` falls back to smn's RDF/XML, and there the
+# walk does apply. Retires when: both ontologies give each of these classes its
+# I-ADOPT role themselves.
 .ms_measured_quantity_iris <- function(iris, superclasses) {
   found <- "http://purl.obolibrary.org/obo/IAO_0000109"
   repeat {
