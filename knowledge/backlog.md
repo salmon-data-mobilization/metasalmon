@@ -1353,6 +1353,30 @@ with no shortlist at all. Both were added by #74.
 measurement query against `gcdfo`, or the overlap is ruled correct and this
 item is closed as expected behaviour with that ruling recorded.
 
+**Re-measured and fixed, 2026-12-23** (hub item B-119), after [Q9](questions.md) was ruled the same day. The measurements read the gcdfo 0.0.9 file published that day (SHA-256 `0f547e01`…) and smn 0.0.4's modules, over 15 measurement queries. "gcdfo carries no I-ADOPT role typing at all", above, was true in August and no longer is:
+
+- gcdfo's status metrics now carry `iadoptProperty`, `iadoptEntity` and `iadoptConstraint`. That typing made the fault worse, not better: seven terms are typed as a property, and five of them are whole quantities, `gcdfo:SpawnerAbundance` among them. So its role hint read `property` only, `suggest_semantics()` scored it 18.95 as the property and 18.25 as the term, and the role-type validator refused it as the term.
+- The lists were no longer identical, and the fault was. For "spawner abundance" the variable search found 26 gcdfo terms and the property search 17, sharing 16, with the same top five.
+
+What does separate the roles is the class tree, which both ontologies already state: a whole quantity descends from IAO's "measurement datum" (`IAO_0000109`), and a characteristic such as `smn:Abundance` does not. The package now reads that, and it outranks `iadoptProperty`.
+
+| Query (gcdfo only) | Variable, before and after | Property, before → after | Shared, before → after |
+|---|---|---|---|
+| spawner abundance | 26 → 26 | 17 → 1 | 16 → 0 |
+| escapement | 3 → 3 | 4 → 0 | 3 → 0 |
+| exploitation rate | 20 → 20 | 15 → 4 | 15 → 4 |
+| mortality rate | 20 → 20 | 15 → 4 | 15 → 4 |
+| survival | 2 → 3 | 3 → 0 | 2 → 0 |
+| catch | 4 → 4 | 4 → 0 | 4 → 0 |
+| abundance | 25 → 25 | 17 → 1 | 16 → 0 |
+
+Over the whole index the property search loses 30 gcdfo terms (24 whole quantities and 6 ontology relations) and 27 smn terms (6 and 21), and nothing else. The variable search loses nothing and gains `gcdfo:MarineSurvivalIndex`. With smn and gcdfo together, "spawner abundance" now gives `gcdfo:SpawnerAbundance` as the term and `smn:Abundance` as the property.
+
+Two things this does not change, both seen in the same measurement:
+
+- **`smn:Abundance` still leads both roles for "abundance" and "relative abundance"**, so a column named only "abundance" can still be drafted with one IRI in both slots. `.smn_role_flags()` reads the word "abundance" and gives the term a variable hint as well as a property hint. Without that hint a search for "abundance" as a variable would lead with `smn:RecruitAbundance`, which is a worse draft.
+- **A property search that finds nothing leads with `smn:Life-HistoryCharacteristic`.** The search also tries "<query> measurement", and smn's module name `02-observation-measurement` is part of each term's search text, so that one word matches the whole module. This was already the top result for "natural adult spawners". It is now also the top result for escapement, exploitation rate, mortality rate, survival, recruits and catch, which used to lead with the whole quantity.
+
 **#120 Code-level semantic slots filled by the NuSEDS crosswalk are unreachable
 from the review queue. Reported 2026-08-25; reproduced 2026-09-30.** The
 NuSEDS crosswalk prefills `codes.csv` rows with final (non-`REVIEW:`) IRIs and
@@ -9239,3 +9263,11 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 ### B-461 and B-462 — an invented smn or gcdfo term passes strict validation
 
 **Measured 2026-12-23.** `https://w3id.org/smn/ThisTermDoesNotExist` and `https://w3id.org/gcdfo/salmon#ThisTermDoesNotExist` both answer HTTP 200, because each site serves the whole ontology for any name. `verify_sdp_semantic_iris()` in metasalmon, and its metasalmonpy counterpart, accept any status from 200 to 299 (`R/semantic-iri-verification.R`, `semantic_iri_verification.py`), so the check cannot tell a real term from an invented one. metasalmon's own `README.md` shows `https://w3id.org/smn/SpawnerAbundance`, which does not exist.
+
+### B-464 — metasalmonpy types a whole measured quantity as a property
+
+**Measured 2026-12-23** on metasalmonpy `5f11c6d` (0.6.3), with the same gcdfo and smn bytes and the same 15 queries as B-119. metasalmonpy does not have B-119's symptom: `_filter_local_index()` keeps only terms whose `is_<role>` flag is set, with no word match, so for gcdfo the two roles share no term on any of the 15 queries.
+
+It has the cause, and the result is the reverse of [Q9](questions.md). `_parse_salmon_rdfxml()` sets `is_property` from `iadoptProperty` alone, so `gcdfo:SpawnerAbundance` is typed as a property and not as a variable. `find_terms("spawner abundance", role="property", sources=["gcdfo"])` returns it, and the same search with `role="variable"` returns six status metrics and never it. "Escapement" and "spawner count" find it only as a property, and find no gcdfo variable at all. The untyped whole quantities, such as `gcdfo:ObservedExploitationRate`, are found for neither role. Relations are offered as properties there too: "catch" gives `smn:catchYear`.
+
+This is an owed port of B-119 under the mirror contract, not a deliberate difference, so it has no parity row.
