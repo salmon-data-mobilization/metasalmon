@@ -1,7 +1,7 @@
 id: B-121
 kind: defect
 title: Regenerate the smn PR 27 replacement literals from the commons cards
-state: ready
+state: done
 claimable: true
 repo: metasalmon
 severity: P2
@@ -10,5 +10,6 @@ stream: S9
 blocked_by: [B-122]
 legacy: ''
 evidence: knowledge/sequences/s9-ontology-alignment.md
+# 2026-12-23: closed by Brett in chat, "yes to all three", as superseded. smn pull request 35 merged with the definitions, so no amendment file is needed. The two documents that name the file, the S9 card and the Foundry plan, say that it was never written.
 # 2026-12-22: metasalmon pull request 240 is closed as superseded, because smn pull request 35 carries five of its seven texts and the other two, optional rewordings, were checked and not used. What is left is the second half: three planning documents cite an amendment file that was never written.
 retires_when: 'A machine-readable amendment set exists carrying the replacement definitions the 2026-09-02 pass reached, regenerated from the four commons cards whose prose still holds them, and every document that cited the file that never existed either points at the new one or says plainly that the old one was never written.'
