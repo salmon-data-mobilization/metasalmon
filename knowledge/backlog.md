@@ -1279,6 +1279,12 @@ checks behind each id, validation walks the ids the schema declares, and
 `tests/testthat/test-sdp-rule-dispatch.R` fails when a declared id has no check
 or its check lets a violating package through.
 
+*The remedy strict validation asks for* is to read the package and write it back.
+Until this repair that broke every package with observation structures: the
+writer kept the two files under `metadata/structure/` and dropped their
+declaration from `datapackage.json`. It now declares them, and keeps what a
+person added to the descriptor.
+
 *The 45 `gcdfo` targets of the two NuSEDS method crosswalks, measured the same
 day:* all 45 reach a `sosa:Procedure` in the published `gcdfo` (23 enumeration,
 22 estimate). In the 0.0.9 release, the newest snapshot that day, 22 reach one,
@@ -9265,3 +9271,5 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 ### B-463 — the metasalmonpy half of the rule dispatch
 
 **Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.
+
+*The rewrite, measured the same day:* reading the specification's `examples/mixed-grain-example` and writing it back with `overwrite=True` drops the two `metadata/structure/` resources from `datapackage.json`. `validate_salmon_datapackage()` passes before and refuses after: "datapackage.json must declare exactly one resource for metadata/structure/observation_structures.csv". metasalmon's writer did the same until B-48.
