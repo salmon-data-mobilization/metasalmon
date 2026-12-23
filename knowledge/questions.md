@@ -2075,6 +2075,8 @@ merge request (Brett, 2026-09-23), so that pull request merges only after that
 review. Brett's "just merge it" waives his own review of the wording, not the
 collaborator's.
 
+**Superseded in part, 2026-12-22:** the collaborator's review is not required for now, as [`HUB.md`](../HUB.md) says, and that pull request merged on 2026-12-23 on Brett's word.
+
 **What it settles and what it leaves.**
 
 - It settles the one choice `B-76` left open.
