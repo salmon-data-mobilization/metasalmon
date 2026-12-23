@@ -48,8 +48,9 @@
 #'   `publication/` artifacts. The new `datapackage.json` still declares the
 #'   observation structures under `metadata/structure/`, and keeps the top-level
 #'   keys you added to the old one (such as `sources`), unless `dataset_meta`
-#'   has a value in a column of that name. A `resources` entry you added that is
-#'   not a table is left out with a warning, because the SDP profile accepts only
+#'   has a value in a column of that name. Keys added to the descriptor of
+#'   another dataset are left out with a warning. So is a `resources` entry you
+#'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory is
 #'   deleted first (the pre-0.2.0 behaviour). Requires `overwrite = TRUE`.
 #'

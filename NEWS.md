@@ -1,7 +1,7 @@
 metasalmon (development version)
 --------------------------------
 
-* **`validate_salmon_datapackage()` checks every rule the specification declares** (hub item B-48). It now runs one check for each rule id in the bundled `sdp.rules.yaml`. Three of the 14 rules had no check, and four were checked in part. An error from a rule names its id, in the message and in the condition's `sdp_rule_ids` field. A package that passed before can now be refused:
+* **`validate_salmon_datapackage()` checks every rule the specification declares** (hub item B-48). It now runs one check for each rule id in the bundled `sdp.rules.yaml`. Three of the 14 rules had no check, and four were checked in part. The condition of an error from a rule carries the rule's id in its `sdp_rule_ids` field, and some messages name it too. A package that passed before can now be refused:
   - A dictionary with a `categorical` column needs a `metadata/codes.csv`.
   - A `codes.csv` row needs a `code_value`, or a `vocabulary_iri`. `create_sdp()` wrote rows with neither for blank text, up to 0.6.3: delete such a row.
   - A `tables.csv` `file_name` must stay inside the package. An absolute path, a `..` segment, a URL or a link that leads outside is refused.
@@ -14,7 +14,7 @@ metasalmon (development version)
 
   metasalmonpy makes the same change under B-463.
 
-* `write_salmon_datapackage(overwrite = TRUE)` keeps the declaration of the observation structures in `datapackage.json` (hub item B-48). It kept the files under `metadata/structure/` and dropped their declaration, so `validate_salmon_datapackage()` then refused the package. A rewrite also repairs a package that lost the declaration this way. The rewrite now keeps the top-level keys that you added to `datapackage.json`, such as `sources`, unless `dataset.csv` has a value in a column of that name. It does not round a number in them, and neither do the `set_sdp_*()` functions, which used to keep four decimal places. A `resources` entry that is not a table is still left out, now with a warning, because the SDP profile accepts only tables there. If the old `datapackage.json` cannot be read, a warning says that your additions are lost. `prune = TRUE` still removes everything.
+* `write_salmon_datapackage(overwrite = TRUE)` keeps the declaration of the observation structures in `datapackage.json` (hub item B-48). It kept the files under `metadata/structure/` and dropped their declaration, so `validate_salmon_datapackage()` then refused the package. A rewrite also repairs a package that lost the declaration this way. The rewrite now keeps the top-level keys that you added to `datapackage.json`, such as `sources`, unless `dataset.csv` has a value in a column of that name or the old file describes another dataset, which gives a warning. It does not round a number in them, and neither do the `set_sdp_*()` functions, which used to keep four decimal places. A `resources` entry that is not a table is still left out, now with a warning, because the SDP profile accepts only tables there. If the old `datapackage.json` cannot be read, a warning says that your additions are lost. `prune = TRUE` still removes everything.
 
 * `create_sdp()` no longer writes a `codes.csv` row for blank text (hub item B-48). `read.csv()` returns an empty text cell as `""`, which became a code with no value. A text column with only blank cells is now an `attribute`, not `categorical`.
 

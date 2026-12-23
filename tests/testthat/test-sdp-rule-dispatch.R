@@ -503,6 +503,27 @@ descriptor_bytes <- function(root) {
   readBin(file.path(root, "datapackage.json"), "raw", 1e6)
 }
 
+test_that("a package written over another dataset does not take that dataset's added keys", {
+  root <- edit_descriptor_file(conforming_package(structures = FALSE), function(descriptor) {
+    c(descriptor, list(homepage = "https://example.org/old", version = "2.1"))
+  })
+  package <- suppressMessages(read_salmon_datapackage(root))
+  renamed <- lapply(package[c("dataset", "tables", "dictionary", "codes")], function(frame) {
+    if (!is.null(frame)) frame$dataset_id <- "another-dataset"
+    frame
+  })
+  expect_warning(
+    suppressMessages(write_salmon_datapackage(
+      package$resources, renamed$dataset, renamed$tables, renamed$dictionary,
+      codes = renamed$codes, path = root, overwrite = TRUE
+    )),
+    "homepage"
+  )
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(descriptor$id, "another-dataset")
+  expect_false(any(c("homepage", "version") %in% names(descriptor)))
+})
+
 test_that("a rewrite keeps the top-level keys a person added to datapackage.json", {
   added <- list(
     keywords = list("coho", "Fraser"),

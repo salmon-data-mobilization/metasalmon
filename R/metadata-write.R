@@ -207,7 +207,9 @@
 #
 # The rest is the top-level keys a person added, except one that names a
 # `dataset.csv` column with a value: the CSV is canonical, so an older copy must
-# not outlive it. An added RESOURCE is not kept. The SDP profile requires every
+# not outlive it. They describe one dataset, so a package written over another
+# dataset's does not take them, and the writer says so. An added RESOURCE is not
+# kept. The SDP profile requires every
 # resource to be a table with a schema, so keeping a document there would write a
 # descriptor the profile refuses; the writer says what it left out instead.
 #
@@ -260,9 +262,16 @@
   stated <- names(dataset_meta)[
     purrr::map_lgl(dataset_meta, .ms_meta_scalar_present)
   ]
-  c(datapackage, previous[
-    setdiff(names(previous), c(.ms_descriptor_rebuilt_keys(), stated))
-  ])
+  added <- setdiff(names(previous), c(.ms_descriptor_rebuilt_keys(), stated))
+  if (length(added) > 0L && !is.null(previous$id) &&
+      !.ms_descriptor_same(previous$id, datapackage$id)) {
+    cli::cli_warn(c(
+      "The old {.file datapackage.json} describes another dataset, so the new one leaves out what was added to it by hand.",
+      .ms_cli_bullets(added, "x")
+    ))
+    return(datapackage)
+  }
+  c(datapackage, previous[added])
 }
 
 # The descriptor's spelling of one `dataset.csv` temporal cell.
