@@ -99,8 +99,9 @@ rethrows keep their original identity. Informational signals such as
 covers the package-owned cli/rlang emissions above; it does not relabel every
 error that can leave a public call. Broad <code>error</code>/<code>warning</code> handlers continue
 to work. Put specific handlers before broad handlers in <code><a href="https://rdrr.io/r/base/conditions.html" class="external-link">tryCatch()</a></code>.
-The two package-authored base warnings (missing BioPortal key and failed
-metadata-backup restore) also carry these classes while retaining
+The three package-authored base warnings (missing BioPortal key, failed
+metadata-backup restore and incomplete catalogue-capture evidence) also
+carry these classes while retaining
 <code>simpleWarning</code>, the same message and a null call. They remain muffleable
 through <code>muffleWarning</code>.</p>
     </div>

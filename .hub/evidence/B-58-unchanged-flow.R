@@ -1,6 +1,6 @@
 # Run from this checkout: Rscript .hub/evidence/B-58-unchanged-flow.R [base-ref]
 # Git-based review evidence, not an installed-package test. Normalize only
-# added class arguments, two named legacy positional classes, and the two
+# added class arguments, two named legacy positional classes, and the three
 # exact base-warning messages wrapped in warningCondition. Every other AST
 # node must match the published base. The namespace guard separately checks
 # that the class arguments themselves obey the severity/domain contract.

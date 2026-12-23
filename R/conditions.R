@@ -33,8 +33,9 @@
 #' covers the package-owned cli/rlang emissions above; it does not relabel every
 #' error that can leave a public call. Broad `error`/`warning` handlers continue
 #' to work. Put specific handlers before broad handlers in `tryCatch()`.
-#' The two package-authored base warnings (missing BioPortal key and failed
-#' metadata-backup restore) also carry these classes while retaining
+#' The three package-authored base warnings (missing BioPortal key, failed
+#' metadata-backup restore and incomplete catalogue-capture evidence) also
+#' carry these classes while retaining
 #' `simpleWarning`, the same message and a null call. They remain muffleable
 #' through `muffleWarning`.
 #'
