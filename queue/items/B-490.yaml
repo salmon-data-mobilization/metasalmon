@@ -1,0 +1,13 @@
+id: B-490
+kind: defect
+title: 'A bracket, asterisk or question mark in a file name or package folder makes write_salmon_datapackage() delete other files, up to a whole neighbouring package'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a rewrite in a package folder named pkg[1] deletes nothing in a folder pkg1 beside it, with prune = TRUE and without it, and a table that moves from data/catch[1].csv to data/catch1.csv keeps its file. Each unlink() in R/ on a path that the package or the caller names, and not a random temporary name, deletes that path only. A test pins both cases, and NEWS.md has an entry. metasalmonpy needs no change.'

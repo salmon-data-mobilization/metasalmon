@@ -9357,6 +9357,17 @@ metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives
 
 Beside it: `set_sdp_column(required = 1)` writes `1` in `column_dictionary.csv`, and the next read takes that for "not required" without a message. Found by the review of the metasalmonpy half of B-48.
 
+### B-488 to B-495 — more ways a write loses data, found by the review of B-484 to B-487
+
+**Measured 2026-12-24** on metasalmon `4d679da2` and metasalmonpy `851d382`, with a package of two small tables, `a` and `b`, on Linux. All are older than the fixes of B-484 to B-487.
+
+- **B-488 and B-489** are the metasalmonpy halves of B-484, and of B-485 to B-487. With `data/.` as a `file_name` and `prune=True`, metasalmonpy also empties the package (8 files to 0), so B-489 has a half of B-486 too. It also puts a table with the `table_id` `raw/x` and no `file_name` at `data/x.csv`, where metasalmon writes `data/raw/x.csv`.
+- **B-490.** `unlink()` in R reads `[`, `*` and `?` as wildcards. A table that moves from `data/catch[1].csv` to `data/catch1.csv` loses the file that was just written, and the old one stays. With two packages side by side in `pkg1` and `pkg[1]`, a rewrite of `pkg[1]` with `prune = TRUE` takes `pkg1` from 9 files to 0 and prunes nothing in `pkg[1]`. The writer reports success each time. metasalmonpy is correct.
+- **B-491.** `write_salmon_datapackage()` with `path="."`, which is the default, stops with "Atomic SDP metadata directory  does not exist." With `prune=True` it stops with the same message after it has deleted all 8 files. `os.path.dirname("datapackage.json")` is an empty text, and the writer asks whether that is a folder. metasalmon is correct.
+- **B-492 and B-493.** After a read, a call with the data of `a` only, the unchanged `tables` and `overwrite = TRUE` deletes `data/b.csv`, with the message "Removed data resource no longer declared", although the new `tables.csv` still lists it. A space in a `table_id` of `tables` has the same effect, because the writer then skips the table. With `a` at `raw/b.csv`, `data/b.csv` holds the rows of `a`. Both packages do this.
+- **B-494.** `prune = TRUE` deletes first and installs after that, so each cause of a failed install empties the package. B-486 closes one cause. Two that stay are a table at `data/b.csv` with another at `data/b.csv/a.csv`, in both packages, and a file name of 300 characters, in metasalmon. A comment in each writer calls the order deliberate, so this one needs Brett's decision.
+- **B-495.** On a FUSE mount that ignores case, a move from `data/Sub/a.csv` to `data/sub/a.csv` keeps the data once B-484 is fixed, but the folder on disk is still `Sub`. Validation passes there. A copy on a disk that respects case fails with "could not be loaded". Both packages do this. Not run on macOS or Windows itself.
+
 ### B-484 to B-487 — four ways a write loses or hides data, found by the review of B-463 and B-483
 
 **Measured 2026-12-23** on metasalmon `aae37818` and metasalmonpy `91ee546`, with a package of two small tables, `s1` and `s2`. All four are older than those items.

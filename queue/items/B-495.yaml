@@ -1,0 +1,13 @@
+id: B-495
+kind: defect
+title: 'On a file system that ignores case, a change of case in a folder name leaves the old folder name on disk, so the package breaks when it is copied to Linux'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, on a file system that ignores case, a rewrite that moves a table from data/Sub/a.csv to data/sub/a.csv either leaves a folder named sub on disk, or says that the folder keeps its old name. A test or a recorded run on such a file system pins it, and NEWS.md has an entry. A metasalmonpy item for the same change exists when this one is promoted, because that package does the same.'

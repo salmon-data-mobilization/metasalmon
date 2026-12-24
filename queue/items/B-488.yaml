@@ -1,8 +1,8 @@
 id: B-488
 kind: defect
 title: 'metasalmonpy loses a table on a file system that ignores case, the default on macOS and Windows, when file names differ only in case'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
