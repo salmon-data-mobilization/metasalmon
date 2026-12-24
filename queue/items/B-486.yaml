@@ -1,8 +1,8 @@
 id: B-486
 kind: defect
 title: 'write_salmon_datapackage(prune = TRUE) empties the package before it finds that a file_name ending in / names no file'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
