@@ -1,7 +1,7 @@
 id: B-492
 kind: defect
 title: 'A table that tables.csv lists, but that the call gives no data for, loses its data file'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code

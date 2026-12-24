@@ -1,7 +1,7 @@
 id: B-489
 kind: defect
 title: 'metasalmonpy half of B-485, B-486 and B-487: three ways a write loses or hides data'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmonpy
 venue: claude-code
