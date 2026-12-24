@@ -76,7 +76,7 @@ These terms relate to linking your data to standard scientific definitions. **Yo
 
 A web address (like a URL) that points to an official definition of a term. When we say "spawner count" means the same thing across all DFO datasets, we prove it by pointing to a shared IRI.
 
-**Example**: `https://w3id.org/gcdfo/salmon#NaturalSpawnerCount`
+**Example**: `https://w3id.org/gcdfo/salmon#SpawnerAbundance`
 
 Think of it like a library catalog number - it uniquely identifies a specific concept so there's no confusion.
 

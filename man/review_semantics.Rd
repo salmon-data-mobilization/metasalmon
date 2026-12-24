@@ -67,11 +67,11 @@ attr(dict, "semantic_suggestions") <- tibble::tibble(
   target_sdp_file = "column_dictionary.csv",
   target_sdp_field = "term_iri",
   target_row_key = "demo-1/spawners/spawner_count",
-  label = "Spawner Abundance",
-  iri = "https://w3id.org/smn/SpawnerAbundance",
-  source = "smn",
-  ontology = "smn",
-  definition = "Mature salmon returning to spawn.",
+  label = "Spawner abundance",
+  iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+  source = "gcdfo",
+  ontology = "gcdfo",
+  definition = "Adult salmon that reach spawning grounds.",
   score = 4.9
 )
 

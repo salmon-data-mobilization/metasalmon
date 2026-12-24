@@ -4371,7 +4371,7 @@ test_that("an absent schema-required metadata column is reported like a blank on
   ))
   suppressMessages(set_sdp_table(
     path, "obs", description = "One row per site.", observation_unit = "site",
-    observation_unit_iri = "https://w3id.org/smn/Site"
+    observation_unit_iri = "https://w3id.org/smn/GeographicFeature"
   ))
   suppressMessages(set_sdp_column(path, "site", table = "obs", column_description = "Site code."))
   suppressMessages(set_sdp_column(path, "stream", table = "obs", column_description = "Stream name."))
