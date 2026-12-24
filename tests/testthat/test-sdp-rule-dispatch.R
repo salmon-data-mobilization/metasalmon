@@ -586,11 +586,11 @@ two_table_package <- function(root) {
     path = root, dataset_id = "d", seed_semantics = FALSE
   )))
   package <- suppressMessages(read_salmon_datapackage(root))
-  function(file_names, resources = package$resources, path = root) {
+  function(file_names, resources = package$resources, path = root, prune = FALSE) {
     package$tables$file_name <- file_names
     capture_messages(write_salmon_datapackage(
       resources, package$dataset, package$tables, package$dictionary,
-      codes = package$codes, path = path, overwrite = TRUE
+      codes = package$codes, path = path, overwrite = TRUE, prune = prune
     ))
   }
 }
@@ -655,6 +655,89 @@ test_that("a file system that respects case keeps two spellings apart (B-484)", 
     list.files(root, all.files = TRUE, no.. = TRUE),
     c(".sdp-package", "README-review.txt", "data", "datapackage.json", "metadata")
   )
+})
+
+test_that("a table that moves into data/ does not replace a file that no table lists (B-485)", {
+  directory <- withr::local_tempdir()
+  root <- file.path(directory, "package")
+  rewrite <- two_table_package(root)
+  own <- file.path(root, "data", "own.csv")
+  writeLines("the person's own file", own)
+  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+
+  for (given in c("raw/own.csv", "own.csv", "raw//own.csv")) {
+    expect_error(
+      rewrite(c(given, "data/b.csv")),
+      "\"a\" would be written to .*data/own\\.csv.* does not list", info = given
+    )
+  }
+  now <- list.files(root, recursive = TRUE, full.names = TRUE)
+  expect_identical(tools::md5sum(now), before)
+
+  # Nor is it a loss where tables.csv gives the table's file without `data/`.
+  edit_csv(root, "metadata/tables.csv", function(rows) {
+    rows$file_name[rows$table_id == "a"] <- "a.csv"
+    rows
+  })
+  expect_no_error(rewrite(c("a.csv", "data/b.csv")))
+  # A free path, the table's own file, and the file of another table are no loss.
+  rewrite(c("raw/a.csv", "data/b.csv"))
+  rewrite(c("raw/b.csv", "raw/a.csv"))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "1"))
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "2"))
+  expect_identical(readLines(own), "the person's own file")
+  # The caller names the file, or asks for the deletion.
+  rewrite(c("data/own.csv", "data/b.csv"))
+  expect_identical(readLines(own), c("n", "1"))
+  writeLines("the person's own file", file.path(root, "data", "more.csv"))
+  rewrite(c("raw/more.csv", "data/b.csv"), prune = TRUE)
+  expect_identical(readLines(file.path(root, "data", "more.csv")), c("n", "1"))
+})
+
+test_that("a file_name that names a folder is refused before anything changes (B-486)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+
+  for (given in c("data/a/", "raw/a/", "data/", "data/.", "raw/a/.", ".")) {
+    for (prune in c(FALSE, TRUE)) {
+      expect_error(
+        rewrite(c(given, "data/b.csv"), prune = prune), "must name a file", info = given
+      )
+    }
+  }
+  now <- list.files(root, recursive = TRUE, full.names = TRUE)
+  expect_identical(tools::md5sum(now), before)
+
+  # One such path in the package on disk does not hide the other tables.
+  edit_csv(root, "metadata/tables.csv", function(rows) {
+    rows$file_name[rows$table_id == "a"] <- "data/a/"
+    rows
+  })
+  expect_match(rewrite(c("data/a.csv", "data/c.csv")), "Removed.*data/b\\.csv", all = FALSE)
+})
+
+test_that("a space around an id of the dictionary does not lose the columns (B-487)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    data.frame(n = 1), path = root, dataset_id = "d", table_id = "t", seed_semantics = FALSE
+  )))
+  package <- suppressMessages(read_salmon_datapackage(root))
+  fields <- function(id = NULL, value = NULL) {
+    if (!is.null(id)) package$dictionary[[id]] <- value
+    suppressMessages(write_salmon_datapackage(
+      package$resources, package$dataset, package$tables, package$dictionary,
+      path = root, overwrite = TRUE
+    ))
+    resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
+    resources[[which(vapply(resources, `[[`, "", "name") == "t")]]$schema$fields
+  }
+  expected <- fields()
+  expect_length(expected, 1L)
+  for (space in c("%s ", " %s", "\t%s\n")) {
+    expect_identical(fields("table_id", sprintf(space, "t")), expected, info = space)
+    expect_identical(fields("dataset_id", sprintf(space, "d")), expected, info = space)
+  }
 })
 
 descriptor_bytes <- function(root) {

@@ -22,6 +22,12 @@ metasalmon (development version)
 
 * **`write_salmon_datapackage()` no longer loses a table on macOS and Windows when file names differ only in case** (hub item B-484). Those systems ignore case by default. A `file_name` changed from `data/s1.csv` to `data/S1.csv` had the writer write the file and then delete it as one that is no longer declared, and two tables at `data/a.csv` and `data/A.csv` were written to one file. The first now keeps its data, and the second stops the writer before it writes anything, unless both tables hold the same data. Where the file system respects case, nothing changes. metasalmonpy makes the same change under B-488.
 
+* **`write_salmon_datapackage(overwrite = TRUE)` stops before a table that it moves into `data/` replaces a file that `tables.csv` does not list** (hub item B-485). It writes `raw/s1.csv` as `data/s1.csv`, and a file of your own at `data/s1.csv` was replaced without a message. The writer now names the table and the file, and changes nothing. A path that you give under `data/` is still written over, and `prune` still deletes what you ask it to delete. metasalmonpy makes the same change under B-489, with those of B-486 and B-487.
+
+* **`write_salmon_datapackage(prune = TRUE)` no longer empties the package when a `file_name` names a folder** (hub item B-486). With `data/s1/`, it deleted every file and then stopped, because it could not write the table. It now stops first, with `prune` and without it. A `file_name` of this kind in the package on disk also no longer hides the other files that `tables.csv` lists.
+
+* A space before or after a `table_id` or `dataset_id` in a dictionary that you build in memory no longer leaves the columns of the table out of `datapackage.json` (hub item B-487). `write_salmon_datapackage()` dropped them without a message, although a read and a rewrite of the same package listed them.
+
 * **`write_salmon_datapackage(overwrite = TRUE)` no longer deletes a table whose path is only spelled differently than before** (hub item B-483). Where `tables.csv` had `data//sites.csv` and the new `file_name` was `data/sites.csv`, it wrote the file and then removed it as one that is no longer declared. metasalmonpy did not do this.
 
 * `create_sdp()` no longer writes a `codes.csv` row for blank text (hub item B-48). `read.csv()` returns an empty text cell as `""`, which became a code with no value. A text column with only blank cells is now an `attribute`, not `categorical`.

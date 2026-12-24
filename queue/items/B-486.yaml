@@ -10,4 +10,4 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, write_salmon_datapackage() refuses a file_name that names no file, such as data/s1/, before it changes anything on disk, with prune = TRUE and without it, as metasalmonpy does (Resource file_name must name a file.). A test pins that the package on disk is as it was, and NEWS.md has an entry. metasalmonpy needs no change.'
+retires_when: 'IN METASALMON, write_salmon_datapackage() refuses a file_name that names no file, such as data/s1/, before it changes anything on disk, with prune = TRUE and without it, as metasalmonpy does (Resource file_name must name a file.). A test pins that the package on disk is as it was, and NEWS.md has an entry. metasalmonpy did this for data/s1/ but not for data/., which B-489 changes.'

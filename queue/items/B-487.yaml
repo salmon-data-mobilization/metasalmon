@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, write_salmon_datapackage() given a dictionary whose table_id or dataset_id has a space before or after it either writes the columns of the table to datapackage.json, as a read and a rewrite of the same package do, or stops and names the value. A test pins each id, and NEWS.md has an entry. A metasalmonpy item for the same change exists, because that package does the same.'
+retires_when: 'IN METASALMON, write_salmon_datapackage() given a dictionary whose table_id or dataset_id has a space before or after it either writes the columns of the table to datapackage.json, as a read and a rewrite of the same package do, or stops and names the value. A test pins each id, and NEWS.md has an entry. THE METASALMONPY HALF IS B-489, and each names the other.'

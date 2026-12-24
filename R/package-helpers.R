@@ -136,12 +136,17 @@ write_salmon_datapackage <- function(
   }
 
   resolved_file_names <- character()
+  moved_resources <- character()
   for (resource_name in writable_resources) {
     file_name <- table_meta$file_name[table_meta$table_id == resource_name][1]
     if (is.na(file_name) || file_name == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
     }
-    file_name <- .ms_force_data_subdir(.ms_normalize_resource_file_name(file_name))
+    given <- .ms_normalize_resource_file_name(file_name)
+    file_name <- .ms_force_data_subdir(given)
+    if (.ms_one_spelling(file_name) != .ms_one_spelling(given)) {
+      moved_resources <- c(moved_resources, resource_name)
+    }
     table_meta$file_name[table_meta$table_id == resource_name] <- file_name
     resolved_file_names[[resource_name]] <- file_name
   }
@@ -170,6 +175,11 @@ write_salmon_datapackage <- function(
     !.ms_one_spelling(previous) %in% .ms_one_spelling(resolved_file_names)
   ]
   orphaned <- orphaned[file.exists(file.path(path, orphaned))]
+  # The files that `tables.csv` lists. metasalmonpy also reads `sites.csv` from
+  # `data/sites.csv`, so a listed path with no file stands for the one there.
+  listed <- ifelse(
+    file.exists(file.path(path, previous)), previous, file.path("data", previous)
+  )
 
   # Non-destructive preflight only. Nothing on disk is deleted or replaced
   # until every input-dependent computation below has succeeded: the old
@@ -227,11 +237,25 @@ write_salmon_datapackage <- function(
         "i" = "No file was changed."
       ))
     }
+    # A file that the person put there is not this package's to replace. The
+    # caller named another path, and `prune = TRUE` asks for the deletion.
+    if (resource_name %in% moved_resources && !isTRUE(prune) &&
+        file.exists(file_path) && !dir.exists(file_path) &&
+        !any(vapply(listed, .ms_same_file, NA, path = path, second = one_file))) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file that {.file tables.csv} does not list.",
+        "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
+        "i" = "Give the table a {.field file_name} under {.file data/} that is free, or move the other file.",
+        "i" = "No file was changed."
+      ))
+    }
 
+    # Without the spaces that a reader trims from the ids, so that this write and
+    # a rewrite of the package list the same columns.
     table_dict <- dict %>%
       dplyr::filter(
-        .data$dataset_id == .env$target_dataset_id,
-        .data$table_id == resource_name
+        trimws(.data$dataset_id) == trimws(.env$target_dataset_id),
+        trimws(.data$table_id) == trimws(.env$resource_name)
       )
 
     fields <- purrr::map(
@@ -582,12 +606,16 @@ write_salmon_datapackage <- function(
       # `data/`: a previous write may legitimately have declared `exports/x.csv`.
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
-      vapply(
+      # A path that is refused says nothing about the other rows.
+      names <- vapply(
         names,
-        function(n) .ms_normalize_resource_file_name(n),
+        function(n) {
+          tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
+        },
         character(1),
         USE.NAMES = FALSE
       )
+      names[!is.na(names)]
     },
     error = function(e) character()
   )
@@ -3935,6 +3963,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
   if (grepl("(^|/)\\.\\.(/|$)", normalized)) {
     cli::cli_abort("{.field file_name} must not contain '..' path segments.")
+  }
+  if (grepl("(^|/)\\.?$", normalized)) {
+    cli::cli_abort("{.field file_name} must name a file, and {.val {normalized}} names a folder.")
   }
 
   normalized

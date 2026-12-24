@@ -1,0 +1,13 @@
+id: B-489
+kind: defect
+title: 'metasalmonpy half of B-485, B-486 and B-487: three ways a write loses or hides data'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage(overwrite=True) stops, names the file and changes nothing when a table that it moves into data/ would replace a file that no table of the package on disk declared (B-485); it refuses a file_name such as data/. before it changes anything, as it does data/s1/ (B-486); and a space before or after a table_id or dataset_id of a dictionary built in memory does not leave the columns of the table out of datapackage.json (B-487). A test pins each, and CHANGELOG.md has the entries. THE METASALMON HALVES ARE B-485, B-486 and B-487.'
