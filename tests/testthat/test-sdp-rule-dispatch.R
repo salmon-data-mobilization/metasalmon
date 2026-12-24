@@ -863,6 +863,14 @@ test_that("a bracket in a path does not delete the files of another one (B-490)"
 
   rewrite(c("data/catch1.csv", "data/b.csv"))
   expect_setequal(files(), c("b.csv", "catch1.csv"))
+
+  # Nor does a write that fails and is undone.
+  paths <- file.path(root, "data", c("b.csv", "catch1.csv"))
+  writes <- stats::setNames(list(charToRaw("new"), charToRaw("new")), paths)
+  expect_error(.ms_sdp_extension_atomic_write_set(writes, validate = function(...) stop("no")), "no")
+  now <- list.files(beside, recursive = TRUE, full.names = TRUE)
+  expect_identical(tools::md5sum(now), before)
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
 })
 
 test_that("a table that the call lists and has no data for keeps its file (B-492)", {
@@ -870,41 +878,76 @@ test_that("a table that the call lists and has no data for keeps its file (B-492
   rewrite <- two_table_package(root)
   paths <- c("data/a.csv", "data/b.csv")
   a <- data.frame(n = 3)
-  b_is_kept <- function(said) {
+  b_is_kept <- function(said, ids = c("a", "b")) {
     expect_false(any(grepl("Removed", said)))
+    expect_match(said, "no data for table .*data/b\\.csv", all = FALSE)
     expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "3"))
     expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+    # The package still describes it.
+    resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
+    entry <- resources[[length(resources)]]
+    expect_identical(entry[c("name", "path")], list(name = ids[[2]], path = "data/b.csv"))
+    expect_length(entry$schema$fields, 1L)
   }
 
   b_is_kept(rewrite(paths, list(a = a)))
+  # With no path given, the path is the one on disk.
+  b_is_kept(rewrite(c("data/a.csv", NA), list(a = a)))
   # A space in the name of the resource, or in the id of the table, is why the two
   # do not match.
   both <- list(a = a, "b " = data.frame(n = 4))
   expect_warning(said <- rewrite(paths, both), "No table metadata found")
   b_is_kept(said)
-  b_is_kept(rewrite(paths, list(a = a), table_ids = c("a", "b ")))
-
-  # Another table is not written over it, by the path on disk or the one given now.
-  writeLines("the data of b", file.path(root, "data", "c.csv"))
-  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
-  for (given in list(c("data/b.csv", NA), c("raw/b.csv", NA), c("data/c.csv", "data/c.csv"))) {
-    expect_error(
-      rewrite(given, list(a = a)), "is the file of table \"b\"", info = given[[1]]
-    )
+  for (path in c("data/b.csv", NA)) {
+    spaced <- c("a", "b ")
+    b_is_kept(rewrite(c("data/a.csv", path), list(a = a), table_ids = spaced), ids = spaced)
   }
-  now <- list.files(root, recursive = TRUE, full.names = TRUE)
-  expect_identical(tools::md5sum(now), before)
-  # The same data is no loss.
-  expect_no_error(rewrite(c("data/b.csv", "data/b.csv"), list(a = data.frame(n = 2))))
 
-  # A new path for a table with no data does not delete the file at the old one.
-  rewrite(paths)
-  b_is_kept(rewrite(c("data/a.csv", "data/moved.csv"), list(a = a)))
   # A table that is no longer listed loses its file, and so does each with `prune`.
-  rewrite(paths)
   expect_match(rewrite(c("data/a.csv", "data/c.csv")), "Removed.*data/b\\.csv", all = FALSE)
-  rewrite(paths, list(a = a), prune = TRUE)
-  expect_identical(list.files(file.path(root, "data")), "a.csv")
+  rewrite(paths)
+  rewrite(c("data/b.csv", "data/b.csv"), list(a = a), prune = TRUE)
+  expect_identical(list.files(file.path(root, "data")), "b.csv")
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "3"))
+})
+
+test_that("a table with no data does not lose its file to another path or table (B-492)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  a <- list(a = data.frame(n = 3))
+  stops <- function(file_names, message, table_ids = c("a", "b")) {
+    files <- function() list.files(root, recursive = TRUE, full.names = TRUE)
+    before <- tools::md5sum(files())
+    expect_error(rewrite(file_names, a, table_ids = table_ids), message)
+    expect_identical(tools::md5sum(files()), before)
+  }
+
+  # Another table is not written over it, but the same data is no loss.
+  for (given in c("data/b.csv", "raw/b.csv")) {
+    stops(c(given, "data/b.csv"), "is the file of table \"b\"")
+    stops(c(given, NA), "is the file of table \"b\"")
+  }
+  expect_no_error(rewrite(c("data/b.csv", "data/b.csv"), list(a = data.frame(n = 2))))
+  rewrite(c("data/a.csv", "data/b.csv"))
+  # The file at its new path can hold the rows of another table, as `data/a.csv` does.
+  for (given in c("data/a.csv", "data/moved.csv", "../b.csv")) {
+    stops(c("data/c.csv", given), "so its .*file_name.* cannot change from .*data/b\\.csv")
+  }
+  # A table that has another id now is not another table.
+  rewrite(c("data/a.csv", "data/b.csv"), a, table_ids = c("a", "renamed"))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+  stops(c("data/c.csv", "data/a.csv"), "has the data of table \"a\"", c("a", "new"))
+
+  # The same where tables.csv gives its file without `data/`.
+  rewrite(c("data/a.csv", "data/b.csv"))
+  edit_csv(root, "metadata/tables.csv", function(rows) {
+    rows$file_name[rows$table_id == "b"] <- "b.csv"
+    rows
+  })
+  stops(c("raw/b.csv", "b.csv"), "is the file of table \"b\"")
+  rewrite(c("data/a.csv", "b.csv"), a)
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+  expect_null(suppressMessages(validation_condition(root, require_iris = FALSE)))
 })
 
 descriptor_bytes <- function(root) {

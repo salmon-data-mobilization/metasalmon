@@ -43,7 +43,8 @@
 #'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
 #'   `tables.csv` (including any a previous write declared and this one does
 #'   not), `datapackage.json`, and the ownership sentinel. A table that
-#'   `table_meta` lists and `resources` has no data for keeps its file.
+#'   `table_meta` lists and `resources` has no data for keeps its file, and
+#'   its `file_name` must stay as it is.
 #'   Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
@@ -178,11 +179,8 @@ write_salmon_datapackage <- function(
   managed_paths <- .ms_package_managed_paths(path, data_file_names = resolved_file_names)
   previous_tables <- .ms_previous_tables(path)
   previous <- unique(unname(previous_tables))
-  # The files that `tables.csv` lists. metasalmonpy also reads `sites.csv` from
-  # `data/sites.csv`, so a listed path with no file stands for the one there.
-  listed <- ifelse(
-    file.exists(file.path(path, previous)), previous, file.path("data", previous)
-  )
+  # The files that `tables.csv` lists, by the id of the table.
+  listed <- .ms_listed_file(path, previous_tables)
 
   # Non-destructive preflight only. Nothing on disk is deleted or replaced
   # until every input-dependent computation below has succeeded: the old
@@ -197,17 +195,19 @@ write_salmon_datapackage <- function(
   # it writes one: never through a link that leads outside the package.
   .ms_assert_managed_path_contained(path, managed_paths)
 
-  # Tables that this call lists and has no data for keep their files: the one
-  # that is listed now, and the one that `tables.csv` on disk lists (B-492).
-  without_data <- table_meta[!table_meta$table_id %in% writable_resources, ]
-  keep <- previous_tables[
-    trimws(names(previous_tables)) %in% trimws(without_data$table_id)
-  ]
-  keep <- c(keep, .ms_named_paths(without_data$file_name, without_data$table_id))
+  # Tables that this call lists and has no data for keep their files (B-492).
+  keep <- character()
+  if (!isTRUE(prune)) {
+    for (row in which(!table_meta$table_id %in% writable_resources)) {
+      file_name <- .ms_kept_file(path, table_meta, row, listed)
+      table_meta$file_name[row] <- file_name
+      keep <- c(keep, .ms_named_paths(file_name, table_meta$table_id[row]))
+    }
+  }
 
   orphaned <- previous[
     file.exists(file.path(path, previous)) &
-      is.na(.ms_match_file(path, previous, c(resolved_file_names, keep)))
+      is.na(.ms_match_file(path, previous, resolved_file_names))
   ]
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
@@ -218,10 +218,6 @@ write_salmon_datapackage <- function(
   resource_list <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
-
-    table_info <- table_meta %>%
-      dplyr::filter(.data$table_id == resource_name)
-
     file_name <- resolved_file_names[[resource_name]]
 
     file_path <- file.path(path, file_name)
@@ -257,10 +253,10 @@ write_salmon_datapackage <- function(
       ))
     }
     owner <- .ms_match_file(path, one_file, keep)
-    if (!is.na(owner) && !isTRUE(prune) && .ms_would_replace(file_path, bytes)) {
+    if (!is.na(owner) && .ms_would_replace(file_path, bytes)) {
       cli::cli_abort(c(
         "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {names(keep)[[owner]]}}, which this call lists and has no data for.",
-        "i" = "Give one of the two another {.field file_name} under {.file data/}, or give the data of both.",
+        "i" = "Give table {.val {resource_name}} another {.field file_name} under {.file data/}, or give the data of table {.val {names(keep)[[owner]]}} too, with a path of its own.",
         "i" = "No file was changed."
       ))
     }
@@ -278,6 +274,14 @@ write_salmon_datapackage <- function(
     }
 
     writes[[file_path]] <- bytes
+  }
+
+  # A table that keeps its file is described too.
+  kept <- keep[file.exists(file.path(path, keep)) & !names(keep) %in% c(NA, "")]
+  described <- c(resolved_file_names, kept)
+  for (resource_name in unique(names(described))) {
+    table_info <- table_meta %>%
+      dplyr::filter(.data$table_id == resource_name)
 
     # Without the spaces that a reader trims from the ids, so that this write and
     # a rewrite of the package list the same columns.
@@ -294,7 +298,7 @@ write_salmon_datapackage <- function(
 
     resource_entry <- list(
       name = resource_name,
-      path = file_name,
+      path = described[[resource_name]],
       profile = "tabular-data-resource",
       schema = list(fields = fields)
     )
@@ -381,6 +385,12 @@ write_salmon_datapackage <- function(
   if (!isTRUE(prune) && length(orphaned) > 0) {
     cli::cli_alert_info(
       "Removed data resource{?s} no longer declared in {.file tables.csv}: {.file {orphaned}}"
+    )
+  }
+
+  for (i in seq_along(kept)) {
+    cli::cli_alert_info(
+      "This call has no data for table {.val {names(kept)[[i]]}}, so {.file {kept[[i]]}} stays as before."
     )
   }
 
@@ -640,6 +650,50 @@ write_salmon_datapackage <- function(
     },
     error = function(e) character()
   )
+}
+
+# Where the files of listed paths are. metasalmonpy also reads `sites.csv` from
+# `data/sites.csv`, so a listed path with no file stands for the one there.
+.ms_listed_file <- function(path, file_names) {
+  moved <- !file.exists(file.path(path, file_names))
+  file_names[moved] <- file.path("data", file_names[moved])
+  file_names
+}
+
+# The `file_name` of a table that `table_meta` lists and the call has no data for,
+# with `listed` as the files on disk by table id. The writer has nothing to put at
+# another path, and the file there can hold the rows of another table. So it stops
+# where the path is not that of the table's own file.
+.ms_kept_file <- function(path, table_meta, row, listed) {
+  given <- table_meta$file_name[row]
+  table_id <- trimws(table_meta$table_id[row])
+  own <- unname(listed[trimws(names(listed)) %in% table_id])
+  own <- own[file.exists(file.path(path, own))]
+  if (is.na(given) || !nzchar(trimws(given))) {
+    return(if (length(own) > 0) own[[1]] else given)
+  }
+  file <- .ms_listed_file(path, .ms_named_paths(given))
+  if (length(own) > 0) {
+    if (length(file) == 0 || all(is.na(.ms_match_file(path, own, file)))) {
+      cli::cli_abort(c(
+        "This call has no data for table {.val {table_id}}, so its {.field file_name} cannot change from {.file {own[[1]]}} to {.file {given}}.",
+        "i" = "Give the data of the table too, or leave its {.field file_name} as it is.",
+        "i" = "No file was changed."
+      ))
+    }
+  } else if (length(file) > 0) {
+    owners <- trimws(names(listed)[!is.na(.ms_match_file(path, listed, file))])
+    now <- table_meta$file_name[trimws(table_meta$table_id) %in% owners]
+    now <- .ms_listed_file(path, .ms_named_paths(now))
+    if (file.exists(file.path(path, file)) && anyNA(.ms_match_file(path, now, file))) {
+      cli::cli_abort(c(
+        "This call has no data for table {.val {table_id}}, and its {.field file_name}, {.file {file}}, has the data of table {.val {owners[[1]]}}.",
+        "i" = "Give the data of table {.val {table_id}} too, or take it out of {.arg table_meta}.",
+        "i" = "No file was changed."
+      ))
+    }
+  }
+  if (length(file) > 0 && file.exists(file.path(path, file))) unname(file) else given
 }
 
 # `file_names` in one form, named by `table_ids`, without those that are blank or
@@ -1535,8 +1589,8 @@ create_sdp <- function(
   # generic writer's managed-path inventory deliberately does not know about it.
   #
   # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
-  # are unchanged (backlog #111). The removal branch stays a plain `unlink()`:
-  # deleting a file is already atomic, and the atomic write set has no delete.
+  # are unchanged (backlog #111). The removal branch only deletes: that is
+  # already atomic for one file, and the atomic write set has no delete.
   suggestions_path <- file.path(pkg_path, "semantic_suggestions.csv")
   if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
     .ms_sdp_extension_atomic_write(
