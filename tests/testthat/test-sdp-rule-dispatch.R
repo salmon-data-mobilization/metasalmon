@@ -878,7 +878,7 @@ test_that("a table that the call lists and has no data for keeps its file (B-492
   rewrite <- two_table_package(root)
   paths <- c("data/a.csv", "data/b.csv")
   a <- data.frame(n = 3)
-  b_is_kept <- function(said, ids = c("a", "b")) {
+  b_is_kept <- function(said) {
     expect_false(any(grepl("Removed", said)))
     expect_match(said, "no data for table .*data/b\\.csv", all = FALSE)
     expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "3"))
@@ -886,7 +886,7 @@ test_that("a table that the call lists and has no data for keeps its file (B-492
     # The package still describes it.
     resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
     entry <- resources[[length(resources)]]
-    expect_identical(entry[c("name", "path")], list(name = ids[[2]], path = "data/b.csv"))
+    expect_identical(entry[c("name", "path")], list(name = "b", path = "data/b.csv"))
     expect_length(entry$schema$fields, 1L)
   }
 
@@ -899,9 +899,27 @@ test_that("a table that the call lists and has no data for keeps its file (B-492
   expect_warning(said <- rewrite(paths, both), "No table metadata found")
   b_is_kept(said)
   for (path in c("data/b.csv", NA)) {
-    spaced <- c("a", "b ")
-    b_is_kept(rewrite(c("data/a.csv", path), list(a = a), table_ids = spaced), ids = spaced)
+    b_is_kept(rewrite(c("data/a.csv", path), list(a = a), table_ids = c("a", "b ")))
   }
+
+  # Another spelling of the path is no other path, and a factor is text.
+  b_is_kept(rewrite(factor(c("data/a.csv", "./data//b.csv")), list(a = a)))
+  # R spells the number 200000 as 2e+05, and tables.csv has 200000. A table with no
+  # id at all keeps its file too.
+  for (ids in list(c(1e5, 2e5), c("a", NA))) {
+    names <- as.character(ids)
+    names[is.na(names)] <- "none"
+    rewrite(paths, stats::setNames(list(a, data.frame(n = 2)), names), table_ids = names)
+    edit_csv(root, "metadata/tables.csv", function(rows) {
+      rows$table_id <- ifelse(is.na(ids), "", format(ids, scientific = FALSE))
+      rows
+    })
+    only_a <- stats::setNames(list(a), names[[1]])
+    said <- rewrite(c("data/a.csv", NA), only_a, table_ids = ids)
+    expect_false(any(grepl("Removed", said)), info = names[[2]])
+    expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"), info = names[[2]])
+  }
+  rewrite(paths)
 
   # A table that is no longer listed loses its file, and so does each with `prune`.
   expect_match(rewrite(c("data/a.csv", "data/c.csv")), "Removed.*data/b\\.csv", all = FALSE)
@@ -948,6 +966,54 @@ test_that("a table with no data does not lose its file to another path or table 
   rewrite(c("data/a.csv", "b.csv"), a)
   expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
   expect_null(suppressMessages(validation_condition(root, require_iris = FALSE)))
+})
+
+test_that("the path of a table with no data can change where the file is not its own (B-492)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  changed <- list(a = data.frame(n = 3))
+  listed <- function() {
+    list(
+      paths = unname(read.csv(file.path(root, "metadata", "tables.csv"))$file_name),
+      described = vapply(
+        jsonlite::read_json(file.path(root, "datapackage.json"))$resources, `[[`, "", "name"
+      )
+    )
+  }
+  # Both tables at one path: the file is that of `a`, which has the data.
+  start <- function(b) {
+    rewrite(c("data/a.csv", "data/b.csv"))
+    unlink(file.path(root, "data", "b.csv"))
+    edit_csv(root, "metadata/tables.csv", function(rows) {
+      rows$file_name[rows$table_id == "b"] <- b
+      rows
+    })
+  }
+  # `a.csv` has no file either, and the one at `data/a.csv` is listed for `a`. A
+  # folder is not the file of a table.
+  dir.create(file.path(root, "data", "folder"))
+  for (b in c("data/a.csv", "a.csv", "data/folder")) {
+    start(b)
+    said <- rewrite(c("data/a.csv", b), changed)
+    expect_false(any(grepl("stays as before", said)), info = b)
+    expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "3"), info = b)
+    expect_identical(listed()$paths, c("data/a.csv", b), info = b)
+    # So validation still reports that `b` has no file of its own.
+    expect_false("b" %in% listed()$described, info = b)
+    expect_no_error(rewrite(c("data/a.csv", "data/b.csv"), changed))
+    expect_identical(listed()$paths, c("data/a.csv", "data/b.csv"), info = b)
+  }
+  # A new table at the path of a table that stays there does not take its file.
+  rewrite(c("data/a.csv", "data/b.csv"))
+  rewrite(c("data/b.csv", "data/b.csv"), list(new = data.frame(n = 2)), table_ids = c("new", "b"))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+  expect_true("b" %in% listed()$described)
+  # Three tables at one path, and one of them moves away: the others can stay there.
+  tables <- tibble::tibble(
+    table_id = c("a", "b", "c"), file_name = c("data/b.csv", "data/b.csv", "data/c.csv")
+  )
+  on_disk <- c(a = "data/b.csv", b = "data/b.csv", c = "data/b.csv")
+  expect_identical(.ms_kept_file(root, tables, 1L, on_disk), "data/b.csv")
 })
 
 descriptor_bytes <- function(root) {
