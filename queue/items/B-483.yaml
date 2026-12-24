@@ -1,7 +1,7 @@
 id: B-483
 kind: defect
 title: 'A rewrite deletes the data of one table when two tables get the same path under data/'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
