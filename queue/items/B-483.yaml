@@ -1,0 +1,13 @@
+id: B-483
+kind: defect
+title: 'A rewrite deletes the data of one table when two tables get the same path under data/'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() stops before it writes when two tables with different data would get the same path, names both tables, and leaves the package on disk as it was; and set_sdp_column() refuses a required value that .ms_parse_logical() does not read as TRUE or FALSE. Tests pin both, and NEWS.md has an entry. The parity row that metasalmonpy B-463 adds for the two differences is then retired.'
