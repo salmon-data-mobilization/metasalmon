@@ -136,16 +136,20 @@ write_salmon_datapackage <- function(
   }
 
   resolved_file_names <- character()
-  moved_resources <- character()
+  # Whose path the caller did not give: `file_name` is blank or outside `data/`.
+  path_not_given <- character()
   for (resource_name in writable_resources) {
-    file_name <- table_meta$file_name[table_meta$table_id == resource_name][1]
-    if (is.na(file_name) || file_name == "") {
+    given <- table_meta$file_name[table_meta$table_id == resource_name][1]
+    if (is.na(given) || given == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
+      path_not_given <- c(path_not_given, resource_name)
+    } else {
+      file_name <- given
     }
-    given <- .ms_normalize_resource_file_name(file_name)
-    file_name <- .ms_force_data_subdir(given)
-    if (.ms_one_spelling(file_name) != .ms_one_spelling(given)) {
-      moved_resources <- c(moved_resources, resource_name)
+    normalized <- .ms_normalize_resource_file_name(file_name)
+    file_name <- .ms_force_data_subdir(normalized)
+    if (.ms_one_spelling(file_name) != .ms_one_spelling(normalized)) {
+      path_not_given <- c(path_not_given, resource_name)
     }
     table_meta$file_name[table_meta$table_id == resource_name] <- file_name
     resolved_file_names[[resource_name]] <- file_name
@@ -171,10 +175,6 @@ write_salmon_datapackage <- function(
   )
   managed_paths <- .ms_package_managed_paths(path, data_file_names = resolved_file_names)
   previous <- unique(.ms_previous_declared_data_paths(path))
-  orphaned <- previous[
-    !.ms_one_spelling(previous) %in% .ms_one_spelling(resolved_file_names)
-  ]
-  orphaned <- orphaned[file.exists(file.path(path, orphaned))]
   # The files that `tables.csv` lists. metasalmonpy also reads `sites.csv` from
   # `data/sites.csv`, so a listed path with no file stands for the one there.
   listed <- ifelse(
@@ -190,11 +190,20 @@ write_salmon_datapackage <- function(
   # happens in one place, `.ms_commit_package_write()`, at the end.
   .ms_check_package_write_dir(path, overwrite = overwrite, prune = prune)
 
+  # Before a data file is read below, as `.ms_commit_package_write()` does before
+  # it writes one: never through a link that leads outside the package.
+  .ms_assert_managed_path_contained(path, managed_paths)
+
+  orphaned <- previous[
+    file.exists(file.path(path, previous)) &
+      is.na(.ms_match_file(path, previous, resolved_file_names))
+  ]
+  # The first table that is written to the file of each.
+  first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
+
   # Render resources to bytes and build the derived datapackage descriptor.
-  # `writes` is keyed by absolute target path, and `written_by` by the path of
-  # the file in one spelling. `.ms_same_file()` says which of those are one file.
+  # `writes` is keyed by absolute target path.
   writes <- list()
-  written_by <- list()
   resource_list <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
@@ -216,39 +225,40 @@ write_salmon_datapackage <- function(
     # package's own reader parses as NA. Date only; readr's POSIXct output is
     # already correct and coercing it would change bytes. See
     # `.ms_iso_date_columns()`.
-    writes[[file_path]] <- .ms_sdp_extension_csv_bytes(
+    bytes <- .ms_sdp_extension_csv_bytes(
       .ms_iso_date_columns(resource_df),
       na = .ms_csv_na_token()
     )
     one_file <- .ms_one_spelling(file_name)
-    first_file <- purrr::detect(names(written_by), ~ .ms_same_file(path, .x, one_file))
-    first <- if (!is.null(first_file)) written_by[[first_file]]
-    if (is.null(first)) {
-      written_by[[one_file]] <- list(table = resource_name, bytes = writes[[file_path]])
-    } else if (!identical(first$bytes, writes[[file_path]])) {
-      # Nothing is lost where the two hold the same data.
+    first <- first_at[match(resource_name, writable_resources)]
+    first_file <- .ms_one_spelling(resolved_file_names[[first]])
+    first_bytes <- writes[[file.path(path, resolved_file_names[[first]])]]
+    # Nothing is lost where the two hold the same data.
+    if (!is.null(first_bytes) && !identical(first_bytes, bytes)) {
       cli::cli_abort(c(
-        "Tables {.val {first$table}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "Tables {.val {writable_resources[[first]]}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
         "i" = if (first_file != one_file) {
-          "This file system takes {.file {first_file}} and {.file {one_file}} for one file, because it ignores case."
+          "This file system takes {.file {first_file}} and {.file {one_file}} for one file, or the writer could not test that in {.path {path}}."
         },
         "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
         "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
         "i" = "No file was changed."
       ))
     }
-    # A file that the person put there is not this package's to replace. The
-    # caller named another path, and `prune = TRUE` asks for the deletion.
-    if (resource_name %in% moved_resources && !isTRUE(prune) &&
-        file.exists(file_path) && !dir.exists(file_path) &&
-        !any(vapply(listed, .ms_same_file, NA, path = path, second = one_file))) {
+    # A file that the person put there is not this package's to replace, unless
+    # the caller names it, or asks with `prune = TRUE` to delete what is there.
+    if (resource_name %in% path_not_given && !isTRUE(prune) &&
+        .ms_would_replace(file_path, bytes) &&
+        is.na(.ms_match_file(path, one_file, listed))) {
       cli::cli_abort(c(
-        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file that {.file tables.csv} does not list.",
-        "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file there. The {.file tables.csv} on disk does not list that file, or cannot be read.",
+        "i" = "The writer chose this path, because the {.field file_name} of the table is blank or outside {.file data/}.",
         "i" = "Give the table a {.field file_name} under {.file data/} that is free, or move the other file.",
         "i" = "No file was changed."
       ))
     }
+
+    writes[[file_path]] <- bytes
 
     # Without the spaces that a reader trims from the ids, so that this write and
     # a rewrite of the package list the same columns.
@@ -346,7 +356,7 @@ write_salmon_datapackage <- function(
     prune = prune
   )
 
-  # One that is still there is a file of this write under another spelling.
+  # `.ms_commit_package_write()` names one that it could not remove.
   orphaned <- orphaned[!file.exists(file.path(path, orphaned))]
   if (!isTRUE(prune) && length(orphaned) > 0) {
     cli::cli_alert_info(
@@ -806,21 +816,20 @@ write_salmon_datapackage <- function(
   .ms_sdp_extension_atomic_write_set(writes)
 
   if (!isTRUE(prune)) {
-    # By the file a path names: a table that was at `data//a.csv` and is now
-    # written to `data/a.csv` is not stale.
-    stale <- managed_paths[
-      !.ms_one_spelling(managed_paths) %in% .ms_one_spelling(names(writes))
-    ]
-    stale <- stale[file.exists(stale)]
-    # Nor is one that was at `data/a.csv` and is now written to `data/A.csv`,
-    # where the file system takes the two for one file.
+    # By the file a path names, and not by its text: a table that was at
+    # `data//a.csv` and is now written to `data/a.csv` is not stale.
     inside <- function(file) substring(file, nchar(path) + 2L)
-    stale <- purrr::discard(stale, function(file) {
-      any(vapply(inside(names(writes)), .ms_same_file, NA, path = path, second = inside(file)))
-    })
+    stale <- managed_paths[file.exists(managed_paths)]
+    stale <- stale[is.na(.ms_match_file(path, inside(stale), inside(names(writes))))]
     # No `recursive =`: if a managed path ever resolves to a directory, unlink()
     # is a no-op rather than a recursive wipe.
     unlink(stale, force = TRUE)
+    left <- stale[file.exists(stale) & !dir.exists(stale)]
+    if (length(left) > 0) {
+      cli::cli_warn(
+        "The package is written, but {cli::qty(left)}{?this old file/these old files} could not be removed: {.file {inside(left)}}."
+      )
+    }
   }
 
   invisible(path)
@@ -3978,17 +3987,17 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 }
 
 # Whether two paths inside the package at `path` name one file. macOS and Windows
-# ignore case by default, so `data/A.csv` is `data/a.csv` there. Only the file
-# system knows, so paths that differ in case alone are tried in a temporary
-# folder. If that fails, the answer is TRUE, so that nothing is lost on a guess.
-.ms_same_file <- function(path, first, second) {
+# ignore case by default, so `data/A.csv` is `data/a.csv` there, and macOS also
+# ignores how an accent is stored. Only the file system knows, so two paths that
+# differ in nothing else are tried in a temporary folder. If that fails, the
+# answer is TRUE, so that nothing is lost on a guess. `exists` is for tests.
+.ms_same_file <- function(path, first, second, exists = file.exists) {
   first <- .ms_one_spelling(first)
   second <- .ms_one_spelling(second)
   if (identical(first, second)) {
     return(TRUE)
   }
-  without_case <- function(x) stringi::stri_trans_casefold(stringi::stri_trans_nfc(x))
-  if (!identical(without_case(first), without_case(second))) {
+  if (!identical(.ms_folded_path(first), .ms_folded_path(second))) {
     return(FALSE)
   }
 
@@ -3999,7 +4008,32 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (!suppressWarnings(file.create(tried))) {
     return(TRUE)
   }
-  file.exists(file.path(probe, second))
+  exists(file.path(probe, second))
+}
+
+.ms_folded_path <- function(file) {
+  stringi::stri_trans_casefold(stringi::stri_trans_nfc(.ms_one_spelling(file)))
+}
+
+# `match()` for paths inside the package at `path`, by the file that each names.
+.ms_match_file <- function(path, files, others) {
+  folded <- .ms_folded_path(files)
+  others_folded <- .ms_folded_path(others)
+  vapply(seq_along(files), function(i) {
+    for (j in which(others_folded == folded[[i]])) {
+      if (.ms_same_file(path, others[[j]], files[[i]])) {
+        return(j)
+      }
+    }
+    NA_integer_
+  }, 1L)
+}
+
+.ms_would_replace <- function(file, bytes) {
+  file.exists(file) && !dir.exists(file) && !(
+    file.size(file) == length(bytes) &&
+      identical(readBin(file, "raw", length(bytes)), bytes)
+  )
 }
 
 .ms_force_data_subdir <- function(file_name) {

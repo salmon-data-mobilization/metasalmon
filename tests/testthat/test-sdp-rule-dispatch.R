@@ -600,6 +600,35 @@ ignores_case <- function(directory) {
   file.exists(file.path(directory, "CASE"))
 }
 
+test_that("two paths are one file where the file system says so (B-484)", {
+  root <- withr::local_tempdir()
+  asked <- character()
+  # The answer of a file system that ignores case, whatever this one does.
+  ignoring <- function(file) {
+    asked <<- c(asked, file)
+    there <- list.files(root, recursive = TRUE, all.files = TRUE, full.names = TRUE)
+    tolower(file) %in% tolower(there)
+  }
+  one_file <- function(first, second, exists = ignoring, path = root) {
+    .ms_same_file(path, first, second, exists = exists)
+  }
+
+  expect_true(one_file("data/a.csv", "data/A.csv"))
+  expect_true(one_file("data/X/a.csv", "data/x/a.csv"))
+  expect_true(one_file("A.csv", "a.csv"))
+  # It is asked inside the package, and leaves nothing there.
+  expect_length(asked, 3L)
+  expect_true(all(startsWith(asked, paste0(root, "/"))))
+  expect_length(list.files(root, all.files = TRUE, no.. = TRUE), 0L)
+  # It is asked only where it can matter. One accent can be stored in two ways.
+  expect_true(one_file("data//a.csv", "./data/a.csv", exists = stop))
+  expect_false(one_file("data/a.csv", "data/b.csv", exists = stop))
+  expect_true(one_file("data/\u00e9.csv", "data/e\u0301.csv", exists = function(file) TRUE))
+  # With no answer, nothing is lost on a guess.
+  file.create(file.path(root, "file"))
+  expect_true(one_file("a.csv", "A.csv", path = file.path(root, "file")))
+})
+
 test_that("a file system that ignores case does not lose a table (B-484)", {
   # As macOS and Windows are by default. Elsewhere the answer of the file system
   # is replaced, and the two spellings stay two files.
@@ -650,6 +679,9 @@ test_that("a file system that respects case keeps two spellings apart (B-484)", 
   rewrite(c("data/x.csv", "data/X.csv"))
   expect_identical(readLines(file.path(root, "data", "x.csv")), c("n", "1"))
   expect_identical(readLines(file.path(root, "data", "X.csv")), c("n", "2"))
+  rewrite(c("data/x/s.csv", "data/X/s.csv"))
+  expect_identical(readLines(file.path(root, "data", "x", "s.csv")), c("n", "1"))
+  expect_identical(readLines(file.path(root, "data", "X", "s.csv")), c("n", "2"))
   # The question leaves nothing behind.
   expect_setequal(
     list.files(root, all.files = TRUE, no.. = TRUE),
@@ -675,11 +707,12 @@ test_that("a table that moves into data/ does not replace a file that no table l
   expect_identical(tools::md5sum(now), before)
 
   # Nor is it a loss where tables.csv gives the table's file without `data/`.
+  changed <- list(a = data.frame(n = 3), b = data.frame(n = 2))
   edit_csv(root, "metadata/tables.csv", function(rows) {
     rows$file_name[rows$table_id == "a"] <- "a.csv"
     rows
   })
-  expect_no_error(rewrite(c("a.csv", "data/b.csv")))
+  expect_no_error(rewrite(c("a.csv", "data/b.csv"), changed))
   # A free path, the table's own file, and the file of another table are no loss.
   rewrite(c("raw/a.csv", "data/b.csv"))
   rewrite(c("raw/b.csv", "raw/a.csv"))
@@ -687,11 +720,67 @@ test_that("a table that moves into data/ does not replace a file that no table l
   expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "2"))
   expect_identical(readLines(own), "the person's own file")
   # The caller names the file, or asks for the deletion.
-  rewrite(c("data/own.csv", "data/b.csv"))
-  expect_identical(readLines(own), c("n", "1"))
+  for (given in c("data/own.csv", "./data/own.csv", "data\\own.csv")) {
+    rewrite(c("data/a.csv", "data/b.csv"))
+    writeLines("the person's own file", own)
+    rewrite(c(given, "data/b.csv"))
+    expect_identical(readLines(own), c("n", "1"), info = given)
+  }
   writeLines("the person's own file", file.path(root, "data", "more.csv"))
   rewrite(c("raw/more.csv", "data/b.csv"), prune = TRUE)
   expect_identical(readLines(file.path(root, "data", "more.csv")), c("n", "1"))
+})
+
+test_that("a table read from outside data/ does not replace the person's file (B-485)", {
+  # `folder` is where tables.csv on disk says that the table is.
+  for (folder in c("raw/", "")) {
+    root <- file.path(withr::local_tempdir(), "package")
+    rewrite <- two_table_package(root)
+    listed <- file.path(root, paste0(folder, "a.csv"))
+    dir.create(dirname(listed), showWarnings = FALSE)
+    file.rename(file.path(root, "data", "a.csv"), listed)
+    edit_csv(root, "metadata/tables.csv", function(rows) {
+      rows$file_name[rows$table_id == "a"] <- paste0(folder, "a.csv")
+      rows
+    })
+    own <- file.path(root, "data", "a.csv")
+    writeLines("the person's own file", own)
+
+    # Read and written back, and with no path at all.
+    expect_error(write_back(root), "would replace a file there", info = folder)
+    expect_error(rewrite(c(NA, "data/b.csv")), "would replace a file there", info = folder)
+    expect_identical(readLines(own), "the person's own file", info = folder)
+    expect_identical(readLines(listed), c("n", "1"), info = folder)
+    # A copy that already holds the same bytes is no loss.
+    file.copy(listed, own, overwrite = TRUE)
+    expect_no_error(write_back(root))
+    expect_identical(readLines(own), c("n", "1"), info = folder)
+  }
+
+  # A tables.csv saved with semicolons lists nothing, and the message allows for it.
+  tables <- file.path(root, "metadata", "tables.csv")
+  writeLines(gsub(",", ";", readLines(tables)), tables)
+  expect_error(
+    rewrite(c("raw/a.csv", "data/b.csv"), list(a = data.frame(n = 9), b = data.frame(n = 2))),
+    "or cannot be read"
+  )
+})
+
+test_that("an old file that cannot be removed is named, and not called removed", {
+  skip_on_os("windows")
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  rewrite(c("data/old/a.csv", "data/b.csv"))
+  old <- file.path(root, "data", "old")
+  Sys.chmod(old, "0555")
+  withr::defer(Sys.chmod(old, "0755"))
+  skip_if(file.access(old, 2L) == 0L, "this user can write to every folder")
+
+  expect_warning(
+    said <- rewrite(c("data/a.csv", "data/b.csv")), "could not be removed: .*data/old/a\\.csv"
+  )
+  expect_false(any(grepl("Removed", said)))
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "1"))
 })
 
 test_that("a file_name that names a folder is refused before anything changes (B-486)", {
@@ -709,12 +798,16 @@ test_that("a file_name that names a folder is refused before anything changes (B
   now <- list.files(root, recursive = TRUE, full.names = TRUE)
   expect_identical(tools::md5sum(now), before)
 
-  # One such path in the package on disk does not hide the other tables.
-  edit_csv(root, "metadata/tables.csv", function(rows) {
-    rows$file_name[rows$table_id == "a"] <- "data/a/"
-    rows
-  })
-  expect_match(rewrite(c("data/a.csv", "data/c.csv")), "Removed.*data/b\\.csv", all = FALSE)
+  # A path that is refused, in the package on disk, does not hide the other tables.
+  for (refused in c("data/a/", "../a.csv", "/a.csv")) {
+    rewrite(c("data/a.csv", "data/b.csv"))
+    edit_csv(root, "metadata/tables.csv", function(rows) {
+      rows$file_name[rows$table_id == "a"] <- refused
+      rows
+    })
+    said <- rewrite(c("data/a.csv", "data/c.csv"))
+    expect_match(said, "Removed.*data/b\\.csv", all = FALSE, info = refused)
+  }
 })
 
 test_that("a space around an id of the dictionary does not lose the columns (B-487)", {
@@ -723,20 +816,28 @@ test_that("a space around an id of the dictionary does not lose the columns (B-4
     data.frame(n = 1), path = root, dataset_id = "d", table_id = "t", seed_semantics = FALSE
   )))
   package <- suppressMessages(read_salmon_datapackage(root))
-  fields <- function(id = NULL, value = NULL) {
+  fields <- function(id = NULL, value = NULL, everywhere = FALSE) {
     if (!is.null(id)) package$dictionary[[id]] <- value
+    if (everywhere) {
+      for (frame in c("dataset", "tables")) {
+        if (id %in% names(package[[frame]])) package[[frame]][[id]] <- value
+      }
+      if (id == "table_id") names(package$resources) <- value
+    }
     suppressMessages(write_salmon_datapackage(
       package$resources, package$dataset, package$tables, package$dictionary,
       path = root, overwrite = TRUE
     ))
     resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
-    resources[[which(vapply(resources, `[[`, "", "name") == "t")]]$schema$fields
+    resources[[which(trimws(vapply(resources, `[[`, "", "name")) == "t")]]$schema$fields
   }
   expected <- fields()
   expect_length(expected, 1L)
-  for (space in c("%s ", " %s", "\t%s\n")) {
-    expect_identical(fields("table_id", sprintf(space, "t")), expected, info = space)
-    expect_identical(fields("dataset_id", sprintf(space, "d")), expected, info = space)
+  for (space in c("%s ", " %s", "\t%s ")) {
+    for (everywhere in c(FALSE, TRUE)) {
+      expect_identical(fields("table_id", sprintf(space, "t"), everywhere), expected, info = space)
+      expect_identical(fields("dataset_id", sprintf(space, "d"), everywhere), expected, info = space)
+    }
   }
 })
 
