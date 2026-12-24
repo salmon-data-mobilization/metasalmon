@@ -1,7 +1,7 @@
 id: B-487
 kind: defect
 title: 'A stray space in a table_id or dataset_id of a dictionary built in memory leaves the columns of the table out of datapackage.json, without a message'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code

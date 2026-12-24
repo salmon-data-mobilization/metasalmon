@@ -1,7 +1,7 @@
 id: B-485
 kind: defect
 title: 'A table that the writer moves into data/ replaces an unlisted file of the same name, without a message'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
