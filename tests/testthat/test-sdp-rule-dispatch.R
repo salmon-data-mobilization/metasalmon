@@ -586,8 +586,10 @@ two_table_package <- function(root) {
     path = root, dataset_id = "d", seed_semantics = FALSE
   )))
   package <- suppressMessages(read_salmon_datapackage(root))
-  function(file_names, resources = package$resources, path = root, prune = FALSE) {
+  function(file_names, resources = package$resources, path = root, prune = FALSE,
+           table_ids = package$tables$table_id) {
     package$tables$file_name <- file_names
+    package$tables$table_id <- table_ids
     capture_messages(write_salmon_datapackage(
       resources, package$dataset, package$tables, package$dictionary,
       codes = package$codes, path = path, overwrite = TRUE, prune = prune
@@ -601,10 +603,11 @@ ignores_case <- function(directory) {
 }
 
 test_that("two paths are one file where the file system says so (B-484)", {
-  root <- withr::local_tempdir()
+  root <- normalizePath(withr::local_tempdir(), winslash = "/")
   asked <- character()
   # The answer of a file system that ignores case, whatever this one does.
   ignoring <- function(file) {
+    file <- gsub("\\", "/", file, fixed = TRUE)
     asked <<- c(asked, file)
     there <- list.files(root, recursive = TRUE, all.files = TRUE, full.names = TRUE)
     tolower(file) %in% tolower(there)
@@ -839,6 +842,69 @@ test_that("a space around an id of the dictionary does not lose the columns (B-4
       expect_identical(fields("dataset_id", sprintf(space, "d"), everywhere), expected, info = space)
     }
   }
+})
+
+test_that("a bracket in a path does not delete the files of another one (B-490)", {
+  directory <- withr::local_tempdir()
+  root <- file.path(directory, "package[1]")
+  rewrite <- two_table_package(root)
+  # `package[1]`, read as a wildcard, is `package1`.
+  beside <- file.path(directory, "package1")
+  two_table_package(beside)
+  before <- tools::md5sum(list.files(beside, recursive = TRUE, full.names = TRUE))
+  files <- function() list.files(file.path(root, "data"))
+
+  rewrite(c("data/c.csv", "data/b.csv"))
+  expect_setequal(files(), c("b.csv", "c.csv"))
+  rewrite(c("data/catch[1].csv", "data/b.csv"), prune = TRUE)
+  expect_setequal(files(), c("b.csv", "catch[1].csv"))
+  now <- list.files(beside, recursive = TRUE, full.names = TRUE)
+  expect_identical(tools::md5sum(now), before)
+
+  rewrite(c("data/catch1.csv", "data/b.csv"))
+  expect_setequal(files(), c("b.csv", "catch1.csv"))
+})
+
+test_that("a table that the call lists and has no data for keeps its file (B-492)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  paths <- c("data/a.csv", "data/b.csv")
+  a <- data.frame(n = 3)
+  b_is_kept <- function(said) {
+    expect_false(any(grepl("Removed", said)))
+    expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "3"))
+    expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+  }
+
+  b_is_kept(rewrite(paths, list(a = a)))
+  # A space in the name of the resource, or in the id of the table, is why the two
+  # do not match.
+  both <- list(a = a, "b " = data.frame(n = 4))
+  expect_warning(said <- rewrite(paths, both), "No table metadata found")
+  b_is_kept(said)
+  b_is_kept(rewrite(paths, list(a = a), table_ids = c("a", "b ")))
+
+  # Another table is not written over it, by the path on disk or the one given now.
+  writeLines("the data of b", file.path(root, "data", "c.csv"))
+  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+  for (given in list(c("data/b.csv", NA), c("raw/b.csv", NA), c("data/c.csv", "data/c.csv"))) {
+    expect_error(
+      rewrite(given, list(a = a)), "is the file of table \"b\"", info = given[[1]]
+    )
+  }
+  now <- list.files(root, recursive = TRUE, full.names = TRUE)
+  expect_identical(tools::md5sum(now), before)
+  # The same data is no loss.
+  expect_no_error(rewrite(c("data/b.csv", "data/b.csv"), list(a = data.frame(n = 2))))
+
+  # A new path for a table with no data does not delete the file at the old one.
+  rewrite(paths)
+  b_is_kept(rewrite(c("data/a.csv", "data/moved.csv"), list(a = a)))
+  # A table that is no longer listed loses its file, and so does each with `prune`.
+  rewrite(paths)
+  expect_match(rewrite(c("data/a.csv", "data/c.csv")), "Removed.*data/b\\.csv", all = FALSE)
+  rewrite(paths, list(a = a), prune = TRUE)
+  expect_identical(list.files(file.path(root, "data")), "a.csv")
 })
 
 descriptor_bytes <- function(root) {

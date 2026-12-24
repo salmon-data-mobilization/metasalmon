@@ -42,7 +42,9 @@
 #' @param prune Logical; if `FALSE` (default), only files this writer owns are
 #'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
 #'   `tables.csv` (including any a previous write declared and this one does
-#'   not), `datapackage.json`, and the ownership sentinel. Everything else is
+#'   not), `datapackage.json`, and the ownership sentinel. A table that
+#'   `table_meta` lists and `resources` has no data for keeps its file.
+#'   Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
 #'   `publication/` artifacts. The new `datapackage.json` still declares the
@@ -174,7 +176,8 @@ write_salmon_datapackage <- function(
     )
   )
   managed_paths <- .ms_package_managed_paths(path, data_file_names = resolved_file_names)
-  previous <- unique(.ms_previous_declared_data_paths(path))
+  previous_tables <- .ms_previous_tables(path)
+  previous <- unique(unname(previous_tables))
   # The files that `tables.csv` lists. metasalmonpy also reads `sites.csv` from
   # `data/sites.csv`, so a listed path with no file stands for the one there.
   listed <- ifelse(
@@ -194,9 +197,17 @@ write_salmon_datapackage <- function(
   # it writes one: never through a link that leads outside the package.
   .ms_assert_managed_path_contained(path, managed_paths)
 
+  # Tables that this call lists and has no data for keep their files: the one
+  # that is listed now, and the one that `tables.csv` on disk lists (B-492).
+  without_data <- table_meta[!table_meta$table_id %in% writable_resources, ]
+  keep <- previous_tables[
+    trimws(names(previous_tables)) %in% trimws(without_data$table_id)
+  ]
+  keep <- c(keep, .ms_named_paths(without_data$file_name, without_data$table_id))
+
   orphaned <- previous[
     file.exists(file.path(path, previous)) &
-      is.na(.ms_match_file(path, previous, resolved_file_names))
+      is.na(.ms_match_file(path, previous, c(resolved_file_names, keep)))
   ]
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
@@ -242,6 +253,14 @@ write_salmon_datapackage <- function(
         },
         "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
         "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
+        "i" = "No file was changed."
+      ))
+    }
+    owner <- .ms_match_file(path, one_file, keep)
+    if (!is.na(owner) && !isTRUE(prune) && .ms_would_replace(file_path, bytes)) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {names(keep)[[owner]]}}, which this call lists and has no data for.",
+        "i" = "Give one of the two another {.field file_name} under {.file data/}, or give the data of both.",
         "i" = "No file was changed."
       ))
     }
@@ -353,6 +372,7 @@ write_salmon_datapackage <- function(
     path,
     writes,
     managed_paths = managed_paths,
+    keep = keep,
     prune = prune
   )
 
@@ -596,6 +616,11 @@ write_salmon_datapackage <- function(
 # would carry. Degrades to nothing if the previous tables.csv is absent or
 # unreadable — a corrupt file must never widen the deletion set.
 .ms_previous_declared_data_paths <- function(path) {
+  unname(.ms_previous_tables(path))
+}
+
+# The same paths, each with the id of its table as its name.
+.ms_previous_tables <- function(path) {
   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
   if (length(tables_path) != 1L || is.na(tables_path) || !file.exists(tables_path)) {
     return(character())
@@ -607,28 +632,29 @@ write_salmon_datapackage <- function(
       if (!"file_name" %in% names(previous)) {
         return(character())
       }
-      names <- trimws(as.character(previous$file_name))
-      names <- names[!is.na(names) & nzchar(names)]
-      if (length(names) == 0L) {
-        return(character())
-      }
       # Normalize (which rejects `..` and absolute paths) but do NOT force into
       # `data/`: a previous write may legitimately have declared `exports/x.csv`.
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
-      # A path that is refused says nothing about the other rows.
-      names <- vapply(
-        names,
-        function(n) {
-          tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
-        },
-        character(1),
-        USE.NAMES = FALSE
-      )
-      names[!is.na(names)]
+      .ms_named_paths(previous$file_name, previous[["table_id"]])
     },
     error = function(e) character()
   )
+}
+
+# `file_names` in one form, named by `table_ids`, without those that are blank or
+# refused. One that is refused says nothing about the others.
+.ms_named_paths <- function(file_names, table_ids = NULL) {
+  paths <- vapply(
+    as.character(file_names),
+    function(n) {
+      tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  names(paths) <- table_ids %||% rep("", length(paths))
+  paths[!is.na(paths)]
 }
 
 .ms_is_metasalmon_package_dir <- function(path) {
@@ -797,6 +823,7 @@ write_salmon_datapackage <- function(
 .ms_commit_package_write <- function(path,
                                      writes,
                                      managed_paths = character(),
+                                     keep = character(),
                                      prune = FALSE) {
   # Containment before anything destructive: refuse to delete or replace
   # through a symbolic link. The same guard the pre-#96 unlink ran, now also
@@ -806,7 +833,7 @@ write_salmon_datapackage <- function(
 
   if (isTRUE(prune)) {
     .ms_warn_pruning_recorded_decisions(path, writes)
-    unlink(.ms_dir_entries(path), recursive = TRUE, force = TRUE)
+    .ms_unlink(.ms_dir_entries(path), recursive = TRUE, force = TRUE)
   }
 
   for (target_dir in unique(dirname(names(writes)))) {
@@ -820,10 +847,10 @@ write_salmon_datapackage <- function(
     # `data//a.csv` and is now written to `data/a.csv` is not stale.
     inside <- function(file) substring(file, nchar(path) + 2L)
     stale <- managed_paths[file.exists(managed_paths)]
-    stale <- stale[is.na(.ms_match_file(path, inside(stale), inside(names(writes))))]
+    stale <- stale[is.na(.ms_match_file(path, inside(stale), c(inside(names(writes)), keep)))]
     # No `recursive =`: if a managed path ever resolves to a directory, unlink()
     # is a no-op rather than a recursive wipe.
-    unlink(stale, force = TRUE)
+    .ms_unlink(stale, force = TRUE)
     left <- stale[file.exists(stale) & !dir.exists(stale)]
     if (length(left) > 0) {
       cli::cli_warn(
@@ -1517,7 +1544,7 @@ create_sdp <- function(
       suggestions_path
     )
   } else if (file.exists(suggestions_path)) {
-    unlink(suggestions_path, force = TRUE)
+    .ms_unlink(suggestions_path, force = TRUE)
   }
 
   if (isTRUE(include_edh_xml)) {
@@ -3984,6 +4011,13 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # it, and `tables.csv` keeps the spelling that it was given.
 .ms_one_spelling <- function(file_name) {
   sub("^(\\./)+", "", gsub("/(\\./|/)+", "/", file_name))
+}
+
+# Delete these paths and no others. `unlink()` reads `[`, `*` and `?` as
+# wildcards, so `data/s[1].csv` would delete `data/s1.csv` (hub item B-490).
+.ms_unlink <- function(paths, ...) {
+  # `expand = FALSE` also turns off the expansion of `~`.
+  unlink(path.expand(paths), ..., expand = FALSE)
 }
 
 # Whether two paths inside the package at `path` name one file. macOS and Windows

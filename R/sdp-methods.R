@@ -583,7 +583,7 @@ migrate_sdp_methods <- function(path, dry_run = FALSE) {
     )
   }
   if (!is.na(registry_backup) && file.exists(registry_backup)) {
-    unlink(registry_backup)
+    .ms_unlink(registry_backup)
   }
 
   cli::cli_inform(c(

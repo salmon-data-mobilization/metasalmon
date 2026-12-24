@@ -148,7 +148,7 @@
   names(stages) <- names(backups) <- names(installed) <- paths
 
   cleanup <- function() {
-    unlink(c(stages, backups)[!is.na(c(stages, backups))])
+    .ms_unlink(c(stages, backups)[!is.na(c(stages, backups))])
   }
   on.exit(cleanup(), add = TRUE)
 
@@ -212,12 +212,12 @@
     for (index in rev(seq_along(paths))) {
       path <- paths[[index]]
       if (isTRUE(installed[[index]]) && file.exists(path)) {
-        unlink(path)
+        .ms_unlink(path)
       }
       backup <- backups[[index]]
       if (!is.na(backup) && file.exists(backup)) {
         if (file.exists(path)) {
-          unlink(path)
+          .ms_unlink(path)
         }
         if (!file.rename(backup, path)) {
           # Detach the backup from the cleanup list and name it. `cleanup()`
@@ -271,7 +271,7 @@
     }
   )
 
-  unlink(backups[!is.na(backups)])
+  .ms_unlink(backups[!is.na(backups)])
   backups[] <- NA_character_
   invisible(paths)
 }

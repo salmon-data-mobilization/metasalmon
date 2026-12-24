@@ -257,7 +257,7 @@
   complete <- file.exists(manifest) || file.exists(absent_marker)
   if (!complete && dir.exists(dir)) {
     every_file <- paste0(entry$stem, ".", .ms_release_media_types())
-    unlink(file.path(dir, c(every_file, "MANIFEST.sha256")), force = TRUE)
+    .ms_unlink(file.path(dir, c(every_file, "MANIFEST.sha256")), force = TRUE)
   }
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
 
@@ -356,7 +356,7 @@
       # A copy this package downloaded is removed, so the next call fetches it
       # again; a snapshot the caller supplied is never touched.
       if (owned) {
-        unlink(path, force = TRUE)
+        .ms_unlink(path, force = TRUE)
       }
       cli::cli_abort(c(
         "{.file {file}} does not match the {ontology} snapshot's {.file MANIFEST.sha256}.",

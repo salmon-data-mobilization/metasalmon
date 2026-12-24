@@ -1048,7 +1048,7 @@ write_semantic_review_packet <- function(x,
   }
   if (isTRUE(overwrite) && length(existing) > 0L) {
     .ms_assert_managed_path_contained(review_dir, existing)
-    unlink(existing, force = TRUE)
+    .ms_unlink(existing, force = TRUE)
   }
   packet_path <- .ms_semantic_review_file(review_dir, "packet", 1L)
   writes <- stats::setNames(list(.ms_semantic_review_canonical_bytes(packet)), packet_path)

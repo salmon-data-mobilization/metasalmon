@@ -49,7 +49,9 @@ package validation passes. Use \code{FALSE} for draft authoring output.}
 \item{prune}{Logical; if \code{FALSE} (default), only files this writer owns are
 replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
 \code{tables.csv} (including any a previous write declared and this one does
-not), \code{datapackage.json}, and the ownership sentinel. Everything else is
+not), \code{datapackage.json}, and the ownership sentinel. A table that
+\code{table_meta} lists and \code{resources} has no data for keeps its file.
+Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
 \verb{metadata/semantic/}, EML and EDH XML, \code{eml-mapping.yml}, review notes, and
 \verb{publication/} artifacts. The new \code{datapackage.json} still declares the
