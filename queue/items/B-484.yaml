@@ -1,6 +1,6 @@
 id: B-484
 kind: defect
-title: 'On macOS and Windows, a rewrite that changes only the case of a file name deletes the table, and two names that differ only in case become one file'
+title: 'On a file system that ignores case, the default on macOS and Windows, a rewrite that changes only the case of a file name deletes the table, and two names that differ only in case become one file'
 state: icebox
 claimable: false
 repo: metasalmon
