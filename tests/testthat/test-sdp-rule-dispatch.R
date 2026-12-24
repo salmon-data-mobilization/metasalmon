@@ -543,11 +543,41 @@ test_that("two tables are not written to one file", {
   )
   expect_identical(readLines(file.path(root, "data", "sites.csv")), c("n", "1"))
   # Each of the two is compared with its own entry of the descriptor.
-  expect_false(any(grepl("datapackage.json", capture_warnings(suppressMessages(
-    validate_salmon_datapackage(root)
-  )))))
+  descriptor_warning <- function() {
+    said <- capture_warnings(suppressMessages(validate_salmon_datapackage(root)))
+    grep("datapackage.json", said, value = TRUE)
+  }
+  expect_length(descriptor_warning(), 0L)
+  # So the entry of a table that is gone from the CSVs has to be counted.
+  for (name in c("tables", "column_dictionary")) {
+    edit_csv(root, file.path("metadata", paste0(name, ".csv")), function(rows) {
+      rows[rows$table_id != "y2019", ]
+    })
+  }
+  expect_match(
+    descriptor_warning(), "lists more tables at 'data/sites.csv' than", fixed = TRUE
+  )
+
   rewrite(c("data/2019/sites.csv", "data/2020/sites.csv"))
   expect_identical(readLines(file.path(root, "data", "2020", "sites.csv")), c("n", "2"))
+})
+
+test_that("a table whose path is only spelled differently is not deleted", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    data.frame(n = 1), path = root, dataset_id = "d", table_id = "t", seed_semantics = FALSE
+  )))
+  package <- suppressMessages(read_salmon_datapackage(root))
+  spellings <- c("data//t.csv", "data/t.csv", "././data/t.csv", "data/./t.csv", "data/t.csv")
+  for (spelling in spellings) {
+    package$tables$file_name <- spelling
+    said <- capture_messages(write_salmon_datapackage(
+      package$resources, package$dataset, package$tables, package$dictionary,
+      path = root, overwrite = TRUE
+    ))
+    expect_false(any(grepl("Removed", said)), info = spelling)
+    expect_identical(list.files(file.path(root, "data")), "t.csv", info = spelling)
+  }
 })
 
 descriptor_bytes <- function(root) {
