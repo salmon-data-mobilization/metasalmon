@@ -181,8 +181,8 @@ write_salmon_datapackage <- function(
   .ms_check_package_write_dir(path, overwrite = overwrite, prune = prune)
 
   # Render resources to bytes and build the derived datapackage descriptor.
-  # `writes` is keyed by absolute target path, and `written_by` by the file a
-  # path names, so `data//sites.csv` and `data/sites.csv` are one.
+  # `writes` is keyed by absolute target path, and `written_by` by the path of
+  # the file in one spelling. `.ms_same_file()` says which of those are one file.
   writes <- list()
   written_by <- list()
   resource_list <- list()
@@ -211,13 +211,17 @@ write_salmon_datapackage <- function(
       na = .ms_csv_na_token()
     )
     one_file <- .ms_one_spelling(file_name)
-    first <- written_by[[one_file]]
+    first_file <- purrr::detect(names(written_by), ~ .ms_same_file(path, .x, one_file))
+    first <- if (!is.null(first_file)) written_by[[first_file]]
     if (is.null(first)) {
       written_by[[one_file]] <- list(table = resource_name, bytes = writes[[file_path]])
     } else if (!identical(first$bytes, writes[[file_path]])) {
       # Nothing is lost where the two hold the same data.
       cli::cli_abort(c(
         "Tables {.val {first$table}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "i" = if (first_file != one_file) {
+          "This file system takes {.file {first_file}} and {.file {one_file}} for one file, because it ignores case."
+        },
         "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
         "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
         "i" = "No file was changed."
@@ -318,6 +322,8 @@ write_salmon_datapackage <- function(
     prune = prune
   )
 
+  # One that is still there is a file of this write under another spelling.
+  orphaned <- orphaned[!file.exists(file.path(path, orphaned))]
   if (!isTRUE(prune) && length(orphaned) > 0) {
     cli::cli_alert_info(
       "Removed data resource{?s} no longer declared in {.file tables.csv}: {.file {orphaned}}"
@@ -778,6 +784,12 @@ write_salmon_datapackage <- function(
       !.ms_one_spelling(managed_paths) %in% .ms_one_spelling(names(writes))
     ]
     stale <- stale[file.exists(stale)]
+    # Nor is one that was at `data/a.csv` and is now written to `data/A.csv`,
+    # where the file system takes the two for one file.
+    inside <- function(file) substring(file, nchar(path) + 2L)
+    stale <- purrr::discard(stale, function(file) {
+      any(vapply(inside(names(writes)), .ms_same_file, NA, path = path, second = inside(file)))
+    })
     # No `recursive =`: if a managed path ever resolves to a directory, unlink()
     # is a no-op rather than a recursive wipe.
     unlink(stale, force = TRUE)
@@ -3932,6 +3944,31 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # it, and `tables.csv` keeps the spelling that it was given.
 .ms_one_spelling <- function(file_name) {
   sub("^(\\./)+", "", gsub("/(\\./|/)+", "/", file_name))
+}
+
+# Whether two paths inside the package at `path` name one file. macOS and Windows
+# ignore case by default, so `data/A.csv` is `data/a.csv` there. Only the file
+# system knows, so paths that differ in case alone are tried in a temporary
+# folder. If that fails, the answer is TRUE, so that nothing is lost on a guess.
+.ms_same_file <- function(path, first, second) {
+  first <- .ms_one_spelling(first)
+  second <- .ms_one_spelling(second)
+  if (identical(first, second)) {
+    return(TRUE)
+  }
+  without_case <- function(x) stringi::stri_trans_casefold(stringi::stri_trans_nfc(x))
+  if (!identical(without_case(first), without_case(second))) {
+    return(FALSE)
+  }
+
+  probe <- tempfile(".sdp-same-file-", tmpdir = path)
+  on.exit(unlink(probe, recursive = TRUE, force = TRUE), add = TRUE)
+  tried <- file.path(probe, first)
+  dir.create(dirname(tried), recursive = TRUE, showWarnings = FALSE)
+  if (!suppressWarnings(file.create(tried))) {
+    return(TRUE)
+  }
+  file.exists(file.path(probe, second))
 }
 
 .ms_force_data_subdir <- function(file_name) {

@@ -20,6 +20,8 @@ metasalmon (development version)
 
 * `set_sdp_column(required = )` refuses a value other than `TRUE` or `FALSE` (hub item B-483). It wrote `1` or `yes`, which `read_salmon_datapackage()` then read as not required. metasalmonpy makes the same change under B-463.
 
+* **`write_salmon_datapackage()` no longer loses a table on macOS and Windows when file names differ only in case** (hub item B-484). Those systems ignore case by default. A `file_name` changed from `data/s1.csv` to `data/S1.csv` had the writer write the file and then delete it as one that is no longer declared, and two tables at `data/a.csv` and `data/A.csv` were written to one file. The first now keeps its data, and the second stops the writer before it writes anything, unless both tables hold the same data. Where the file system respects case, nothing changes. metasalmonpy makes the same change under B-488.
+
 * **`write_salmon_datapackage(overwrite = TRUE)` no longer deletes a table whose path is only spelled differently than before** (hub item B-483). Where `tables.csv` had `data//sites.csv` and the new `file_name` was `data/sites.csv`, it wrote the file and then removed it as one that is no longer declared. metasalmonpy did not do this.
 
 * `create_sdp()` no longer writes a `codes.csv` row for blank text (hub item B-48). `read.csv()` returns an empty text cell as `""`, which became a code with no value. A text column with only blank cells is now an `attribute`, not `categorical`.

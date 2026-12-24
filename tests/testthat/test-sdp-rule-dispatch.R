@@ -580,6 +580,83 @@ test_that("a table whose path is only spelled differently is not deleted", {
   }
 })
 
+two_table_package <- function(root) {
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = data.frame(n = 2)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  package <- suppressMessages(read_salmon_datapackage(root))
+  function(file_names, resources = package$resources, path = root) {
+    package$tables$file_name <- file_names
+    capture_messages(write_salmon_datapackage(
+      resources, package$dataset, package$tables, package$dictionary,
+      codes = package$codes, path = path, overwrite = TRUE
+    ))
+  }
+}
+
+ignores_case <- function(directory) {
+  file.create(file.path(directory, "case"))
+  file.exists(file.path(directory, "CASE"))
+}
+
+test_that("a file system that ignores case does not lose a table (B-484)", {
+  # As macOS and Windows are by default. Elsewhere the answer of the file system
+  # is replaced, and the two spellings stay two files.
+  directory <- withr::local_tempdir()
+  real <- ignores_case(directory)
+  if (!real) {
+    testthat::local_mocked_bindings(
+      .ms_same_file = function(path, first, second) {
+        tolower(.ms_one_spelling(first)) == tolower(.ms_one_spelling(second))
+      }
+    )
+  }
+  root <- file.path(directory, "package")
+  rewrite <- two_table_package(root)
+
+  said <- rewrite(c("data/A.csv", "data/b.csv"))
+  expect_false(any(grepl("Removed", said)))
+  expect_identical(readLines(file.path(root, "data", "A.csv")), c("n", "1"))
+  if (real) {
+    expect_setequal(list.files(file.path(root, "data")), c("A.csv", "b.csv"))
+    expect_no_error(suppressWarnings(suppressMessages(validate_salmon_datapackage(root))))
+  }
+
+  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+  fresh <- file.path(directory, "fresh")
+  for (path in c(root, fresh)) {
+    expect_error(
+      rewrite(c("data/x.csv", "2020/X.csv"), path = path),
+      "takes .*data/x\\.csv.* and .*data/X\\.csv.* for one file"
+    )
+  }
+  expect_identical(tools::md5sum(names(before)), before)
+  expect_length(list.files(fresh, all.files = TRUE, no.. = TRUE), 0L)
+  # Nothing is lost where the two hold the same data.
+  same <- list(a = data.frame(n = 1), b = data.frame(n = 1))
+  for (time in 1:2) rewrite(c("data/x.csv", "data/X.csv"), same)
+  expect_identical(readLines(file.path(root, "data", "x.csv")), c("n", "1"))
+})
+
+test_that("a file system that respects case keeps two spellings apart (B-484)", {
+  directory <- withr::local_tempdir()
+  skip_if(ignores_case(directory), "this file system ignores case")
+  root <- file.path(directory, "package")
+  rewrite <- two_table_package(root)
+
+  expect_match(rewrite(c("data/A.csv", "data/b.csv")), "Removed.*data/a\\.csv", all = FALSE)
+  expect_setequal(list.files(file.path(root, "data")), c("A.csv", "b.csv"))
+  rewrite(c("data/x.csv", "data/X.csv"))
+  expect_identical(readLines(file.path(root, "data", "x.csv")), c("n", "1"))
+  expect_identical(readLines(file.path(root, "data", "X.csv")), c("n", "2"))
+  # The question leaves nothing behind.
+  expect_setequal(
+    list.files(root, all.files = TRUE, no.. = TRUE),
+    c(".sdp-package", "README-review.txt", "data", "datapackage.json", "metadata")
+  )
+})
+
 descriptor_bytes <- function(root) {
   readBin(file.path(root, "datapackage.json"), "raw", 1e6)
 }
