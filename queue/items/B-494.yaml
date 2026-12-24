@@ -1,0 +1,13 @@
+id: B-494
+kind: defect
+title: 'prune = TRUE deletes the package before it installs the new files, so any failure of the install leaves nothing'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage(overwrite = TRUE, prune = TRUE) leaves the package on disk as it was when the new files cannot be installed, for example when one table is at data/b.csv and another at data/b.csv/a.csv, or a file name is too long for the disk. When the install succeeds, prune still deletes every file that the call did not write. A test pins both, and the comments that call the present order deliberate are corrected. A metasalmonpy item for the same change exists when this one is promoted, because that package does the same.'

@@ -1,0 +1,13 @@
+id: B-492
+kind: defect
+title: 'A table that tables.csv lists, but that the call gives no data for, loses its data file'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage(overwrite = TRUE) called with the data of table a, and a tables frame that lists a and b, leaves the data file of b as it is, and stops when a would be written to that file. The same holds when a space in the table_id of b or in the name of its resource is why the two do not match. A test pins each, and NEWS.md has an entry. THE METASALMONPY HALF IS B-493, and each names the other.'
