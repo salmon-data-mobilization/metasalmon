@@ -1,8 +1,8 @@
 id: B-493
 kind: defect
 title: 'A table that tables.csv lists, but that the call gives no data for, loses its data file'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1

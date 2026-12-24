@@ -1,8 +1,8 @@
 id: B-491
 kind: defect
 title: 'write_salmon_datapackage() fails with its default path, the current folder, and with prune=True it empties the package first'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1

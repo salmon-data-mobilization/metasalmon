@@ -1,8 +1,8 @@
 id: B-490
 kind: defect
 title: 'A bracket, asterisk or question mark in a file name or package folder makes write_salmon_datapackage() delete other files, up to a whole neighbouring package'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
