@@ -1,0 +1,13 @@
+id: B-491
+kind: defect
+title: 'write_salmon_datapackage() fails with its default path, the current folder, and with prune=True it empties the package first'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage(path=".") and create_sdp(path=".") write the package, into an empty folder, over a package with overwrite=True, and with prune=True, as metasalmon does. A test pins the three, and CHANGELOG.md has an entry. metasalmon needs no change.'
