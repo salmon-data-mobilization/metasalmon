@@ -171,7 +171,18 @@ collation_sensitive_fns <- c(
   # whose bytes a publication recipe can checksum. Register both dispatcher
   # and collector because the guard does not traverse callees.
   "verify_sdp_semantic_iris",
-  ".ms_selected_sdp_semantic_iris"
+  ".ms_selected_sdp_semantic_iris",
+  # B-461: the collector became three, with the two readers they share, and
+  # the guard does not traverse callees. The cells they return are also what
+  # validation asks the shipped term list about, in that order, so the two
+  # functions that turn them into findings are listed as well.
+  ".ms_sdp_metadata_iri_cells",
+  ".ms_sdp_ledger_iri_cells",
+  ".ms_sdp_sssom_iri_cells",
+  ".ms_semantic_iri_cells",
+  ".ms_semantic_iri_csv",
+  ".ms_shared_term_problems",
+  ".ms_shared_term_findings"
 )
 
 # Functions whose *name* claims they produce canonical bytes, a hash, or a PID.

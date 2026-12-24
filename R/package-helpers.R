@@ -2034,10 +2034,11 @@ read_salmon_datapackage <- function(path) {
 #' or in its `sdp_rule_ids` field.
 #' Under `require_iris = TRUE` it additionally refuses `REVIEW:` markers,
 #' unresolved `MISSING ...:` placeholders, blank schema-required metadata
-#' fields and blank table `observation_unit_iri` values (a column a metadata
-#' file does not have counts as blank in every row); in the default mode
-#' those are reported as warnings. This is the pre-flight check before sharing
-#' a package-first submission.
+#' fields, blank table `observation_unit_iri` values (a column a metadata
+#' file does not have counts as blank in every row) and an `smn` or `gcdfo`
+#' IRI that names no term; in the default mode those are reported as
+#' warnings. This is the pre-flight check before sharing a package-first
+#' submission.
 #'
 #' @section Rules that read a published vocabulary:
 #' A table's `method_iri`, and the `term_iri` of each code in a
@@ -2059,6 +2060,37 @@ read_salmon_datapackage <- function(path) {
 #'
 #' A `method_iri` value in `column_dictionary.csv`, where sdp-0.2.0 recorded a
 #' method, is an error: nothing reads it there. [migrate_sdp_methods()] moves it.
+#'
+#' @section Terms that smn and gcdfo do not have:
+#' `https://w3id.org/smn/<name>` and `https://w3id.org/gcdfo/salmon#<name>`
+#' answer for any name, so an address that answers does not show that a term
+#' exists. Validation therefore compares every selected semantic IRI of the
+#' package with a list of the terms of the two vocabularies that metasalmon
+#' ships, and makes no request to do it. The IRIs are the ones
+#' [verify_sdp_semantic_iris()] requests: the `*_iri` fields of the metadata
+#' CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
+#' the reviewed SSSOM mapping sets.
+#'
+#' An `smn` or `gcdfo` IRI that names no term in the list is a warning, and an
+#' error under `require_iris = TRUE`. The message names the cell, the IRI and
+#' the version of the vocabulary that the list was built from. Another
+#' spelling of a real term is treated the same, such as `http://` for
+#' `https://`, another letter case or the CURIE `smn:Stock`, and its message
+#' gives the exact IRI to write. A term that its vocabulary has deprecated or
+#' removed is a warning in both modes, because it was a term when the package
+#' was written.
+#'
+#' Not compared: the address of an ontology itself, of a version of it or of a
+#' path below its namespace (such as
+#' `https://w3id.org/smn/modules/01-entity-systematics`), a CURIE in an SSSOM
+#' mapping set, and reviewed selections in a file that cannot be read, which
+#' are reported as a warning.
+#'
+#' The list is a snapshot, and
+#' `system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")`
+#' names the version of each vocabulary, the files it was built from and their
+#' SHA-256 values. A term that a vocabulary gains later is refused until
+#' metasalmon ships a new list.
 #'
 #' @section Editing the metadata CSVs by hand:
 #' `datapackage.json` repeats part of the CSV metadata. When the two disagree,
@@ -2177,6 +2209,15 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     )
   }
 
+  # An smn or gcdfo IRI that names no term (hub item B-461). The term list that
+  # ships with the package answers, so this makes no request. It is reported
+  # with the semantic issues in every mode, as a REVIEW: marker is, and strict
+  # validation refuses it. A retired term is reported and never refused.
+  term_findings <- .ms_shared_term_findings(path, pkg, rule_findings)
+  semantic_validation$issues <- dplyr::bind_rows(
+    semantic_validation$issues, term_findings["message"]
+  )
+
   if (isTRUE(require_iris)) {
     # A malformed placement IRI is worse than an unreviewed one: strict
     # validation must block it, exactly as it blocks a REVIEW: marker.
@@ -2185,7 +2226,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       final_review_issues,
       metadata_review_issues,
       placement_issues,
-      rule_findings[refused, c("message", "sdp_rule_id")]
+      rule_findings[refused, c("message", "sdp_rule_id")],
+      term_findings[term_findings$level == "strict", "message"]
     )
   }
   .ms_report_sdp_rule_findings(rule_findings, require_iris)
@@ -2200,7 +2242,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         ifelse(nrow(final_review_issues) == 1, "", "s")
       ),
       .ms_cli_bullets(preview, "x"),
-      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, any REVIEW-prefixed IRIs, and every SDP rule finding before strict validation."
+      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, any REVIEW-prefixed IRIs, every smn or gcdfo IRI that names no term, and every SDP rule finding before strict validation."
     )
     if (nrow(final_review_issues) > length(preview)) {
       abort_lines <- c(

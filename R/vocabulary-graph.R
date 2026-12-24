@@ -8,13 +8,20 @@
 # repository for its reasons.
 #
 # WHERE THE VOCABULARY IS READ FROM: the published smn and gcdfo, fetched as
-# `find_terms()` fetches them and cached for the session. No list of terms is
-# bundled. So a verdict is about the vocabulary as published on the day, and a
-# run without a network cannot reach one, which it reports.
+# `find_terms()` fetches them and cached for the session. So a verdict is about
+# the vocabulary as published on the day, and a run without a network cannot
+# reach one, which it reports.
 #
-# *The "unresolved" outcome retires when* pinned smn and gcdfo snapshots ship in
-# `inst/extdata` (hub item B-461): every namespace is then either readable or
-# outside the specification's knowledge.
+# The list of terms that ships in `inst/extdata` (hub item B-461,
+# `R/shared-vocabulary-terms.R`) does not answer these rules. It says that a
+# term exists and has neither its rdf:type nor its skos:broader, and a rule
+# here needs both.
+#
+# *The "unresolved" outcome retires when* a pinned snapshot of smn and gcdfo
+# that carries each term's types and its skos:broader ships in `inst/extdata`:
+# every namespace is then either readable or outside the specification's
+# knowledge. The term list is not that snapshot, and no hub item asks for one
+# yet.
 
 .ms_sosa_procedure <- "http://www.w3.org/ns/sosa/Procedure"
 .ms_iop_statistical_modifier <- "https://w3id.org/iadopt/ont/StatisticalModifier"
@@ -278,9 +285,10 @@
       return(NULL)
     }
     .ms_sdp_rule_findings(
-      sprintf(
-        "%s %s field %s: %s %s",
-        source, .ms_validation_row_context(frame, row, id_fields), field, iri,
+      paste(
+        .ms_sdp_iri_cell_text(
+          paste(source, .ms_validation_row_context(frame, row, id_fields)), field, iri
+        ),
         result$detail
       ),
       if (identical(result$outcome, "unresolved")) unresolved(iri) else "error",

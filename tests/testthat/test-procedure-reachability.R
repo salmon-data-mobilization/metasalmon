@@ -393,8 +393,9 @@ test_that("a statistical modifier the vocabulary declares must be one", {
 })
 
 test_that("the NuSEDS method crosswalks point at Procedures in the published gcdfo", {
-  # The skips retire when pinned smn and gcdfo snapshots ship (hub item B-461):
-  # this then reads those.
+  # The skips retire when a pinned snapshot of smn and gcdfo with each term's
+  # types and its skos:broader ships: this then reads that. The term list of
+  # hub item B-461 has neither, so it does not retire them.
   testthat::skip_if_offline("w3id.org")
   graphs <- tryCatch(
     lapply(

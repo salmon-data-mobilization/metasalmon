@@ -72,11 +72,12 @@ review <- review_semantics(pkg_path)
 review
 #> ── spawners · spawner_count · variable ────────────────────────────────
 #>    field:   column_dictionary.csv · term_iri
-#>    current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+#>    current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 #>
-#>   [1] Spawner Abundance   smn   score 4.9
-#>       The number of mature salmon returning to spawn in a stream.
-#>       https://w3id.org/smn/SpawnerAbundance
+#>   [1] Spawner abundance   gcdfo   score 4.9
+#>       The abundance (count) of adult salmon that reach spawning grounds in a
+#>       given system and time period.
+#>       https://w3id.org/gcdfo/salmon#SpawnerAbundance
 #>       review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
 #>
 #>   [2] Escapement   smn   score 3.2
@@ -135,6 +136,12 @@ strict validation while saying nothing. The setters are `set_sdp_dataset()`,
 When `review_metadata()` reports nothing, `require_iris = TRUE` passes — so a
 package created by `create_sdp()` can be taken all the way to strict validation
 **without opening a spreadsheet at any point**.
+
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no term, and
+`review_metadata()` lists it. Those addresses answer for any name, so an IRI
+that opens in a browser is not shown to be a term by that. Validation compares
+each one with a list of the two vocabularies' terms that ships with the package,
+and needs no network to do it.
 
 Reviewing in a spreadsheet still works and remains supported; the R path is the
 recommended one because it leaves a record of *why* each value was chosen.
