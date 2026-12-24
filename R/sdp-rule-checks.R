@@ -428,7 +428,12 @@
   if (!nzchar(table_id) || !nzchar(file_name)) {
     return(NULL)
   }
-  resource <- purrr::detect(resources, ~ .ms_descriptor_same(.x$path, file_name))
+  there <- purrr::keep(resources, ~ .ms_descriptor_same(.x$path, file_name))
+  # Two tables with the same data can share a file, and each has its own entry.
+  resource <- purrr::detect(there, ~ .ms_descriptor_same(.x$name, table_id))
+  if (is.null(resource) && length(there) > 0L) {
+    resource <- there[[1]]
+  }
   if (is.null(resource)) {
     return(sprintf(
       "datapackage.json has no resource for table '%s' at '%s', which metadata/tables.csv declares.",
@@ -504,14 +509,22 @@
     as.character(tables$file_name), .ms_scalar_text, character(1),
     USE.NAMES = FALSE
   )
-  undeclared <- purrr::keep(resources, function(resource) {
-    resource_path <- .ms_descriptor_text(resource$path)
-    .ms_descriptor_is_data_table(resource) &&
-      !is.na(resource_path) &&
-      !resource_path %in% declared
-  })
-  sprintf(
-    "datapackage.json lists a table at '%s', which metadata/tables.csv does not declare.",
-    purrr::map_chr(undeclared, ~ .ms_descriptor_text(.x$path))
+  listed <- purrr::map_chr(
+    purrr::keep(resources, .ms_descriptor_is_data_table), ~ .ms_descriptor_text(.x$path)
+  )
+  listed <- listed[!is.na(listed)]
+  # Two tables can share a file, so the entries at a declared path are counted.
+  surplus <- purrr::keep(
+    unique(listed[listed %in% declared]), ~ sum(listed == .x) > sum(declared == .x)
+  )
+  c(
+    sprintf(
+      "datapackage.json lists a table at '%s', which metadata/tables.csv does not declare.",
+      listed[!listed %in% declared]
+    ),
+    sprintf(
+      "datapackage.json lists more tables at '%s' than metadata/tables.csv declares there.",
+      surplus
+    )
   )
 }

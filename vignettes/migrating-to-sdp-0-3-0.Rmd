@@ -121,7 +121,8 @@ three different problems:
 The first two are errors. The third is a warning, and an error under
 `require_iris = TRUE`. The `example.org` address above is a placeholder, so
 replace it with a published method. The same check covers the `term_iri` of
-every code in a `sosa:usedProcedure` column (placement 3).
+every code in a `sosa:usedProcedure` column (placement 3), and a `protocol_iri`
+in `smn` or `gcdfo`.
 
 A table-level `method_iri` is a genuine vocabulary term, so it carries the same
 obligations as any other reviewed IRI when you export or publish: EML export
@@ -135,7 +136,7 @@ your method yet, see
 
 Use this when what you want to record is a **document** — a published field
 manual, a standard operating procedure, a methods paper — rather than a
-vocabulary concept. Protocols are citations, not vocabulary terms, so
+vocabulary concept. A protocol is often cited by a DOI or a web page, so
 validation reports a protocol outside `smn` and `gcdfo` as not checked and
 accepts it.
 

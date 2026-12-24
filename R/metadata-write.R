@@ -62,10 +62,10 @@
 }
 
 # `required` is logical on the writer's in-memory path and character on the
-# read-from-CSV path. `isTRUE(as.logical(x))` answers both, and answers `NA`
-# and a blank the same way the writer's `isTRUE()` did.
+# read-from-CSV path. The reader's own parser answers both, because `as.logical()`
+# takes `tRuE` for missing where the reader takes it for `TRUE`.
 .ms_descriptor_required_flag <- function(value) {
-  isTRUE(suppressWarnings(as.logical(value)))
+  isTRUE(.ms_parse_logical(value))
 }
 
 # One `schema.fields[]` entry, built from one `column_dictionary.csv` row.
