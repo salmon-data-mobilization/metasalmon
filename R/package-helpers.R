@@ -178,10 +178,10 @@ write_salmon_datapackage <- function(
   .ms_check_package_write_dir(path, overwrite = overwrite, prune = prune)
 
   # Render resources to bytes and build the derived datapackage descriptor.
-  # `writes` is keyed by absolute target path; list-assignment by name keeps
-  # the last rendering when two resources resolve to one file, matching the
-  # last-write-wins behaviour of the sequential writes it replaced.
+  # `writes` is keyed by absolute target path, and `written_by` by the file a
+  # path names, so `data//sites.csv` and `data/sites.csv` are one.
   writes <- list()
+  written_by <- list()
   resource_list <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
@@ -207,6 +207,19 @@ write_salmon_datapackage <- function(
       .ms_iso_date_columns(resource_df),
       na = .ms_csv_na_token()
     )
+    one_file <- gsub("/(\\./|/)+", "/", file_name)
+    first <- written_by[[one_file]]
+    if (is.null(first)) {
+      written_by[[one_file]] <- list(table = resource_name, bytes = writes[[file_path]])
+    } else if (!identical(first$bytes, writes[[file_path]])) {
+      # Nothing is lost where the two hold the same data.
+      cli::cli_abort(c(
+        "Tables {.val {first$table}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
+        "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
+        "i" = "Nothing was written."
+      ))
+    }
 
     table_dict <- dict %>%
       dplyr::filter(

@@ -415,6 +415,13 @@ so `40.0` can become `40`, and a fraction of a second in a datetime is dropped.
 If their exact text matters, copy the files under `data/` first and put them
 back afterwards.
 
+The rewrite also changes two things that you may not expect:
+
+- A data file outside `data/` moves into `data/` without its folder, so `2019/sites.csv` becomes `data/sites.csv`. If two tables with different data would get the same path, the writer stops and changes nothing. Move each file under `data/`, for example to `data/2019/sites.csv`, and change its `file_name` in `tables.csv` to match.
+- An empty description or `observation_unit` gets a `MISSING` note, which strict validation refuses until you replace it. An empty title or `table_label` gets a text made from the id, which passes, so fill it yourself first.
+
+Validation does not report a label, a description, a date of the temporal coverage or a semantic IRI that `datapackage.json` lacks altogether, so rewrite after you add one.
+
 You can skip the rewrite if you made every change with
 `apply_sdp_semantics()` and the `set_sdp_*()` functions, which keep
 `datapackage.json` in step.

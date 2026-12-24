@@ -499,6 +499,57 @@ write_back <- function(root) {
   ))
 }
 
+test_that("two tables are not written to one file", {
+  # A path outside data/ loses its folder, so both of these become data/sites.csv.
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(y2019 = data.frame(n = 1), y2020 = data.frame(n = 2)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  for (year in c("2019", "2020")) {
+    dir.create(file.path(root, year))
+    file.rename(
+      file.path(root, "data", paste0("y", year, ".csv")), file.path(root, year, "sites.csv")
+    )
+  }
+  edit_csv(root, "metadata/tables.csv", function(rows) {
+    rows$file_name <- c("2019/sites.csv", "2020/sites.csv")
+    rows
+  })
+  contents <- function() {
+    files <- list.files(root, recursive = TRUE, all.files = TRUE)
+    stats::setNames(lapply(file.path(root, files), readBin, "raw", 1e6), files)
+  }
+  before <- contents()
+  expect_error(write_back(root), "\"y2019\" and \"y2020\" would both be written")
+  expect_identical(contents(), before)
+
+  # Nor where the two spell the path differently.
+  package <- suppressMessages(read_salmon_datapackage(root))
+  rewrite <- function(file_names, resources = package$resources) {
+    package$tables$file_name <- file_names
+    suppressMessages(write_salmon_datapackage(
+      resources, package$dataset, package$tables, package$dictionary,
+      codes = package$codes, path = root, overwrite = TRUE
+    ))
+  }
+  expect_error(rewrite(c("data//sites.csv", "data/./sites.csv")), "would both be written")
+  expect_identical(contents(), before)
+
+  # Nothing is lost where the two hold the same data, or have a file each.
+  rewrite(
+    c("2019/sites.csv", "2020/sites.csv"),
+    list(y2019 = package$resources$y2019, y2020 = package$resources$y2019)
+  )
+  expect_identical(readLines(file.path(root, "data", "sites.csv")), c("n", "1"))
+  # Each of the two is compared with its own entry of the descriptor.
+  expect_false(any(grepl("datapackage.json", capture_warnings(suppressMessages(
+    validate_salmon_datapackage(root)
+  )))))
+  rewrite(c("data/2019/sites.csv", "data/2020/sites.csv"))
+  expect_identical(readLines(file.path(root, "data", "2020", "sites.csv")), c("n", "2"))
+})
+
 descriptor_bytes <- function(root) {
   readBin(file.path(root, "datapackage.json"), "raw", 1e6)
 }

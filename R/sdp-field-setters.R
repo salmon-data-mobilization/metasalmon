@@ -980,6 +980,13 @@ print.ms_metadata_review <- function(x, ...) {
 
   for (field in names(values)) {
     value <- .ms_assert_metadata_value(values[[field]], field, call = call)
+    if (identical(field, "required") && !is.na(value) && is.na(.ms_parse_logical(value))) {
+      # Every reader takes any other text as "not required".
+      cli::cli_abort(
+        "{.arg required} must be {.code TRUE} or {.code FALSE}, and not {.val {value}}.",
+        call = call
+      )
+    }
     if (!field %in% names(frame)) {
       frame[[field]] <- NA_character_
     }

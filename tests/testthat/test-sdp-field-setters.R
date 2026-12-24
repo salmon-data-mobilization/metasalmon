@@ -1019,6 +1019,33 @@ local_licence_optional_schema <- function(env = parent.frame()) {
   invisible(bundle)
 }
 
+test_that("required takes TRUE or FALSE", {
+  # Any other text was written, and the next read took it for "not required".
+  pkg <- setter_fixture_package()
+  set_required <- function(value) {
+    suppressMessages(set_sdp_column(pkg, "spawner_count", table = "spawners", required = value))
+  }
+  dictionary <- file.path(pkg, "metadata", "column_dictionary.csv")
+  before <- readLines(dictionary)
+  for (value in list(1, "T", "yes")) {
+    expect_error(set_required(value), "must be `TRUE` or `FALSE`", fixed = TRUE)
+  }
+  expect_identical(readLines(dictionary), before)
+
+  for (value in list(TRUE, FALSE, "true", NA)) {
+    set_required(value)
+    row <- read_meta(pkg, "column_dictionary.csv")
+    row <- row[row$column_name == "spawner_count", ]
+    expect_identical(.ms_parse_logical(row$required), as.logical(value))
+    fields <- Filter(
+      function(resource) identical(resource$name, "spawners"),
+      jsonlite::read_json(file.path(pkg, "datapackage.json"))$resources
+    )[[1]]$schema$fields
+    field <- Filter(function(field) identical(field$name, "spawner_count"), fields)[[1]]
+    expect_identical(isTRUE(field$constraints$required), isTRUE(as.logical(value)))
+  }
+})
+
 test_that("the dataset placeholder fill leaves a blank licence blank", {
   filled <- .ms_fill_review_placeholders_dataset_meta(.ms_normalize_dataset_meta(
     tibble::tibble(dataset_id = c("demo-1", "demo-2"), license = c(NA, "CC-BY-4.0"))

@@ -428,7 +428,12 @@
   if (!nzchar(table_id) || !nzchar(file_name)) {
     return(NULL)
   }
-  resource <- purrr::detect(resources, ~ .ms_descriptor_same(.x$path, file_name))
+  there <- purrr::keep(resources, ~ .ms_descriptor_same(.x$path, file_name))
+  # Two tables with the same data can share a file, and each has its own entry.
+  resource <- purrr::detect(there, ~ .ms_descriptor_same(.x$name, table_id))
+  if (is.null(resource) && length(there) > 0L) {
+    resource <- there[[1]]
+  }
   if (is.null(resource)) {
     return(sprintf(
       "datapackage.json has no resource for table '%s' at '%s', which metadata/tables.csv declares.",
