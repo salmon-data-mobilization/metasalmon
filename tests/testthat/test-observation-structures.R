@@ -816,7 +816,7 @@ test_that("a typed number is rendered as its token, not in scientific notation",
   expect_identical(typed(numeric()), character())
   expect_identical(typed(integer()), character())
   expect_identical(typed(c(Inf, -Inf)), c("Inf", "-Inf"))
-  # One rendering: each token is `.ms_format_number_token()`'s.
+  # For these values the token is the one `.ms_format_number_token()` gives.
   values <- c(100000, 0.1 + 0.2, 123456.789, 2^53 + 2, 1e-7, -2.5e10)
   expect_identical(
     typed(rep(values, 3L)),
@@ -830,6 +830,199 @@ test_that("a typed number is rendered as its token, not in scientific notation",
   expect_identical(typed(factor(c("100000", "b"))), c("100000", "b"))
   expect_identical(typed(c(TRUE, NA)), c("TRUE", NA))
   expect_identical(typed(as.Date(c("2024-01-31", NA))), c("2024-01-31", NA))
+})
+
+test_that("a decimal procedure code is compared as codes.csv writes it", {
+  # Base R reads "0.005754" as the double one step above the one readr gives.
+  # The token was proved against base R, so the code was shown as
+  # 0.0057539999999999996 and reported as unregistered.
+  for (codes in list(c("0.005754", "0.611512"), c("36.595167", "0.00005"))) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = codes[c(1L, 2L, 2L)],
+      registered = codes,
+      value_type = "number"
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)))
+  }
+})
+
+test_that("a number read from a text of up to 15 digits gets that text back", {
+  typed <- .ms_sdp_observation_typed_character
+  read <- function(text) readr::parse_double(text)
+  texts <- c(
+    "0.005754", "0.611512", "36.595167", "14.800427", "820681.802463",
+    "0.00005", "0.00000000000012345", "100000", "999999999999999",
+    "1234567890123450", "-0.005754", "-2019"
+  )
+  expect_identical(typed(read(texts)), texts)
+
+  # Every value of six decimals. 256 of them failed when base R was the judge.
+  six <- sprintf("0.%06d", 1:999999)
+  six <- six[!endsWith(six, "0")]
+  expect_identical(typed(read(six)), six)
+
+  # Texts of 1 to 15 digits, from 17 decimal places up to 16 integer digits.
+  withr::local_seed(475)
+  count <- 20000L
+  digits <- sample(1:15, count, replace = TRUE)
+  figures <- vapply(digits, function(n) {
+    figure <- sample(0:9, n, replace = TRUE)
+    figure[c(1L, n)] <- sample(1:9, 2L, replace = TRUE)
+    paste(figure, collapse = "")
+  }, character(1))
+  # `places` decimal places: the point goes that far from the right end.
+  places <- vapply(digits, function(n) sample((n - 16L):17L, 1L), integer(1))
+  padded <- paste0(
+    strrep("0", pmax(places - digits + 1L, 0L)),
+    figures,
+    strrep("0", pmax(-places, 0L))
+  )
+  cut <- nchar(padded) - pmax(places, 0L)
+  random <- ifelse(
+    places > 0L,
+    paste0(substr(padded, 1L, cut), ".", substring(padded, cut + 1L)),
+    padded
+  )
+  expect_identical(typed(read(random)), random)
+  expect_gt(length(unique(random)), 18000L)
+
+  # readr keeps the first 18 digit characters of a number, so a text with more
+  # decimal places is read as another number, and the token is that number.
+  expect_identical(typed(read("0.000000035102254482")), "0.00000003510225448")
+})
+
+test_that("two numbers that differ never get one token", {
+  tokens <- .ms_sdp_observation_number_tokens
+  # The double `by` steps from a positive double, by its bit pattern.
+  step <- function(numbers, by) {
+    bytes <- matrix(
+      as.integer(writeBin(numbers, raw(), endian = "little")),
+      nrow = 8L
+    )
+    carry <- rep_len(by, ncol(bytes))
+    for (index in seq_len(8L)) {
+      sum <- bytes[index, ] + carry
+      carry <- floor(sum / 256)
+      bytes[index, ] <- sum - 256 * carry
+    }
+    readBin(
+      as.raw(as.vector(bytes)),
+      "double",
+      n = ncol(bytes),
+      endian = "little"
+    )
+  }
+  expect_identical(step(c(1, 2), c(1, -1)), c(1 + 2^-52, 2 - 2^-52))
+
+  withr::local_seed(477)
+  count <- 4000L
+  six <- sprintf("0.%06d", sample(999999L, count))
+  sixteen <- sprintf("%.16g", runif(count) * 10^sample(-6:15, count, TRUE))
+  numbers <- c(
+    # What each reader makes of the same text: they differ for some texts.
+    readr::parse_double(six), as.numeric(six),
+    readr::parse_double(sixteen), as.numeric(sixteen),
+    runif(count) * 10^sample(-20:25, count, TRUE),
+    runif(count) * 10^sample(-300:300, count, TRUE),
+    round(runif(count) * 10^sample(0:6, count, TRUE), 3),
+    signif(runif(count), 15) * 10^sample(10:30, count, TRUE),
+    10^(-30:30), 2^(-60:80), 9999999999999990 + 0:9, 1e16 + 2 * (0:20)
+  )
+  numbers <- numbers[numbers > 1e-300 & numbers < 1e300]
+  numbers <- unique(c(
+    numbers, step(numbers, 1), step(numbers, -1),
+    step(numbers, 2), step(numbers, -2)
+  ))
+  expect_gt(length(numbers), 100000L)
+  expect_no_warning(rendered <- tokens(numbers))
+  expect_false(anyNA(rendered))
+  expect_identical(anyDuplicated(rendered), 0L)
+  # Plain notation, and the same text with a sign for the negative number.
+  expect_false(any(grepl("[^0-9.]", rendered)))
+  expect_identical(tokens(-numbers), paste0("-", rendered))
+
+  # The double one step above the one readr reads from "0.005754". It is the
+  # one base R reads from that text where `as.numeric()` uses `long double`.
+  nearest <- readr::parse_double("0.005754")
+  expect_identical(
+    tokens(c(nearest, nearest + 2^-60)),
+    c("0.005754", "0.0057540000000000004")
+  )
+  # 1e16 and more: the exact value of the double.
+  expect_identical(
+    tokens(c(1e16, 36093979142606304, 2^70, 1e22, 1e23, -1e23)),
+    c(
+      "10000000000000000", "36093979142606304", "1180591620717411303424",
+      "10000000000000000000000", "99999999999999991611392",
+      "-99999999999999991611392"
+    )
+  )
+  expect_identical(
+    tokens(c(NA, NaN, Inf, -Inf, 0, -0)),
+    c(NA, NA, "Inf", "-Inf", "0", "0")
+  )
+  expect_identical(tokens(numeric()), character())
+})
+
+test_that("number tokens stay distinct when a reader is not exact", {
+  tokens <- .ms_sdp_observation_number_tokens
+  # Between 1 and 2 one step is 2^-52, and between 0.5 and 1 it is 2^-53.
+  off <- function(reader, steps, size) {
+    function(text) reader(text) + steps * size
+  }
+
+  # 15 digits or fewer. The reader of short texts gives the double above 0.5,
+  # so that double has the text "0.5", and 0.5 gets all its 17 digits.
+  short_high <- off(readr::parse_double, 1, 2^-53)
+  expect_identical(
+    tokens(c(0.5, 0.5 + 2^-53), read_short = short_high),
+    c("0.50000000000000000", "0.5")
+  )
+
+  # 16 digits. 1 + 9 * 2^-52 is the nearest double to 1.000000000000002, and
+  # its 17 digits are 1.0000000000000020.
+  nearest <- 1 + 9 * 2^-52
+  expect_identical(tokens(nearest), "1.000000000000002")
+  # A reader one step off: the double it gives sees the nearest double beside
+  # it and takes its own 17 digits.
+  expect_identical(
+    tokens(c(nearest, nearest + 2^-52), read_long = off(as.numeric, 1, 2^-52)),
+    c("1.000000000000002", "1.0000000000000022")
+  )
+  # A reader two steps off: the double it gives does not see the nearest
+  # double, so it keeps the text, and the nearest double gets 17 digits.
+  expect_identical(
+    tokens(c(nearest, nearest + 2^-51), read_long = off(as.numeric, 2, 2^-52)),
+    c("1.0000000000000020", "1.000000000000002")
+  )
+})
+
+test_that("a number is written as plain decimal text at a number of digits", {
+  plain <- .ms_sdp_observation_plain_number
+  expect_identical(
+    plain(c(0.00005, 1e15, 123456.789, -2.5e-7, 0.1 + 0.2, 1e22), 15L),
+    c(
+      "0.00005", "1000000000000000", "123456.789", "-0.00000025", "0.3",
+      "10000000000000000000000"
+    )
+  )
+  expect_identical(plain(0.1 + 0.2, 17L), "0.30000000000000004")
+  expect_identical(plain(1234567890123456, 15L), "1234567890123460")
+  expect_identical(
+    plain(c(0.5, 2^-15, 100), 17L, keep_zeros = TRUE),
+    c("0.50000000000000000", "0.000030517578125000000", "100.00000000000000")
+  )
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(plain(c(100000, 0.5), 15L), c("100000", "0.5"))
 })
 
 test_that("typed numbers normalize under their declared type", {
