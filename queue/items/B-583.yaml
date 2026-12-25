@@ -1,0 +1,13 @@
+id: B-583
+kind: defect
+title: 'metasalmon refuses a package that it wrote itself when a number column holds a number that readr writes with 17 digits, such as 1.4748'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a package whose number column holds 1.4748 and 427.7988 passes validate_salmon_datapackage() after write_salmon_datapackage(), and read_salmon_datapackage() gives each number back to the last digit. The texts 9007199254740993, 90071992547409900 and 0.12345678901234567 are still refused. A test writes and reads random numbers with four to six decimals and random ratios, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-584.'

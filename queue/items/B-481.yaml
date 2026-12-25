@@ -1,7 +1,7 @@
 id: B-481
 kind: defect
 title: 'metasalmonpy refuses a byte-order mark in the observation-structure CSVs and in datapackage.json when a setter reads it'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -10,4 +10,5 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmonpy/pull/141.
 retires_when: 'IN METASALMONPY, a package whose observation-structure CSVs were saved by Excel as CSV UTF-8 validates as the same package without the mark does, and set_sdp_dataset() and migrate_sdp_methods() read a datapackage.json that starts with the mark, as validate_salmon_datapackage() does. Tests pin each file, and CHANGELOG.md has an entry.'

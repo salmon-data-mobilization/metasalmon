@@ -1,0 +1,13 @@
+id: B-576
+kind: defect
+title: 'write_salmon_datapackage() of metasalmonpy writes the numeric code 2 as 2.0, and write_sdp_observation_structures() then refuses it'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: [B-575]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage() writes a numeric code_value into metadata/codes.csv as a plain number with no exponent and no trailing .0, the same text as in the data. A package whose number column has the procedure codes 2, 3000000, 0.00005 and 1e16, written with a float code_value, passes write_sdp_observation_structures(). Tests cover the four, and fail without the change. CHANGELOG.md has an entry.'

@@ -1,0 +1,13 @@
+id: B-538
+kind: defect
+title: 'Reading and rewriting a package with one table_id in two rows of tables.csv replaces the rows of one data file with the rows of the other in metasalmon'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() stops before it changes a file when a table with data in the call has more than one row in tables.csv, and names the table_id. A table with no data in the call does not stop it, as B-492 says. read_salmon_datapackage() warns about a table_id in more than one row and says which file it read. A test fails without the change, and NEWS.md has an entry. THE OTHER HALF: B-539.'

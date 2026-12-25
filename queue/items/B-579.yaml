@@ -1,0 +1,13 @@
+id: B-579
+kind: defect
+title: 'metasalmon refuses a few long number codes that metasalmonpy accepts'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the reader of a number column gives a text of more than 18 digit characters the double nearest to it, or says that it cannot. The codes 100000000000000000000000 and 94458879.69341129 then pass write_sdp_observation_structures() as they do in metasalmonpy. No row of knowledge/parity-deviations.md names these codes then. A test covers both codes, and fails without the change. NEWS.md has an entry.'
