@@ -163,4 +163,26 @@ for (ctype in c("UTF-8", "C")) {
     expect_identical(aside, list(text = "smn:A\\\u00e9 rdfs:label \"0\" .", texts = "\u00e0"))
     expect_identical(Encoding(aside$text), "UTF-8")
   })
+
+  test_that(paste0("a declaration inside a text is not a declaration", in_locale), {
+    local_quoted_text_locale(ctype)
+    # The reader keeps the first declaration of a prefix. So here the text with
+    # the line that looks like one comes before the declaration of the module.
+    module <- withr::local_tempfile(fileext = ".ttl", lines = c(
+      "<https://example.org/note> <http://www.w3.org/2000/01/rdf-schema#comment> \"\"\"In another file, write",
+      "@prefix smn: <https://example.org/smn/> .",
+      "at the top.\"\"\" .",
+      "@prefix smn: <https://w3id.org/smn/> .",
+      "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+      "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+      "",
+      "smn:A a owl:Class ;",
+      "  rdfs:label \"A label\" ."
+    ))
+    index <- .parse_smn_ttl_modules(c(
+      "https://w3id.org/smn/modules/02-observation-measurement" = module
+    ))
+    expect_identical(index$iri, "https://w3id.org/smn/A")
+    expect_identical(index$label, "A label")
+  })
 }

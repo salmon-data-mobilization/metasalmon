@@ -351,9 +351,11 @@
     }
 
     text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    prefixes <- .smn_ttl_prefixes(text)
     aside <- .smn_set_texts_aside(text)
     texts <- aside$texts
+    # Read here, so that a line inside a text that looks like a declaration is
+    # not one.
+    prefixes <- .smn_ttl_prefixes(aside$text)
     stripped <- gsub("(?m)^\\s*@prefix\\s+.*$", "", aside$text, perl = TRUE)
     blocks <- strsplit(stripped, "\\n\\s*\\n+", perl = TRUE)[[1]]
     blocks <- trimws(blocks)
