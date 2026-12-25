@@ -153,6 +153,24 @@ class TestLatest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn(self.ABUNDANCE, errors)
 
+    def test_a_term_that_the_ontology_has_retired_or_removed_is_an_error(self):
+        label, kind, _retired = self.declared[self.ABUNDANCE]
+        self.declared[self.ABUNDANCE] = (label, kind, True)
+        status, errors, _read = self.latest(self.text)
+        self.assertEqual(status, 1)
+        self.assertIn("retired or removed them:\n  " + self.ABUNDANCE, errors)
+        self.assertEqual(errors.count("https://w3id.org/"), 1)
+        del self.declared[self.ABUNDANCE]
+        self.assertEqual(self.latest(self.text)[:2], (status, errors))
+
+    def test_one_run_reports_new_and_retired_terms(self):
+        new = "https://w3id.org/smn/NewAndNotListed"
+        self.declared[new] = ("New", "class", False)
+        del self.declared[self.ABUNDANCE]
+        status, errors, _read = self.latest(self.text)
+        self.assertEqual(status, 1)
+        self.assertLess(errors.index(new), errors.index(self.ABUNDANCE))
+
     def test_a_file_that_cannot_be_read_or_has_no_term_is_an_error(self):
         def unreachable(*_):
             raise OSError("HTTP Error 404: Not Found")

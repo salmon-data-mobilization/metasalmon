@@ -27,10 +27,12 @@ Run it from the repository root, with uv (the header above pins rdflib):
 
 Each source is read from GitHub at its pinned commit. `--latest` does not use the
 pins: it reads the served file and the modules on the main branch of each
-repository, and it fails when the list does not have one of their current terms.
-`find_terms()` already offers such a term, and strict validation refuses it.
-`.github/workflows/term-list-freshness.yaml` runs `--latest` each week. `--clone smn=DIR` and
-`--clone gcdfo=DIR` read from a local clone instead, with `git show`. With `--latest`, that is the clone's own `main` branch.
+repository, and it fails when the list does not have one of their current terms, or
+calls a term current that neither file declares as current. `find_terms()` already
+offers a new term, and strict validation refuses it; a term retired there passes
+validation with no warning. `.github/workflows/term-list-freshness.yaml` runs
+`--latest` each week. `--clone smn=DIR` and `--clone gcdfo=DIR` read from a local
+clone instead, with `git show`. With `--latest`, that is the clone's own `main` branch.
 
 WHAT IS IN THE LIST
 -------------------
@@ -90,10 +92,10 @@ the source before you copy that value into the pin. Then run the script with
 EXIT STATUS
 -----------
 0 when the files were written, when `--check` found them current, or when
-`--latest` found every current term in the list. 1 when a source differs from its
-pin, when a term has no kind or no label, when `--check` found a difference, when
-`--latest` found a current term that the list lacks or calls retired, or when
-`--latest` could not read a source.
+`--latest` found that the list and both main branches have the same current terms.
+1 when a source differs from its pin, when a term has no kind or no label, when
+`--check` found a difference, when `--latest` found a term that is current in only
+one of the two, or when `--latest` could not read a source.
 
 *Retires when* both sites answer 404 for a name that the vocabulary does not
 declare, and validation asks them instead.
@@ -365,11 +367,11 @@ def build(clones: dict[str, str], reader=read_source) -> dict[str, bytes]:
     }
 
 
-def missing_terms(clones: dict[str, str]) -> list[str]:
-    """The current terms of both main branches that the list does not call current."""
+def latest_differences(clones: dict[str, str]) -> tuple[list[str], list[str]]:
+    """The terms that are current on the main branches only, and in the list only."""
     with (EXTDATA / TERMS_FILE).open(encoding="utf-8", newline="") as file:
         listed = {row["iri"] for row in csv.DictReader(file) if row["retired"] == "FALSE"}
-    missing = []
+    current = set()
     for name, vocabulary in VOCABULARIES.items():
         modules = [path for role, _, path, _ in vocabulary["sources"] if role == "module"]
         for path in [vocabulary["served"], *modules]:
@@ -380,11 +382,8 @@ def missing_terms(clones: dict[str, str]) -> list[str]:
             declared, _ = terms_of(data, vocabulary["namespace"], path)
             if not declared:
                 raise BuildError(f"{vocabulary['repository']} {path} at main: no term was found")
-            missing += [
-                iri for iri, (_, _, deprecated) in declared.items()
-                if not deprecated and iri not in listed
-            ]
-    return sorted(set(missing))
+            current |= {iri for iri, (_, _, deprecated) in declared.items() if not deprecated}
+    return sorted(current - listed), sorted(listed - current)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -396,7 +395,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     mode.add_argument(
         "--latest", action="store_true",
-        help="fail when the list lacks a current term of either main branch, and write nothing",
+        help="fail when the list and the main branches do not have the same current terms, "
+        "and write nothing",
     )
     parser.add_argument(
         "--clone", action="append", default=[], metavar="VOCABULARY=DIR",
@@ -411,11 +411,22 @@ def main(argv: list[str] | None = None) -> int:
         clones[name] = directory
     try:
         if arguments.latest:
-            missing = missing_terms(clones)
-            if missing:
+            new, retired = latest_differences(clones)
+            if new or retired:
+                message = "build-shared-vocabulary-terms: the list is out of date."
+                if new:
+                    message += (
+                        " It lacks these current terms, or calls them retired:\n  "
+                        + "\n  ".join(new)
+                    )
+                if retired:
+                    message += (
+                        ("\n" if new else " ")
+                        + "It calls these terms current, and their ontology has retired or "
+                        "removed them:\n  " + "\n  ".join(retired)
+                    )
                 print(
-                    "build-shared-vocabulary-terms: the list is out of date. It lacks these "
-                    "current terms, or calls them retired:\n  " + "\n  ".join(missing)
+                    message
                     + "\nBuild it again: do the steps under TO MOVE THE LIST TO A NEW RELEASE, "
                     "at the top of scripts/build-shared-vocabulary-terms.py. Then metasalmonpy "
                     f"must copy both files, {TERMS_FILE} and {MANIFEST_FILE}, from "
@@ -423,7 +434,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
                 return 1
-            print("The list has every current term of both main branches.")
+            print("The list and both main branches have the same current terms.")
             return 0
         files = build(clones)
     except BuildError as error:

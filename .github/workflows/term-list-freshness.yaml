@@ -3,13 +3,14 @@ name: term-list-freshness
 # Strict validation refuses an smn or gcdfo term that is not in
 # inst/extdata/shared-vocabulary-terms.csv, but find_terms() reads the main
 # branches of both ontologies. After an ontology gains a term, a user can pick
-# it and then get an error. Nothing in this repository changes on that day, so
-# no pull request can show it. This job asks once a week.
+# it and then get an error. After an ontology retires a term, validation still
+# passes it with no warning. Nothing in this repository changes on that day, so no
+# pull request can show it. This job asks once a week.
 #
 # It does not run on pull requests: a new term in another repository is not a
 # fault of the pull request that is open here.
 #
-# A red run says which terms the list lacks and how to build it again.
+# A red run says which terms are new or retired, and how to build the list again.
 #
 # Retires with the list: scripts/build-shared-vocabulary-terms.py says when.
 
@@ -37,5 +38,5 @@ jobs:
       - name: Install uv
         run: python3 -m pip install --disable-pip-version-check --quiet uv
 
-      - name: The list has every current term of both ontologies
+      - name: The list has the current terms of both ontologies
         run: uv run scripts/build-shared-vocabulary-terms.py --latest
