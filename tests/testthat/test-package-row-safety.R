@@ -292,3 +292,182 @@ test_that("a file with one column that a person made has the same header and row
   # A header that is blank has no place that the reader can know: as before.
   expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", "B"))
 })
+
+# The file as Excel saves it with the file type "CSV (Comma delimited)".
+row_safety_as_windows_1252 <- function(file) {
+  text <- rawToChar(readBin(file, "raw", file.size(file)))
+  Encoding(text) <- "UTF-8"
+  writeBin(iconv(text, "UTF-8", "windows-1252", toRaw = TRUE)[[1]], file)
+}
+
+# The text as `read.csv()` gives it from such a file, with no `fileEncoding`.
+row_safety_not_utf8 <- function(text) {
+  bytes <- iconv(text, "UTF-8", "windows-1252")
+  Encoding(bytes) <- "unknown"
+  bytes
+}
+
+row_safety_descriptor <- function(root) {
+  jsonlite::read_json(file.path(root, "datapackage.json"))
+}
+
+test_that("a metadata CSV that is not UTF-8 stops the reader, and names the cell (B-543)", {
+  cells <- list(
+    list(file = "dataset.csv", field = "title"),
+    list(file = "tables.csv", field = "description"),
+    list(file = "column_dictionary.csv", field = "column_label"),
+    list(file = "codes.csv", field = "code_label")
+  )
+  for (cell in cells) {
+    root <- file.path(withr::local_tempdir(), "package")
+    suppressMessages(suppressWarnings(create_sdp(
+      list(a = data.frame(n = 1, kind = factor("wild"))),
+      path = root, dataset_id = "d", seed_semantics = FALSE
+    )))
+    relative <- file.path("metadata", cell$file)
+    row_safety_edit(root, relative, function(rows) {
+      rows[[cell$field]][1] <- "Rivi\u00e8re aux saumons"
+      rows
+    })
+    row_safety_as_windows_1252(file.path(root, relative))
+    before <- row_safety_bytes(root)
+    # With the accent in `column_label`, the read and the rewrite gave no error,
+    # and `datapackage.json` was a file that no JSON reader takes. In the other
+    # files the call stopped with `input string 1 is invalid UTF-8`.
+    error <- expect_error(
+      suppressMessages(row_safety_rewrite(read_salmon_datapackage(root), root)),
+      class = "metasalmon_invalid_utf8"
+    )
+    said <- conditionMessage(error)
+    expect_match(said, paste0(cell$file, "' has text that is not valid UTF-8"), info = cell$file)
+    expect_match(
+      said, paste0("Column ", cell$field, ", row 1 below the header"), info = cell$file
+    )
+    expect_match(said, "Rivi<e8>re aux saumons", fixed = TRUE, info = cell$file)
+    expect_match(said, "CSV UTF-8", fixed = TRUE, info = cell$file)
+    expect_error(
+      suppressMessages(validate_salmon_datapackage(root)),
+      class = "metasalmon_invalid_utf8"
+    )
+    expect_identical(row_safety_bytes(root), before, info = cell$file)
+  }
+})
+
+test_that("a column name that is not UTF-8 is named by its place (B-543)", {
+  file <- withr::local_tempfile(fileext = ".csv")
+  name <- iconv("num\u00e9ro", "UTF-8", "windows-1252", toRaw = TRUE)[[1]]
+  # readr stops by itself where it has to repair such a name, as for these two.
+  for (header in list(c(charToRaw("id,"), name), c(name, charToRaw(","), name))) {
+    writeBin(c(header, charToRaw("\n1,2\n")), file)
+    expect_error(
+      .ms_read_metadata_csv(file),
+      "The name of column [12] is \"num<e9>ro\"",
+      class = "metasalmon_invalid_utf8"
+    )
+  }
+  # A file that is UTF-8 is read as before, with its accents.
+  writeBin(charToRaw(enc2utf8("id,num\u00e9ro\n1,Rivi\u00e8re\n")), file)
+  expect_identical(.ms_read_metadata_csv(file)[["num\u00e9ro"]], "Rivi\u00e8re")
+})
+
+test_that("a setter does not write a package whose dictionary is not UTF-8 (B-543)", {
+  root <- row_safety_package()
+  row_safety_edit(root, "metadata/column_dictionary.csv", function(rows) {
+    rows$column_label[1] <- "Rivi\u00e8re"
+    rows
+  })
+  row_safety_as_windows_1252(file.path(root, "metadata", "column_dictionary.csv"))
+  before <- row_safety_bytes(root)
+  expect_error(
+    suppressMessages(set_sdp_column(root, "n", table = "b", column_description = "A count")),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_identical(row_safety_bytes(root), before)
+})
+
+test_that("metadata in R that is not UTF-8 stops the writer, and names the argument (B-543)", {
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$codes <- tibble::tibble(
+    dataset_id = "d", table_id = "a", column_name = "n", code_value = "1",
+    code_label = "one"
+  )
+  cells <- list(
+    c("dataset", "dataset_meta", "title"), c("tables", "table_meta", "description"),
+    c("dictionary", "dict", "column_label"), c("codes", "codes", "code_label")
+  )
+  for (cell in cells) {
+    before <- row_safety_bytes(root)
+    changed <- package
+    changed[[cell[[1]]]][[cell[[3]]]][1] <- row_safety_not_utf8("Rivi\u00e8re")
+    # With `column_label`, the writer reported success and wrote a
+    # `datapackage.json` that no JSON reader takes.
+    for (target in c(root, file.path(dirname(root), "new"))) {
+      error <- expect_error(
+        suppressMessages(row_safety_rewrite(changed, target)),
+        class = "metasalmon_invalid_utf8"
+      )
+      said <- conditionMessage(error)
+      expect_match(said, paste0("`", cell[[2]], "` has text that is not valid UTF-8"))
+      expect_match(said, paste0("Column ", cell[[3]], ", row 1, has \"Rivi<e8>re\""))
+      expect_match(said, "No file was changed.", fixed = TRUE)
+    }
+    expect_identical(row_safety_bytes(root), before, info = cell[[2]])
+    expect_false(dir.exists(file.path(dirname(root), "new")), info = cell[[2]])
+
+  }
+
+  # Text that R marks as latin1 is valid text: it is written as UTF-8.
+  for (cell in cells) {
+    package[[cell[[1]]]][[cell[[3]]]][1] <- iconv("Rivi\u00e8re", "UTF-8", "latin1")
+  }
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  written <- suppressMessages(read_salmon_datapackage(root))
+  for (cell in cells) {
+    expect_identical(written[[cell[[1]]]][[cell[[3]]]][1], "Rivi\u00e8re", info = cell[[2]])
+  }
+  expect_identical(row_safety_descriptor(root)$title, "Rivi\u00e8re")
+
+  # The last check, for text that comes another way than these arguments.
+  expect_error(
+    .ms_datapackage_json_bytes(list(title = row_safety_not_utf8("Rivi\u00e8re"))),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_no_error(.ms_datapackage_json_bytes(list(title = iconv("Rivi\u00e8re", "UTF-8", "latin1"))))
+})
+
+test_that("a rewrite repairs a tables.csv that is not UTF-8, and review files are read as before (B-543)", {
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$tables$description <- c("Rivi\u00e8re", "plain")
+  suppressMessages(row_safety_rewrite(package, root))
+  tables <- file.path(root, "metadata", "tables.csv")
+  row_safety_as_windows_1252(tables)
+  expect_error(.ms_read_metadata_csv(tables), class = "metasalmon_invalid_utf8")
+  # The writer still reads the old file for the paths that it lists: table `b`
+  # moves, and its old file is removed as before.
+  expect_identical(.ms_previous_tables(root), c(a = "data/a.csv", b = "data/b.csv"))
+  package$tables$file_name[2] <- "data/moved.csv"
+  suppressMessages(row_safety_rewrite(package, root))
+  expect_identical(list.files(file.path(root, "data")), c("a.csv", "moved.csv"))
+  expect_identical(
+    suppressMessages(read_salmon_datapackage(root))$tables$description,
+    c("Rivi\u00e8re", "plain")
+  )
+
+  # A label of a review file can hold such a byte. A stop there would be taken
+  # for a file with no decisions, and `prune = TRUE` would delete it in silence.
+  suggestions <- file.path(root, "semantic_suggestions.csv")
+  writeLines(enc2utf8(c("iri,label,decision", "https://example.org/t,Rivi\u00e8re,accepted")),
+    suggestions,
+    useBytes = TRUE
+  )
+  row_safety_as_windows_1252(suggestions)
+  expect_warning(
+    .ms_warn_pruning_recorded_decisions(root, list()),
+    "records 1 review decision"
+  )
+  expect_identical(semantic_suggestions(root)$decision, "accepted")
+  cells <- .ms_semantic_iri_csv(suggestions, "semantic_suggestions.csv", fields = "iri")
+  expect_identical(cells$iri, "https://example.org/t")
+})

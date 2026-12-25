@@ -118,6 +118,13 @@ write_salmon_datapackage <- function(
     cli::cli_abort("{.arg resources} must be a named list")
   }
 
+  # Before anything reads the text: `trimws()` stops on such text with a bare
+  # error, and what gets past it goes to `datapackage.json` (B-543).
+  .ms_abort_invalid_utf8_arg(dataset_meta, "dataset_meta")
+  .ms_abort_invalid_utf8_arg(table_meta, "table_meta")
+  .ms_abort_invalid_utf8_arg(dict, "dict")
+  .ms_abort_invalid_utf8_arg(codes, "codes")
+
   # Validate dictionary (also normalizes optional columns)
   dict <- validate_dictionary(dict, require_iris = FALSE)
 
@@ -539,7 +546,7 @@ write_salmon_datapackage <- function(
 # number. It is for the numbers a person added, such as a bounding box: the
 # default rounds them to four decimal places.
 .ms_datapackage_json_bytes <- function(datapackage) {
-  .ms_rendered_bytes(function(con) {
+  bytes <- .ms_rendered_bytes(function(con) {
     jsonlite::write_json(
       datapackage,
       con,
@@ -549,6 +556,18 @@ write_salmon_datapackage <- function(
       digits = NA
     )
   })
+  # The last check, for text that no reader or argument check has seen: JSON is
+  # UTF-8, and a file with another byte is one that no JSON reader takes (B-543).
+  if (!validUTF8(rawToChar(bytes))) {
+    cli::cli_abort(
+      c(
+        "The text for {.file datapackage.json} is not valid UTF-8, so no JSON reader could take the file.",
+        "i" = "Some text of the package metadata is in another encoding, such as Windows-1252. Give it as UTF-8."
+      ),
+      class = "metasalmon_invalid_utf8"
+    )
+  }
+  bytes
 }
 
 .ms_dir_entries <- function(path) {
@@ -726,7 +745,8 @@ write_salmon_datapackage <- function(
 
   tryCatch(
     {
-      previous <- .ms_read_metadata_csv(tables_path)
+      # Lenient: the rewrite from good R objects is the repair of this file.
+      previous <- .ms_read_metadata_csv(tables_path, valid_utf8 = FALSE)
       if (!"file_name" %in% names(previous)) {
         return(character())
       }
@@ -965,7 +985,9 @@ write_salmon_datapackage <- function(
   } else {
     tryCatch(
       {
-        rows <- .ms_read_metadata_csv(suggestions_path)
+        # Lenient: an error here is taken for no decisions, and the warning
+        # would not come.
+        rows <- .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)
         if (!"decision" %in% names(rows)) {
           character()
         } else {
@@ -3399,12 +3421,108 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   ""
 }
 
-.ms_read_metadata_csv <- function(path) {
-  readr::read_csv(
-    path,
-    col_types = readr::cols(.default = readr::col_character()),
-    na = .ms_csv_na_token(),
-    show_col_types = FALSE
+# `valid_utf8 = FALSE` is for a file whose text only passes through: a review
+# file, where a byte in a label or a reason may stay, and the `tables.csv` that
+# a rewrite replaces. Elsewhere the text goes to `datapackage.json`, and JSON
+# with a byte that is not UTF-8 is a file that no reader takes (B-543).
+.ms_read_metadata_csv <- function(path, valid_utf8 = TRUE) {
+  read <- function(...) {
+    readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character()),
+      na = .ms_csv_na_token(),
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  rows <- tryCatch(read(), error = function(error) error)
+  if (inherits(rows, "error")) {
+    # readr cannot repair a column name that is not valid UTF-8, and stops with
+    # `input string 1 is invalid UTF-8`. Say which file and column first.
+    if (isTRUE(valid_utf8)) {
+      .ms_abort_invalid_utf8_file(read(name_repair = "minimal"), path)
+    }
+    stop(rows)
+  }
+  if (isTRUE(valid_utf8)) {
+    .ms_abort_invalid_utf8_file(rows, path)
+  }
+  rows
+}
+
+# The first text of `frame` that is not valid UTF-8, or NULL: a column name
+# (`row` is 0), or else a cell. Text that R marks as latin1 is valid text, so
+# it is converted before the test: `validUTF8()` looks at the bytes only.
+.ms_first_invalid_utf8 <- function(frame) {
+  invalid <- function(x) {
+    x <- enc2utf8(as.character(x))
+    which(!is.na(x) & !validUTF8(x))
+  }
+  # With `<e8>` for a byte that is no UTF-8, so that a message can show it.
+  shown <- function(x) {
+    substr(iconv(enc2utf8(as.character(x)), "UTF-8", "UTF-8", sub = "byte"), 1L, 80L)
+  }
+  columns <- shown(names(frame))
+  in_header <- invalid(names(frame))
+  if (length(in_header) > 0L) {
+    at <- in_header[[1L]]
+    return(list(column = at, name = columns[[at]], row = 0L, text = columns[[at]]))
+  }
+  for (at in seq_along(frame)) {
+    if (!is.character(frame[[at]]) && !is.factor(frame[[at]])) {
+      next
+    }
+    rows <- invalid(frame[[at]])
+    if (length(rows) > 0L) {
+      return(list(
+        column = at, name = columns[[at]], row = rows[[1L]],
+        text = shown(frame[[at]][rows[[1L]]])
+      ))
+    }
+  }
+  NULL
+}
+
+.ms_abort_invalid_utf8_file <- function(rows, path) {
+  found <- .ms_first_invalid_utf8(rows)
+  if (is.null(found)) {
+    return(invisible(rows))
+  }
+  cli::cli_abort(
+    c(
+      "{.file {path}} has text that is not valid UTF-8, so it cannot be read.",
+      "x" = if (found$row == 0L) {
+        "The name of column {found$column} is {.val {found$text}}."
+      } else {
+        "Column {.field {found$name}}, row {found$row} below the header, has {.val {found$text}}."
+      },
+      "i" = "A byte that is not UTF-8 is shown as its code, such as {.code <e8>}. The file is probably in another encoding, such as Windows-1252.",
+      "i" = "Save the file as UTF-8, then try again. In Excel, that is the file type {.emph CSV UTF-8 (Comma delimited)}."
+    ),
+    class = "metasalmon_invalid_utf8"
+  )
+}
+
+# The same for the metadata that a caller passes as R objects, such as a table
+# that `read.csv()` read from a Windows-1252 file with no `fileEncoding`.
+.ms_abort_invalid_utf8_arg <- function(rows, arg) {
+  found <- if (is.data.frame(rows)) .ms_first_invalid_utf8(rows) else NULL
+  if (is.null(found)) {
+    return(invisible(rows))
+  }
+  cli::cli_abort(
+    c(
+      "{.arg {arg}} has text that is not valid UTF-8. The metadata files of a package are UTF-8, and {.file datapackage.json} with such text is a file that no JSON reader takes.",
+      "x" = if (found$row == 0L) {
+        "The name of column {found$column} is {.val {found$text}}."
+      } else {
+        "Column {.field {found$name}}, row {found$row}, has {.val {found$text}}."
+      },
+      "i" = "A byte that is not UTF-8 is shown as its code, such as {.code <e8>}. The text is probably in another encoding, such as Windows-1252.",
+      "i" = "Read the file that the text came from with its encoding, such as {.code read.csv(fileEncoding = \"windows-1252\")}, or convert the text with {.fn iconv}.",
+      "i" = "No file was changed."
+    ),
+    class = "metasalmon_invalid_utf8"
   )
 }
 

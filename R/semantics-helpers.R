@@ -1202,7 +1202,7 @@ semantic_suggestions <- function(x) {
     if (!file.exists(suggestions_path) || dir.exists(suggestions_path)) {
       return(NULL)
     }
-    return(tibble::as_tibble(.ms_read_metadata_csv(suggestions_path)))
+    return(tibble::as_tibble(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)))
   }
   if (is.null(found$value)) {
     return(NULL)
