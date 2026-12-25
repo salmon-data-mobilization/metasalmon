@@ -1051,6 +1051,93 @@ test_that("the dereference report is still written where a column that identifie
   expect_identical(report_of(in_ledger)$iri, expected$iri)
 })
 
+test_that("a byte that is not UTF-8 in the IRI of a row that is left out does not stop the rows that count", {
+  # Hub item B-522. The collector trimmed the IRI of every row before it left
+  # out the rows that select nothing, and `trimws()` stops on text that is not
+  # UTF-8. One such byte in the IRI of a REJECTED ledger row stopped the
+  # dereference report, and strict validation reported "not checked" as a
+  # warning and compared no accepted row of that ledger with the term lists.
+  answers <- function(iri) list(status = 200L, final_url = iri)
+  report_of <- function(pkg) {
+    report <- file.path(withr::local_tempdir(), "dereference.csv")
+    rows <- verify_sdp_semantic_iris(
+      pkg, report_path = report, requester = answers, sleep_fn = function(seconds) NULL
+    )
+    expect_true(file.exists(report))
+    rows
+  }
+  write_ledger <- function(pkg, accepted) {
+    ledger <- file.path(pkg, "reviewed_semantic_selections.csv")
+    writeLines(
+      c(
+        "table_id,column_name,iri,decision",
+        paste0("escapement,WATERBODY,", smn_term("refuse"), ",rejected"),
+        paste0("escapement,SPECIES,", accepted, ",accepted")
+      ),
+      ledger
+    )
+    write_stray_byte(ledger, "refuse", offset = 2L)
+    ledger
+  }
+  expected <- report_of(gold_standard_copy())
+
+  # KNOWN GOOD: the accepted row holds a term of the list. The rejected row is
+  # not judged, so nothing is reported, and the report is the one of the
+  # package without a ledger (`returnYear` is in the example already).
+  good <- gold_standard_copy()
+  ledger <- write_ledger(good, smn_term("returnYear"))
+  # POSITIVE CONTROL: the byte is there, in the rejected row, and R does stop
+  # on it.
+  rows <- .ms_read_metadata_csv(ledger)
+  expect_identical(validUTF8(rows$iri), c(FALSE, TRUE))
+  expect_identical(rows$decision, c("rejected", "accepted"))
+  expect_error(trimws(rows$iri), "invalid")
+  expect_identical(report_of(good)$iri, expected$iri)
+  for (require_iris in c(FALSE, TRUE)) {
+    passed <- validation_outcome(good, require_iris = require_iris)
+    expect_null(passed$error, info = require_iris)
+    expect_identical(passed$warnings, character(), info = require_iris)
+  }
+
+  # KNOWN BAD: the accepted row holds an invented term. The report requests
+  # it, and strict validation names it.
+  bad <- gold_standard_copy()
+  invented <- smn_term("NoSuchAccepted")
+  write_ledger(bad, invented)
+  expect_identical(
+    report_of(bad)$iri,
+    sort(c(expected$iri, invented), method = "radix")
+  )
+  refused <- validation_outcome(bad, require_iris = TRUE)
+  expect_match(
+    refused$error,
+    paste0(
+      "reviewed_semantic_selections.csv row 2 (table_id=escapement, column_name=SPECIES) ",
+      "field iri: ", invented, " is not in the list of smn terms"
+    ),
+    fixed = TRUE
+  )
+  expect_match(refused$error, "failed with 1 unresolved review issue", fixed = TRUE)
+  expect_no_match(refused$error, "not checked against", fixed = TRUE)
+  warned <- validation_outcome(bad, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_length(warned$warnings, 1L)
+  expect_match(warned$warnings, "NoSuchAccepted is not in the list of smn terms", fixed = TRUE)
+  expect_no_match(warned$warnings, "not checked against", fixed = TRUE)
+
+  # The collector itself, for every caller that leaves rows out (the negated
+  # rows of an SSSOM mapping set are the other one): a row that is left out is
+  # counted and not read.
+  stray <- rawToChar(as.raw(c(0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x78, 0x2f, 0xc9)))
+  cells <- .ms_semantic_iri_cells(
+    tibble::tibble(iri = c(stray, " https://example.org/a ", NA, "https://example.org/b")),
+    "iri", "ledger.csv", separator = NULL, id_fields = character(),
+    keep = c(FALSE, TRUE, TRUE, TRUE)
+  )
+  expect_identical(cells$iri, c("https://example.org/a", "https://example.org/b"))
+  expect_identical(cells$row, c(2L, 4L))
+})
+
 test_that("a row is named only where a finding reports its cell", {
   # The collectors return each IRI with a function that names its row, and do
   # not call it. A package with nothing wrong pays for no name, and neither

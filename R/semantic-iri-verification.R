@@ -56,7 +56,12 @@
   }
   cells <- lapply(intersect(fields, names(rows)), function(field) {
     values <- as.character(rows[[field]])
-    filled <- which(keep & !is.na(values) & nzchar(trimws(values)))
+    # Only the kept rows are trimmed. `trimws()` stops on text that is not
+    # UTF-8, so one such byte in the IRI of a rejected ledger row stopped the
+    # collection, and the accepted rows of that ledger were not compared with
+    # the term lists (hub item B-522).
+    filled <- which(keep & !is.na(values))
+    filled <- filled[nzchar(trimws(values[filled]))]
     parts <- if (is.null(separator) || field %in% scalar_fields) {
       as.list(values[filled])
     } else {
