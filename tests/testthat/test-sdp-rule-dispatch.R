@@ -1060,7 +1060,9 @@ test_that("prune = TRUE names an old entry that cannot move when its name is not
   # A file name is bytes. cli stopped on one that is not valid UTF-8, with
   # "input string 1 is invalid UTF-8" in place of this message.
   # Windows holds file names as UTF-16, and the file system of macOS refuses a
-  # name that is not valid UTF-8, so neither can hold such a file.
+  # name that is not valid UTF-8, so neither can hold such a file. This skip and
+  # the ones below can go when the system or the session that they name can hold
+  # the file, or cannot write to the folder.
   skip_on_os(c("windows", "mac"))
   root <- file.path(withr::local_tempdir(), "package")
   rewrite <- two_table_package(root)
