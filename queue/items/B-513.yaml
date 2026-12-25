@@ -1,7 +1,7 @@
 id: B-513
 kind: defect
 title: 'Nothing reports that the shipped term list is older than the published smn and gcdfo'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
