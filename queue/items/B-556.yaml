@@ -1,0 +1,13 @@
+id: B-556
+kind: defect
+title: 'No check on a pull request compares the shipped term list with the ontologies that it was built from'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-513]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a job of the workflow term-list-freshness runs build-shared-vocabulary-terms.py --check on each pull request that changes that script, its test or one of the two list files. It reads only the pinned commits. A test shows that --check fails when a term is added to a copy of the list and the checksum is changed to match.'

@@ -1,0 +1,13 @@
+id: B-568
+kind: defect
+title: 'write_salmon_datapackage() of metasalmon writes a categorical column without codes, and validation then refuses the package'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() warns when the dictionary has a categorical column that no row of codes names, and the warning lists the columns and says how to give the codes. It still writes the package. A test covers a package with no codes and one with the codes of one column of two, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-569.'
