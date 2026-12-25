@@ -96,21 +96,67 @@
   paste0(base, local)
 }
 
-.smn_literal_values <- function(text) {
-  pieces <- gregexpr('"[^"]+"(?:@[A-Za-z-]+)?', text, perl = TRUE)
-  vals <- regmatches(text, pieces)[[1]]
-  if (length(vals) == 0) {
-    return(character())
-  }
-  vals <- sub('^"', "", vals)
-  vals <- sub('"(@[A-Za-z-]+)?$', "", vals)
-  vals
+# The characters that the escapes of a Turtle text stand for.
+.smn_unescape <- function(texts) {
+  escapes <- gregexpr("(?s)\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)", texts, perl = TRUE)
+  named <- c(t = "\t", b = "\b", n = "\n", r = "\r", f = "\f")
+  regmatches(texts, escapes) <- lapply(regmatches(texts, escapes), function(found) {
+    is_code <- nchar(found) > 2L
+    code <- intToUtf8(strtoi(substring(found[is_code], 3L), 16L), multiple = TRUE)
+    # A number that is not a character, such as half of a surrogate pair, stays as written.
+    found[is_code] <- ifelse(is.na(code), found[is_code], code)
+    name <- substring(found[!is_code], 2L)
+    found[!is_code] <- ifelse(name %in% names(named), named[name], name)
+    found
+  })
+  texts
+}
+
+# Take the quoted texts out of a Turtle document, and its comments.
+#
+# A text may hold the semicolon, the comma, the full stop, the blank line and
+# the `#` that the reader splits a document at. Each text is replaced by its
+# number in quotes, so that the reader splits at the punctuation of Turtle only,
+# and `.smn_literal_values()` puts the text back. An address comes before a
+# comment in the pattern, because an address may hold a `#`. The quantifiers are
+# possessive, so that a long text does not use up the stack of the regex engine.
+.smn_set_texts_aside <- function(text) {
+  found <- gregexpr(
+    paste0(
+      '(?s)"""[^"\\\\]*+(?:(?:\\\\.|"(?!""))[^"\\\\]*+)*+"""',
+      '|"[^"\\\\\\n]*+(?:\\\\.[^"\\\\\\n]*+)*+"',
+      "|<[^<>\\s]*+>",
+      "|#[^\\n]*+"
+    ),
+    text,
+    perl = TRUE
+  )
+  pieces <- regmatches(text, found)[[1]]
+  is_long <- startsWith(pieces, '"""')
+  is_text <- startsWith(pieces, '"')
+  is_address <- startsWith(pieces, "<")
+  quotes <- ifelse(is_long[is_text], 3L, 1L)
+  texts <- substring(pieces[is_text], quotes + 1L, nchar(pieces[is_text]) - quotes)
+  texts <- trimws(gsub("(*UCP)\\s+", " ", .smn_unescape(texts), perl = TRUE))
+
+  pieces[!is_text & !is_address] <- ""
+  pieces[is_text] <- sprintf('"%d"', seq_along(texts) - 1L)
+  regmatches(text, found) <- list(pieces)
+  list(text = text, texts = texts)
+}
+
+# The quoted texts of a predicate value chunk, without a language tag. `texts`
+# holds the texts that `.smn_set_texts_aside()` took out of the module.
+.smn_literal_values <- function(chunk, texts) {
+  numbers <- regmatches(chunk, gregexpr('"[0-9]+"', chunk))[[1]]
+  values <- texts[as.integer(gsub('"', "", numbers, fixed = TRUE)) + 1L]
+  values[nzchar(values)]
 }
 
 # The value of an `owl:deprecated` chunk, written `true` or `"true"^^xsd:boolean`.
-.smn_boolean_values <- function(text) {
-  regmatches(text, regexpr("^\"?(true|false|1|0)\\b", text)) |>
-    sub(pattern = '^"', replacement = "")
+.smn_boolean_values <- function(chunk, texts) {
+  value <- c(.smn_literal_values(chunk, texts), chunk)[[1]]
+  regmatches(value, regexpr("^(true|false|1|0)\\b", value))
 }
 
 .smn_term_values <- function(text, prefixes) {
@@ -264,8 +310,9 @@
 
     text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
     prefixes <- .smn_ttl_prefixes(text)
-    stripped <- gsub("(?m)^\\s*#.*$", "", text, perl = TRUE)
-    stripped <- gsub("(?m)^\\s*@prefix\\s+.*$", "", stripped, perl = TRUE)
+    aside <- .smn_set_texts_aside(text)
+    texts <- aside$texts
+    stripped <- gsub("(?m)^\\s*@prefix\\s+.*$", "", aside$text, perl = TRUE)
     blocks <- strsplit(stripped, "\\n\\s*\\n+", perl = TRUE)[[1]]
     blocks <- trimws(blocks)
     blocks <- blocks[nzchar(blocks)]
@@ -301,14 +348,14 @@
       rest <- trimws(sub("^\\S+\\s+", "", collapsed, perl = TRUE))
       type_iris <- unique(unlist(lapply(.smn_predicate_chunks(rest, "a"), .smn_term_values, prefixes = prefixes), use.names = FALSE))
       labels <- unique(c(
-        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:label"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "skos:prefLabel"), .smn_literal_values), use.names = FALSE)
+        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:label"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "skos:prefLabel"), .smn_literal_values, texts = texts), use.names = FALSE)
       ))
-      alt_labels <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:altLabel"), .smn_literal_values), use.names = FALSE))
+      alt_labels <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:altLabel"), .smn_literal_values, texts = texts), use.names = FALSE))
       definition <- unique(c(
-        unlist(lapply(.smn_predicate_chunks(rest, "iao:0000115"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "skos:definition"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:comment"), .smn_literal_values), use.names = FALSE)
+        unlist(lapply(.smn_predicate_chunks(rest, "iao:0000115"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "skos:definition"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:comment"), .smn_literal_values, texts = texts), use.names = FALSE)
       ))
       in_scheme <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:inScheme"), .smn_term_values, prefixes = prefixes), use.names = FALSE))
       parents <- unique(c(
@@ -329,7 +376,7 @@
         parents = parents,
         module_name = module_name,
         search_module = module_name,
-        deprecated = unique(unlist(lapply(.smn_predicate_chunks(rest, "owl:deprecated"), .smn_boolean_values), use.names = FALSE)),
+        deprecated = unique(unlist(lapply(.smn_predicate_chunks(rest, "owl:deprecated"), .smn_boolean_values, texts = texts), use.names = FALSE)),
         replaced_by = unique(c(
           unlist(lapply(.smn_predicate_chunks(rest, "dcterms:isReplacedBy"), .smn_term_values, prefixes = prefixes), use.names = FALSE),
           unlist(lapply(.smn_predicate_chunks(rest, "iao:0100001"), .smn_term_values, prefixes = prefixes), use.names = FALSE)
