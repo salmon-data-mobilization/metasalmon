@@ -2370,9 +2370,9 @@ classes to `smn:MethodScheme` concepts (IRIs unchanged, instance-typed
 assuming this closed.** S8 shipped as 0.3.0 with the method-placement breaking
 change, but **the metasalmon crosswalk retarget did not land with it**:
 `R/nuseds-method-crosswalk.R` still emitted `gcdfo:` CURIEs on every row (45
-occurrences and zero `smn:` when this was written on 2026-08-13), so gcdfo remains the de facto method source exactly
-as the entry below describes. That is the open half, and it now belongs to no
-stream — S8 is closed. The history below is kept because the reasoning was
+occurrences and zero `smn:` when this was written, on 2026-08-17), so gcdfo
+remains the de facto method source exactly as the entry below describes. That
+is the open half, and it now belongs to no stream — S8 is closed. The history below is kept because the reasoning was
 seductive and worth not repeating. Originally downgraded after review. The original entry claimed the
 mismatch made the SDP rule unsatisfiable and broke SOSA consumers. **Both claims
 were wrong**, and the correction is worth keeping because the reasoning was
@@ -2424,9 +2424,9 @@ What is actually true, and still worth a decision:
   both.
 - SMN's procedure hierarchy is **thin** (two `sosa:Procedure` subclasses) while
   gcdfo holds the domain content, so the class-based route finds almost nothing.
-- metasalmon's NuSEDS crosswalks pointed at the gcdfo terms (23/25 enumeration,
-  22/27 estimate, on 2026-08-13), making gcdfo the de facto source without that having been
-  decided.
+- metasalmon's NuSEDS crosswalks pointed at the gcdfo terms on 2026-08-11 (23/25
+  enumeration, 22/27 estimate), making gcdfo the de facto source without that
+  having been decided.
 
 Separately: the rule's prose says `methods.csv` "records SOSA Procedure
 resources", and nothing checks it — but `methods_are_sosa_procedures` has **zero
