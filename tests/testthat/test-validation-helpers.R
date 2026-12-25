@@ -145,6 +145,18 @@ test_that("validate_semantics reports the https form of a QUDT IRI and does not 
     )
   )
 
+  # A scheme and a host have no letter case, so each spelling of them is the
+  # https form. metasalmonpy reads them the same way.
+  dict$unit_iri <- c("HTTPS://QUDT.org/vocab/unit/INDIV", "http://qudt.org/vocab/unit/INDIV")
+  res <- suppressMessages(validate_semantics(dict, require_iris = TRUE))
+  expect_identical(
+    res$issues$message,
+    paste(
+      "Row 1 field unit_iri uses the https form of a QUDT IRI",
+      "(HTTPS://QUDT.org/vocab/unit/INDIV); QUDT names the term http://qudt.org/vocab/unit/INDIV."
+    )
+  )
+
   # A page that is not a term of QUDT's is not judged.
   dict$unit_iri <- "https://qudt.org/3.1.1/vocab/unit/"
   expect_equal(nrow(suppressMessages(validate_semantics(dict))$issues), 0L)

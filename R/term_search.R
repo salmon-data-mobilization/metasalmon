@@ -1742,7 +1742,9 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 .local_short_circuit_hit <- function(query, results) {
   # A retired term is no answer, so it does not stop the search of the other
   # sources.
-  results <- results[!.ms_is_retired_term(results$definition), , drop = FALSE]
+  if ("definition" %in% names(results)) {
+    results <- results[!.ms_is_retired_term(results$definition), , drop = FALSE]
+  }
   if (nrow(results) == 0) {
     return(FALSE)
   }
@@ -1964,6 +1966,18 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     return(tibble::tibble())
   }
 
+  # A subject can be written as more than one node: gcdfo writes a punned term
+  # as a class, an individual and a description, and the annotations are on one
+  # of them. What the vocabulary says about a retired term is therefore read
+  # from every node of its subject, so that each of its rows has the notice.
+  subject_nodes <- split(seq_along(nodes), xml2::xml_attr(nodes, "about"))
+  subject_values <- function(iri, xpath, values) {
+    as.character(unlist(
+      lapply(nodes[subject_nodes[[iri]]], values, xpath, ns),
+      use.names = FALSE
+    ))
+  }
+
   rows <- purrr::map_dfr(nodes, function(node) {
     iri <- xml2::xml_attr(node, "about") %||% ""
     label <- .first_non_empty_chr(c(
@@ -2005,13 +2019,13 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
       alt_labels = paste(alt_labels, collapse = " | "),
       definition = .ms_mark_retired_term(
         definition,
-        deprecated = .xml_text_values(node, "./owl:deprecated", ns),
+        deprecated = subject_values(iri, "./owl:deprecated", .xml_text_values),
         replaced_by = c(
-          .xml_resource_values(node, "./dcterms:isReplacedBy", ns),
-          .xml_resource_values(node, "./obo:IAO_0100001", ns)
+          subject_values(iri, "./dcterms:isReplacedBy", .xml_resource_values),
+          subject_values(iri, "./obo:IAO_0100001", .xml_resource_values)
         ),
-        exact_match = .xml_resource_values(node, "./skos:exactMatch", ns),
-        see_also = .xml_resource_values(node, "./rdfs:seeAlso", ns)
+        exact_match = subject_values(iri, "./skos:exactMatch", .xml_resource_values),
+        see_also = subject_values(iri, "./rdfs:seeAlso", .xml_resource_values)
       ),
       resource_kind = xml2::xml_name(node),
       in_scheme = paste(in_scheme, collapse = " | "),

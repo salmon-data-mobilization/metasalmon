@@ -295,3 +295,55 @@ test_that("the notice comes off, and the definition of the vocabulary is left", 
     c("A status.", "", NA)
   )
 })
+
+test_that("a term written as more than one node has the notice on each of its rows", {
+  # gcdfo writes a punned term as a class, an individual and a description, and
+  # the annotations are on one of them.
+  doc <- xml2::read_xml('<?xml version="1.0"?>
+    <rdf:RDF xmlns="https://w3id.org/gcdfo/salmon#"
+      xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+      xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
+      xmlns:owl="http://www.w3.org/2002/07/owl#"
+      xmlns:dcterms="http://purl.org/dc/terms/"
+      xmlns:skos="http://www.w3.org/2004/02/skos/core#">
+      <owl:Class rdf:about="https://w3id.org/gcdfo/salmon#OldZone">
+        <rdfs:label xml:lang="en">Old zone</rdfs:label>
+        <skos:definition xml:lang="en">A zone.</skos:definition>
+      </owl:Class>
+      <owl:NamedIndividual rdf:about="https://w3id.org/gcdfo/salmon#OldZone">
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+        <dcterms:isReplacedBy rdf:resource="https://w3id.org/gcdfo/salmon#Zone"/>
+        <rdfs:seeAlso rdf:resource="https://example.org/zones"/>
+      </owl:NamedIndividual>
+      <owl:Class rdf:about="https://w3id.org/gcdfo/salmon#Zone">
+        <rdfs:label xml:lang="en">Zone</rdfs:label>
+        <skos:definition xml:lang="en">An old zone has this name now.</skos:definition>
+      </owl:Class>
+    </rdf:RDF>')
+  index <- .parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)")
+
+  expect_identical(
+    index$definition,
+    c(
+      "RETIRED TERM: use https://w3id.org/gcdfo/salmon#Zone instead. A zone.",
+      "RETIRED TERM: use https://w3id.org/gcdfo/salmon#Zone instead.",
+      "An old zone has this name now."
+    )
+  )
+
+  local_mocked_bindings(.gcdfo_term_index = function(refresh = FALSE) index)
+  found <- find_terms("Old zone", sources = "gcdfo", expand_query = FALSE)
+  expect_identical(
+    found$iri,
+    paste0("https://w3id.org/gcdfo/salmon#", c("Zone", "OldZone"))
+  )
+  expect_identical(.ms_is_retired_term(found$definition), c(FALSE, TRUE))
+})
+
+test_that("a table with no definition column does not stop the short circuit", {
+  results <- tibble::tibble(
+    label = "Spawner abundance", iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+    match_type = "label_exact"
+  )
+  expect_true(.local_short_circuit_hit("spawner abundance", results))
+})

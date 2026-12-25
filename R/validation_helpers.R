@@ -87,7 +87,8 @@ validate_semantics <- function(dict,
         grepl("^https?://w3id\\.org/smn#", iri_rows$iri) ~ "noncanonical_smn_form",
         grepl("^http://w3id\\.org/gcdfo/salmon#", iri_rows$iri) ~ "noncanonical_gcdfo_http",
         grepl("^https?://w3id\\.org/gcdfo/salmon/", iri_rows$iri) ~ "noncanonical_gcdfo_form",
-        grepl("^https://(www\\.)?qudt\\.org/vocab/", iri_rows$iri) ~ "noncanonical_qudt_https",
+        grepl("^https://(www\\.)?qudt\\.org/vocab/", iri_rows$iri, ignore.case = TRUE) ~
+          "noncanonical_qudt_https",
         TRUE ~ ""
       )
       iri_rows <- dplyr::filter(iri_rows, .data$issue != "")
@@ -116,7 +117,10 @@ validate_semantics <- function(dict,
               sprintf(
                 "Row %s field %s uses the https form of a QUDT IRI (%s); QUDT names the term %s.",
                 .data$row, .data$field, .data$iri,
-                sub("^https://(www\\.)?qudt\\.org/", "http://qudt.org/", .data$iri)
+                sub(
+                  "^https://(www\\.)?qudt\\.org/", "http://qudt.org/", .data$iri,
+                  ignore.case = TRUE
+                )
               ),
             TRUE ~ .data$issue
           )
