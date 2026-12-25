@@ -1,7 +1,7 @@
 id: B-237
 kind: defect
-title: 'smn:Run has no definition, and cannot have one until Q-61 rules what it denotes'
-state: claimed
+title: 'smn:Run has no definition, and its label does not say that it means run timing'
+state: icebox
 claimable: true
 repo: salmon-domain-ontology
 venue: claude-science

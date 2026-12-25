@@ -1,7 +1,7 @@
 id: B-108
 kind: defect
 title: 'Correct the two taxon properties and retire the smn:NCBITaxon_8018 proxy in smn''s observation module'
-state: claimed
+state: icebox
 claimable: true
 repo: salmon-domain-ontology
 venue: claude-code
