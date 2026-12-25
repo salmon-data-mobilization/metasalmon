@@ -36,6 +36,17 @@ row_safety_rewrite <- function(package, root, ...) {
   )
 }
 
+# What a rewrite with `prune = TRUE` says when it stops, or "no stop".
+row_safety_prune_stop <- function(package, root) {
+  tryCatch(
+    {
+      suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE)))
+      "no stop"
+    },
+    error = conditionMessage
+  )
+}
+
 # The bytes of every file under `root`, by its path.
 row_safety_bytes <- function(root) {
   files <- sort(list.files(root, recursive = TRUE, all.files = TRUE))
@@ -570,8 +581,10 @@ test_that("prune = TRUE stops before it deletes a file that was not read (B-542)
 
 # A package of the tables `a` and `b` with `datapackage.json` and no metadata
 # CSVs, in which the resource of `data/b.csv` has no name. `how` is what makes
-# the folder a package to the writer.
+# the folder a package to the writer. `name` and `path` are other spellings of
+# that resource.
 row_safety_descriptor_only <- function(how = c("sentinel", "metadata_folder"),
+                                       name = NULL, path = "data/b.csv",
                                        env = parent.frame()) {
   how <- match.arg(how)
   root <- row_safety_package(env = env)
@@ -587,7 +600,8 @@ row_safety_descriptor_only <- function(how = c("sentinel", "metadata_folder"),
   }, logical(1))
   descriptor[["resources"]] <- descriptor[["resources"]][is_table]
   descriptor[["sdp"]] <- NULL
-  descriptor[["resources"]][[2]][["name"]] <- NULL
+  descriptor[["resources"]][[2]][["name"]] <- name
+  descriptor[["resources"]][[2]][["path"]] <- path
   jsonlite::write_json(descriptor, json, auto_unbox = TRUE, pretty = TRUE)
   root
 }
@@ -638,6 +652,29 @@ test_that("prune = TRUE stops for a file that datapackage.json lists with no nam
     expect_identical(list.files(file.path(root, "data")), c("a.csv", "b.csv"), info = how)
   }
 
+  # A name that is empty, or only spaces, is no name. And a bare `b.csv` with
+  # no file at the root of the package is the file in `data/`.
+  spellings <- list(
+    "an empty name" = list(name = "", path = "data/b.csv"),
+    "a name of one space" = list(name = " ", path = "data/b.csv"),
+    "a bare path" = list(name = NULL, path = "b.csv")
+  )
+  for (spelling in names(spellings)) {
+    root <- row_safety_descriptor_only(
+      name = spellings[[spelling]]$name, path = spellings[[spelling]]$path
+    )
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "no table_id, so '(data/)?b.csv' was not read", info = spelling)
+    expect_named(package$resources, "a", info = spelling)
+    before <- row_safety_bytes(root)
+    expect_match(
+      row_safety_prune_stop(package, root),
+      "`prune = TRUE` would delete 1 data file that 'datapackage.json' lists in a resource with no name: 'data/b.csv'",
+      fixed = TRUE, info = spelling
+    )
+    expect_identical(row_safety_bytes(root), before, info = spelling)
+  }
+
   # With the file deleted, as the message says, there is nothing to lose.
   root <- row_safety_descriptor_only()
   package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
@@ -645,17 +682,6 @@ test_that("prune = TRUE stops for a file that datapackage.json lists with no nam
   expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE))))
   expect_identical(list.files(file.path(root, "data")), "a.csv")
 })
-
-# What a rewrite with `prune = TRUE` says when it stops, or "no stop".
-row_safety_prune_stop <- function(package, root) {
-  tryCatch(
-    {
-      suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE)))
-      "no stop"
-    },
-    error = conditionMessage
-  )
-}
 
 test_that("prune = TRUE stops where the writer chose the path of a file that was not read (B-542)", {
   # The row of `data/a.csv` has no id, and table `a` has a file outside `data/`.
@@ -771,6 +797,12 @@ test_that("the prune stop asks the file that the reader takes its tables from (B
   expect_identical(
     listed('{"resources": [{"name": "a", "path": "data/a.csv"}, {"nameOld": "b", "path": "./data/b.csv"}, {"name": "m", "path": "metadata/tables.csv"}, {"name": "none"}, {"name": 7, "path": "data/c.csv"}]}'),
     stats::setNames(c("data/a.csv", "data/b.csv", "data/c.csv"), c("a", "", "7"))
+  )
+  # A name is one value. An empty one, one of spaces, a list and an object are
+  # no name, so the file of each is one that the reader does not read.
+  expect_identical(
+    listed('{"resources": [{"name": "", "path": "data/a.csv"}, {"name": " ", "path": "data/b.csv"}, {"name": ["c", "d"], "path": "data/c.csv"}, {"name": {"id": "d"}, "path": "data/d.csv"}, {"name": null, "path": "e.csv"}]}'),
+    stats::setNames(c("data/a.csv", "data/b.csv", "data/c.csv", "data/d.csv", "e.csv"), rep("", 5L))
   )
   expect_length(listed('{"resourcesOld": [{"path": "data/b.csv"}]}'), 0L)
   expect_length(listed('{"resources": [{"pathOld": "data/b.csv"}]}'), 0L)
