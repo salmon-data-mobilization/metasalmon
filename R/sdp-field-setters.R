@@ -954,20 +954,24 @@ print.ms_metadata_review <- function(x, ...) {
     return(.ms_descriptor_apply_dataset_meta(descriptor, frame[row, , drop = FALSE]))
   }
 
+  # `descriptor` is the parsed file, so its keys, and those of a resource, of a
+  # schema and of a field, are read by their whole names, with `[[` (hub item
+  # B-526; see `.ms_descriptor_is_data_table()`).
   table_id <- .ms_scalar_text(frame$table_id[[row]])
-  descriptor$resources <- lapply(descriptor$resources, function(resource) {
-    if (!identical(.ms_scalar_text(resource$name %||% ""), table_id)) {
+  descriptor$resources <- lapply(descriptor[["resources"]], function(resource) {
+    if (!identical(.ms_scalar_text(resource[["name"]] %||% ""), table_id)) {
       return(resource)
     }
     if (identical(file_name, "tables.csv")) {
       return(.ms_descriptor_apply_resource_meta(resource, frame[row, , drop = FALSE]))
     }
-    if (!is.list(resource$schema) || is.null(resource$schema$fields)) {
+    schema <- resource[["schema"]]
+    if (!is.list(schema) || is.null(schema[["fields"]])) {
       return(resource)
     }
     column_name <- .ms_scalar_text(frame$column_name[[row]])
-    resource$schema$fields <- lapply(resource$schema$fields, function(field) {
-      if (!identical(.ms_scalar_text(field$name %||% ""), column_name)) {
+    schema$fields <- lapply(schema[["fields"]], function(field) {
+      if (!identical(.ms_scalar_text(field[["name"]] %||% ""), column_name)) {
         return(field)
       }
       rebuilt <- .ms_descriptor_field_entry(frame[row, , drop = FALSE])
@@ -986,6 +990,7 @@ print.ms_metadata_review <- function(x, ...) {
       }
       field
     })
+    resource$schema <- schema
     resource
   })
   descriptor

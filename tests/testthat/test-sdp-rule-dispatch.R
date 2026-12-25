@@ -1741,6 +1741,286 @@ test_that("a key of datapackage.json is read by its whole name", {
     }),
     "constraints.required", fixed = TRUE
   )
+
+  # ONE CASE FOR EACH OTHER READ of the comparison, so that a `$` put back at
+  # one place fails here. `in_table()` changes the entry of the data table, and
+  # `added()` appends an entry.
+  in_table <- function(change) {
+    function(d) {
+      at <- table_at(d)
+      d$resources[[at]] <- change(d$resources[[at]])
+      d
+    }
+  }
+  added <- function(...) {
+    function(d) {
+      d$resources <- c(d$resources, list(list(...)))
+      d
+    }
+  }
+  # `resources` of the descriptor.
+  expect_match(
+    longer(function(d) rename(d, "resources", "resourcesNote")),
+    "datapackage.json has no resource for metadata/dataset.csv.",
+    fixed = TRUE
+  )
+  # `path` of the entry of a metadata file.
+  expect_match(
+    longer(function(d) {
+      at <- which(vapply(
+        d$resources, function(resource) identical(resource[["path"]], "metadata/dataset.csv"),
+        logical(1)
+      ))
+      d$resources[[at]] <- rename(d$resources[[at]], "path", "pathNote")
+      d
+    }),
+    "datapackage.json has no resource for metadata/dataset.csv.",
+    fixed = TRUE
+  )
+  # `path` of the entry of a table that tables.csv declares.
+  expect_match(
+    longer(in_table(function(resource) rename(resource, "path", "pathNote"))),
+    "datapackage.json has no resource for table 'stock_recruit' at 'data/stock_recruit.csv'",
+    fixed = TRUE
+  )
+  # `path` of a table that tables.csv does not declare. The entry has no
+  # `path`, so the message has no path in it. With `$` it named the text of
+  # `pathNote`.
+  undeclared <- longer(added(
+    name = "notes", profile = "tabular-data-resource", pathNote = "data/notes.csv"
+  ))
+  expect_match(undeclared, "datapackage.json lists a table at '', which", fixed = TRUE)
+  expect_no_match(undeclared, "data/notes.csv", fixed = TRUE)
+  # `profile` and `path` in the test for a data table
+  # (`.ms_descriptor_is_data_table()`). `profileNote` does not make an entry a
+  # table: with `$` this package was refused for a table at 'data/notes.csv'.
+  expect_null(longer(added(
+    name = "notes", path = "data/notes.csv", profileNote = "tabular-data-resource"
+  )))
+  # POSITIVE CONTROL: with the real key, the entry is a table that tables.csv
+  # does not declare.
+  expect_match(
+    longer(added(name = "notes", path = "data/notes.csv", profile = "tabular-data-resource")),
+    "datapackage.json lists a table at 'data/notes.csv', which",
+    fixed = TRUE
+  )
+  # `pathNote` does not put a table with no `path` among the metadata files:
+  # with `$` this package passed.
+  expect_match(
+    longer(added(
+      name = "notes", profile = "tabular-data-resource", pathNote = "metadata/notes.csv"
+    )),
+    "datapackage.json lists a table at '', which",
+    fixed = TRUE
+  )
+  # `name` of the entry that is compared with the table.
+  expect_match(
+    longer(in_table(function(resource) rename(resource, "name", "nameNote"))),
+    "datapackage.json resource 'stock_recruit' is not named by its table_id.",
+    fixed = TRUE
+  )
+  # `name` in the choice between two entries at one path. The first has
+  # `nameNote` and another title, the second is the entry as written. The
+  # second is the one that is compared, so the only finding is that there are
+  # two. With `$` the first was compared, and its name and title were reported.
+  two <- longer(function(d) {
+    at <- table_at(d)
+    first <- rename(d$resources[[at]], "name", "nameNote")
+    first$title <- "Another title"
+    d$resources <- append(d$resources, list(first), after = at - 1L)
+    d
+  })
+  expect_match(two, "lists more tables at 'data/stock_recruit.csv' than", fixed = TRUE)
+  expect_no_match(two, "is not named by its table_id", fixed = TRUE)
+  expect_no_match(two, "title does not match", fixed = TRUE)
+  # `primaryKey` of the schema. tables.csv has no primary key here, and
+  # `primaryKeyNote` is not one: with `$` this package was refused.
+  expect_null(longer(in_table(function(resource) {
+    resource$schema$primaryKeyNote <- list("stock_id")
+    resource
+  })))
+  # POSITIVE CONTROL: a real `primaryKey` that tables.csv does not have is
+  # refused.
+  expect_match(
+    longer(in_table(function(resource) {
+      resource$schema$primaryKey <- "stock_id"
+      resource
+    })),
+    "primaryKey does not match metadata/tables.csv primary_key.",
+    fixed = TRUE
+  )
+  # `name` of a field.
+  expect_match(
+    longer(in_table(function(resource) {
+      resource$schema$fields[[1]] <- rename(resource$schema$fields[[1]], "name", "nameNote")
+      resource
+    })),
+    "does not list the columns", fixed = TRUE
+  )
+  # `constraints` of a field.
+  expect_match(
+    longer(in_table(function(resource) {
+      resource$schema$fields <- lapply(
+        resource$schema$fields, function(field) rename(field, "constraints", "constraintsNote")
+      )
+      resource
+    })),
+    "field 'stock_id' does not match metadata/column_dictionary.csv: constraints.required.",
+    fixed = TRUE
+  )
+})
+
+test_that("a rewrite reads a key of the old datapackage.json by its whole name", {
+  # Hub item B-526, in `write_salmon_datapackage()`. The writer reads the old
+  # file to keep what a person added to it, and it read the keys with `$`.
+  # `previous$id` answered for a key named `identifier`. With no `id` in the
+  # old file, the writer took the text of `identifier` for the id of another
+  # dataset, and left out the keys that a person added.
+  sources <- list(list(title = "Field notes"))
+  root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor <- c(descriptor, list(identifier = "doi:10.5555/another", sources = sources))
+    descriptor[names(descriptor) != "id"]
+  })
+  expect_no_warning(write_back(root))
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(descriptor[["sources"]], sources)
+  expect_identical(descriptor[["identifier"]], "doi:10.5555/another")
+  # POSITIVE CONTROL: an old file with the `id` of another dataset still loses
+  # them, and the writer says so.
+  other <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor$id <- "another-dataset"
+    c(descriptor, list(sources = sources))
+  })
+  expect_warning(write_back(other), "describes another dataset")
+  expect_null(jsonlite::read_json(file.path(other, "datapackage.json"))[["sources"]])
+
+  # The entries of `resources` that the new file leaves out. Each of these is
+  # not a table, and the writer names it. With `$`, `profileNote` made the
+  # first one a table and `pathNote` gave the second one the path of a table of
+  # the package, so the writer left both out and did not say so.
+  left_out <- function(...) {
+    root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+      descriptor$resources <- c(descriptor$resources, list(list(...)))
+      descriptor
+    })
+    warnings <- character()
+    withCallingHandlers(
+      write_back(root),
+      warning = function(cnd) {
+        warnings <<- c(warnings, gsub("[[:space:]]+", " ", cli::ansi_strip(conditionMessage(cnd))))
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_null(validation_condition(root))
+    paste(warnings, collapse = " ")
+  }
+  expect_match(
+    left_out(name = "report", path = "reports/field.pdf", profileNote = "tabular-data-resource"),
+    "leaves out 1 entry of resources that is not a table. x reports/field.pdf",
+    fixed = TRUE
+  )
+  # It has no `path`, so it is named by its `name`. With `$` an entry was named
+  # by the text of `pathNote`.
+  expect_match(
+    left_out(name = "report", pathNote = "data/stock_recruit.csv"),
+    "leaves out 1 entry of resources that is not a table. x report ",
+    fixed = TRUE
+  )
+  # It has neither, and `nameNote` is not its name.
+  expect_match(
+    left_out(nameNote = "report", mediatype = "application/pdf"),
+    "leaves out 1 entry of resources that is not a table. x (no path)",
+    fixed = TRUE
+  )
+  # An old file with no `resources` has no entry to leave out, and
+  # `resourcesNote` is a key that a person added. With `$` the writer said that
+  # it left out the document that the note lists, and then kept the note.
+  note <- list(list(name = "report", path = "reports/field.pdf"))
+  noted <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    c(descriptor[names(descriptor) != "resources"], list(resourcesNote = note))
+  })
+  expect_no_warning(write_back(noted))
+  expect_identical(
+    jsonlite::read_json(file.path(noted, "datapackage.json"))[["resourcesNote"]], note
+  )
+  expect_null(validation_condition(noted))
+})
+
+test_that("the builders of datapackage.json read a parsed key by its whole name", {
+  # Hub item B-526. A setter gives these builders the parsed file, and the
+  # writer gives one of them the keys that a person added to the old file.
+  table_row <- tibble::tibble(
+    table_id = "t", table_label = "T", description = "D", primary_key = "a"
+  )
+  # `resource$schema$primaryKey <- x` reads `resource$schema` first. With no
+  # `schema` key that read answered for `schemaNote`, and its fields were
+  # written a second time, as `schema`.
+  noted <- .ms_descriptor_apply_resource_meta(
+    list(name = "t", schemaNote = list(fields = list(list(name = "a")))), table_row
+  )
+  expect_identical(noted$schemaNote, list(fields = list(list(name = "a"))))
+  expect_identical(noted[["schema"]], list(primaryKey = "a"))
+  # POSITIVE CONTROL: a real schema keeps its place and its other keys.
+  real <- .ms_descriptor_apply_resource_meta(
+    list(name = "t", schema = list(fields = list(), primaryKey = "z"), title = "old"), table_row
+  )
+  expect_identical(names(real), c("name", "schema", "title", "description"))
+  expect_identical(real$schema, list(fields = list(), primaryKey = "a"))
+
+  # A contact and no creator: there is no `contributors` key when the contact
+  # is added, and `$` answered for `contributorsNote`, so its entries were
+  # written as contributors of the dataset.
+  dataset <- tibble::tibble(
+    dataset_id = "d", title = "T", description = "D", creator = NA_character_,
+    contact_name = "Data Unit", contact_email = NA_character_,
+    contact_org = NA_character_, license = NA_character_,
+    temporal_start = NA_character_, temporal_end = NA_character_
+  )
+  note <- list(list(title = "Hand note"))
+  built <- .ms_descriptor_apply_dataset_meta(list(id = "d", contributorsNote = note), dataset)
+  expect_identical(built$contributors, list(list(title = "Data Unit", role = "contact")))
+  expect_identical(built$contributorsNote, note)
+
+  # The two patches of a field entry: `apply_sdp_semantics()` and a setter.
+  dictionary <- tibble::tibble(
+    table_id = "t", column_name = "a", column_label = "A", value_type = "string",
+    column_description = "New text", term_iri = "https://example.org/x"
+  )
+  patched <- list(
+    semantics = function(descriptor) {
+      .ms_descriptor_sync_fields(descriptor, dictionary, dictionary)
+    },
+    setter = function(descriptor) {
+      .ms_descriptor_sync_metadata_row(
+        descriptor, "column_dictionary.csv", dictionary, 1L,
+        c("column_description", "term_iri")
+      )
+    }
+  )
+  field <- list(name = "a", description = "Old text")
+  as_written <- list(resources = list(list(name = "t", schema = list(fields = list(field)))))
+  for (patch in patched) {
+    # POSITIVE CONTROL: the field of the table is patched.
+    expect_identical(
+      patch(as_written)$resources[[1]]$schema$fields[[1]]$term_iri, "https://example.org/x"
+    )
+    # A longer name stands for none of the four keys. With `$`, `resourcesNote`
+    # was patched and written a second time as `resources`, and the three
+    # others had their field patched.
+    noted <- patch(list(resourcesNote = as_written$resources))
+    expect_identical(noted$resourcesNote, as_written$resources)
+    expect_length(noted[["resources"]], 0L)
+    longer <- list(
+      list(resources = list(list(nameNote = "t", schema = list(fields = list(field))))),
+      list(resources = list(list(name = "t", schemaNote = list(fields = list(field))))),
+      list(resources = list(list(name = "t", schema = list(fields = list(
+        list(nameNote = "a", description = "Old text")
+      )))))
+    )
+    for (descriptor in longer) {
+      expect_identical(patch(descriptor), descriptor)
+    }
+  }
 })
 
 test_that("a difference in the contributors names the columns of dataset.csv", {
