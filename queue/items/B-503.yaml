@@ -1,8 +1,8 @@
 id: B-503
 kind: defect
 title: 'metasalmon ranks a deprecated smn or gcdfo term in a term search as if it were current'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
