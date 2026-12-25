@@ -1263,7 +1263,7 @@ write_salmon_datapackage <- function(
       "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
     },
     "i" = if (source == "tables.csv" && from_descriptor) {
-      "{.fn read_salmon_datapackage} takes the tables of this package from {.file datapackage.json}, because a metadata CSV is missing. So it did not read {.file tables.csv}, and this call does not have the rows of such a file."
+      "{.fn read_salmon_datapackage} takes the tables of this package from {.file datapackage.json}, because a metadata CSV is missing. So it does not read {.file tables.csv}, and this call does not have the rows of such a file."
     } else {
       "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows."
     },

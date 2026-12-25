@@ -857,7 +857,7 @@ test_that("the prune stop asks tables.csv too where the reader takes datapackage
     fixed = TRUE
   )
   expect_match(said, "takes the tables of this package from 'datapackage.json', because a metadata CSV is missing", fixed = TRUE)
-  expect_match(said, "it did not read 'tables.csv'", fixed = TRUE)
+  expect_match(said, "it does not read 'tables.csv'", fixed = TRUE)
   # A `table_id` in a `tables.csv` that is not read does not keep the file.
   expect_no_match(said, "give the row a table_id")
   expect_match(said, "list the file in 'datapackage.json' as a resource with a name, then read the package again", fixed = TRUE)
