@@ -3672,8 +3672,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       )
     })
 
-    resource_values <- purrr::map_dfr(datapackage$resources %||% list(), function(resource) {
-      resource_name <- resource$name %||% "<unnamed_resource>"
+    # `datapackage` is the parsed file, so `resources` and the `name` of an
+    # entry are read by their whole names, with `[[`, as the hint fields are
+    # (hub item B-526). With `$`, the entries of a `resourcesNote` that a
+    # person added were searched for route hints.
+    resource_values <- purrr::map_dfr(datapackage[["resources"]] %||% list(), function(resource) {
+      resource_name <- resource[["name"]] %||% "<unnamed_resource>"
       purrr::map_dfr(all_fields, function(field_name) {
         if (is.null(resource[[field_name]])) {
           return(tibble::tibble(source = character(), field = character(), value = character()))
