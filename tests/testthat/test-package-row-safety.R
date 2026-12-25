@@ -93,6 +93,22 @@ test_that("ids that differ only by a space are one id to the writer (B-538)", {
   )
   expect_identical(row_safety_bytes(root), before)
 
+  # Two rows of one file with nothing in the description: copies. The text
+  # that the writer puts in a blank description has the id in it, with and
+  # without the space, and that is no difference between the rows.
+  copied <- package
+  copied$tables <- copied$tables[c(1, 1, 2), ]
+  copied$tables$table_id <- c("a", "a ", "b")
+  copied$tables$description[1:2] <- NA
+  copied$tables$observation_unit[1:2] <- NA
+  error <- expect_error(
+    suppressMessages(suppressWarnings(row_safety_rewrite(copied, root))),
+    "2 rows with the table_id \"a\""
+  )
+  expect_match(conditionMessage(error), "they are equal in every other column, so they are copies of one row", fixed = TRUE)
+  expect_no_match(conditionMessage(error), "they differ in")
+  expect_identical(row_safety_bytes(root), before)
+
   # A row with no file_name is named as one.
   package$tables$file_name <- c("data/a.csv", NA)
   expect_error(
@@ -168,6 +184,17 @@ test_that("the writer says what rows with one table_id are to each other (B-538)
     rows
   })
   expect_match(said, "copies of one row")
+  # The rows are compared as they are given. The writer puts a text in a blank
+  # description, and that text is the one that the other row has here. The
+  # reader says that these rows differ, so the writer does too.
+  expect_match(package$tables$description[1], "^MISSING DESCRIPTION: ")
+  said <- stopped(c("data/a.csv", "data/a.csv"), function(rows) {
+    rows$description[1] <- NA
+    rows
+  })
+  expect_match(said, "they differ in description, so they are not copies of one row", fixed = TRUE)
+  expect_match(said, "Compare the package with a backup before you delete a row.", fixed = TRUE)
+  expect_no_match(said, "delete the rest")
 
   # (c) One file, and rows that differ: two tables, and no row to delete.
   said <- stopped(c("data/a.csv", "data/a.csv"), function(rows) {
@@ -388,6 +415,17 @@ test_that("the reader says what a repeated id holds in each case (B-538)", {
   expect_match(said, "so they are not copies of one row", fixed = TRUE)
   expect_match(said, "Compare the package with a backup before you delete a row.", fixed = TRUE)
   expect_no_match(said, "delete the rest")
+
+  # A blank description beside one with the text that the writer puts in a
+  # blank one: the rows differ, as they do to the writer.
+  writeBin(two_tables, tables)
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows <- rows[c(1, 1), ]
+    rows$description[1] <- NA
+    rows
+  })
+  said <- capture_warnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_match(said, "they differ in description, so they are not copies of one row", fixed = TRUE)
 
   # (a) Two files that are both there, with names that the writer would put at
   # one place: the rows of one are left out, and the rows are no copies.

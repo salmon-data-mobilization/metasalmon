@@ -143,7 +143,11 @@ write_salmon_datapackage <- function(
   dict <- validate_dictionary(dict, require_iris = FALSE)
 
   dataset_meta <- .ms_fill_review_placeholders_dataset_meta(.ms_normalize_dataset_meta(dataset_meta))
-  table_meta <- .ms_fill_review_placeholders_table_meta(.ms_normalize_table_meta(table_meta))
+  # The rows as the caller gave them, for the rule of B-538 below. The reader
+  # compares the rows as the file has them, so a blank field is not to count
+  # here as the text that the next line puts in it.
+  given_table_meta <- .ms_normalize_table_meta(table_meta)
+  table_meta <- .ms_fill_review_placeholders_table_meta(given_table_meta)
   dict <- .ms_fill_review_placeholders_dictionary(.ms_normalize_dictionary(dict))
   codes <- .ms_normalize_codes(codes)
 
@@ -198,7 +202,7 @@ write_salmon_datapackage <- function(
         error = function(error) file
       )
     }, character(1))
-    found <- .ms_rows_of_one_id(table_meta[rows, , drop = FALSE], files)
+    found <- .ms_rows_of_one_id(given_table_meta[rows, , drop = FALSE], files)
     # Each file once, as its first row spells it.
     twice[!named] <- "(no file_name)"
     twice <- twice[!duplicated(ifelse(named, files, twice))]
