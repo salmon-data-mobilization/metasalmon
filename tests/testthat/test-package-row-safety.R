@@ -645,3 +645,47 @@ test_that("a time with a fraction of a second is written as before, with a warni
   expect_match(longer$said, "`digits.secs` is 1, and the digits after that are cut")
   expect_identical(times_in(longer), "2024-05-01T10:00:10.2Z")
 })
+
+test_that("a rewrite at a path that starts with a tilde removes the old files (B-548)", {
+  # `unlink()` does not expand `~` with `expand = FALSE`, which `.ms_unlink()`
+  # needs for the wildcards, so `.ms_unlink()` expands it by itself.
+  home <- withr::local_tempdir()
+  # R takes `~` from HOME on Linux and macOS, and from R_USER on Windows.
+  withr::local_envvar(HOME = home, R_USER = home)
+  # Never in the real home folder: some R sessions read HOME only once.
+  skip_if_not(
+    identical(normalizePath(path.expand("~")), normalizePath(home)),
+    "this R session does not take `~` from HOME"
+  )
+  root <- "~/package"
+  on_disk <- file.path(home, "package")
+  files <- function() sort(list.files(on_disk, recursive = TRUE, all.files = TRUE))
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = data.frame(n = 2)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  before <- files()
+  expect_true(all(c("data/a.csv", "data/b.csv") %in% before))
+
+  # Table `a` moves, and table `b` is gone from the package.
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$tables <- package$tables[package$tables$table_id == "a", ]
+  package$tables$file_name <- "data/moved/a.csv"
+  package$dictionary <- package$dictionary[package$dictionary$table_id == "a", ]
+  package$resources <- package$resources["a"]
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(package, root)))
+  expect_length(grep("could not be removed", said), 0L)
+  # Neither an old file nor a stage or a backup file of the write is left.
+  expect_identical(
+    files(), sort(c(setdiff(before, c("data/a.csv", "data/b.csv")), "data/moved/a.csv"))
+  )
+
+  # `prune = TRUE` deletes its working folder the same way.
+  package$tables$file_name <- "data/a.csv"
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(package, root, prune = TRUE)))
+  expect_length(grep("Could not delete the folder", said), 0L)
+  expect_identical(files(), sort(c(
+    ".sdp-package", "data/a.csv", "datapackage.json", "metadata/codes.csv",
+    "metadata/column_dictionary.csv", "metadata/dataset.csv", "metadata/tables.csv"
+  )))
+})
