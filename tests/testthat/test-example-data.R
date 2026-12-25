@@ -70,9 +70,13 @@ test_that("a bundled dictionary does not call natural spawners natural-origin fi
   # NuSEDS natural spawners are fish that spawn in the river, whatever their
   # origin, so neither the constraint nor the description may narrow the
   # column to natural-origin fish.
+  #
+  # All three bundled dictionaries carry such a column: the small sample, the
+  # fuller Fraser coho dictionary and the gold-standard package's copy of it.
   spawner_columns <- c(
     "column_dictionary.csv" = "NATURAL_SPAWNERS_TOTAL",
-    "nuseds-fraser-coho-2023-2024-column_dictionary.csv" = "NATURAL_ADULT_SPAWNERS"
+    "nuseds-fraser-coho-2023-2024-column_dictionary.csv" = "NATURAL_ADULT_SPAWNERS",
+    "nuseds-fraser-coho-2023-2024-sdp/metadata/column_dictionary.csv" = "NATURAL_ADULT_SPAWNERS"
   )
 
   for (dict_file in names(spawner_columns)) {
@@ -86,7 +90,14 @@ test_that("a bundled dictionary does not call natural spawners natural-origin fi
     )
 
     expect_equal(nrow(spawners), 1L, info = dict_file)
-    expect_true(is.na(spawners$constraint_iri[[1]]), info = dict_file)
+    # The claim is only that the constraint names no origin, so a blank cell
+    # passes and a correct other constraint can come later. `read_csv()` reads
+    # an all-blank column as logical `NA`, for which `grepl()` returns `FALSE`,
+    # not `NA`, so the blank cell needs no separate branch.
+    expect_false(
+      grepl("Origin", spawners$constraint_iri[[1]], fixed = TRUE),
+      info = dict_file
+    )
     expect_false(
       grepl(
         "natural[- ]origin",
