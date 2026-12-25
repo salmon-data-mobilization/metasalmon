@@ -96,4 +96,33 @@ for (ctype in c("UTF-8", "C")) {
     expect_match(row$definition, "^RETIRED TERM:")
     expect_identical(row$label, "Old")
   })
+
+  test_that(paste0("an escape next to a letter outside ASCII leaves the letter whole", in_locale), {
+    local_quoted_text_locale(ctype)
+    # The reader looks for the escapes with bytes. A backslash before a letter
+    # that needs no escape gives the letter, also if the letter has two bytes.
+    texts <- .smn_unescape(c("a\\\u00e9b", "\u00e9\\t\\u00E0\\\\", "plain\\n", ""))
+    expect_identical(texts, c("a\u00e9b", "\u00e9\t\u00e0\\", "plain\n", ""))
+    expect_identical(Encoding(texts), c("UTF-8", "UTF-8", "unknown", "unknown"))
+  })
+
+  test_that(paste0("a letter outside ASCII does not make a long text slow", in_locale), {
+    local_quoted_text_locale(ctype)
+    # With character positions the time grew with the square of the size of a
+    # text that holds one letter outside ASCII. The same text with `x` for that
+    # letter was always fast, so it gives the time to compare with: about the
+    # same now, and some hundred times less with the old search. The least of
+    # three measurements is used, because the computer can be busy.
+    seconds <- function(document) {
+      min(replicate(3, system.time(.smn_set_texts_aside(document))[["elapsed"]]))
+    }
+    # One text of 200 kB with an escape in each 12 characters.
+    one_long_text <- function(letter) {
+      paste0("smn:A rdfs:comment \"", strrep(paste0("abcdefg", letter, "\\n "), 16000L), "\" .")
+    }
+    expect_lt(
+      seconds(one_long_text("\u00e9")),
+      10 * max(seconds(one_long_text("x")), 0.02)
+    )
+  })
 }

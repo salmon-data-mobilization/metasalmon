@@ -97,11 +97,23 @@
 }
 
 # The characters that the escapes of a Turtle text stand for.
+#
+# The search works with bytes, as the search of `.smn_set_texts_aside()` does:
+# with character positions its time grows with the square of the size of one
+# text that holds a non-ASCII character. A backslash is ASCII, so each match
+# starts at a character. A match can end inside one, when a backslash comes
+# before a non-ASCII character. The other bytes of that character follow the
+# match, so the character is whole again when the texts are marked as UTF-8.
 .smn_unescape <- function(texts) {
-  escapes <- gregexpr("(?s)\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)", texts, perl = TRUE)
+  escapes <- gregexpr(
+    "(?s)\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)",
+    texts,
+    perl = TRUE,
+    useBytes = TRUE
+  )
   named <- c(t = "\t", b = "\b", n = "\n", r = "\r", f = "\f")
   regmatches(texts, escapes) <- lapply(regmatches(texts, escapes), function(found) {
-    is_code <- nchar(found) > 2L
+    is_code <- nchar(found, type = "bytes") > 2L
     number <- strtoi(substring(found[is_code], 3L), 16L)
     # A number that is no character that a text can hold stays as it is written:
     # zero, half of a surrogate pair, a number above the last character, and
@@ -113,6 +125,7 @@
     found[!is_code] <- ifelse(name %in% names(named), named[name], name)
     found
   })
+  Encoding(texts) <- "UTF-8"
   texts
 }
 
