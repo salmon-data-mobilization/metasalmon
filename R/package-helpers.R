@@ -43,9 +43,8 @@
 #'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
 #'   `tables.csv` (including any a previous write declared and this one does
 #'   not), `datapackage.json`, and the ownership sentinel. A table that
-#'   `table_meta` lists and `resources` has no data for keeps its file, and
-#'   its `file_name` must stay as it is.
-#'   Everything else is
+#'   `table_meta` lists and `resources` has no data for keeps its own file, and
+#'   the writer stops where its `file_name` is another one. Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
 #'   `publication/` artifacts. The new `datapackage.json` still declares the
@@ -138,6 +137,8 @@ write_salmon_datapackage <- function(
     )
   }
 
+  # A factor cannot take a path that is not one of its levels.
+  table_meta$file_name <- as.character(table_meta$file_name)
   resolved_file_names <- character()
   # Whose path the caller did not give: `file_name` is blank or outside `data/`.
   path_not_given <- character()
@@ -199,15 +200,22 @@ write_salmon_datapackage <- function(
   keep <- character()
   kept_rows <- integer()
   table_ids <- .ms_ids_as_written(table_meta$table_id)
+  has_data <- table_meta$table_id %in% writable_resources
+  # New tables with no data and no file.
+  empty_rows <- integer()
   if (!isTRUE(prune)) {
-    table_meta$file_name <- as.character(table_meta$file_name)
-    for (row in which(!table_meta$table_id %in% writable_resources)) {
+    for (row in which(!has_data)) {
       table_meta$file_name[row] <- .ms_kept_file(path, table_meta, row, previous_tables)
       file <- .ms_named_paths(table_meta$file_name[row], table_ids[row])
-      keep <- c(keep, file)
-      if (length(file) > 0 && .ms_is_file(file.path(path, file)) && nzchar(table_ids[row]) &&
-          length(.ms_other_owners(path, table_meta, row, previous_tables, file)$stay) == 0) {
-        kept_rows <- c(kept_rows, row)
+      keep <- c(keep, file, listed[names(listed) == table_ids[row]])
+      if (length(file) > 0 && .ms_is_file(file.path(path, file))) {
+        # Not where the call writes the data of another table to a file of both.
+        shared <- .ms_other_owners(path, table_meta, row, previous_tables, file)$stay
+        if (nzchar(table_ids[row]) && !any(shared %in% table_ids[has_data])) {
+          kept_rows <- c(kept_rows, row)
+        }
+      } else if (!table_ids[row] %in% c("", names(listed))) {
+        empty_rows <- c(empty_rows, row)
       }
     }
   }
@@ -216,6 +224,18 @@ write_salmon_datapackage <- function(
     file.exists(file.path(path, previous)) &
       is.na(.ms_match_file(path, previous, resolved_file_names))
   ]
+  # A new id for a table, with no data and another path, looks like one table that
+  # is gone and one that is new. The rows would be deleted.
+  gone <- listed[!names(listed) %in% c("", table_ids) & .ms_is_file(file.path(path, listed))]
+  gone <- gone[is.na(.ms_match_file(path, gone, c(resolved_file_names, keep)))]
+  if (length(empty_rows) > 0 && length(gone) > 0) {
+    cli::cli_abort(c(
+      "This call has no data and no file for the new table {.val {table_ids[empty_rows[[1]]]}}, and it would delete {.file {gone[[1]]}}, the file of table {.val {names(gone)[[1]]}}, which {.arg table_meta} no longer lists.",
+      "i" = "If this is one table with a new id, give {.file {gone[[1]]}} as its {.field file_name}, or give its data with the new id.",
+      "i" = "If not, take table {.val {table_ids[empty_rows[[1]]]}} out of {.arg table_meta} until you have its data.",
+      "i" = "No file was changed."
+    ))
+  }
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
 
@@ -713,10 +733,10 @@ write_salmon_datapackage <- function(
   table_id <- .ms_ids_as_written(table_meta$table_id)[row]
   others <- function(file) .ms_other_owners(path, table_meta, row, on_disk, file)
   listed <- .ms_listed_file(path, on_disk, on_disk)
-  own <- unname(listed[names(listed) == table_id & .ms_is_file(file.path(path, listed))])
-  own <- own[vapply(own, function(file) length(others(file)$stay) == 0, logical(1))]
+  here <- unname(listed[names(listed) == table_id & .ms_is_file(file.path(path, listed))])
+  own <- here[vapply(here, function(file) length(others(file)$stay) == 0, logical(1))]
   if (is.na(given) || !nzchar(trimws(given))) {
-    return(if (length(own) > 0) .ms_one_spelling(own[[1]]) else given)
+    return(if (length(here) > 0) .ms_one_spelling(c(own, here)[[1]]) else given)
   }
   file <- .ms_listed_file(path, .ms_named_paths(given), on_disk)
   if (length(own) > 0 && (length(file) == 0 || all(is.na(.ms_match_file(path, own, file))))) {
@@ -736,7 +756,8 @@ write_salmon_datapackage <- function(
       "i" = "No file was changed."
     ))
   }
-  .ms_one_spelling(unname(file))
+  # As `tables.csv` on disk spells it: no file gets another name here.
+  .ms_one_spelling(c(here[!is.na(.ms_match_file(path, here, file))], unname(file))[[1]])
 }
 
 # `file_names` in one form, named by `table_ids`, without those that are blank or

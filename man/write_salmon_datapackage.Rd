@@ -50,9 +50,8 @@ package validation passes. Use \code{FALSE} for draft authoring output.}
 replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
 \code{tables.csv} (including any a previous write declared and this one does
 not), \code{datapackage.json}, and the ownership sentinel. A table that
-\code{table_meta} lists and \code{resources} has no data for keeps its file, and
-its \code{file_name} must stay as it is.
-Everything else is
+\code{table_meta} lists and \code{resources} has no data for keeps its own file, and
+the writer stops where its \code{file_name} is another one. Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
 \verb{metadata/semantic/}, EML and EDH XML, \code{eml-mapping.yml}, review notes, and
 \verb{publication/} artifacts. The new \code{datapackage.json} still declares the

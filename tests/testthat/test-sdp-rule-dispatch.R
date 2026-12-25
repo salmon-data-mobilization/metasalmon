@@ -588,6 +588,7 @@ two_table_package <- function(root) {
   package <- suppressMessages(read_salmon_datapackage(root))
   function(file_names, resources = package$resources, path = root, prune = FALSE,
            table_ids = package$tables$table_id) {
+    package$tables <- package$tables[rep_len(1:2, length(table_ids)), ]
     package$tables$file_name <- file_names
     package$tables$table_id <- table_ids
     capture_messages(write_salmon_datapackage(
@@ -595,6 +596,15 @@ two_table_package <- function(root) {
       codes = package$codes, path = path, overwrite = TRUE, prune = prune
     ))
   }
+}
+
+# The ids and paths of the data tables in datapackage.json.
+data_resources <- function(root) {
+  resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
+  paths <- stats::setNames(
+    vapply(resources, `[[`, "", "path"), vapply(resources, `[[`, "", "name")
+  )
+  paths[startsWith(paths, "data/")]
 }
 
 ignores_case <- function(directory) {
@@ -653,6 +663,10 @@ test_that("a file system that ignores case does not lose a table (B-484)", {
   if (real) {
     expect_setequal(list.files(file.path(root, "data")), c("A.csv", "b.csv"))
     expect_no_error(suppressWarnings(suppressMessages(validate_salmon_datapackage(root))))
+    # A table with no data has no file to give another name to (B-492).
+    rewrite(c("data/A.csv", "data/B.csv"), list(a = data.frame(n = 1)))
+    listed <- read.csv(file.path(root, "metadata", "tables.csv"))$file_name
+    expect_identical(listed, c("data/A.csv", "data/b.csv"))
   }
 
   before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
@@ -1014,6 +1028,71 @@ test_that("the path of a table with no data can change where the file is not its
   )
   on_disk <- c(a = "data/b.csv", b = "data/b.csv", c = "data/b.csv")
   expect_identical(.ms_kept_file(root, tables, 1L, on_disk), "data/b.csv")
+})
+
+test_that("a file that two tables share is not lost where neither has data (B-492)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  same <- list(a = data.frame(n = 1), b = data.frame(n = 1))
+  shared <- file.path(root, "data", "a.csv")
+  new <- list(c = data.frame(n = 5))
+  for (path in c("data/a.csv", NA)) {
+    rewrite(c("data/a.csv", "data/a.csv"), same)
+    said <- rewrite(c(path, path, "data/c.csv"), new, table_ids = c("a", "b", "c"))
+    expect_false(any(grepl("Removed", said)), info = path)
+    expect_identical(readLines(shared), c("n", "1"), info = path)
+    expect_identical(
+      data_resources(root)[c("a", "b", "c")],
+      c(a = "data/a.csv", b = "data/a.csv", c = "data/c.csv")
+    )
+  }
+  # One moves away with its data, and the file is then that of the other.
+  rewrite(c("data/a.csv", "data/a.csv"), same)
+  rewrite(c("data/moved.csv", "data/a.csv"), list(a = data.frame(n = 3)))
+  expect_identical(readLines(shared), c("n", "1"))
+  # One id with two files, which validation refuses, loses neither.
+  rewrite(c("data/a.csv", "data/b.csv"))
+  edit_csv(root, "metadata/tables.csv", function(rows) {
+    rows$table_id <- "b"
+    rows
+  })
+  rewrite(c(NA, NA, "data/c.csv"), new, table_ids = c("b", "b", "c"))
+  expect_setequal(list.files(file.path(root, "data")), c("a.csv", "b.csv", "c.csv"))
+})
+
+test_that("a new id for a table with no data does not delete its rows (B-492)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  a <- list(a = data.frame(n = 3))
+  old_id <- c(a, list(b = data.frame(n = 4)))
+  before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+  for (path in c("data/new.csv", NA)) {
+    for (resources in list(a, old_id)) {
+      expect_error(
+        suppressWarnings(rewrite(c("data/a.csv", path), resources, table_ids = c("a", "new"))),
+        "no file for the new table .*new.* would delete .*data/b\\.csv.*, the file of table .*b"
+      )
+    }
+  }
+  expect_identical(tools::md5sum(names(before)), before)
+  # As the message says.
+  rewrite(c("data/a.csv", "data/b.csv"), a, table_ids = c("a", "new"))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"))
+  # A listed table that had no file before is no new id, so `new` can still be removed.
+  unlink(file.path(root, "data", "a.csv"))
+  rewrite(c("data/a.csv", "data/c.csv"), list(c = data.frame(n = 5)), table_ids = c("a", "c"))
+  expect_identical(list.files(file.path(root, "data")), "c.csv")
+})
+
+test_that("the writer can fill in a file_name column that is not text (B-485)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  for (file_names in list(factor(c("a.csv", "")), c(NA, NA), c(NA_real_, NA_real_))) {
+    rewrite(file_names)
+    paths <- c("data/a.csv", "data/b.csv")
+    expect_identical(read.csv(file.path(root, "metadata", "tables.csv"))$file_name, paths)
+    expect_identical(unname(data_resources(root)), paths)
+  }
 })
 
 descriptor_bytes <- function(root) {
