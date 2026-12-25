@@ -1,7 +1,7 @@
 id: B-461
 kind: defect
 title: 'metasalmon accepts an invented smn or gcdfo term, because its IRI check asks only whether the web address answers'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
