@@ -174,10 +174,10 @@ characteristic. In particular, do not restore the former QUDT
 `NumberOfOrganisms` value: that IRI does not exist, and a counting unit is not a
 substitute for the ecological property being measured.
 
-The gold standard writes QUDT's own IRI for the unit,
-`http://qudt.org/vocab/unit/INDIV`. The two starter dictionaries still carry the
-`https://qudt.org/vocab/unit/INDIV` spelling, which resolves to the same page
-but is a different IRI.
+The gold standard and the two starter dictionaries write QUDT's own IRI for the
+unit, `http://qudt.org/vocab/unit/INDIV`. The `https` spelling opens the same
+page but is a different IRI, so a join on it finds nothing.
+`validate_semantics()` reports it.
 
 The tiny sample's annotated row also resolves end to end (2026-08, backlog
 #99): `term_iri` is the released `gcdfo:SpawnerAbundance` (an `owl:Class`, so

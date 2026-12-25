@@ -123,6 +123,33 @@ test_that("fetch_salmon_ontology warns on matching cache when refresh fails", {
   expect_equal(path, ttl_file)
 })
 
+test_that("validate_semantics reports the https form of a QUDT IRI and does not refuse it", {
+  dict <- tibble::tibble(
+    dataset_id = "d1", table_id = "t1",
+    column_name = c("a", "b"), column_label = c("A", "B"),
+    column_description = c("A count", "A count"),
+    column_role = "measurement", value_type = "number",
+    term_iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+    property_iri = "https://w3id.org/smn/Abundance",
+    entity_iri = "https://w3id.org/smn/Stock",
+    unit_iri = c("https://qudt.org/vocab/unit/INDIV", "http://qudt.org/vocab/unit/INDIV"),
+    required = TRUE
+  )
+
+  res <- suppressMessages(validate_semantics(dict, require_iris = TRUE))
+  expect_identical(
+    res$issues$message,
+    paste(
+      "Row 1 field unit_iri uses the https form of a QUDT IRI",
+      "(https://qudt.org/vocab/unit/INDIV); QUDT names the term http://qudt.org/vocab/unit/INDIV."
+    )
+  )
+
+  # A page that is not a term of QUDT's is not judged.
+  dict$unit_iri <- "https://qudt.org/3.1.1/vocab/unit/"
+  expect_equal(nrow(suppressMessages(validate_semantics(dict))$issues), 0L)
+})
+
 test_that("validate_dictionary and validate_semantics accept dictionary CSV paths", {
   dict <- tibble::tibble(
     dataset_id = c("d1", "d1"),
@@ -133,9 +160,9 @@ test_that("validate_dictionary and validate_semantics accept dictionary CSV path
     column_role = c("identifier", "measurement"),
     value_type = c("string", "number"),
     term_iri = c(NA_character_, "https://w3id.org/smn/TargetOrLimitRateOrAbundance"),
-    property_iri = c(NA_character_, "https://qudt.org/vocab/quantitykind/Population"),
+    property_iri = c(NA_character_, "http://qudt.org/vocab/quantitykind/Population"),
     entity_iri = c(NA_character_, "https://w3id.org/smn/ConservationUnit"),
-    unit_iri = c(NA_character_, "https://qudt.org/vocab/unit/NUM"),
+    unit_iri = c(NA_character_, "http://qudt.org/vocab/unit/NUM"),
     constraint_iri = c("", ""),
     statistical_modifier_iri = c("", "https://w3id.org/gcdfo/salmon#MeanValue"),
     required = c(TRUE, FALSE)
