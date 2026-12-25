@@ -125,4 +125,24 @@ for (ctype in c("UTF-8", "C")) {
       10 * max(seconds(one_long_text("x")), 0.02)
     )
   })
+
+  test_that(paste0("the datatype of a text is not a value of its predicate", in_locale), {
+    local_quoted_text_locale(ctype)
+    prefixes <- c(smn = "https://w3id.org/smn/", xsd = "http://www.w3.org/2001/XMLSchema#")
+    # `"0"` and `"1"` are what `.smn_set_texts_aside()` writes for two texts.
+    expect_identical(unname(.smn_term_values('"0"^^xsd:string', prefixes)), character())
+    expect_identical(
+      unname(.smn_term_values('"0"^^<http://www.w3.org/2001/XMLSchema#string>', prefixes)),
+      character()
+    )
+    # White space on each side of `^^`, and a datatype address that holds a
+    # comma and what looks like a short name.
+    expect_identical(
+      unname(.smn_term_values(
+        '"0" ^^ xsd:string , smn:Other , "1"^^<https://example.org/a,smn:b> , <https://example.org/c>',
+        prefixes
+      )),
+      c("https://w3id.org/smn/Other", "https://example.org/c")
+    )
+  })
 }

@@ -188,7 +188,14 @@
   regmatches(value, regexpr("^(true|false|1|0)\\b", value))
 }
 
+# The addresses of a predicate value chunk, each one written in full.
+#
+# The datatype of a text, as in `"7"^^xsd:string`, is not a value of the
+# predicate. So the number of a text goes out with its datatype before the
+# addresses are read. The datatype is a short name or an address between angle
+# brackets, and white space may stand on each side of `^^`.
 .smn_term_values <- function(text, prefixes) {
+  text <- gsub('"[0-9]+"\\s*\\^\\^\\s*(?:<[^>]*>|[^\\s,;]+)', " ", text, perl = TRUE)
   pieces <- gregexpr('(<[^>]+>|[A-Za-z][A-Za-z0-9_-]*:[^\\s,;]+)', text, perl = TRUE)
   vals <- regmatches(text, pieces)[[1]]
   if (length(vals) == 0) {
