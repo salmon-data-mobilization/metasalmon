@@ -1,6 +1,12 @@
 metasalmon (development version)
 --------------------------------
 
+* **The NuSEDS crosswalks carry four more code values** (hub item B-438). The PSF cleaned NuSEDS release ([doi:10.5281/zenodo.19959144](https://doi.org/10.5281/zenodo.19959144)) holds four values that the three crosswalks did not list. metasalmonpy adds the same rows under B-439.
+  - `nuseds_estimate_method_crosswalk()` maps `Fence Count` to `gcdfo:FixedStationTally`, as it maps `Fixed Site Census`. `create_sdp()` therefore fills a blank `term_iri` for that code in an estimate-method column.
+  - `nuseds_estimate_method_crosswalk()` lists `Aerial Survey` without a term, because `gcdfo:AerialSurveyCount` is an enumeration method, not an estimate method.
+  - `nuseds_estimate_classification_crosswalk()` lists `NO SURVEY` without a term, as it lists `NO SURVEY THIS YEAR`: both mark the absence of an observation.
+  - `nuseds_enumeration_method_crosswalk()` lists `Net` without a term, because the value names no documented gear or procedure.
+
 * **`validate_salmon_datapackage()` checks every rule the specification declares** (hub item B-48). It now runs one check for each rule id in the bundled `sdp.rules.yaml`. Three of the 14 rules had no check, and four were checked in part. The condition of an error from a rule carries the rule's id in its `sdp_rule_ids` field, and some messages name it too. A package that passed before can now be refused:
   - A dictionary with a `categorical` column needs a `metadata/codes.csv`.
   - A `codes.csv` row needs a `code_value`, or a `vocabulary_iri`. `create_sdp()` wrote rows with neither for blank text, up to 0.6.3: delete such a row.
