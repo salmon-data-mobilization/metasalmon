@@ -643,9 +643,9 @@ test_that("two paths are one file where the file system says so (B-484)", {
 })
 
 test_that("a file system that ignores case does not lose a table (B-484)", {
-  # As macOS and Windows are by default. Elsewhere the answer of the file system
-  # is replaced, and the two spellings stay two files. That stand-in retires when a
-  # CI job runs this test on a file system that ignores case.
+  # As macOS and Windows are by default, and as the `macos` job of CI runs it.
+  # Elsewhere the answer of the file system is replaced, so that the test says
+  # something there too, and the two spellings stay two files.
   directory <- withr::local_tempdir()
   real <- ignores_case(directory)
   if (!real) {

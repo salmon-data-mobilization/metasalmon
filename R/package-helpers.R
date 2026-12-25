@@ -1377,8 +1377,8 @@ infer_salmon_datapackage_artifacts <- function(
 #'   `.metasalmon-package` sentinel on its own is not recognised.
 #' @param prune Logical; if `FALSE` (default), reviewed sidecars in an existing
 #'   package directory are preserved and only files this writer owns are
-#'   replaced. If `TRUE`, the directory is emptied first. Requires
-#'   `overwrite = TRUE`. See [write_salmon_datapackage()].
+#'   replaced. If `TRUE`, everything else is deleted, after the new package is
+#'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()].
 #' @param include_edh_xml Logical; when `TRUE`, writes an HNAP-aware EDH XML
 #'   metadata file to `metadata/metadata-edh-hnap.xml` using
 #'   `edh_build_hnap_xml()`. The default is `FALSE`. Because `create_sdp()`
