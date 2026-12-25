@@ -81,7 +81,7 @@ metasalmon (development version)
 
 * A second test now keeps the examples to terms that exist. The test from B-461 reads the full smn and gcdfo addresses in the README, the vignettes, the code and the help pages. The new one also reads the short names, such as `gcdfo:SpawnerAbundance`, the shipped data files and the NuSEDS crosswalks.
 
-* **`find_terms()` gives the whole definition of an `smn` term** (hub item B-508; metasalmonpy has the same change as B-509). The reader of the `smn` modules split a term at every semicolon, also at one inside a definition, and it ended a text at an escaped quote. So the definition of `smn:hasLifeHistory`, `smn:hasJuvenileFreshwaterResidenceDuration` and `smn:hasJuvenileRearingHabitat` lost its end. The search now returns the three in full. No other term and no role hint changes.
+* **`find_terms()` gives the whole definition of an `smn` term** (hub item B-508; metasalmonpy has the same change as B-509). The reader of the `smn` modules split a term at every semicolon, also at one inside a definition, and it ended a text at an escaped quote. So `smn:hasLifeHistory` and `smn:hasJuvenileFreshwaterResidenceDuration` lost the end of their definition, and `smn:hasJuvenileRearingHabitat` lost its quoted words. The search now returns the three in full. No other term and no role hint changes.
 
 metasalmon 0.6.3
 ----------------
