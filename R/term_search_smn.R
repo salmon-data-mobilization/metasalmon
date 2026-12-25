@@ -134,12 +134,13 @@
 # A text may hold the semicolon, the comma, the full stop, the blank line and
 # the `#` that the reader splits a document at. Each text is replaced by its
 # number in quotes, so that the reader splits at the punctuation of Turtle only,
-# and `.smn_literal_values()` puts the text back. An address comes before a
-# comment in the pattern, because an address may hold a `#`. So may a name, as
-# `smn:Run\#2`, and a name may hold an apostrophe, as `smn:O\'Neil`. There a
-# backslash comes first, and it stays as it is written with its character, so
-# that the character starts no comment and no text. The quantifiers are
-# possessive, so that a long text does not use up the stack of the regex engine.
+# and `.smn_literal_values()` puts the text back. The pattern takes an address
+# whole, because an address may hold a `#` that starts no comment. So may a
+# name, as `smn:Run\#2`, and a name may hold an apostrophe, as `smn:O\'Neil`.
+# There a backslash comes first, and it stays as it is written with its
+# character, so that the character starts no comment and no text. The
+# quantifiers are possessive, so that a long text does not use up the stack of
+# the regex engine.
 #
 # The search works with bytes, because with character positions its time grows
 # with the square of the size of a module that holds a non-ASCII character.
