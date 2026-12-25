@@ -1134,15 +1134,6 @@ test_that("each short name of a list in one cell is judged", {
 
 test_that("a predicate in the SKOS namespace that is not a SKOS property is a warning in both modes", {
   skos <- "http://www.w3.org/2004/02/skos/core#"
-  # The list is the 28 properties of SKOS, and the five that a message names
-  # are among them.
-  expect_length(.ms_skos_properties, 28L)
-  expect_identical(anyDuplicated(.ms_skos_properties), 0L)
-  expect_in(
-    c("exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"),
-    .ms_skos_properties
-  )
-
   pkg <- gold_standard_copy()
   mapping_set <- write_term_fixture_mappings(
     pkg,
@@ -1197,6 +1188,15 @@ test_that("a predicate in the SKOS namespace that is not a SKOS property is a wa
   expect_identical(
     findings$outcome,
     c("unlisted", "unlisted", "unlisted", "respelled", "respelled", "unlisted")
+  )
+
+  # The list is the 28 properties of SKOS, and the five that a message names
+  # are among them.
+  expect_length(.ms_skos_properties, 28L)
+  expect_identical(anyDuplicated(.ms_skos_properties), 0L)
+  expect_in(
+    c("exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"),
+    .ms_skos_properties
   )
 })
 
