@@ -807,8 +807,11 @@ infer_value_type <- function(col) {
 .ms_nearest_double <- function(text) {
   text <- trimws(as.character(text))
   distinct <- unique(text)
+  # Possessive quantifiers ("++", "?+", "*+"): PCRE does not try a run of
+  # digits again at each shorter length. Without them a cell of some thousand
+  # digits and then a letter stops at the match limit of PCRE with a warning.
   distinct <- distinct[grepl(
-    "^[+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$",
+    "^[+-]?(?:[0-9]++[.]?+[0-9]*+|[.][0-9]++)(?:[eE][+-]?[0-9]++)?$",
     distinct,
     perl = TRUE
   )]

@@ -2687,6 +2687,13 @@ test_that("a number text is read as the nearest double", {
   expect_identical(near(character()), numeric())
   expect_identical(near(c(1.5, NA)), c(1.5, NA))
 
+  # A long cell does not reach the match limit of PCRE. 12,000 digits and a
+  # letter are no number, and 12,000 digits are a number too large for a
+  # double.
+  digits <- strrep("7", 12000L)
+  expect_no_warning(long <- near(c(paste0(digits, "x"), digits)))
+  expect_identical(long, c(NA, Inf))
+
   # No option of the session changes a value.
   withr::local_options(OutDec = ",", scipen = 999)
   expect_identical(near(text), read)
@@ -2709,6 +2716,20 @@ test_that("readr says which text is a number, and the value is the nearest doubl
   # What readr refuses stays refused, also where the grammar or `as.numeric()`
   # would read it.
   expect_true(all(is.na(read(c("Inf", "NaN", "0x10", "1,000", "1e", "abc")))))
+  # readr refuses a line end after the number. The grammar ignores the space
+  # around a text, and a line end is space, so by itself it reads 1.5.
+  expect_identical(.ms_nearest_double("1.5\n"), 1.5)
+  expect_true(is.na(read("1.5\n")))
+  # A canonical key has the digits of its text. readr reads each of these as
+  # the double one step below, whose keys are 94458879.69341128 and
+  # 1.1538461538461535.
+  expect_identical(
+    .ms_canonical_value_tokens(
+      c("94458879.69341129", "1.1538461538461537"),
+      "number"
+    ),
+    c("94458879.69341129", "1.1538461538461537")
+  )
   # A session locale with a decimal comma does not change the reader.
   withr::local_options(readr.default_locale = readr::locale(decimal_mark = ","))
   expect_identical(read(c("1.5", "0.005754")), c(1.5, 0x1.791819d2391d5p-8))
@@ -2732,7 +2753,13 @@ test_that("a number written with 15, 16 or 17 digits is that number", {
     " 1.4748000000000001 ", "1.47480000000000010", "14748000000000001e-16",
     "9.9999999999999992e22", "9.999999999999999e22",
     # With an exponent, the 15 digits of a number from 2^53 too.
-    "9.00719925474099e16", "1.00000000000000e+23"
+    "9.00719925474099e16", "1.00000000000000e+23",
+    # The 15 digits again, where the 16 digits of the double do not end in a
+    # zero: they are 9.547062776499849.
+    "9.54706277649985e+18",
+    # 14 digits. A writer of 15 or 16 digits ends them with zeros, which are
+    # no digits of the number.
+    "1.9262930388012e+18"
   )
   # The shortest text of a number, and every digit of a whole number where R
   # writes it that way. These were accepted and still are.
