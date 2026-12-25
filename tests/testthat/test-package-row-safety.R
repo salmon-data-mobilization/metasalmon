@@ -679,7 +679,11 @@ test_that("a table with one column keeps its rows with a missing value (B-540)",
   expect_identical(package$resources$whole$count, c(NA, 2, NA))
   expect_true(all(is.na(package$resources$nothing$note)))
 
-  suppressMessages(row_safety_rewrite(package, root))
+  # The one warning of this rewrite is for the two `count` columns, which have
+  # no IRI. It says nothing about the rows.
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(package, root)))
+  expect_length(said, 1L)
+  expect_match(said, "Missing semantic fields for measurement columns")
   expect_identical(data_bytes(), written)
   # The raw tokens that the EML export compares with these rows, row by row.
   for (file in names(written)) {
@@ -763,12 +767,45 @@ test_that("a file with one column and no empty line is read once (B-540)", {
   packed <- withr::local_tempfile(fileext = ".csv.gz")
   writeBin(charToRaw("site\nA\nB\n"), packed)
   expect_false(.ms_one_line_per_row(packed, 2L))
+  for (extension in c(".csv.GZ", ".csv.bz2", ".csv.xz", ".zip", ".tar", ".tgz", ".csv.zst", ".csv.Z")) {
+    named <- withr::local_tempfile(fileext = extension)
+    writeBin(charToRaw("site\nA\nB\n"), named)
+    expect_false(.ms_one_line_per_row(named, 2L), info = extension)
+  }
   connection <- gzfile(packed, "wb")
   writeBin(charToRaw("site\nA\n\nB\n"), connection)
   close(connection)
   expect_identical(
     suppressMessages(.ms_read_resource_csv(packed, NULL))[[1]], c("A", NA, "B")
   )
+  # readr also knows a packed file by its first bytes, whatever its name is.
+  plain_name <- withr::local_tempfile(fileext = ".csv")
+  file.copy(packed, plain_name)
+  expect_identical(readBin(plain_name, "raw", 2L), as.raw(c(0x1f, 0x8b)))
+  expect_identical(
+    suppressMessages(.ms_read_resource_csv(plain_name, NULL))[[1]], c("A", NA, "B")
+  )
+  # The lines of these bytes are a header and two rows, so only their start
+  # says that they are not the lines of the table.
+  lines <- charToRaw("te\nA\nB\n")
+  starts <- list(
+    plain = charToRaw("si"),
+    gzip = as.raw(c(0x1f, 0x8b)),
+    bzip2 = charToRaw("BZh"),
+    xz = as.raw(c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00)),
+    zip = as.raw(c(0x50, 0x4b, 0x03, 0x04)),
+    empty_zip = as.raw(c(0x50, 0x4b, 0x05, 0x06)),
+    spanned_zip = as.raw(c(0x50, 0x4b, 0x07, 0x08)),
+    # A header that starts with the letters PK is no ZIP file.
+    letters_pk = charToRaw("PK_id")
+  )
+  for (kind in names(starts)) {
+    writeBin(c(starts[[kind]], lines), plain_name)
+    expect_identical(
+      .ms_one_line_per_row(plain_name, 2L), kind %in% c("plain", "letters_pk"),
+      info = kind
+    )
+  }
 
   # The second read is not made where it cannot change the rows, and is made
   # where it can.
@@ -786,6 +823,36 @@ test_that("a file with one column and no empty line is read once (B-540)", {
   writeBin(charToRaw("site\nA\n\nB\n"), file)
   expect_identical(.ms_one_column_rows(read(), read, file)[[1]], c("A", NA, "B"))
   expect_identical(reads, 3L)
+
+  # The read of the EML export asks about its own file, and reads it once too.
+  asked <- character()
+  one_line_per_row <- .ms_one_line_per_row
+  counted <- function(text) {
+    writeBin(charToRaw(text), file)
+    asked <<- character()
+    reads <<- 0L
+    read_csv <- readr::read_csv
+    testthat::local_mocked_bindings(
+      read_csv = function(...) {
+        reads <<- reads + 1L
+        read_csv(...)
+      },
+      .package = "readr"
+    )
+    testthat::local_mocked_bindings(
+      .ms_one_line_per_row = function(file, rows) {
+        asked <<- c(asked, file)
+        one_line_per_row(file, rows)
+      }
+    )
+    .ms_eml_read_raw_csv_tokens(file, "t")[[1]]
+  }
+  expect_identical(counted("site\nA\nB\n"), c("A", "B"))
+  expect_identical(asked, file)
+  expect_identical(reads, 1L)
+  expect_identical(counted("site\nA\n\nB\n"), c("A", "", "B"))
+  expect_identical(asked, file)
+  expect_identical(reads, 2L)
 })
 
 test_that("a data file with one column and a byte that is not UTF-8 is read and written as before (B-540)", {

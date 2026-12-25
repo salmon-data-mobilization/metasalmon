@@ -4126,13 +4126,31 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # are read again.
 .ms_one_line_per_row <- function(file, rows) {
   size <- file.size(file)
-  # Also in doubt: a file that readr unpacks first, which it knows by the
-  # extension, and one that is too long for one vector of bytes.
+  # Also in doubt: a file that is too long for one vector of bytes, and one that
+  # readr unpacks first, because its bytes are not its lines. readr knows a
+  # packed file by its extension, and also by its first bytes: it unpacks a gzip
+  # file with the name `plain.csv` (read in vroom 1.7.1, `connection_or_filepath()`
+  # and `detect_compression()`, and measured with readr 2.2.0). So both are
+  # tested here. The extensions are those of that function, in any case.
+  packed_name <- paste0(
+    "\\.(gz|bz2|xz|zip|z|zst|lzma|7z|cpio|iso|mtree|warc|jar|",
+    "tar|tgz|taz|tbz|tbz2|tz2|tlz|txz|tzo|tz)$"
+  )
   if (is.na(size) || size > .Machine$integer.max ||
-      grepl("\\.(gz|bz2|xz|zip)$", file, ignore.case = TRUE, useBytes = TRUE)) {
+      grepl(packed_name, file, ignore.case = TRUE, useBytes = TRUE)) {
     return(FALSE)
   }
   bytes <- readBin(file, "raw", size)
+  # gzip, bzip2, xz, and the three ways that a ZIP file starts.
+  packed_start <- list(
+    c(0x1f, 0x8b), c(0x42, 0x5a, 0x68), c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00),
+    c(0x50, 0x4b, 0x03, 0x04), c(0x50, 0x4b, 0x05, 0x06), c(0x50, 0x4b, 0x07, 0x08)
+  )
+  for (start in packed_start) {
+    if (length(bytes) >= length(start) && all(bytes[seq_along(start)] == as.raw(start))) {
+      return(FALSE)
+    }
+  }
   length(bytes) > 0L && bytes[[length(bytes)]] == as.raw(0x0a) &&
     length(grepRaw("\n", bytes, fixed = TRUE, all = TRUE)) == rows + 1L &&
     length(grepRaw("\r[^\n]", bytes)) == 0L
