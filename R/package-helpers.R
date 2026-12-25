@@ -608,10 +608,16 @@ write_salmon_datapackage <- function(
     if (!any(has_fraction)) {
       return(FALSE)
     }
-    written <- suppressWarnings(readr::parse_datetime(
-      .ms_readr_instant_character(col[has_fraction])
-    ))
-    any(abs(seconds[has_fraction] - as.numeric(written)) > tolerance, na.rm = TRUE)
+    # The fraction that the file gets is taken from the text, with no parse of
+    # the time: readr writes the year 999 with three digits, and such a time
+    # does not parse back. The text has a point only before a fraction.
+    text <- .ms_readr_instant_character(col[has_fraction])
+    digits <- sub("^[^.]*(\\.[0-9]+)?Z?$", "\\1", text)
+    written <- suppressWarnings(as.numeric(digits))
+    written[!nzchar(digits)] <- 0
+    fraction <- seconds[has_fraction] - floor(seconds[has_fraction])
+    # A text that is not understood counts as cut: the value has a fraction.
+    any(is.na(written) | abs(fraction - written) > tolerance)
   }, logical(1))
   names(df)[is_time][cut]
 }
