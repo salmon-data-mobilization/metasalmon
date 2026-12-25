@@ -2213,6 +2213,7 @@ test_that("a rewrite at a path that starts with a tilde removes the old files (B
   # R takes `~` from HOME on Linux and macOS, and from R_USER on Windows.
   withr::local_envvar(HOME = home, R_USER = home)
   # Never in the real home folder: some R sessions read HOME only once.
+  # The skip can go when each R that runs this suite reads HOME at every call.
   skip_if_not(
     identical(normalizePath(path.expand("~")), normalizePath(home)),
     "this R session does not take `~` from HOME"
