@@ -1,0 +1,13 @@
+id: B-517
+kind: defect
+title: 'The validator of the specification passes an estimate type as a method and a method as a statistical modifier, because it reads no vocabulary'
+state: icebox
+claimable: false
+repo: smn-data-pkg
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [S-01, B-518]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-DATA-PKG, scripts/validate_package.py compares table methods, statistical modifiers and the codes of a method column with a fixed file of the smn and gcdfo terms that are methods or statistical modifiers, and reports the three outcomes that schema/sdp.rules.yaml defines. The file names its source commits and its SHA-256. If B-502 has made that file for metasalmon, this is a copy of it. The three vocabulary entries leave conformance/known-gaps.json. CHANGELOG.md has an entry.'
