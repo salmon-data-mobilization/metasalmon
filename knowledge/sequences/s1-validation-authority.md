@@ -87,8 +87,8 @@ them. `tests/testthat/test-sdp-conformance.R` here and
 manifest names the commit and the SHA-256. The three do not agree on every
 package of the set. Each repository lists the cases that its validator does not
 refuse yet, and its test fails when one of those gaps closes.
-`conformance/README.md` in smn-data-pkg has the whole list, with the differences
-that are not in the set.
+`conformance/README.md` in smn-data-pkg lists the gaps of all three, and the
+differences found so far that are not in the set.
 
 **Cross-repo — the "no LICENSE, CI, or Pages configuration" ask has split, and
 carrying it as one line hid that a third of it is done.** Checked 2026-08-21:
