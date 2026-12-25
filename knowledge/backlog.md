@@ -9302,11 +9302,17 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 
 **Read 2026-12-24** in smn-sci-plgn `main` (`ddd2928`). `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-461 makes metasalmon also refuse an smn or gcdfo IRI that is not in the term list that the package ships, and an IRI that spells a real term in another way. The skill's adapter runs metasalmonpy, which does the same only after B-462, so the text can change only for a release of both. B-473 is about the same entry, but it waits for B-48 and B-463 and names only the rule checks. No example in the plugin needs a correction: of the 19 full smn and gcdfo IRIs in its skills, evals and docs, only `smn:SpawnerAbundance` and `smn:UnspawnedEggAdjustment` are not in the list, and `evals/sdp-semantic-review/role-boundaries/cases-v1.json` names both under `proposal_only_iris`, the terms that its replay does not allow as candidates.
 
-### B-501 to B-507 — the work that the rulings of 2026-12-24 leave
+### B-501 to B-509, B-520 and B-521 — the work that the rulings of 2026-12-24 leave
 
 [Q48, Q61, Q64, Q74 and Q75](questions.md) hold the rulings. B-501 is the retirement of seven smn terms, beside B-108 for the eighth. B-502 is the snapshot from choice 6 of pull request 321. B-504 and B-505 are the two shared lists and the species table. B-506 is the new definition of `smn:Measurement`, which had no commons card when Brett accepted it.
 
 **B-503 and B-507, read 2026-12-24** on metasalmon `0285bb38` and metasalmonpy `60c2fe0`. No file in `R/` and no module of metasalmonpy reads `owl:deprecated`, so a term that its ontology retires stays in the results of `find_terms()`. The DFO ontology has such terms today. smn has none in release 0.0.5, and gets eight when the pull request of B-232 merges, among them `smn:Characteristic` and `smn:SalmonStockUnit`. Validation gives only a warning for a retired term (B-461), so nothing stops the draft later.
+
+**B-503 and B-507 go before the smn pull request, measured 2026-12-24.** `find_terms()` reads the smn modules from the main branch, so a merge there changes every installed copy of both packages at once, and no release is in between. A reviewer of the branch built the index from it. `find_terms("chum salmon")` as an entity then gives the retired `smn:NCBITaxon_8018` first, with 9.8 against 8.7 for the next, because its new note has the words "chum salmon". Before, the term is not among the 46 results. That is why B-108 and B-501 wait for both items.
+
+**B-508 and B-509, found in the same review.** Both readers split a Turtle block at each semicolon, also inside quoted text. Of the new definitions, `smn:FishLength` loses all but its comment, and `smn:observedTaxonFamily` and `smn:observedTaxonSpecies` lose the definition. The reader of `docs/smn.owl` returns all three in full. The limit is old, and nothing gets worse, because the three terms had no definition before.
+
+**B-520 and B-521, found by B-462.** Its reviewer compared both packages on more than 2,000 unusual packages. metasalmon passes an invented term in two forms of the ledger, and metasalmonpy passes a real term with a line break at the end of its cell. Measured against metasalmon `efc94cac`.
 
 ### B-463 — the metasalmonpy half of the rule dispatch
 

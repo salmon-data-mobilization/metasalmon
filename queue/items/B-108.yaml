@@ -6,7 +6,7 @@ claimable: true
 repo: salmon-domain-ontology
 venue: claude-code
 severity: P4
-blocked_by: [Q-48]
+blocked_by: [Q-48, B-503, B-507]
 legacy: '#108'
 evidence: knowledge/backlog.md
 # 2026-12-23: smn pull request 47 deleted the two range axioms, on Brett's yes, and smn 0.0.4 carries that. The two definitions and the smn:NCBITaxon_8018 proxy class are left.

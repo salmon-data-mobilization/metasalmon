@@ -7,7 +7,7 @@ repo: salmon-domain-ontology
 venue: claude-code
 stream: S9
 severity: P2
-blocked_by: []
+blocked_by: [B-503, B-507]
 legacy: ''
 evidence: knowledge/questions.md
 retires_when: 'smn:Characteristic, smn:characteristicFor, smn:basedOn, smn:SalmonStockUnit, smn:ForkLengthMeasurementMethod, smn:orbitalLength and smn:fusiform are marked owl:deprecated, and none is deleted (Brett, 2026-12-24, Q74 decision 1). Each has a note that names what to use instead, and dcterms:isReplacedBy only where the meaning is the same. No class, restriction, view or shape in the default build still needs one of them, apart from the check that reads smn:basedOn in old data. make verify-term-definitions passes a deprecated term that has a note, and still fails one with neither a note nor a definition. B-108 owns the eighth term, smn:NCBITaxon_8018.'
