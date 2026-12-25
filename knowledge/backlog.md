@@ -9314,6 +9314,18 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 
 **B-520 and B-521, found by B-462.** Its reviewer compared both packages on more than 2,000 unusual packages. metasalmon passes an invented term in two forms of the ledger, and metasalmonpy passes a real term with a line break at the end of its cell. Measured against metasalmon `efc94cac`.
 
+### B-510 to B-513 — what the review of the ontologies of 2026-12-24 found in the packages
+
+The review tested both packages on 2026-12-24. Its list also holds the retired terms in the search (B-503, B-507), the `https` form of the QUDT unit addresses, and the shared test packages of S-01. Those are in work on the branches `fix/examples-retired-terms-qudt` and `fix/S-01-conformance-set`, so do not start them again.
+
+**B-510 and B-511, measured 2026-12-25** on metasalmon `74398024` and metasalmonpy `49ea8f3`, with smn `3efeb85`. `find_terms("fork length", role = "property", sources = c("smn", "gcdfo"))` gives `smn:forkLength` first in R, and then `smn:ForkLengthMeasurementFieldMethod`, with `property|constraint|method` as its role hints. In Python `smn:FishForkLengthMeasurementMethod` comes first, before `smn:forkLength`. The cause is the same in both: `.smn_role_flags()` and `_smn_role_flags()` give the property role to each term whose text has a word such as `length`, `weight` or `size`, also when the term is typed as a procedure. The branch for B-503 and B-507 changes the same two files, so these items wait for it.
+
+**B-512, measured 2026-12-25** at the same commits. Each file in `data/` of metasalmonpy that has a namesake in `inst/extdata/` is identical, except `sdp-bundle-manifest.json`, which each package writes for itself. Only the term list has a test for this (B-462). B-438 and B-439 change the NuSEDS tables next.
+
+**B-513, measured 2026-12-25.** The term list is built from smn `d2bf2f1` and gcdfo `8dbc76e`. Since then both main branches have changed, but no term was added or retired, so the list is still right. Nothing would have reported a difference. No workflow has a schedule. The branch `wip/define-and-retire` of smn retires eight terms that the list calls current.
+
+**smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. It installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
+
 ### B-463 — the metasalmonpy half of the rule dispatch
 
 **Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.
