@@ -24,7 +24,9 @@
 #' @return A list with elements:
 #'   - `dict`: normalized dictionary with `required` column.
 #'   - `issues`: tibble of structural issues (empty if none).
-#'   - `missing_terms`: tibble of measurement rows missing `term_iri`.
+#'   - `missing_terms`: tibble of measurement rows missing `term_iri`. Its
+#'     `suggested_parent_iri` column is blank in each row, because the
+#'     curator of the ontology decides the parent of a new term.
 #' @importFrom dplyr filter mutate select coalesce
 #' @importFrom tools toTitleCase
 #' @examples
@@ -146,13 +148,18 @@ validate_semantics <- function(dict,
   # 2.5.
   as_text <- function(x) dplyr::coalesce(as.character(x), "")
 
+  # `suggested_parent_iri` is blank in each row (hub item B-559). A parent is a
+  # decision about meaning, and the owner of the ontology makes it. This
+  # function knows only that a measurement column has no term, which says
+  # nothing about where a new term belongs. The column stays, as text, because
+  # deduplicate_proposed_terms() and a proposed-terms CSV read it.
   missing_terms <- dict %>%
     dplyr::filter(.data$column_role == "measurement",
                   is.na(.data$term_iri) | .data$term_iri == "") %>%
     dplyr::mutate(term_label = tools::toTitleCase(gsub("_", " ", as_text(.data$column_name))),
                   term_definition = as_text(.data$column_description),
                   term_type = "skos_concept",
-                  suggested_parent_iri = "https://w3id.org/smn/TargetOrLimitRateOrAbundance",
+                  suggested_parent_iri = "",
                   notes = paste0("Derived from ", as_text(.data$column_name),
                                  " in ", as_text(.data$table_id),
                                  " (constraints: ", as_text(.data$constraint_iri), ")")) %>%

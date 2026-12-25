@@ -30,7 +30,9 @@ A list with elements:
 \itemize{
 \item \code{dict}: normalized dictionary with \code{required} column.
 \item \code{issues}: tibble of structural issues (empty if none).
-\item \code{missing_terms}: tibble of measurement rows missing \code{term_iri}.
+\item \code{missing_terms}: tibble of measurement rows missing \code{term_iri}. Its
+\code{suggested_parent_iri} column is blank in each row, because the
+curator of the ontology decides the parent of a new term.
 }
 }
 \description{
