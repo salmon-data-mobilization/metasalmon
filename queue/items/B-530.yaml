@@ -7,7 +7,7 @@ repo: metasalmon
 venue: claude-code
 stream: S9
 severity: P2
-blocked_by: [B-503]
+blocked_by: [B-503, B-553]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, the row NATURAL_SPAWNERS_TOTAL of inst/extdata/column_dictionary.csv has no smn:NaturalOrigin, and its description says that natural spawners are fish that spawn in the river, whatever their origin. inst/extdata/example-data-README.md agrees. NEWS.md has an entry. The copy in metasalmonpy is changed on the same day. THE OTHER PARTS: B-531 and B-532.'
