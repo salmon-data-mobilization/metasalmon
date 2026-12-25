@@ -485,6 +485,124 @@ test_that("prune = TRUE stops before it deletes a file that was not read (B-542)
   expect_identical(list.files(file.path(root, "data")), "a.csv")
 })
 
+# A package of the tables `a` and `b` with `datapackage.json` and no metadata
+# CSVs, in which the resource of `data/b.csv` has no name. `how` is what makes
+# the folder a package to the writer.
+row_safety_descriptor_only <- function(how = c("sentinel", "metadata_folder"),
+                                       env = parent.frame()) {
+  how <- match.arg(how)
+  root <- row_safety_package(env = env)
+  unlink(file.path(root, "metadata"), recursive = TRUE)
+  if (how == "metadata_folder") {
+    unlink(file.path(root, ".sdp-package"))
+    dir.create(file.path(root, "metadata"))
+  }
+  json <- file.path(root, "datapackage.json")
+  descriptor <- jsonlite::read_json(json)
+  is_table <- vapply(descriptor[["resources"]], function(resource) {
+    !startsWith(resource[["path"]], "metadata/")
+  }, logical(1))
+  descriptor[["resources"]] <- descriptor[["resources"]][is_table]
+  descriptor[["sdp"]] <- NULL
+  descriptor[["resources"]][[2]][["name"]] <- NULL
+  jsonlite::write_json(descriptor, json, auto_unbox = TRUE, pretty = TRUE)
+  root
+}
+
+test_that("prune = TRUE stops for a file that datapackage.json lists with no name (B-542)", {
+  for (how in c("sentinel", "metadata_folder")) {
+    root <- row_safety_descriptor_only(how)
+    expect_false(file.exists(file.path(root, "metadata", "tables.csv")), info = how)
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "'datapackage.json' has 1 row with a file_name and no table_id, so 'data/b.csv' was not read", info = how)
+    expect_named(package$resources, "a")
+    before <- row_safety_bytes(root)
+
+    # The rewrite of what was read reported success, and `data/b.csv` was gone.
+    error <- expect_error(
+      suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE))),
+      "`prune = TRUE` would delete 1 data file that 'datapackage.json' lists in a resource with no name: 'data/b.csv'",
+      fixed = TRUE, info = how
+    )
+    expect_match(conditionMessage(error), "give the resource a name in 'datapackage.json', then read the package again", info = how)
+    expect_match(conditionMessage(error), "delete the resource from 'datapackage.json', or delete the file", info = how)
+    expect_no_match(conditionMessage(error), "tables.csv", fixed = TRUE, info = how)
+    expect_match(conditionMessage(error), "No file was changed.", fixed = TRUE, info = how)
+    expect_identical(row_safety_bytes(root), before, info = how)
+    # `create_sdp()` writes with the same code.
+    expect_error(
+      suppressMessages(suppressWarnings(create_sdp(
+        list(a = data.frame(n = 1)),
+        path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE, prune = TRUE
+      ))),
+      "that 'datapackage.json' lists in a resource with no name",
+      fixed = TRUE, info = how
+    )
+    expect_identical(row_safety_bytes(root), before, info = how)
+
+    # A call that writes the file itself has its rows, so it is not stopped.
+    in_place <- file.path(withr::local_tempdir(), "package")
+    file.copy(root, dirname(in_place), recursive = TRUE)
+    repaired <- package
+    repaired$tables$table_id[2] <- "b"
+    repaired$resources$b <- data.frame(n = 5)
+    expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(repaired, in_place, prune = TRUE))))
+    expect_identical(readLines(file.path(in_place, "data", "b.csv")), c("n", "5"))
+
+    # `prune = FALSE` is as before: the file stays.
+    expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(package, root))))
+    expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]], info = how)
+    expect_identical(list.files(file.path(root, "data")), c("a.csv", "b.csv"), info = how)
+  }
+
+  # With the file deleted, as the message says, there is nothing to lose.
+  root <- row_safety_descriptor_only()
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  unlink(file.path(root, "data", "b.csv"))
+  expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE))))
+  expect_identical(list.files(file.path(root, "data")), "a.csv")
+})
+
+test_that("the prune stop asks the file that the reader takes its tables from (B-542)", {
+  # `tables.csv` is there and `column_dictionary.csv` is not, so the reader
+  # takes the tables from `datapackage.json`. The stop does the same.
+  root <- row_safety_package()
+  json <- file.path(root, "datapackage.json")
+  descriptor <- jsonlite::read_json(json)
+  names <- vapply(descriptor[["resources"]], function(resource) resource[["name"]], character(1))
+  descriptor[["resources"]][[which(names == "b")]][["name"]] <- NULL
+  jsonlite::write_json(descriptor, json, auto_unbox = TRUE, pretty = TRUE)
+  unlink(file.path(root, "metadata", "column_dictionary.csv"))
+  expect_false(.ms_has_metadata_csvs(root))
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, "a")
+  before <- row_safety_bytes(root)
+  expect_error(
+    suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE))),
+    "that 'datapackage.json' lists in a resource with no name: 'data/b.csv'",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+
+  # The keys of the file are read by their whole name. `$` on a list also takes
+  # a key that only starts with the name.
+  listed <- function(text) {
+    folder <- withr::local_tempdir()
+    writeLines(text, file.path(folder, "datapackage.json"))
+    .ms_descriptor_tables(folder)
+  }
+  expect_identical(
+    listed('{"resources": [{"name": "a", "path": "data/a.csv"}, {"nameOld": "b", "path": "./data/b.csv"}, {"name": "m", "path": "metadata/tables.csv"}, {"name": "none"}, {"name": 7, "path": "data/c.csv"}]}'),
+    stats::setNames(c("data/a.csv", "data/b.csv", "data/c.csv"), c("a", "", "7"))
+  )
+  expect_length(listed('{"resourcesOld": [{"path": "data/b.csv"}]}'), 0L)
+  expect_length(listed('{"resources": [{"pathOld": "data/b.csv"}]}'), 0L)
+  # A file that is no JSON, or no file at all, lists nothing and does not stop.
+  expect_length(listed("{not json"), 0L)
+  expect_length(listed("[1, 2]"), 0L)
+  expect_length(.ms_descriptor_tables(withr::local_tempdir()), 0L)
+})
+
 test_that("a tables.csv with no table_id or no file_name column stops the reader, and is named (B-542)", {
   for (column in c("table_id", "file_name")) {
     root <- row_safety_package()

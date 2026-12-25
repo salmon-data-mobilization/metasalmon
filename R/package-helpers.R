@@ -68,7 +68,9 @@
 #'   stops, and changes no file, where `tables.csv` on disk lists a data file in
 #'   a row with no `table_id` and this call does not write that file:
 #'   [read_salmon_datapackage()] does not read such a file, so its rows would
-#'   be lost. Requires `overwrite = TRUE`.
+#'   be lost. In a package with `datapackage.json` and no metadata CSVs, the
+#'   same is true for a resource with a `path` and no `name`. Requires
+#'   `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -340,7 +342,7 @@ write_salmon_datapackage <- function(
     ))
   }
   if (isTRUE(prune)) {
-    .ms_abort_pruning_unread_files(path, listed, resolved_file_names)
+    .ms_abort_pruning_unread_files(path, previous_tables, resolved_file_names)
   }
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
@@ -1189,13 +1191,22 @@ write_salmon_datapackage <- function(
 # `prune = TRUE` deletes each file that the call does not write. The file of a
 # row of `tables.csv` with no `table_id` is one that `read_salmon_datapackage()`
 # did not read (B-542). So a rewrite of what was read has no data for it, and
-# would delete rows that the caller never had. `listed` is the files that
-# `tables.csv` on disk lists, by the id of the table, and `written` is the data
-# files of this call. A file that the call writes itself is not lost that way.
+# would delete rows that the caller never had. A file that the call writes
+# itself is not lost that way: `written` is the data files of this call.
+#
+# The listed files come from where the reader takes its tables: `tables.csv`
+# where the package has its metadata CSVs, and else `datapackage.json`, where
+# such a row is a resource with a `path` and no `name`. `previous_tables` is
+# what `.ms_previous_tables()` gives. With neither source the reader stops, and
+# `tables.csv` alone is asked, as before.
 #
 # Not for `prune = FALSE`: there the row stays in `table_meta`, and the file
 # stays with it.
-.ms_abort_pruning_unread_files <- function(path, listed, written) {
+.ms_abort_pruning_unread_files <- function(path, previous_tables, written) {
+  from_descriptor <- !.ms_has_metadata_csvs(path) &&
+    .ms_is_file(file.path(path, "datapackage.json"))
+  tables <- if (from_descriptor) .ms_descriptor_tables(path) else previous_tables
+  listed <- .ms_listed_file(path, tables, tables)
   unread <- unique(unname(listed[names(listed) == ""]))
   unread <- unread[.ms_is_file(file.path(path, unread))]
   unread <- unread[is.na(.ms_match_file(path, unread, written))]
@@ -1203,12 +1214,69 @@ write_salmon_datapackage <- function(
     return(invisible(NULL))
   }
   cli::cli_abort(c(
-    "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}.",
+    if (from_descriptor) {
+      "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
+    } else {
+      "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
+    },
     "i" = "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows.",
-    "i" = "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again.",
-    "i" = "If you do not want the rows, delete the row from {.file tables.csv}, or delete the file.",
+    "i" = if (from_descriptor) {
+      "To keep the rows, give the resource a {.field name} in {.file datapackage.json}, then read the package again."
+    } else {
+      "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again."
+    },
+    "i" = if (from_descriptor) {
+      "If you do not want the rows, delete the resource from {.file datapackage.json}, or delete the file."
+    } else {
+      "If you do not want the rows, delete the row from {.file tables.csv}, or delete the file."
+    },
     "i" = "No file was changed."
   ))
+}
+
+# Whether a reader takes the tables of the package at `path` from its metadata
+# CSVs. It does where the three that each package has are there. Where one is
+# not, `read_salmon_datapackage()` takes everything from `datapackage.json`.
+.ms_has_metadata_csvs <- function(path) {
+  files <- c("dataset.csv", "tables.csv", "column_dictionary.csv")
+  !anyNA(vapply(files, function(file) .ms_locate_metadata_file(path, file), character(1)))
+}
+
+# The data files that `datapackage.json` lists, each with the name of its
+# resource as its name, and an empty name for a resource that has none. This
+# is what `.ms_previous_tables()` gives for `tables.csv`. Nothing where the
+# file is not there or cannot be read: a reader has no table then either, and
+# a broken file must not stop the rewrite that repairs it.
+#
+# The keys are read with `[[`. `$` on a list also takes a key that only starts
+# with the name, so a resource with `nameOld` and no `name` would have a name.
+.ms_descriptor_tables <- function(path) {
+  json_path <- file.path(path, "datapackage.json")
+  if (!.ms_is_file(json_path)) {
+    return(character())
+  }
+  tryCatch(
+    {
+      descriptor <- jsonlite::read_json(json_path, simplifyVector = FALSE)
+      resources <- if (is.list(descriptor)) descriptor[["resources"]] else NULL
+      files <- character()
+      ids <- character()
+      for (resource in resources) {
+        file <- if (is.list(resource)) resource[["path"]] else NULL
+        # As the reader: a metadata CSV is no table, and nor is a resource with
+        # no path.
+        if (!is.character(file) || length(file) != 1L || startsWith(file, "metadata/")) {
+          next
+        }
+        name <- resource[["name"]]
+        one_value <- is.atomic(name) && length(name) == 1L
+        files <- c(files, file)
+        ids <- c(ids, if (one_value) as.character(name) else NA_character_)
+      }
+      .ms_named_paths(files, .ms_ids_as_written(ids))
+    },
+    error = function(error) character()
+  )
 }
 
 # `prune = TRUE` deletes everything that this call does not write, and
@@ -2184,7 +2252,7 @@ read_salmon_datapackage <- function(path) {
   codes_path <- .ms_locate_metadata_file(path, "codes.csv")
   json_path <- file.path(path, "datapackage.json")
 
-  has_canonical <- all(!is.na(c(dataset_path, tables_path, dict_path)))
+  has_canonical <- .ms_has_metadata_csvs(path)
 
   if (has_canonical) {
     dataset_meta <- .ms_read_metadata_csv(dataset_path)
