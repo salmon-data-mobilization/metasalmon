@@ -1,0 +1,13 @@
+id: B-502
+kind: defect
+title: 'The vocabulary rules still read w3id.org, because the shipped term list has no type and no broader terms'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'IN METASALMON, the shipped term list, or a file beside it from the same builder, also holds the rdf:type and skos:broader of each smn and gcdfo term that the rules of B-48 follow, under the same SHA-256 manifest. The rules that ask whether a method reaches a sosa:Procedure use it, so strict validation of a package gives the same answer with no network, and the outcome "unresolved" is gone for smn and gcdfo. A test runs those rules with the network blocked. The metasalmonpy half gets its own item when this one starts. From choice 6 of pull request 321 (Q75).'
