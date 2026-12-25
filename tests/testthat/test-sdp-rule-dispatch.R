@@ -2004,15 +2004,17 @@ test_that("the builders of datapackage.json read a parsed key by its whole name"
     expect_identical(
       patch(as_written)$resources[[1]]$schema$fields[[1]]$term_iri, "https://example.org/x"
     )
-    # A longer name stands for none of the four keys. With `$`, `resourcesNote`
-    # was patched and written a second time as `resources`, and the three
-    # others had their field patched.
+    # A longer name stands for none of the keys. With `$`, `resourcesNote` was
+    # patched and written a second time as `resources`, a schema with
+    # `fieldsNote` got an empty `fields`, and the three others had their field
+    # patched.
     noted <- patch(list(resourcesNote = as_written$resources))
     expect_identical(noted$resourcesNote, as_written$resources)
     expect_length(noted[["resources"]], 0L)
     longer <- list(
       list(resources = list(list(nameNote = "t", schema = list(fields = list(field))))),
       list(resources = list(list(name = "t", schemaNote = list(fields = list(field))))),
+      list(resources = list(list(name = "t", schema = list(fieldsNote = list(field))))),
       list(resources = list(list(name = "t", schema = list(fields = list(
         list(nameNote = "a", description = "Old text")
       )))))
@@ -2021,6 +2023,10 @@ test_that("the builders of datapackage.json read a parsed key by its whole name"
       expect_identical(patch(descriptor), descriptor)
     }
   }
+  # `apply_sdp_semantics()` leaves a file with no `resources` as it is. With
+  # `$` it added an empty `resources` beside `resourcesNote`.
+  only_a_note <- list(resourcesNote = as_written$resources)
+  expect_identical(patched$semantics(only_a_note), only_a_note)
 })
 
 test_that("a difference in the contributors names the columns of dataset.csv", {
