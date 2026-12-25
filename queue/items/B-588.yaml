@@ -1,6 +1,6 @@
 id: B-588
 kind: defect
-title: 'write_salmon_datapackage() of metasalmon can still delete or replace a data file that was not read, where a second row lists it or the writer chooses the path'
+title: 'write_salmon_datapackage() of metasalmon can still replace a data file that was not read, where the writer chooses the path'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P2
 blocked_by: [B-542]
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, a data file counts as read only when read_salmon_datapackage() holds its rows: the text of the path, as the row or the resource has it, names a file, and for a repeated table_id it is the file whose rows are returned. So prune = TRUE stops where a row with no table_id lists a file that another row lists as data\b.csv, with a space at the end in datapackage.json, or under a repeated id. With prune = FALSE, a table with a blank file_name, or one outside data/, is not written over a data file that was not read. Tests cover the four, and fail without the change. NEWS.md has an entry.'
+retires_when: 'IN METASALMON, write_salmon_datapackage() writes no table over a data file that read_salmon_datapackage() did not read, unless the caller gave that path as it is. A table with a blank file_name, one outside data/, and one whose file_name data\b.csv becomes data/b.csv on Linux are the cases with prune = FALSE. A table_id in tables.csv with a byte that is not UTF-8 does not turn the rule off. The reader takes the name of a resource from the key name, and not from nameOld, so that it agrees with the rule. Tests cover the five, and fail without the change. NEWS.md has an entry.'
