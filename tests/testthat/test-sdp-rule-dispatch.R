@@ -2029,6 +2029,82 @@ test_that("the builders of datapackage.json read a parsed key by its whole name"
   expect_identical(patched$semantics(only_a_note), only_a_note)
 })
 
+test_that("the check of the structure files reads a key of datapackage.json by its whole name", {
+  # Hub item B-526, in the check that `datapackage.json` declares the two
+  # observation-structure files. It read `resource$path`, which answered for a
+  # `pathNote`. So an entry that a person added, with a note that names one of
+  # the two files, was counted as a second entry for that file, and validation
+  # refused a correct package in both modes.
+  structures_file <- "metadata/structure/observation_structures.csv"
+  add_entry <- function(...) {
+    function(descriptor) {
+      descriptor$resources <- c(descriptor$resources, list(list(...)))
+      descriptor
+    }
+  }
+  noted <- edit_descriptor_file(
+    conforming_package(), add_entry(name = "doc", pathNote = structures_file)
+  )
+  for (require_iris in c(TRUE, FALSE)) {
+    expect_null(
+      validation_condition(noted, require_iris = require_iris),
+      info = paste("require_iris =", require_iris)
+    )
+  }
+  # POSITIVE CONTROL: a second entry with the real `path` of that file is
+  # still refused.
+  twice <- edit_descriptor_file(
+    conforming_package(), add_entry(name = "doc", path = structures_file)
+  )
+  expect_match(
+    conditionMessage(validation_condition(twice)),
+    "must declare exactly one resource for", fixed = TRUE
+  )
+
+  # The other keys that the check reads. Each of these files has a longer name
+  # in the place of the real key, so it does not declare the two files. With
+  # `$` each of them passed.
+  stopped <- function(change) {
+    root <- edit_descriptor_file(conforming_package(), change)
+    condition <- tryCatch(
+      {
+        suppressMessages(validate_sdp_observation_structures(root))
+        NULL
+      },
+      error = function(cnd) cnd
+    )
+    if (is.null(condition)) "" else gsub("[[:space:]]+", " ", cli::ansi_strip(conditionMessage(condition)))
+  }
+  rename <- function(entry, key, to) {
+    names(entry)[names(entry) == key] <- to
+    entry
+  }
+  # POSITIVE CONTROL: the file as written passes.
+  expect_identical(stopped(identity), "")
+  expect_match(
+    stopped(function(d) rename(d, "resources", "resourcesNote")),
+    "must declare exactly one resource for", fixed = TRUE
+  )
+  not_both <- "must declare both paired observation-structure metadata resources"
+  expect_match(stopped(function(d) rename(d, "sdp", "sdpNote")), not_both, fixed = TRUE)
+  expect_match(
+    stopped(function(d) {
+      d$sdp <- rename(d$sdp, "metadata", "metadataNote")
+      d
+    }),
+    not_both, fixed = TRUE
+  )
+  for (key in c("observationStructures", "observationComponents")) {
+    expect_match(
+      stopped(function(d) {
+        d$sdp$metadata <- rename(d$sdp$metadata, key, paste0(key, "Note"))
+        d
+      }),
+      not_both, fixed = TRUE, info = key
+    )
+  }
+})
+
 test_that("a difference in the contributors names the columns of dataset.csv", {
   # The message named `metadata/dataset.csv contact`, and dataset.csv has no
   # column of that name (hub item B-526).

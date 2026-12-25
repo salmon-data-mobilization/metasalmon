@@ -815,12 +815,17 @@
     .ms_sdp_observation_descriptor_resources(),
     ~ .ms_sdp_extension_validate_descriptor_resource(descriptor, .x)
   )
+  # The keys of the parsed file are read by their whole names, with `[[` (hub
+  # item B-526). With `$`, `sdpNote`, `metadataNote` or a key such as
+  # `observationStructuresNote` answered where the real key was not there, so
+  # a file that does not declare the two files passed this check.
+  declared <- descriptor[["sdp"]][["metadata"]]
   if (!identical(
-        descriptor$sdp$metadata$observationStructures %||% NULL,
+        declared[["observationStructures"]] %||% NULL,
         .ms_sdp_observation_structures_path
       ) ||
       !identical(
-        descriptor$sdp$metadata$observationComponents %||% NULL,
+        declared[["observationComponents"]] %||% NULL,
         .ms_sdp_observation_components_path
       )) {
     .ms_sdp_extension_abort(

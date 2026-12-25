@@ -662,3 +662,89 @@ test_that("datetime normalization is invariant to lexical form and to typing", {
     "do not match their dictionary"
   )
 })
+
+test_that("write_sdp_observation_structures() keeps what a person added to datapackage.json", {
+  # Hub item B-526. The writer reads the file that is there, to add its two
+  # entries and its two keys of `sdp.metadata`, and it read the keys with `$`.
+  # `$` on a parsed JSON object also answers for the one longer name that
+  # starts with the text. So an entry with a `pathNote` or a `nameNote` that
+  # names one of the two files was taken for the old entry of that file and
+  # left out, and with no `sdp` key a `sdpNote` was written a second time, as
+  # `sdp`.
+  structures_file <- "metadata/structure/observation_structures.csv"
+  managed <- list(
+    observationStructures = structures_file,
+    observationComponents = "metadata/structure/observation_components.csv"
+  )
+  rename <- function(entry, key, to) {
+    names(entry)[names(entry) == key] <- to
+    entry
+  }
+  # The descriptor before and after the write, for one change made by hand.
+  written <- function(change) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    path <- file.path(root, "datapackage.json")
+    before <- change(jsonlite::read_json(path, simplifyVector = FALSE))
+    writeBin(.ms_datapackage_json_bytes(before), path)
+    write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+    list(before = before, after = jsonlite::read_json(path, simplifyVector = FALSE))
+  }
+  names_of <- function(entries) {
+    vapply(entries, function(entry) entry[["name"]] %||% NA_character_, character(1))
+  }
+
+  # POSITIVE CONTROL: the two entries and the two keys are added at the end,
+  # and nothing else changes.
+  control <- written(identity)
+  expect_identical(names(control$after), names(control$before))
+  expect_identical(
+    control$after$resources[seq_along(control$before$resources)], control$before$resources
+  )
+  expect_identical(
+    names_of(utils::tail(control$after$resources, 2L)),
+    c("sdp_observation_structures", "sdp_observation_components")
+  )
+  expect_identical(control$after$sdp$metadata, c(control$before$sdp$metadata, managed))
+  expect_identical(
+    control$after$sdp[names(control$after$sdp) != "metadata"],
+    control$before$sdp[names(control$before$sdp) != "metadata"]
+  )
+
+  # Two entries that a person added. Neither has the `name` or the `path` of
+  # one of the two files.
+  by_path <- list(name = "doc", pathNote = structures_file)
+  by_name <- list(nameNote = "sdp_observation_structures", path = "docs/notes.pdf")
+  added <- written(function(d) {
+    d$resources <- c(d$resources, list(by_path, by_name))
+    d
+  })
+  expect_identical(
+    added$after$resources[seq_along(added$before$resources)], added$before$resources
+  )
+  expect_identical(utils::tail(added$before$resources, 2L), list(by_path, by_name))
+  expect_length(added$after$resources, length(added$before$resources) + 2L)
+
+  # `sdpNote` and no `sdp`: the note stays as it is, and `sdp` has only what
+  # the writer adds.
+  no_sdp <- written(function(d) rename(d, "sdp", "sdpNote"))
+  expect_identical(no_sdp$after[["sdpNote"]], no_sdp$before[["sdpNote"]])
+  expect_identical(no_sdp$after[["sdp"]], list(metadata = managed))
+  # The same one level down, for `metadataNote` and no `metadata`.
+  no_metadata <- written(function(d) {
+    d$sdp <- rename(d$sdp, "metadata", "metadataNote")
+    d
+  })
+  expect_identical(
+    no_metadata$after$sdp[names(no_metadata$before$sdp)], no_metadata$before$sdp
+  )
+  expect_identical(no_metadata$after$sdp[["metadata"]], managed)
+  # `resourcesNote` and no `resources`: the entries of the note are not
+  # written a second time, as `resources`.
+  no_resources <- written(function(d) rename(d, "resources", "resourcesNote"))
+  expect_identical(no_resources$after[["resourcesNote"]], no_resources$before[["resourcesNote"]])
+  expect_identical(
+    names_of(no_resources$after[["resources"]]),
+    c("sdp_observation_structures", "sdp_observation_components")
+  )
+})
