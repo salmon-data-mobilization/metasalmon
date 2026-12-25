@@ -1,0 +1,13 @@
+id: B-566
+kind: defect
+title: 'find_terms() of metasalmon keeps a short smn index when one smn module answers with a web page'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, an smn module whose text has no @prefix line is not Turtle, so find_terms() drops the modules and reads the file at the root of smn, as metasalmonpy does already (test_non_turtle_module_raises_instead_of_silently_dropping). A Turtle module that gives no smn term, such as 08 and 09, is still a correct module. A test covers both, with a web page for one module of eleven, and fails without the change. NEWS.md has an entry.'
