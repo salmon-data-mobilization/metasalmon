@@ -2173,14 +2173,15 @@ test_that("a time with a fraction of a second is written as before, with a warni
   expect_length(small$said, 1L)
   expect_identical(times_in(small), "2024-05-01T10:00:10Z")
 
-  # A time before the year 1000 warns as well. readr writes that year with three
-  # digits, and such a text does not parse back as a time.
+  # A time before the year 1000 warns as well. The digits of that year depend
+  # on the system: readr writes `999` on Linux and `0999` on macOS. A text with
+  # three digits does not parse back as a time.
   year_999 <- as.POSIXct("0999-06-05 13:45:30", tz = "UTC")
   ancient <- write(list(t = data.frame(at = year_999 + 0.5), u = data.frame(at = year_999)))
   expect_length(ancient$said, 1L)
   expect_match(ancient$said, "Table t: at.", fixed = TRUE)
   expect_no_match(ancient$said, "Table u")
-  expect_identical(times_in(ancient), "999-06-05T13:45:30Z")
+  expect_match(times_in(ancient), "^0?999-06-05T13:45:30Z$")
 
   # A file that has the fraction keeps it when it is read, and loses it in the
   # rewrite.

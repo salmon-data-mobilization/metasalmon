@@ -729,10 +729,12 @@ write_salmon_datapackage <- function(
       return(FALSE)
     }
     # The fraction that the file gets is taken from the text, with no parse of
-    # the time: readr writes the year 999 with three digits, and such a time
-    # does not parse back. The text has a point only before a fraction. The
-    # pattern takes every text, so `digits` is a point with digits after it or
-    # nothing, and a text with no such part counts as a time with no fraction.
+    # the time. The digits of a year before 1000 depend on the system: readr
+    # writes the year 999 as `999` on Linux and as `0999` on macOS, and a text
+    # with three digits does not parse back. On each system the text has a
+    # point only before a fraction. The pattern takes every text, so `digits`
+    # is a point with digits after it or nothing, and a text with no such part
+    # counts as a time with no fraction.
     text <- .ms_readr_instant_character(col[has_fraction])
     digits <- sub("^[^.]*(\\.[0-9]+)?.*$", "\\1", text)
     written <- as.numeric(paste0("0", digits))
