@@ -25,9 +25,14 @@
 #' `prune = TRUE` no old folder stays, so the first table in `resources` with the
 #' folder gives its name.
 #'
-#' @param resources Named list of data frames/tibbles (one per resource)
+#' @param resources Named list of data frames/tibbles (one per resource). The
+#'   name of each is its `table_id`. Each column must hold one value in each
+#'   row: the function stops for a list column, and for others that a CSV file
+#'   cannot hold. A time (POSIXct) is written with whole seconds, and the
+#'   function warns where that cuts a fraction of a second.
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
-#' @param table_meta Tibble with table-level metadata (one row per table)
+#' @param table_meta Tibble with table-level metadata (one row per table). The
+#'   function stops where a table in `resources` has more than one row here.
 #' @param dict Dictionary tibble with column definitions
 #' @param codes Optional tibble with code lists
 #' @param path Character; directory path where package will be written
@@ -60,7 +65,22 @@
 #'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory that this call does
 #'   not write is deleted, after the new package is in place. Requires
-#'   `overwrite = TRUE`.
+#'   `overwrite = TRUE`. The function does not delete a data file that
+#'   [read_salmon_datapackage()] does not read, unless this call writes that
+#'   file itself. Such a file is one that `tables.csv` on disk lists in a row
+#'   with no `table_id`, and whose rows the reader did not return. With
+#'   `prune = FALSE` it stays on disk, and a message names it where the new
+#'   `tables.csv` does not list it. With `prune = TRUE` the function stops, and
+#'   changes no file. It also
+#'   stops where this call writes that file at a path that `table_meta` does
+#'   not give: the writer chooses the path for a `file_name` that is blank or
+#'   outside `data/`. For [create_sdp()], the name of a table gives the path
+#'   `data/<name>.csv`. A package in which `dataset.csv`, `tables.csv` or
+#'   `column_dictionary.csv` is missing is read from `datapackage.json`. There
+#'   such a file is one that a resource with a `path` and no `name` lists, or
+#'   that a `tables.csv` that is still there lists, and whose rows the reader
+#'   did not return. The one exception: `prune = TRUE` does not stop there
+#'   for a row of `tables.csv` that has a `table_id`, and deletes its file.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -118,11 +138,22 @@ write_salmon_datapackage <- function(
     cli::cli_abort("{.arg resources} must be a named list")
   }
 
+  # Before anything reads the text: `trimws()` stops on such text with a bare
+  # error, and what gets past it goes to `datapackage.json` (B-543).
+  .ms_abort_invalid_utf8_arg(dataset_meta, "dataset_meta")
+  .ms_abort_invalid_utf8_arg(table_meta, "table_meta")
+  .ms_abort_invalid_utf8_arg(dict, "dict")
+  .ms_abort_invalid_utf8_arg(codes, "codes")
+
   # Validate dictionary (also normalizes optional columns)
   dict <- validate_dictionary(dict, require_iris = FALSE)
 
   dataset_meta <- .ms_fill_review_placeholders_dataset_meta(.ms_normalize_dataset_meta(dataset_meta))
-  table_meta <- .ms_fill_review_placeholders_table_meta(.ms_normalize_table_meta(table_meta))
+  # The rows as the caller gave them, for the rule of B-538 below. The reader
+  # compares the rows as the file has them, so a blank field is not to count
+  # here as the text that the next line puts in it.
+  given_table_meta <- .ms_normalize_table_meta(table_meta)
+  table_meta <- .ms_fill_review_placeholders_table_meta(given_table_meta)
   dict <- .ms_fill_review_placeholders_dictionary(.ms_normalize_dictionary(dict))
   codes <- .ms_normalize_codes(codes)
 
@@ -135,21 +166,91 @@ write_salmon_datapackage <- function(
   # Resolve every resource file name BEFORE preparing the directory, so the set
   # of paths this call will write is exactly the set it is allowed to delete.
   # Resolving inside the write loop instead would let the two drift apart.
-  writable_resources <- intersect(names(resources), table_meta$table_id)
-  skipped_resources <- setdiff(names(resources), writable_resources)
+  # A name that is missing or blank is the id of no table, so a row of
+  # `table_meta` with no `table_id` does not take its data (B-542).
+  resource_names <- names(resources)
+  nameless <- .ms_blank_text(resource_names)
+  if (any(nameless)) {
+    cli::cli_warn(c(
+      "{sum(nameless)} table{?s} in {.arg resources} {?has/have} no name, skipping",
+      "i" = "The name of a table in {.arg resources} is its {.field table_id}."
+    ))
+  }
+  writable_resources <- intersect(resource_names[!nameless], table_meta$table_id)
+  skipped_resources <- setdiff(resource_names[!nameless], writable_resources)
   for (resource_name in skipped_resources) {
     cli::cli_warn(
       "No table metadata found for resource {.val {resource_name}}, skipping"
     )
   }
 
+  .ms_assert_writable_columns(resources[writable_resources])
+
   # A factor cannot take a path that is not one of its levels.
   table_meta$file_name <- as.character(table_meta$file_name)
+  # One table of data cannot go to two rows (B-538). The ids as the file has
+  # them, because `a` and `a ` are one id to a reader.
+  written_ids <- .ms_ids_as_written(table_meta$table_id)
+  repeated <- written_ids %in% written_ids[duplicated(written_ids)]
+  repeated <- unique(written_ids[repeated & table_meta$table_id %in% writable_resources])
+  if (length(repeated) > 0) {
+    rows <- which(written_ids == repeated[[1]])
+    twice <- table_meta$file_name[rows]
+    named <- !is.na(twice) & nzchar(trimws(twice))
+    # The file that each row names, as the row gives it: one spelling for one
+    # path, and not the place in `data/` that the loop below gives to it. A file
+    # at `a.csv` and one at `data/a.csv` are two files, and both can be there. A
+    # name that is refused stands for itself.
+    files <- rep(NA_character_, length(rows))
+    files[named] <- vapply(twice[named], function(file) {
+      tryCatch(
+        .ms_one_spelling(.ms_normalize_resource_file_name(file)),
+        error = function(error) file
+      )
+    }, character(1))
+    found <- .ms_rows_of_one_id(given_table_meta[rows, , drop = FALSE], files)
+    # Each file once, as its first row spells it.
+    twice[!named] <- "(no file_name)"
+    twice <- twice[!duplicated(ifelse(named, files, twice))]
+    differ <- found$columns
+    cli::cli_abort(c(
+      paste0(
+        "{.arg table_meta} has {length(rows)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file",
+        if (found$kind == "files") ", so the data of one row would be lost.",
+        if (found$kind != "files") "."
+      ),
+      "i" = if (found$kind == "copies") {
+        "These rows all name one file, {.file {twice[[1]]}}, and they are equal in every other column, so they are copies of one row."
+      } else if (found$kind == "differ") {
+        "These rows all name one file, {.file {twice[[1]]}}, and they differ in {.field {differ}}, so they are not copies of one row."
+      } else {
+        "The {.field file_name} of these rows: {.file {twice}}."
+      },
+      "!" = if (found$kind == "differ") {
+        "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      } else if (found$kind == "copies") {
+        # Equal rows are left by that loss too, where the copied row had only
+        # another `file_name`. Nothing in the package tells the two apart.
+        "{.pkg metasalmon} 0.6.3 or an earlier release can leave equal rows like these after it lost a data file, so compare the package with a backup before you delete a row."
+      },
+      "i" = if (found$kind == "copies") {
+        "Keep one of these rows, and delete the rest. Where the rows come from {.file metadata/tables.csv}, delete them there, then read the package again."
+      } else if (found$kind == "differ") {
+        "Then keep one row for {.file {twice[[1]]}}, and give each other table a {.field table_id} and a {.field file_name} of its own. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again."
+      } else {
+        "Give each row its own {.field table_id}. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again."
+      },
+      "i" = "No file was changed."
+    ))
+  }
   resolved_file_names <- character()
   # Whose path the caller did not give: `file_name` is blank or outside `data/`.
   path_not_given <- character()
   for (resource_name in writable_resources) {
-    given <- table_meta$file_name[table_meta$table_id == resource_name][1]
+    # `which()`, because a row with no `table_id` compares as NA and not as
+    # FALSE, and an NA first would stand for a table with no path (B-542).
+    rows <- which(table_meta$table_id == resource_name)
+    given <- table_meta$file_name[rows][1]
     if (is.na(given) || given == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
       path_not_given <- c(path_not_given, resource_name)
@@ -161,7 +262,7 @@ write_salmon_datapackage <- function(
     if (.ms_one_spelling(file_name) != .ms_one_spelling(normalized)) {
       path_not_given <- c(path_not_given, resource_name)
     }
-    table_meta$file_name[table_meta$table_id == resource_name] <- file_name
+    table_meta$file_name[rows] <- file_name
     resolved_file_names[[resource_name]] <- file_name
   }
 
@@ -235,10 +336,24 @@ write_salmon_datapackage <- function(
   spelled <- .ms_spell_folders(path, given, on_disk = !isTRUE(prune))
   resolved_file_names <- spelled[seq_along(given_names)]
   for (resource_name in names(resolved_file_names)) {
-    table_meta$file_name[table_meta$table_id == resource_name] <- resolved_file_names[[resource_name]]
+    rows <- which(table_meta$table_id == resource_name)
+    table_meta$file_name[rows] <- resolved_file_names[[resource_name]]
   }
   table_meta$file_name[named] <- utils::tail(spelled, length(named))
   spelled <- stats::setNames(spelled, given)
+
+  # A file that was not read stays on disk, unless this call writes it (B-542).
+  # `unlisted` is those that no row of the new `tables.csv` lists.
+  unlisted <- character()
+  if (!isTRUE(prune)) {
+    unread <- unlist(unname(.ms_unread_files(path)))
+    unread <- unname(.ms_each_file_once(path, unread))
+    unread <- unread[is.na(.ms_match_file(path, unread, resolved_file_names))]
+    keep <- c(keep, unread)
+    rows <- .ms_named_paths(table_meta$file_name[!has_data], read_at = path)
+    rows <- .ms_listed_file(path, rows, previous_tables)
+    unlisted <- unread[is.na(.ms_match_file(path, unread, rows))]
+  }
 
   orphaned <- previous[
     file.exists(file.path(path, previous)) &
@@ -256,6 +371,16 @@ write_salmon_datapackage <- function(
       "i" = "No file was changed."
     ))
   }
+  if (isTRUE(prune)) {
+    # A file that the call writes is not lost, but only where the caller gave
+    # its path. Where the writer chose the path, for a blank `file_name` or one
+    # outside `data/`, the caller did not ask for that file to be replaced.
+    chosen <- names(resolved_file_names) %in% path_not_given
+    .ms_abort_pruning_unread_files(
+      path,
+      written = resolved_file_names[!chosen], chosen = resolved_file_names[chosen]
+    )
+  }
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
 
@@ -263,6 +388,8 @@ write_salmon_datapackage <- function(
   # `writes` is keyed by absolute target path.
   writes <- list()
   resource_list <- list()
+  # The time columns of each table that lose a part of a second in the file.
+  cut_seconds <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
     file_name <- resolved_file_names[[resource_name]]
@@ -323,6 +450,7 @@ write_salmon_datapackage <- function(
     }
 
     writes[[file_path]] <- bytes
+    cut_seconds[[resource_name]] <- .ms_cut_seconds_columns(resource_df)
   }
 
   # A table that keeps its file is described too.
@@ -441,6 +569,14 @@ write_salmon_datapackage <- function(
     )
   }
 
+  if (length(unlisted) > 0) {
+    cli::cli_alert_info(c(
+      "{length(unlisted)} data file{?s} stay{?s/} on disk, and the new {.file tables.csv} does not list {?it/them}: {.file {unlisted}}. ",
+      "{.fn read_salmon_datapackage} does not read {?this file/these files}, so this call did not have {?its/their} rows. ",
+      "To read {?it/such a file}, add a row with a {.field table_id} and this {.field file_name} to {.file tables.csv}, then read the package again."
+    ))
+  }
+
   for (given in unique(names(spelled)[names(spelled) != spelled])) {
     cli::cli_alert_info(c(
       "This file system takes {.file {given}} and {.file {spelled[[given]]}} for one file, so {.file tables.csv} has {.file {spelled[[given]]}}, as the folder is spelled on disk. ",
@@ -454,8 +590,187 @@ write_salmon_datapackage <- function(
     )
   }
 
+  .ms_warn_cut_seconds(cut_seconds)
+
   cli::cli_alert_success("Created Salmon Data Package at {.path {path}}")
   invisible(path)
+}
+
+# Why the values of a column cannot go to a CSV file, or NA where they can
+# (B-545). Measured with readr 2.2.0, which wrote these and reported nothing: a
+# list, a complex number and a raw byte as an empty cell, a `vctrs::list_of` as
+# the name of the type of its values, and a list with a class and no text form
+# of its own as R code, such as `c(1, 2)`. On a column that is a table or a
+# matrix, and on a record that has no text form, readr stops by itself, with
+# no name of the table or the column. It stops the same way on every column
+# that has a `dim` when it comes to readr: a matrix with one column, and an
+# array with one dimension, such as a result of `table()` or `tapply()`.
+#
+# A Date does not come to readr: `.ms_iso_date_columns()` makes it text first,
+# and that text has no `dim`. So a Date with a `dim` and one value for each row
+# is written as its ISO dates, as it was before this test was here. Such a
+# column is what `as.Date(tapply(dates, group, max))` gives.
+#
+# The repair for the others is `dim(x) <- NULL`, and not `as.vector()`, which
+# makes a number of a time and of a Date. Measured for a result of `table()`
+# and of `tapply()`, and for a POSIXct and a factor with a `dim`: each keeps
+# its class and its values, and is then written.
+#
+# A vector that R keeps in a list and that has a text form is written as before:
+# POSIXlt and `numeric_version` are such vectors.
+#
+# A column of a table with no rows has no cell that can be written wrong: the
+# file gets its header, and nothing is lost. So there only the columns that stop
+# readr are refused.
+.ms_unwritable_column <- function(x) {
+  dims <- if (is.data.frame(x)) NULL else dim(x)
+  one_column <- length(dims) == 2L && dims[[2L]] == 1L
+  # One value for each row, whatever the number of dimensions: `c(n, 1, 1)`
+  # too, and a matrix with no rows, which has no value to write.
+  if (inherits(x, "Date") && !is.null(dims) && length(x) == NROW(x)) {
+    return(NA_character_)
+  }
+  if (is.data.frame(x) || (length(dims) > 1L && !one_column)) {
+    return("each row of it is a table, or a row of a matrix")
+  }
+  if (one_column) {
+    return("it is a matrix with one column. Take its dimensions away with dim(x) <- NULL, which keeps the class of the values")
+  }
+  if (!is.null(dims)) {
+    return("it is an array with one dimension, such as a result of table() or tapply(). Take the dimension away with dim(x) <- NULL, which keeps the class of the values")
+  }
+  no_cells <- length(x) == 0L
+  if (is.complex(x) || is.raw(x)) {
+    return(if (no_cells) NA_character_ else "complex numbers and raw bytes are written as empty cells")
+  }
+  if (!is.list(x)) {
+    return(NA_character_)
+  }
+  if (!is.object(x) || inherits(x, "vctrs_list_of")) {
+    return(if (no_cells) {
+      NA_character_
+    } else {
+      "a list is written as empty cells, or as the name of the type of its values"
+    })
+  }
+  # readr writes what `as.character()` gives for a vector with a class.
+  classes <- setdiff(class(x), c("AsIs", "list"))
+  own_text <- vapply(classes, function(class) {
+    !is.null(utils::getS3method("as.character", class, optional = TRUE))
+  }, logical(1))
+  if (any(own_text)) {
+    has_text <- tryCatch(is.character(as.character(x)), error = function(error) FALSE)
+    return(if (has_text) NA_character_ else "its values have no text form")
+  }
+  # With no text form of its own, each row is written as the R code of its
+  # value. That is the value itself only where the row holds one value.
+  one_value <- vapply(unclass(x), function(value) {
+    is.atomic(value) && length(value) == 1L
+  }, logical(1))
+  if (all(one_value)) {
+    return(NA_character_)
+  }
+  "a row of it holds more than one value, which is written as R code"
+}
+
+# Stop for the first table with such a column, before a file is written.
+.ms_assert_writable_columns <- function(resources) {
+  if (!is.list(resources) || inherits(resources, "data.frame")) {
+    return(invisible(resources))
+  }
+  for (at in seq_along(resources)) {
+    table <- resources[[at]]
+    if (!inherits(table, "data.frame") || ncol(table) == 0L) {
+      next
+    }
+    reasons <- vapply(
+      seq_along(table), function(column) .ms_unwritable_column(table[[column]]), character(1)
+    )
+    refused <- !is.na(reasons)
+    if (!any(refused)) {
+      next
+    }
+    # A name can have a byte that is not UTF-8, and cli stops on one.
+    columns <- .ms_shown_text(names(table)[refused])
+    table_id <- .ms_shown_text(names(resources)[[at]] %||% as.character(at))
+    cli::cli_abort(c(
+      "Table {.val {table_id}} has {sum(refused)} column{?s} that cannot be written to a CSV file: {.field {columns}}.",
+      .ms_cli_bullets(paste0(columns, ": ", reasons[refused], "."), "x"),
+      "i" = "Give each row of such a column one value, such as text that you make with {.fn paste} or {.fn format}. Or put the values in a table of their own, with one row for each value.",
+      "i" = "No file was changed."
+    ))
+  }
+  invisible(resources)
+}
+
+# The time columns of a table whose values are not whole seconds, and are
+# written as if they were (B-546).
+#
+# readr writes a time with `%OS`, so with the R option `digits.secs` unset it
+# cuts the fraction: 10:00:10.75 is written as `10:00:10`. It does not round,
+# also before 1970. The bytes stay as they are, because `.ms_iso_date_columns()`
+# leaves a time to readr by a recorded decision, so the writer warns. Measured
+# with readr 2.2.0.
+#
+# A double near the year 2024 holds a time to about 2.4e-7 of a second, so a
+# time up to a millionth above a whole second counts as that second. One that
+# is just below a whole second does not: it is written as the second before.
+#
+# The file is asked what it holds only where a value has a fraction, because
+# `digits.secs` changes what readr writes, and a fraction that is written in
+# full is not lost.
+.ms_cut_seconds_columns <- function(df) {
+  tolerance <- 1e-6
+  is_time <- vapply(df, function(col) inherits(col, "POSIXt"), logical(1))
+  cut <- vapply(df[is_time], function(col) {
+    col <- as.POSIXct(col)
+    seconds <- as.numeric(col)
+    has_fraction <- is.finite(seconds) & seconds - floor(seconds) > tolerance
+    if (!any(has_fraction)) {
+      return(FALSE)
+    }
+    # The fraction that the file gets is taken from the text, with no parse of
+    # the time. The digits of a year before 1000 depend on the system: readr
+    # writes the year 999 as `999` on Linux and as `0999` on macOS, and a text
+    # with three digits does not parse back. On each system the text has a
+    # point only before a fraction. The pattern takes every text, so `digits`
+    # is a point with digits after it or nothing, and a text with no such part
+    # counts as a time with no fraction.
+    text <- .ms_readr_instant_character(col[has_fraction])
+    digits <- sub("^[^.]*(\\.[0-9]+)?.*$", "\\1", text)
+    written <- as.numeric(paste0("0", digits))
+    fraction <- seconds[has_fraction] - floor(seconds[has_fraction])
+    any(abs(fraction - written) > tolerance)
+  }, logical(1))
+  names(df)[is_time][cut]
+}
+
+# One warning for a call, with each table and its columns.
+.ms_warn_cut_seconds <- function(cut_seconds) {
+  cut_seconds <- cut_seconds[lengths(cut_seconds) > 0L]
+  if (length(cut_seconds) == 0L) {
+    return(invisible(NULL))
+  }
+  # The write is done here, so a name that cli cannot show must not stop the
+  # call: a byte that is not UTF-8 is shown as its code.
+  columns <- vapply(cut_seconds, function(columns) {
+    paste(.ms_shown_text(columns), collapse = ", ")
+  }, character(1))
+  tables <- .ms_shown_text(names(cut_seconds))
+  digits <- getOption("digits.secs")
+  whole <- is.null(digits) || isTRUE(digits <= 0)
+  cli::cli_warn(c(
+    if (whole) {
+      "Some times have a fraction of a second, and their seconds are written without the fraction."
+    } else {
+      "Some times have a longer fraction of a second than is written: the R option {.code digits.secs} is {digits}, and the digits after that are cut."
+    },
+    .ms_cli_bullets(paste0("Table ", tables, ": ", columns, "."), "x"),
+    "i" = if (whole) {
+      "A time of 10:00:10.75 is written as 10:00:10. The fraction is cut, and the seconds are not rounded."
+    },
+    "i" = "To keep the fraction, give it in a column of its own, as text or as a number."
+  ))
 }
 
 # Presence test for a single descriptor metadata field that must tolerate
@@ -510,7 +825,7 @@ write_salmon_datapackage <- function(
 # number. It is for the numbers a person added, such as a bounding box: the
 # default rounds them to four decimal places.
 .ms_datapackage_json_bytes <- function(datapackage) {
-  .ms_rendered_bytes(function(con) {
+  bytes <- .ms_rendered_bytes(function(con) {
     jsonlite::write_json(
       datapackage,
       con,
@@ -520,6 +835,18 @@ write_salmon_datapackage <- function(
       digits = NA
     )
   })
+  # The last check, for text that no reader or argument check has seen: JSON is
+  # UTF-8, and a file with another byte is one that no JSON reader takes (B-543).
+  if (!validUTF8(rawToChar(bytes))) {
+    cli::cli_abort(
+      c(
+        "The text for {.file datapackage.json} is not valid UTF-8, so no JSON reader could take the file.",
+        "i" = "Some text of the package metadata is in another encoding, such as Windows-1252. Give it as UTF-8."
+      ),
+      class = "metasalmon_invalid_utf8"
+    )
+  }
+  bytes
 }
 
 .ms_dir_entries <- function(path) {
@@ -688,8 +1015,10 @@ write_salmon_datapackage <- function(
   unname(.ms_previous_tables(path))
 }
 
-# The same paths, each with the id of its table as its name.
-.ms_previous_tables <- function(path) {
+# The same paths, each with the id of its table as its name. `as_read` and
+# `held` are for `.ms_unread_files()`: with `held`, the answer is that of
+# `.ms_held_files()` for the rows of `tables.csv`.
+.ms_previous_tables <- function(path, as_read = FALSE, held = FALSE) {
   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
   if (length(tables_path) != 1L || is.na(tables_path) || !file.exists(tables_path)) {
     return(character())
@@ -697,7 +1026,8 @@ write_salmon_datapackage <- function(
 
   tryCatch(
     {
-      previous <- .ms_read_metadata_csv(tables_path)
+      # Lenient: the rewrite from good R objects is the repair of this file.
+      previous <- .ms_read_metadata_csv(tables_path, valid_utf8 = FALSE)
       if (!"file_name" %in% names(previous)) {
         return(character())
       }
@@ -706,7 +1036,10 @@ write_salmon_datapackage <- function(
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
       ids <- previous[["table_id"]] %||% rep("", nrow(previous))
-      .ms_named_paths(previous$file_name, .ms_ids_as_written(ids))
+      if (isTRUE(held)) {
+        return(.ms_held_files(path, ids, previous$file_name))
+      }
+      .ms_named_paths(previous$file_name, .ms_ids_as_written(ids), read_at = if (as_read) path)
     },
     error = function(e) character()
   )
@@ -792,17 +1125,42 @@ write_salmon_datapackage <- function(
 
 # `file_names` in one form, named by `table_ids`, without those that are blank or
 # refused. One that is refused says nothing about the others.
-.ms_named_paths <- function(file_names, table_ids = NULL) {
+#
+# A reader opens `file.path(path, file_name)` as it is, so it also takes a path
+# that the rule of the writer refuses, such as `/data/b.csv`, `.//data/b.csv`
+# or `data/sub/../b.csv`. With `read_at`, the folder of the package, such a
+# path is the file that it leads to, where that is a file inside the package.
+.ms_named_paths <- function(file_names, table_ids = NULL, read_at = NULL) {
   paths <- vapply(
     as.character(file_names),
     function(n) {
-      tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
+      tryCatch(
+        .ms_normalize_resource_file_name(n),
+        error = function(e) if (is.null(read_at)) NA_character_ else .ms_file_inside(read_at, n)
+      )
     },
     character(1),
     USE.NAMES = FALSE
   )
   names(paths) <- table_ids
   paths[!is.na(paths)]
+}
+
+# The file that `file.path(path, file_name)` leads to, as a path inside the
+# package at `path`. NA where that is no file, or a file outside the package.
+.ms_file_inside <- function(path, file_name) {
+  tryCatch(
+    {
+      full <- file.path(path, file_name)
+      if (is.na(file_name) || !.ms_is_file(full)) {
+        return(NA_character_)
+      }
+      root <- paste0(normalizePath(path, winslash = "/"), "/")
+      real <- normalizePath(full, winslash = "/")
+      if (startsWith(real, root)) substring(real, nchar(root) + 1L) else NA_character_
+    },
+    error = function(error) NA_character_
+  )
 }
 
 .ms_is_metasalmon_package_dir <- function(path) {
@@ -909,6 +1267,202 @@ write_salmon_datapackage <- function(
 #
 # Prune: `.ms_replace_dir_entries()`, which has the same guarantee.
 
+# The data files of the package at `path` that `read_salmon_datapackage()` does
+# not read, for each file that lists them: `datapackage.json` first, where the
+# reader takes it, then `tables.csv`. A caller cannot know of such a file, so
+# a rewrite does not delete it (B-542): `prune = TRUE` stops for one that has
+# no id, and `prune = FALSE` leaves each of them on disk and says so.
+#
+# Where the package is read from its metadata CSVs, a row of `tables.csv` with
+# no `table_id` lists such a file. Where it is read from `datapackage.json`, a
+# resource with a `path` and no `name` lists one, and so does each row of a
+# `tables.csv` that is still there, because that file is not read at all. With
+# neither source the reader stops, and `tables.csv` is asked as if it was read.
+#
+# A file is read only where the reader holds its rows: it is a file of
+# `.ms_held_files()`. Another row or resource that has an id and names the
+# file does not make it read. The reader opens the text of a path as its file
+# has it, and holds one file for each id.
+#
+# Each file is a path inside the package, and is on disk. Its name is the id of
+# its row, which is empty where the row or the resource has none.
+.ms_unread_files <- function(path) {
+  on_disk <- function(files) files[.ms_is_file(file.path(path, files))]
+  listed <- function(tables) on_disk(.ms_listed_file(path, tables, tables))
+  tables <- .ms_previous_tables(path, as_read = TRUE)
+  from_descriptor <- !.ms_has_metadata_csvs(path) &&
+    .ms_is_file(file.path(path, "datapackage.json"))
+  if (from_descriptor) {
+    held <- .ms_descriptor_tables(path, held = TRUE)
+    resources <- listed(.ms_descriptor_tables(path, as_read = TRUE))
+    unread <- list("datapackage.json" = resources[names(resources) == ""], "tables.csv" = listed(tables))
+  } else {
+    held <- .ms_previous_tables(path, held = TRUE)
+    tables <- listed(tables)
+    unread <- list("tables.csv" = tables[names(tables) == ""])
+  }
+  # One file by its path, or by where the path leads: `data/sub/../b.csv`, and
+  # a link inside the package, lead to a file with another path.
+  leads_to <- function(files) {
+    vapply(files, function(file) .ms_file_inside(path, file), character(1), USE.NAMES = FALSE)
+  }
+  held_at <- leads_to(held)
+  lapply(unread, function(files) {
+    read <- !is.na(.ms_match_file(path, files, held)) |
+      !is.na(.ms_match_file(path, leads_to(files), held_at))
+    files[!read]
+  })
+}
+
+# What `read_salmon_datapackage()` does with each row of the table metadata.
+# `table_ids` and `file_names` are those of the rows, as the file that lists
+# them has them. The reader and `.ms_unread_files()` ask this one rule.
+#
+#   "no file":  the row names no file.
+#   "no id":    the row has no id, so its file is not read.
+#   "missing":  `file.path(path, file_name)` is not there. The reader opens the
+#               text as it is, and the system says where that leads. On Linux
+#               and macOS, `data\b.csv` is no file in `data/`, and
+#               `data/b.csv ` with a space at its end is not `data/b.csv`.
+#   "replaced": the file is read, and a later row with the same id replaces
+#               its rows, because `resources` has one table for each id.
+#   "held":     the file is read, and the reader holds its rows.
+.ms_rows_as_read <- function(path, table_ids, file_names) {
+  reading <- rep("held", length(file_names))
+  reading[!file.exists(file.path(path, file_names))] <- "missing"
+  reading[.ms_blank_text(table_ids)] <- "no id"
+  reading[is.na(file_names) | file_names == ""] <- "no file"
+  read <- which(reading == "held")
+  reading[read[duplicated(as.character(table_ids[read]), fromLast = TRUE)]] <- "replaced"
+  reading
+}
+
+# The `file_names` whose rows the reader holds, each as its row has it.
+.ms_held_files <- function(path, table_ids, file_names) {
+  as.character(file_names[.ms_rows_as_read(path, table_ids, file_names) == "held"])
+}
+
+# `files` without those that name a file that an earlier one names.
+.ms_each_file_once <- function(path, files) {
+  files[.ms_match_file(path, files, files) == seq_along(files)]
+}
+
+# `prune = TRUE` deletes each file that the call does not write, so it stops
+# for a file of `.ms_unread_files()` that has no id. One with an id, in a
+# `tables.csv` that was not read, does not stop it: that option deletes what
+# the call does not write.
+#
+# A file that the call writes itself, at a path that the caller gave, is not
+# lost: `written` is those data files of this call. `chosen` is its other data
+# files, at the paths that the writer chose. The caller did not name them, so
+# such a file is replaced with rows that nobody put there on purpose.
+#
+# The message names one source and its files: the one that the reader takes,
+# then the other. The repair is in that source, and a second stop names what
+# is left in the other one.
+.ms_abort_pruning_unread_files <- function(path, written, chosen = character()) {
+  unread <- .ms_unread_files(path)
+  from_descriptor <- "datapackage.json" %in% names(unread)
+  unread <- lapply(unread, function(files) {
+    files <- unique(unname(files[names(files) == ""]))
+    files[is.na(.ms_match_file(path, files, written))]
+  })
+  unread <- unread[lengths(unread) > 0L]
+  if (length(unread) == 0L) {
+    return(invisible(NULL))
+  }
+  source <- names(unread)[[1L]]
+  unread <- unread[[1L]]
+  # The call deletes such a file, or writes another table to it.
+  loss <- if (all(is.na(.ms_match_file(path, unread, chosen)))) "delete" else "delete or replace"
+  # A reader stops on a `datapackage.json` that is no JSON, so a name there
+  # helps only after its repair.
+  no_json <- from_descriptor && source == "tables.csv" && tryCatch(
+    {
+      jsonlite::read_json(file.path(path, "datapackage.json"))
+      FALSE
+    },
+    error = function(error) TRUE
+  )
+  cli::cli_abort(c(
+    if (source == "datapackage.json") {
+      "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
+    } else {
+      "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
+    },
+    "i" = if (source == "tables.csv" && from_descriptor) {
+      "{.fn read_salmon_datapackage} takes the tables of this package from {.file datapackage.json}, because a metadata CSV is missing. So it does not read {.file tables.csv}, and this call does not have the rows of such a file."
+    } else {
+      "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows."
+    },
+    "i" = if (source == "datapackage.json") {
+      "To keep the rows, give the resource a {.field name} in {.file datapackage.json}, then read the package again."
+    } else if (no_json) {
+      "To keep the rows, put the missing metadata CSV back, or repair {.file datapackage.json}, which is not valid JSON. Then read the package again."
+    } else if (from_descriptor) {
+      "To keep the rows, list the file in {.file datapackage.json} as a resource with a {.field name}, then read the package again."
+    } else {
+      "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again."
+    },
+    "i" = if (source == "datapackage.json") {
+      "If you do not want the rows, delete the resource from {.file datapackage.json}, or delete the file."
+    } else {
+      "If you do not want the rows, delete the row from {.file tables.csv}, or delete the file."
+    },
+    "i" = "No file was changed."
+  ))
+}
+
+# Whether a reader takes the tables of the package at `path` from its metadata
+# CSVs. It does where the three that each package has are there. Where one is
+# not, `read_salmon_datapackage()` takes everything from `datapackage.json`.
+.ms_has_metadata_csvs <- function(path) {
+  files <- c("dataset.csv", "tables.csv", "column_dictionary.csv")
+  !anyNA(vapply(files, function(file) .ms_locate_metadata_file(path, file), character(1)))
+}
+
+# The data files that `datapackage.json` lists, each with the name of its
+# resource as its name, and an empty name for a resource that has none. This
+# is what `.ms_previous_tables()` gives for `tables.csv`. Nothing where the
+# file is not there or cannot be read: a reader has no table then either, and
+# a broken file must not stop the rewrite that repairs it.
+#
+# The keys are read with `[[`. `$` on a list also takes a key that only starts
+# with the name, so a resource with `nameOld` and no `name` would have a name.
+#
+# With `held`, the answer is that of `.ms_held_files()` for the resources.
+.ms_descriptor_tables <- function(path, as_read = FALSE, held = FALSE) {
+  json_path <- file.path(path, "datapackage.json")
+  if (!.ms_is_file(json_path)) {
+    return(character())
+  }
+  tryCatch(
+    {
+      descriptor <- jsonlite::read_json(json_path, simplifyVector = FALSE)
+      resources <- if (is.list(descriptor)) descriptor[["resources"]] else NULL
+      files <- character()
+      ids <- character()
+      for (resource in resources) {
+        file <- if (is.list(resource)) resource[["path"]] else NULL
+        # As the reader: a metadata CSV is no table, and nor is a resource with
+        # no path.
+        if (!is.character(file) || length(file) != 1L || startsWith(file, "metadata/")) {
+          next
+        }
+        name <- resource[["name"]]
+        one_value <- is.atomic(name) && length(name) == 1L
+        files <- c(files, file)
+        ids <- c(ids, if (one_value) as.character(name) else NA_character_)
+      }
+      if (isTRUE(held)) {
+        return(.ms_held_files(path, ids, files))
+      }
+      .ms_named_paths(files, .ms_ids_as_written(ids), read_at = if (as_read) path)
+    },
+    error = function(error) character()
+  )
+}
+
 # `prune = TRUE` deletes everything that this call does not write, and
 # `semantic_suggestions.csv` is not among the files a rewrite produces unless
 # semantics were seeded again. When it holds recorded review decisions, that
@@ -936,7 +1490,9 @@ write_salmon_datapackage <- function(
   } else {
     tryCatch(
       {
-        rows <- .ms_read_metadata_csv(suggestions_path)
+        # Lenient: an error here is taken for no decisions, and the warning
+        # would not come.
+        rows <- .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)
         if (!"decision" %in% names(rows)) {
           character()
         } else {
@@ -1603,6 +2159,12 @@ create_sdp <- function(
     )
   }
 
+  # Before inference, as the gate above: a column that the writer refuses costs
+  # no search first (B-545).
+  .ms_assert_writable_columns(
+    if (inherits(resources, "data.frame")) stats::setNames(list(resources), table_id) else resources
+  )
+
   semantic_code_scope <- match.arg(semantic_code_scope)
 
   seed_note <- .ms_create_sdp_seed_note(
@@ -1832,6 +2394,21 @@ create_sdp <- function(
 #' the function falls back to reconstructing metadata from `datapackage.json`
 #' for backwards compatibility with older `metasalmon` outputs.
 #'
+#' The metadata CSV files must be UTF-8. The function stops on text that is
+#' not, and names the file, the column and the row. Save the file as UTF-8: in
+#' Excel, that is the file type "CSV UTF-8 (Comma delimited)".
+#'
+#' `resources` has one table for each `table_id`. The function warns where
+#' `tables.csv` has more than one row with one `table_id`: the table then holds
+#' the rows of the last of their files, and not those of the others. It also
+#' warns where a row has a `file_name` and no `table_id`: that file is not
+#' read. `validate_salmon_datapackage()` refuses both. The function stops where
+#' `tables.csv` has rows and no `table_id` column, or no `file_name` column.
+#'
+#' In a data file with one column, each line below the header is a row, and an
+#' empty line is a row with a missing value. That is also true for an empty
+#' line at the end of the file.
+#'
 #' @param path Character; path to directory containing Salmon Data Package files
 #'
 #' @return A list with components:
@@ -1859,7 +2436,7 @@ read_salmon_datapackage <- function(path) {
   codes_path <- .ms_locate_metadata_file(path, "codes.csv")
   json_path <- file.path(path, "datapackage.json")
 
-  has_canonical <- all(!is.na(c(dataset_path, tables_path, dict_path)))
+  has_canonical <- .ms_has_metadata_csvs(path)
 
   if (has_canonical) {
     dataset_meta <- .ms_read_metadata_csv(dataset_path)
@@ -1973,24 +2550,55 @@ read_salmon_datapackage <- function(path) {
   }
 
   resources <- list()
+  # The file that each row of the table metadata gave to its resource: as the
+  # row names it, and as the one file on disk that the name leads to.
+  read_from <- rep(NA_character_, nrow(table_meta))
+  read_file <- read_from
+  # The files of the rows that have no id.
+  no_id <- character()
+  tables_source <- if (has_canonical) "metadata/tables.csv" else "datapackage.json"
+  # The loop finds each table by these two columns. Without one of them it
+  # stopped with a bare R error, such as `missing value where TRUE/FALSE needed`.
+  missing_columns <- setdiff(c("table_id", "file_name"), names(table_meta))
+  if (nrow(table_meta) > 0 && length(missing_columns) > 0) {
+    cli::cli_abort(c(
+      "{.file {tables_source}} has no {.field {missing_columns}} column{?s}, so the tables of the package cannot be read.",
+      "i" = "Each row of the file needs the {.field table_id} of its table and the {.field file_name} of its data file.",
+      "i" = "Add what is missing to {.file {tables_source}}, then read the package again."
+    ))
+  }
   if (nrow(table_meta) > 0) {
-    for (i in seq_len(nrow(table_meta))) {
+    reading <- .ms_rows_as_read(path, table_meta$table_id, table_meta$file_name)
+    for (i in which(reading != "no file")) {
       resource_name <- table_meta$table_id[i]
       file_name <- table_meta$file_name[i]
-      if (is.na(file_name) || file_name == "") {
+      # A resource has the id of its table as its name, so a row with no id
+      # gives none. It gave one with the name NA (B-542).
+      if (reading[i] == "no id") {
+        no_id <- c(no_id, file_name)
         next
       }
 
       file_path <- file.path(path, file_name)
-      if (!file.exists(file_path)) {
+      if (reading[i] == "missing") {
         cli::cli_warn("Resource file {.path {file_path}} not found, skipping")
         next
       }
 
-      table_dict <- dictionary[dictionary$table_id == resource_name, , drop = FALSE]
+      # `which()`: a dictionary row with no `table_id` is a column of no table.
+      table_dict <- dictionary[which(dictionary$table_id == resource_name), , drop = FALSE]
       resources[[resource_name]] <- .ms_read_resource_csv(file_path, table_dict)
+      read_from[i] <- file_name
+      read_file[i] <- normalizePath(file_path, winslash = "/", mustWork = FALSE)
     }
   }
+  if (length(no_id) > 0) {
+    cli::cli_warn(c(
+      "{.file {tables_source}} has {length(no_id)} row{?s} with a {.field file_name} and no {.field table_id}, so {.file {no_id}} {?was/were} not read.",
+      "i" = "Give each of these rows a {.field table_id} in {.file {tables_source}}, then read the package again."
+    ))
+  }
+  .ms_warn_repeated_table_ids(table_meta, read_from, read_file, source = tables_source)
 
   result <- list(
     dataset = dataset_meta,
@@ -2002,6 +2610,97 @@ read_salmon_datapackage <- function(path) {
 
   cli::cli_alert_success("Loaded Salmon Data Package from {.path {path}}")
   result
+}
+
+# `resources` has one table per id, so of two rows with one `table_id` the file
+# of the later row replaces that of the earlier one (B-538). The return value
+# stays as it was, and this says which rows it does not hold.
+#
+# `read_from` is the `file_name` of each row whose file was read, and
+# `read_file` is that file as it is on disk, so that `./data/a.csv` and
+# `data/a.csv` are one file here, as they are to the writer.
+.ms_warn_repeated_table_ids <- function(table_meta, read_from, read_file, source) {
+  # `[[`: a `tables.csv` with no rows and no columns has no ids, and `$` warns.
+  table_ids <- as.character(table_meta[["table_id"]])
+  repeated <- unique(table_ids[duplicated(table_ids) & !is.na(table_ids)])
+  for (id in repeated) {
+    rows <- which(table_ids == id)
+    was_read <- !is.na(read_file[rows])
+    held <- utils::tail(read_from[rows][was_read], 1L)
+    other <- was_read & !read_file[rows] %in% utils::tail(read_file[rows][was_read], 1L)
+    # Each file that is left out once, as its first row names it.
+    left_out <- read_from[rows][other][!duplicated(read_file[rows][other])]
+    found <- .ms_rows_of_one_id(table_meta[rows, , drop = FALSE], read_file[rows])
+    differ <- found$columns
+    cli::cli_warn(c(
+      "{.file {source}} has {length(rows)} rows with the {.field table_id} {.val {id}}, and {.field resources} has one table for each id.",
+      "!" = if (length(left_out) > 0) {
+        "The resource {.val {id}} holds the rows of {.file {held}}, and not those of {.file {left_out}}."
+      } else if (length(held) > 0) {
+        "The resource {.val {id}} holds the rows of {.file {held}}."
+      } else {
+        "No file of these rows was read."
+      },
+      "i" = if (found$kind == "copies") {
+        "All of these rows name that file, and they are equal in every other column, so they are copies of one row."
+      } else if (found$kind == "differ") {
+        "All of these rows name that file, and they differ in {.field {differ}}, so they are not copies of one row."
+      } else {
+        "Give each row its own {.field table_id} in {.file {source}}, then read the package again."
+      },
+      "!" = if (found$kind == "differ") {
+        "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      } else if (found$kind == "copies") {
+        # The same sentence as the writer has, before the advice to delete.
+        "{.pkg metasalmon} 0.6.3 or an earlier release can leave equal rows like these after it lost a data file, so compare the package with a backup before you delete a row."
+      },
+      "i" = if (found$kind == "differ") {
+        "Then keep one row for {.file {held}} in {.file {source}}, give each other table a {.field table_id} and a {.field file_name} of its own, and read the package again."
+      } else if (found$kind == "copies") {
+        "Keep one of them in {.file {source}}, and delete the rest."
+      }
+    ))
+  }
+  invisible(repeated)
+}
+
+# What the rows of the table metadata with one `table_id` are to each other
+# (B-538). The writer and the reader ask this one rule, so that they do not
+# give opposite advice for one package. `rows` is those rows, and `files` is
+# the file that each of them names, in one spelling for one file, or NA where
+# a row names none.
+#
+#   "files":   the rows name two files or more. One table has one file, so the
+#              data of a row is left out, or would be lost.
+#   "unnamed": the rows name one file at most, and a row names none.
+#   "copies":  the rows name one file, and are equal in every other column.
+#              One of them can go. Release 0.6.3 left this too after it lost
+#              a data file, where the copied row had only another `file_name`,
+#              so the text for it names a backup as well.
+#   "differ":  the rows name one file, and differ in `columns`. So they are the
+#              rows of two tables. Release 0.6.3 left exactly this after it
+#              lost a data file: it wrote the rows of the later table to the
+#              file of the earlier one, gave that file to both rows, and
+#              removed the other file. A row is not to be deleted on that.
+#
+# The `table_id` is not compared, because the caller has put the rows together
+# by it, and nor is the `file_name`, because `files` stands for it.
+.ms_rows_of_one_id <- function(rows, files) {
+  named <- !is.na(files)
+  if (length(unique(files[named])) > 1L) {
+    return(list(kind = "files", columns = character()))
+  }
+  if (!all(named)) {
+    return(list(kind = "unnamed", columns = character()))
+  }
+  others <- setdiff(names(rows), c("table_id", "file_name"))
+  differ <- vapply(others, function(column) {
+    # A missing value and an empty text are one empty cell in `tables.csv`.
+    cells <- as.character(rows[[column]])
+    cells[is.na(cells)] <- ""
+    length(unique(cells)) > 1L
+  }, logical(1))
+  list(kind = if (any(differ)) "differ" else "copies", columns = others[differ])
 }
 
 .ms_collect_review_iri_issues <- function(df, source_name) {
@@ -3324,12 +4023,110 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   ""
 }
 
-.ms_read_metadata_csv <- function(path) {
-  readr::read_csv(
-    path,
-    col_types = readr::cols(.default = readr::col_character()),
-    na = .ms_csv_na_token(),
-    show_col_types = FALSE
+# `valid_utf8 = FALSE` is for a file whose text only passes through: a review
+# file, where a byte in a label or a reason may stay, and the `tables.csv` that
+# a rewrite replaces. Elsewhere the text goes to `datapackage.json`, and JSON
+# with a byte that is not UTF-8 is a file that no reader takes (B-543).
+.ms_read_metadata_csv <- function(path, valid_utf8 = TRUE) {
+  read <- function(...) {
+    readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character()),
+      na = .ms_csv_na_token(),
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  if (isTRUE(valid_utf8)) {
+    # The column names first, as the file has them and with no row. readr cannot
+    # repair a name that is not valid UTF-8, such as one that is there twice: it
+    # stops with `input string 1 is invalid UTF-8`, after three warnings of base
+    # R. Say which file and column before that.
+    .ms_abort_invalid_utf8_file(read(name_repair = "minimal", n_max = 0), path)
+  }
+  rows <- read()
+  if (isTRUE(valid_utf8)) {
+    .ms_abort_invalid_utf8_file(rows, path)
+  }
+  rows
+}
+
+# The first text of `frame` that is not valid UTF-8, or NULL: a column name
+# (`row` is 0), or else a cell. Text that R marks as latin1 is valid text, so
+# it is converted before the test: `validUTF8()` looks at the bytes only.
+.ms_first_invalid_utf8 <- function(frame) {
+  invalid <- function(x) {
+    x <- enc2utf8(as.character(x))
+    which(!is.na(x) & !validUTF8(x))
+  }
+  shown <- function(x) substr(.ms_shown_text(x), 1L, 80L)
+  columns <- shown(names(frame))
+  in_header <- invalid(names(frame))
+  if (length(in_header) > 0L) {
+    at <- in_header[[1L]]
+    return(list(column = at, name = columns[[at]], row = 0L, text = columns[[at]]))
+  }
+  for (at in seq_along(frame)) {
+    if (!is.character(frame[[at]]) && !is.factor(frame[[at]])) {
+      next
+    }
+    rows <- invalid(frame[[at]])
+    if (length(rows) > 0L) {
+      return(list(
+        column = at, name = columns[[at]], row = rows[[1L]],
+        text = shown(frame[[at]][rows[[1L]]])
+      ))
+    }
+  }
+  NULL
+}
+
+# Text with `<e8>` for a byte that is no UTF-8, so that a message can show it:
+# cli and `gsub()` stop on such a byte.
+.ms_shown_text <- function(x) {
+  iconv(enc2utf8(as.character(x)), "UTF-8", "UTF-8", sub = "byte")
+}
+
+.ms_abort_invalid_utf8_file <- function(rows, path) {
+  found <- .ms_first_invalid_utf8(rows)
+  if (is.null(found)) {
+    return(invisible(rows))
+  }
+  cli::cli_abort(
+    c(
+      "{.file {path}} has text that is not valid UTF-8, so it cannot be read.",
+      "x" = if (found$row == 0L) {
+        "The name of column {found$column} is {.val {found$text}}."
+      } else {
+        "Column {.field {found$name}}, row {found$row} below the header, has {.val {found$text}}."
+      },
+      "i" = "A byte that is not UTF-8 is shown as its code, such as {.code <e8>}. The file is probably in another encoding, such as Windows-1252.",
+      "i" = "Save the file as UTF-8, then try again. In Excel, that is the file type {.emph CSV UTF-8 (Comma delimited)}."
+    ),
+    class = "metasalmon_invalid_utf8"
+  )
+}
+
+# The same for the metadata that a caller passes as R objects, such as a table
+# that `read.csv()` read from a Windows-1252 file with no `fileEncoding`.
+.ms_abort_invalid_utf8_arg <- function(rows, arg) {
+  found <- if (is.data.frame(rows)) .ms_first_invalid_utf8(rows) else NULL
+  if (is.null(found)) {
+    return(invisible(rows))
+  }
+  cli::cli_abort(
+    c(
+      "{.arg {arg}} has text that is not valid UTF-8. The metadata files of a package are UTF-8, and {.file datapackage.json} with such text is a file that no JSON reader takes.",
+      "x" = if (found$row == 0L) {
+        "The name of column {found$column} is {.val {found$text}}."
+      } else {
+        "Column {.field {found$name}}, row {found$row}, has {.val {found$text}}."
+      },
+      "i" = "A byte that is not UTF-8 is shown as its code, such as {.code <e8>}. The text is probably in another encoding, such as Windows-1252.",
+      "i" = "Read the file that the text came from with its encoding, such as {.code read.csv(fileEncoding = \"windows-1252\")}, or convert the text with {.fn iconv}.",
+      "i" = "No file was changed."
+    ),
+    class = "metasalmon_invalid_utf8"
   )
 }
 
@@ -3415,12 +4212,16 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # re-read when something looks wrong. That keeps the original token available
 # for every fidelity check, and it is one pass over the file instead of two.
 .ms_read_resource_csv <- function(file_path, table_dict) {
-  raw <- readr::read_csv(
-    file_path,
-    col_types = list(.default = readr::col_character()),
-    na = .ms_csv_na_token(),
-    show_col_types = FALSE
-  )
+  read <- function(...) {
+    readr::read_csv(
+      file_path,
+      col_types = list(.default = readr::col_character()),
+      na = .ms_csv_na_token(),
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  raw <- .ms_one_column_rows(read(), read, file_path)
   header <- names(raw)
 
   declared_types <- list()
@@ -3459,6 +4260,99 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     attr(parsed, "ms_value_type_mismatches") <- mismatches
   }
   parsed
+}
+
+# The rows of a table with one column, with those that readr skips (B-540).
+#
+# A row with a missing value in such a table is an empty line, and readr skips
+# empty lines, so the row was lost when the package was read. `first` is the
+# usual read of the file. `read` reads it again with the same options and the
+# arguments given here, so that each line is a row and the header is one too.
+#
+# An empty line at the end of the file is a row as well: the writer writes
+# exactly that for a missing value in the last row, and no line at all for a
+# table with no rows. A file with two or more columns is not read again, and
+# nor is a file with one column that has no empty line.
+.ms_one_column_rows <- function(first, read, file) {
+  if (ncol(first) != 1L || .ms_one_line_per_row(file, nrow(first))) {
+    return(first)
+  }
+  again <- read(col_names = FALSE, skip_empty_rows = FALSE)
+  if (ncol(again) != 1L) {
+    return(first)
+  }
+  # What the first read skips: a line with nothing, or with spaces only.
+  blank <- .ms_blank_text
+  values <- again[[1L]]
+  # The header is the first line that is not blank, whatever its text is: a
+  # value below it can have the same text, and a line above it is no row.
+  header_at <- which(!blank(values))[1L]
+  if (is.na(header_at)) {
+    return(first)
+  }
+  rows <- values[-seq_len(header_at)]
+  # Both reads must agree on every value that is not blank. They do not where
+  # the header itself is blank: then the place of the header is not known, and
+  # the first read stands.
+  kept <- first[[1L]]
+  if (!identical(rows[!blank(rows)], kept[!blank(kept)]) || length(rows) == length(kept)) {
+    return(first)
+  }
+  tibble::new_tibble(stats::setNames(list(rows), names(first)), nrow = length(rows))
+}
+
+# Whether the file at `file` has a header and `rows` rows on one line each, so
+# that it has no empty line and the second read of `.ms_one_column_rows()` would
+# give the rows of the first. That read is the slower of the two: a file of a
+# million rows took 0.9 to 1.5 s with it and 0.2 to 0.4 s without, and this test
+# 0.05 s (measured 2026-12-25, readr 2.2.0, on a computer under load).
+#
+# TRUE only where the bytes leave no doubt: the file ends with a line feed, it
+# has `rows + 1` line feeds, and each carriage return is before a line feed. A
+# row takes one line or more, so with as many lines as the header and the rows,
+# no line is left to be empty. A value in quotes with a line break in it gives
+# more lines than rows, and a file with carriage returns only gives none: both
+# are read again.
+.ms_one_line_per_row <- function(file, rows) {
+  size <- file.size(file)
+  # Also in doubt: a file that is too long for one vector of bytes, and one that
+  # readr unpacks first, because its bytes are not its lines. readr knows a
+  # packed file by its extension, and also by its first bytes: it unpacks a gzip
+  # file with the name `plain.csv` (read in vroom 1.7.1, `connection_or_filepath()`
+  # and `detect_compression()`, and measured with readr 2.2.0). So both are
+  # tested here. The extensions are those of that function, in any case. Both
+  # lists can go when readr keeps an empty line of a file with one column as a
+  # row, because the second read is then not necessary.
+  packed_name <- paste0(
+    "\\.(gz|bz2|xz|zip|z|zst|lzma|7z|cpio|iso|mtree|warc|jar|",
+    "tar|tgz|taz|tbz|tbz2|tz2|tlz|txz|tzo|tz)$"
+  )
+  if (is.na(size) || size > .Machine$integer.max ||
+      grepl(packed_name, file, ignore.case = TRUE, useBytes = TRUE)) {
+    return(FALSE)
+  }
+  bytes <- readBin(file, "raw", size)
+  # gzip, bzip2, xz, and the three ways that a ZIP file starts.
+  packed_start <- list(
+    c(0x1f, 0x8b), c(0x42, 0x5a, 0x68), c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00),
+    c(0x50, 0x4b, 0x03, 0x04), c(0x50, 0x4b, 0x05, 0x06), c(0x50, 0x4b, 0x07, 0x08)
+  )
+  for (start in packed_start) {
+    if (length(bytes) >= length(start) && all(bytes[seq_along(start)] == as.raw(start))) {
+      return(FALSE)
+    }
+  }
+  length(bytes) > 0L && bytes[[length(bytes)]] == as.raw(0x0a) &&
+    length(grepRaw("\n", bytes, fixed = TRUE, all = TRUE)) == rows + 1L &&
+    length(grepRaw("\r[^\n]", bytes)) == 0L
+}
+
+# Whether each text is missing, empty or white space only. It looks at the
+# bytes: `trimws()` stops with a bare error on a byte that is not UTF-8, and a
+# data file or a name in R can have one, such as the `<e8>` of Windows-1252.
+# The white space is that of `trimws()`.
+.ms_blank_text <- function(x) {
+  is.na(x) | !grepl("[^ \t\r\n]", x, useBytes = TRUE)
 }
 
 .ms_datapackage_name <- function(dataset_id) {

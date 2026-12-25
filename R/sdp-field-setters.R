@@ -320,7 +320,7 @@
   if (nrow(review) == 0L || !file.exists(suggestions_path) || dir.exists(suggestions_path)) {
     return(review)
   }
-  suggestions <- tibble::as_tibble(.ms_read_metadata_csv(suggestions_path))
+  suggestions <- tibble::as_tibble(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE))
   needed <- c("target_sdp_file", "target_sdp_field", "decision")
   if (!all(needed %in% names(suggestions))) {
     return(review)

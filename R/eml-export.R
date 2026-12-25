@@ -1872,16 +1872,20 @@
 }
 
 .ms_eml_read_raw_csv_tokens <- function(path, table_id) {
-  raw <- readr::read_csv(
-    path,
-    col_types = readr::cols(.default = readr::col_character()),
-    na = character(),
-    trim_ws = FALSE,
-    name_repair = "minimal",
-    locale = readr::locale(encoding = "UTF-8"),
-    progress = FALSE,
-    show_col_types = FALSE
-  )
+  read <- function(...) {
+    readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character()),
+      na = character(),
+      trim_ws = FALSE,
+      name_repair = "minimal",
+      locale = readr::locale(encoding = "UTF-8"),
+      progress = FALSE,
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  raw <- read()
   parse_problems <- readr::problems(raw)
   if (nrow(parse_problems) > 0L) {
     first <- parse_problems[1, , drop = FALSE]
@@ -1890,7 +1894,9 @@
       "x" = "The first parse problem is at row {first$row[[1]]}, column {first$col[[1]]}: {first$expected[[1]]}."
     ))
   }
-  raw
+  # The same rows as `.ms_read_resource_csv()` gives, which this is compared
+  # with: an empty line is a row in a table with one column (B-540).
+  .ms_one_column_rows(raw, read, path)
 }
 
 .ms_eml_validate_raw_table <- function(raw, parsed, table_id) {

@@ -18,11 +18,16 @@ write_salmon_datapackage(
 )
 }
 \arguments{
-\item{resources}{Named list of data frames/tibbles (one per resource)}
+\item{resources}{Named list of data frames/tibbles (one per resource). The
+name of each is its \code{table_id}. Each column must hold one value in each
+row: the function stops for a list column, and for others that a CSV file
+cannot hold. A time (POSIXct) is written with whole seconds, and the
+function warns where that cuts a fraction of a second.}
 
 \item{dataset_meta}{Tibble with dataset-level metadata (one row)}
 
-\item{table_meta}{Tibble with table-level metadata (one row per table)}
+\item{table_meta}{Tibble with table-level metadata (one row per table). The
+function stops where a table in \code{resources} has more than one row here.}
 
 \item{dict}{Dictionary tibble with column definitions}
 
@@ -62,7 +67,22 @@ another dataset are left out with a warning. So is a \code{resources} entry you
 added that is not a table, because the SDP profile accepts only
 tables there. If \code{TRUE}, every entry in the directory that this call does
 not write is deleted, after the new package is in place. Requires
-\code{overwrite = TRUE}.}
+\code{overwrite = TRUE}. The function does not delete a data file that
+\code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} does not read, unless this call writes that
+file itself. Such a file is one that \code{tables.csv} on disk lists in a row
+with no \code{table_id}, and whose rows the reader did not return. With
+\code{prune = FALSE} it stays on disk, and a message names it where the new
+\code{tables.csv} does not list it. With \code{prune = TRUE} the function stops, and
+changes no file. It also
+stops where this call writes that file at a path that \code{table_meta} does
+not give: the writer chooses the path for a \code{file_name} that is blank or
+outside \verb{data/}. For \code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
+\verb{data/<name>.csv}. A package in which \code{dataset.csv}, \code{tables.csv} or
+\code{column_dictionary.csv} is missing is read from \code{datapackage.json}. There
+such a file is one that a resource with a \code{path} and no \code{name} lists, or
+that a \code{tables.csv} that is still there lists, and whose rows the reader
+did not return. The one exception: \code{prune = TRUE} does not stop there
+for a row of \code{tables.csv} that has a \code{table_id}, and deletes its file.}
 }
 \value{
 Invisibly returns the path to the created package
