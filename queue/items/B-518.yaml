@@ -1,7 +1,7 @@
 id: B-518
 kind: defect
 title: 'Both example packages of the specification fail the strict check of metasalmon and metasalmonpy, and one breaks the method rule that it teaches'
-state: icebox
+state: ready
 claimable: false
 repo: smn-data-pkg
 venue: claude-code
