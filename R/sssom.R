@@ -428,9 +428,14 @@
 # - "no value" (`.ms_sssom_yaml_null()`) is dropped, also as an item of a list.
 # - yaml reads the plain scalar `<<` as its merge key, returns the text
 #   "_yaml.merge_" for it, and accepts no handler for that type. It is turned
-#   back into `<<`. yaml gives the same answer for `<<` with a character
-#   outside ASCII after it, so that character is lost; such a value needs
-#   quotes.
+#   back into `<<`.
+#   LEFT OPEN: yaml gives the same answer for `<<` with a character outside
+#   ASCII after it (`<<\u00e9`), so the rest of that value is lost and it is
+#   read as `<<`. Only quotes keep it, and the writer does not quote it:
+#   `.ms_sssom_yaml_nonstring_patterns` has `^<<$` alone, and metasalmonpy
+#   must write the same bytes. So a set with such a value does not read back
+#   here as it was written. Retires when both writers quote a value that
+#   starts with `<<`.
 .ms_sssom_yaml_slot_values <- function(value) {
   rapply(
     list(value),
