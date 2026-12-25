@@ -72,11 +72,12 @@ review <- review_semantics(pkg_path)
 review
 #> ── spawners · spawner_count · variable ────────────────────────────────
 #>    field:   column_dictionary.csv · term_iri
-#>    current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+#>    current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 #>
-#>   [1] Spawner Abundance   smn   score 4.9
-#>       The number of mature salmon returning to spawn in a stream.
-#>       https://w3id.org/smn/SpawnerAbundance
+#>   [1] Spawner abundance   gcdfo   score 4.9
+#>       The abundance (count) of adult salmon that reach spawning grounds in a
+#>       given system and time period.
+#>       https://w3id.org/gcdfo/salmon#SpawnerAbundance
 #>       review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
 #>
 #>   [2] Escapement   smn   score 3.2
@@ -135,6 +136,8 @@ strict validation while saying nothing. The setters are `set_sdp_dataset()`,
 When `review_metadata()` reports nothing, `require_iris = TRUE` passes — so a
 package created by `create_sdp()` can be taken all the way to strict validation
 **without opening a spreadsheet at any point**.
+
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no term. `review_metadata()` lists it where a `set_sdp_*()` call can correct it. In another file, such as the reviewed-selections ledger, only the message of `validate_salmon_datapackage()` names it, with its file, row and field. Those addresses answer for any name, so an IRI that opens in a browser is not shown to be a term by that. Validation compares each one with a list of the two vocabularies' terms that ships with the package, and needs no network to do it.
 
 Reviewing in a spreadsheet still works and remains supported; the R path is the
 recommended one because it leaves a record of *why* each value was chosen.
@@ -267,7 +270,7 @@ For the current package-native review path, use this order:
    - DFO-specific policy/operations terms -> <https://github.com/dfo-pacific-science/dfo-salmon-ontology/issues/new/choose>
 8. Follow the [After Excel Review](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html) guide to reload the package, detect unresolved semantic gaps, and produce a concrete shared-vs-DFO term-request plan.
 9. If you are preparing EDH metadata, regenerate the XML from the reviewed package with `write_edh_xml_from_sdp(pkg_path)` (the reviewed-package wrapper around the canonical `edh_build_hnap_xml()` builder). It now refuses to rebuild while `REVIEW:` markers or unresolved dataset/table placeholder text remain.
-10. Re-run validation with `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`.
+10. Re-run validation with `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`. If you edited the metadata CSVs in a spreadsheet, [rewrite the package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation) first, so that `datapackage.json` agrees with them.
 11. For KNB, add the reviewed `metadata/eml-mapping.yml` sidecar, generate
     schema-valid EML 2.2.0 with `write_eml_from_sdp(pkg_path)`, and inspect the
     credential-free restricted-review plan with

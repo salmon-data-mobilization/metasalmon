@@ -38,3 +38,4 @@ inst/extdata/\.gitkeep$
 ^HUB\.md$
 ^REVIEW\.md$
 ^queue(/|$)
+^\.gitattributes$

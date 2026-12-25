@@ -1263,6 +1263,35 @@ metasalmon is the workshop's designated final gate before DataONE deposit. Drive
 the checks from the parsed rule `id`s so spec and implementation cannot silently
 diverge. `R/schema-helpers.R`.
 
+*Measured 2026-12-23, before the repair:* one package that passes strict
+validation, broken once per rule. **Seven of the 14 violations passed strict
+validation.** Three rules had no check: `codes_required_for_categorical_columns`,
+`code_value_required_without_vocabulary_iri` and
+`datapackage_consistent_with_csv_metadata`. Four were checked in part:
+`table_file_paths_exist` accepted `../outside.csv`, and
+`methods_are_sosa_procedures`, `row_varying_procedures_use_codes` and
+`statistical_modifier_is_variable_identity` checked the shape of an IRI and
+never asked the vocabulary. The other seven were enforced by code that named no
+rule id.
+
+*The repair (B-48):* `.ms_sdp_rule_checks()` in `R/schema-helpers.R` holds the
+checks behind each id, validation walks the ids the schema declares, and
+`tests/testthat/test-sdp-rule-dispatch.R` fails when a declared id has no check
+or its check lets a violating package through.
+
+*The remedy strict validation asks for* is to read the package and write it back.
+Until this repair that broke every package with observation structures: the
+writer kept the two files under `metadata/structure/` and dropped their
+declaration from `datapackage.json`. It now declares them, and keeps the
+top-level keys a person added to the descriptor. It does not keep an added
+resource that is not a table, because the SDP profile refuses one.
+
+*The 45 `gcdfo` targets of the two NuSEDS method crosswalks, measured the same
+day:* all 45 reach a `sosa:Procedure` in the published `gcdfo` (23 enumeration,
+22 estimate). In the 0.0.9 release, the newest snapshot that day, 22 reach one,
+22 do not and 1 is absent, so a validator pinned to that release would refuse
+half of them.
+
 **#49 `validate_salmon_datapackage()` checks far less than it claims** — no
 declared primary keys, no required-column nullability, no schema-required
 metadata fields, and it reports success on corrupt SSSOM/decomposition artifacts
@@ -1352,6 +1381,35 @@ with no shortlist at all. Both were added by #74.
 *Retires when:* the two roles return materially different candidate sets for a
 measurement query against `gcdfo`, or the overlap is ruled correct and this
 item is closed as expected behaviour with that ruling recorded.
+
+**Re-measured and fixed, 2026-12-23** (hub item B-119), after [Q9](questions.md) was ruled the same day. The measurements read the gcdfo 0.0.9 file as republished that day by gcdfo pull request 95 (SHA-256 `123d45d9`…) and smn 0.0.4's modules, over 19 measurement queries. "gcdfo carries no I-ADOPT role typing at all", above, was true in August and no longer is:
+
+- gcdfo's status metrics now carry `iadoptProperty`, `iadoptEntity` and `iadoptConstraint`. That typing made the fault worse, not better: seven gcdfo terms are typed as a property, and five of them are whole quantities, `gcdfo:SpawnerAbundance` among them. So its role hint read `property` only, `suggest_semantics()` scored it 18.95 as the property and 18.25 as the term, and the role-type validator refused it as the term.
+- The lists were no longer identical, and the fault was. For "spawner abundance" the variable search found 26 gcdfo terms and the property search 17, sharing 16, with the same top five.
+
+What does separate the roles is the class tree, which both ontologies already state: a whole quantity descends from IAO's "measurement datum" (`IAO_0000109`), and a characteristic such as `smn:Abundance` does not. The package now reads that from gcdfo's file. It does not read it from smn's modules, where the word rules in `.smn_role_flags()` give the same answer for the seven smn terms below the datum. An smn index read from the RDF/XML fallback does get it. The tree cannot separate `gcdfo:SpawnerAbundance` from the four classes that Brett ruled are the properties of their status metrics, because all five have the same parent. So `gcdfo:SpawnerAbundance` is excluded by name, and the four are typed as both roles.
+
+| Query (gcdfo only) | Variable, before and after | Property, before → after | Shared, before → after |
+|---|---|---|---|
+| spawner abundance | 26 → 26 | 17 → 5 | 16 → 4 |
+| escapement | 3 → 3 | 4 → 0 | 3 → 0 |
+| exploitation rate | 20 → 20 | 15 → 4 | 15 → 4 |
+| mortality rate | 20 → 20 | 15 → 4 | 15 → 4 |
+| survival | 2 → 3 | 3 → 0 | 2 → 0 |
+| catch | 4 → 4 | 4 → 0 | 4 → 0 |
+| abundance | 25 → 25 | 17 → 5 | 16 → 4 |
+| spawner abundance trend | 27 → 27 | 17 → 5 | 16 → 4 |
+
+Over the whole index the property search loses 26 gcdfo terms (20 whole quantities and 6 ontology relations) and 27 smn terms (6 and 21), and nothing else. The variable search loses nothing and gains `gcdfo:MarineSurvivalIndex`.
+
+**The four rank lower in a property search that names a count, a number, an abundance or spawners**, by 9 points. Each label holds the phrase "spawner abundance", so without that `gcdfo:RelativeSpawnerAbundance` leads the property search for a spawner count (15.25 against 11.85 for `smn:Abundance`), and each of the four leads both slots for its own name. Over 704 phrasings of a measurement, with smn and gcdfo together, none of the four now leads both slots, and "percent change" is the only one where one of them outranks `smn:Abundance`. Searched by its own name, each is second to it. With gcdfo alone there is no `smn:Abundance` to lead, so each still leads both roles for its own name.
+
+**A status metric's own words are not a count of fish, so there the ruled class leads.** "Trend", "percent change" and "percentile" give the metric first as the term and its class first as the property. "Long-term trend" and "benchmark ratio" do not give the class first, and did not before.
+
+Two things this does not change, both seen in the same measurement:
+
+- **`smn:Abundance` still leads both roles for "abundance" and "relative abundance"**, so a column named only "abundance" can still be drafted with one IRI in both slots. `.smn_role_flags()` reads the word "abundance" and gives the term a variable hint as well as a property hint. Without that hint a search for "abundance" as a variable would lead with `smn:RecruitAbundance`, which is a worse draft.
+- **A property search that finds nothing leads with `smn:Life-HistoryCharacteristic`.** The search also tries "<query> measurement", and smn's module name `02-observation-measurement` is part of each term's search text, so that one word matches the whole module. This was already the top result for "natural adult spawners". It is now also the top result for escapement, exploitation rate, mortality rate, survival, recruits, catch and "long-term trend", which used to lead with a whole quantity. For escapement, recruits and catch the right property exists: `smn:Abundance` is tenth in the same list (5.65 against 6.45). Two small changes were tried and neither puts it first. Without the module name, `smn:TotalLengthMeasurement` leads with the same score, and without the added word "measurement", the search finds nothing for these three.
 
 **#120 Code-level semantic slots filled by the NuSEDS crosswalk are unreachable
 from the review queue. Reported 2026-08-25; reproduced 2026-09-30.** The
@@ -9224,3 +9282,121 @@ Brett authorized the check, the fix, the merges and the release in chat on 2026-
 - The same row with `predicate_modifier` `Not` is accepted, although B-450 refuses `Not` on the CURIE form.
 
 The profile accepts full IRIs as `subject_id` and `object_id`, so a producer could write the gap either way. This is older than B-450 and is not about `predicate_modifier`, so it is filed rather than absorbed.
+
+### B-460 — the gcdfo and smn border, in one gcdfo pull request
+
+**Measured 2026-12-23** on gcdfo pull request 93 (`c9fdc7b`) loaded together with smn pull request 37 (`440b175c`), with rdflib. Neither file shows these faults alone.
+
+- gcdfo makes 7 logical statements about terms smn owns that smn does not make, 6 once smn pull request 47 merges, and gives 11 smn terms a second, different definition.
+- One of the 7 puts `smn:IndicatorRiver` under `smn:ReportingOrManagementStratum`, an information record, while smn makes it a geographic feature. So a river is also a record. Brett approved the repair in chat on 2026-12-23.
+- `gcdfo:ObservedExploitationRate` and `smn:TotalExploitationRate` are both an observed value and a target or limit. smn pull request 47 repairs the cause in smn. The check for it belongs in gcdfo's CI, where both files can be loaded.
+- `gcdfo:RelativeSpawnerAbundanceChange`, `gcdfo:RelativeSpawnerAbundanceTrend` and `gcdfo:RelativeSpawnerAbundancePercentile` are each a subclass of the non-relative class. gcdfo pull request 91 repairs that pattern for the count only, so propose the same for these three.
+
+They go in one pull request because each needs smn 0.0.4 as the pin, and each regenerates the same published files.
+
+### B-461 and B-462 — an invented smn or gcdfo term passes strict validation
+
+**Measured 2026-12-23.** `https://w3id.org/smn/ThisTermDoesNotExist` and `https://w3id.org/gcdfo/salmon#ThisTermDoesNotExist` both answer HTTP 200, because each site serves the whole ontology for any name. `verify_sdp_semantic_iris()` in metasalmon, and its metasalmonpy counterpart, accept any status from 200 to 299 (`R/semantic-iri-verification.R`, `semantic_iri_verification.py`), so the check cannot tell a real term from an invented one. metasalmon's own `README.md` shows `https://w3id.org/smn/SpawnerAbundance`, which does not exist.
+
+### B-500 — `metasalmon-skill` does not say that strict validation refuses a term that does not exist
+
+**Read 2026-12-24** in smn-sci-plgn `main` (`ddd2928`). `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-461 makes metasalmon also refuse an smn or gcdfo IRI that is not in the term list that the package ships, and an IRI that spells a real term in another way. The skill's adapter runs metasalmonpy, which does the same only after B-462, so the text can change only for a release of both. B-473 is about the same entry, but it waits for B-48 and B-463 and names only the rule checks. No example in the plugin needs a correction: of the 19 full smn and gcdfo IRIs in its skills, evals and docs, only `smn:SpawnerAbundance` and `smn:UnspawnedEggAdjustment` are not in the list, and `evals/sdp-semantic-review/role-boundaries/cases-v1.json` names both under `proposal_only_iris`, the terms that its replay does not allow as candidates.
+
+### B-501 to B-509, B-520 and B-521 — the work that the rulings of 2026-12-24 leave
+
+[Q48, Q61, Q64, Q74 and Q75](questions.md) hold the rulings. B-501 is the retirement of seven smn terms, beside B-108 for the eighth. B-502 is the snapshot from choice 6 of pull request 321. B-504 and B-505 are the two shared lists and the species table. B-506 is the new definition of `smn:Measurement`, which had no commons card when Brett accepted it.
+
+**B-503 and B-507, read 2026-12-24** on metasalmon `0285bb38` and metasalmonpy `60c2fe0`. No file in `R/` and no module of metasalmonpy reads `owl:deprecated`, so a term that its ontology retires stays in the results of `find_terms()`. The DFO ontology has such terms today. smn has none in release 0.0.5, and gets eight when the pull request of B-232 merges, among them `smn:Characteristic` and `smn:SalmonStockUnit`. Validation gives only a warning for a retired term (B-461), so nothing stops the draft later.
+
+**B-503 and B-507 go before the smn pull request, measured 2026-12-24.** `find_terms()` reads the smn modules from the main branch, so a merge there changes every installed copy of both packages at once, and no release is in between. A reviewer of the branch built the index from it. `find_terms("chum salmon")` as an entity then gives the retired `smn:NCBITaxon_8018` first, with 9.8 against 8.7 for the next, because its new note has the words "chum salmon". Before, the term is not among the 46 results. That is why B-108, B-232 and B-501 wait for both items. One smn pull request will carry all three, with B-237 and B-428. Its work is done on the smn branch `wip/define-and-retire`, so do not start it again. The branch waits for these two items and for commons pull request 82, whose merge commit its definitions cite.
+
+**B-508 and B-509, found in the same review.** Both readers split a Turtle block at each semicolon, also inside quoted text. Of the new definitions, `smn:FishLength` loses all but its comment, and `smn:observedTaxonFamily` and `smn:observedTaxonSpecies` lose the definition. The reader of `docs/smn.owl` returns all three in full. The limit is old, and nothing gets worse, because the three terms had no definition before.
+
+**B-520 and B-521, found by B-462.** Its reviewer compared both packages on more than 2,000 unusual packages. metasalmon passes an invented term in two forms of the ledger, and metasalmonpy passes a real term with a line break at the end of its cell. Measured against metasalmon `efc94cac`.
+
+### B-463 — the metasalmonpy half of the rule dispatch
+
+**Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.
+
+*The rewrite, measured the same day:* reading the specification's `examples/mixed-grain-example` and writing it back with `overwrite=True` drops the two `metadata/structure/` resources from `datapackage.json`. `validate_salmon_datapackage()` passes before and refuses after: "datapackage.json must declare exactly one resource for metadata/structure/observation_structures.csv". metasalmon's writer did the same until B-48.
+
+### B-473 — `metasalmon-skill` describes strict validation as it was before B-48
+
+**Read 2026-12-23** in smn-sci-plgn `main`. `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-48 adds the specification's other rules, a network need for a package that names a method or a statistical modifier, and a rewrite step after a hand edit. The review steps in `skills/sdp-semantic-review/references/handoff.md` still hold, because `apply_sdp_semantics()` keeps `datapackage.json` in step with the CSVs; this was run in metasalmon on the B-48 branch. B-442 owns the pins for the release that removes the model call, and this item is only about the validation text.
+
+### B-464 — metasalmonpy types a whole measured quantity as a property
+
+**Measured 2026-12-23** on metasalmonpy `5f11c6d` (0.6.3), with the same gcdfo and smn bytes and the same 19 queries as B-119. metasalmonpy does not have B-119's symptom: `_filter_local_index()` keeps only terms whose `is_<role>` flag is set, with no word match, so for gcdfo the two roles share no term on any of the 19 queries.
+
+It has the cause, and the result is the reverse of [Q9](questions.md). `_parse_salmon_rdfxml()` sets `is_property` from `iadoptProperty` alone, so `gcdfo:SpawnerAbundance` is typed as a property and not as a variable. `find_terms("spawner abundance", role="property", sources=["gcdfo"])` returns it, and the same search with `role="variable"` returns six status metrics and never it. "Escapement" and "spawner count" find it only as a property, and find no gcdfo variable at all. The untyped whole quantities, such as `gcdfo:ObservedExploitationRate`, are found for neither role. Relations are offered as properties there too: "catch" gives `smn:catchYear`.
+
+**Retyping is only half of the port.** With `gcdfo:SpawnerAbundance` typed as a variable only, and nothing else changed, the property search for "spawner abundance" with smn and gcdfo leads with `gcdfo:RelativeSpawnerAbundance` and does not offer `smn:Abundance` at all, and "spawner count" finds no property. The four classes that Brett ruled are properties (`gcdfo:SpawnerAbundanceTrend`, `gcdfo:SpawnerAbundanceChange`, `gcdfo:SpawnerAbundancePercentile` and `gcdfo:RelativeSpawnerAbundance`) are typed as properties there today, and must stay so. "Trend", "percent change" and "percentile" lead with the class of their metric there today, as they do in metasalmon, so a lower rank for the four applies only to a query about a count of fish.
+
+This is an owed port of B-119 under the mirror contract, not a deliberate difference, so it has no parity row.
+
+### B-465 and B-466 — a missing `mapping_cardinality` is refused in memory
+
+**Measured 2026-12-23** on metasalmon `7e467deb`, with a synthetic one-row set that is read from a file and then edited in memory. With `NA` in `predicate_modifier` or `mapping_date`, `write_sdp_sssom()` writes the set. With `NA` in `mapping_cardinality`, it stops with "SSSOM mapping_cardinality contains an invalid value". The cause is `nzchar(NA)`, which is `TRUE` in R, so the enum check in `R/sssom.R` reads `NA` as a value. metasalmonpy's `sssom.py` refuses `None` there on purpose, with a comment that names the R behaviour. A set read from a file is not affected, because an empty cell is read as `""`. It is older than B-452, whose review found it.
+
+### B-467 and B-468 — a property search that matches nothing leads with an unrelated term
+
+**Measured 2026-12-23** on the B-119 branch (`6d19ea19`), with live smn and gcdfo. A property search for "catch", "escapement", "recruits", "survival", "mortality rate" or "exploitation rate" leads with `smn:Life-HistoryCharacteristic` (6.45). `smn:Abundance`, the right property for the first three, is tenth in each list (5.65). `create_sdp()` drafts that first term for `escapement`, `exploitation_rate`, `mortality_rate` and `survival_rate` columns, behind the `REVIEW:` marker.
+
+Two steps cause it. The search also tries "<query> measurement" (`R/term_search.R`), and `.smn_index_row()` puts the module name `02-observation-measurement` in the search text of each term that the module reader gives it, so the added word matches the whole module. The release reader has no module name to give, so a fix there touches one reader. B-119 made it visible: before, a whole measured quantity such as `smn:CatchAbundance` led these lists, and it was wrong there too.
+
+No small change fixes it. Without the module name in the search text, `smn:TotalLengthMeasurement` leads with the same score. Without the added word, the search finds nothing for catch, escapement and recruits. A fix has to connect a count of fish with `smn:Abundance`.
+
+smn has no characteristic for a rate or a survival, so for the other three queries the right result today is no candidate. That is an ontology gap. `concepts/exploitation-rate.md` in salmon-knowledge-commons (read at `1db51e4`) does not record it, and no other card there was found that does, so B-467 owes the gap record.
+
+metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives only `smn:catchYear`, "escapement" gives only `gcdfo:SpawnerAbundance` (B-464), and the other four queries give no property.
+
+### B-471 and B-472 — a datatype property in smn has no resource kind
+
+**Measured 2026-12-23** on metasalmon `7e467deb` with the live smn modules. `.smn_resource_kind()` (`R/term_search_smn.R`) looks for a type that ends in `owl#DataProperty`. OWL's name is `owl:DatatypeProperty`, so `smn:broodYear`, `smn:catchYear` and `smn:returnYear` have `NA` as their resource kind. metasalmonpy's `_smn_resource_kind()` (`term_search_smn.py`) has the same line. The effect is small: B-119 left these relations out of the property search by reading their type as well as their kind. Found by the B-119 worker and confirmed by `claude-review` on pull request 311.
+
+### B-474 to B-482 — found beside the metasalmonpy ports of B-452, B-48 and B-119
+
+**Measured 2026-12-23** on metasalmon `8143c8e2` and on the metasalmonpy branches of B-463 and B-464. All are older than those ports except where a line says otherwise.
+
+- **B-474.** `write_sdp_sssom()` on a set built in memory: a filled numeric or Date optional column stops with "non-character argument", from `strsplit()` in the `sssom:NoTermFound` check of `R/sssom.R`. A factor stops in `nzchar()`. A numeric `NaN` is written as the text `NaN`, which also keeps the column. metasalmonpy writes an empty cell, and the recommendation is that R moves.
+- **B-475.** `yaml::yaml.load()` in `R/sssom.R` reads an unquoted `1.10` as a number, so the `.sssom.tsv` file and `mapping-sets.json` say `1.1`, and `2026.10` becomes `2026.1`. metasalmonpy reads the same file as the text `1.10` and `2026.10`.
+- **B-476.** `validate_salmon_datapackage()` stops with internal R errors when `datapackage.json`, its `resources` or an entry of `resources` is a bare value, because `.ms_collect_composite_hint_values()` indexes it before the descriptor check reads it. A `tables.csv` with no `file_name` column stops with "missing value where TRUE/FALSE needed". `$` matches a key partially, so `licensesX` is read as `licenses`.
+- **B-477.** `.ms_sdp_observation_typed_character()` uses `as.character()`, which gives `1e+05` for 100000, so the code is reported as not registered.
+- **B-478.** `.count_like_query_bonus()` (`R/term_search.R`) scores every source. With the default sources ZOOMA's "foam row count" leads the property search for "spawner count", above `smn:Abundance`. A drafted spawner count is not affected. metasalmonpy limits the bonus to smn and gcdfo from B-464.
+- **B-479 and B-480.** Both packages search `spawner_abundance_trend` and `relative_spawner_abundance` as "spawner abundance", so the first draft is `gcdfo:SpawnerAbundance`, behind the `REVIEW:` marker.
+- **B-481.** Excel's "CSV UTF-8" adds a byte-order mark. metasalmonpy reads `tables.csv` with one, but refuses `observation_structures.csv`: "does not have the exact SDP schema". `set_sdp_dataset()` stops on one in `datapackage.json`, which validation accepts.
+- **B-482.** An added `1e400` is rewritten as `Infinity`, which the reader refuses; this one is new in B-463, which is the first to keep added keys. A float data column is written `1` and its float codes `1.0`, so a package that declares the column `string` is refused.
+
+### B-483 — a rewrite deletes the data of one of two tables
+
+**Measured 2026-12-23** on metasalmon `8143c8e2`, and the same on metasalmonpy `7dac24f`. A package whose `tables.csv` names `2019/sites.csv` and `2020/sites.csv` passes validation. `.ms_force_data_subdir()` (`R/package-helpers.R`) turns both into `data/sites.csv`, so reading the package and writing it back with `overwrite = TRUE` keeps only the second table and deletes both original files. The one message says that they are "no longer declared". The writer has always done this, but since B-48 strict validation tells a person who edited a CSV to do exactly this rewrite. metasalmonpy stops first, from B-463. A table at `data/sites.csv` and one at `2020/sites.csv` collide too. Files at `data/2019/sites.csv` and `data/2020/sites.csv` are safe.
+
+Beside it: `set_sdp_column(required = 1)` writes `1` in `column_dictionary.csv`, and the next read takes that for "not required" without a message. Found by the review of the metasalmonpy half of B-48.
+
+### B-496 to B-499 — the work that Brett approved after B-484 to B-493, and the pins that release 0.6.4 makes stale
+
+**Recorded 2026-12-24.** Brett answered four questions in chat with "yes to all four": B-494, B-495, a permanent macOS run in both repositories, and release 0.6.4 of both packages.
+
+- **B-496** is the metasalmonpy half of B-494 and B-495. The measurements under those two were made in both packages.
+- **B-497 and B-498.** Every CI job of both packages runs on Linux, whose file system respects case. B-484 and B-488, each a P1 loss of data on macOS, passed all of them. The fixes were run on macOS once, by hand, from a temporary branch. Their tests use the answer of a stand-in on Linux, which says nothing about a real disk.
+- **B-499.** Measured on smn-sci-plgn `ddd2928` (its `v0.2.1`): its skills name 0.6.3 31 times, among them five `metasalmonpy@v0.6.3` pins and three `metasalmon@v0.6.3` pins. Release 0.6.4 replaces that version, and it stops the losses of data of B-484 to B-496.
+
+### B-488 to B-495 — more ways a write loses data, found by the review of B-484 to B-487
+
+**Measured 2026-12-24** on metasalmon `4d679da2` and metasalmonpy `851d382`, with a package of two small tables, `a` and `b`, on Linux. All are older than the fixes of B-484 to B-487.
+
+- **B-488 and B-489** are the metasalmonpy halves of B-484, and of B-485 to B-487. With `data/.` as a `file_name` and `prune=True`, metasalmonpy also empties the package (8 files to 0), so B-489 has a half of B-486 too. It also puts a table with the `table_id` `raw/x` and no `file_name` at `data/x.csv`, where metasalmon writes `data/raw/x.csv`.
+- **B-490.** `unlink()` in R reads `[`, `*` and `?` as wildcards. A table that moves from `data/catch[1].csv` to `data/catch1.csv` loses the file that was just written, and the old one stays. With two packages side by side in `pkg1` and `pkg[1]`, a rewrite of `pkg[1]` with `prune = TRUE` takes `pkg1` from 9 files to 0 and prunes nothing in `pkg[1]`. The writer reports success each time. metasalmonpy is correct.
+- **B-491.** `write_salmon_datapackage()` with `path="."`, which is the default, stops with "Atomic SDP metadata directory  does not exist." With `prune=True` it stops with the same message after it has deleted all 8 files. `os.path.dirname("datapackage.json")` is an empty text, and the writer asks whether that is a folder. metasalmon is correct.
+- **B-492 and B-493.** After a read, a call with the data of `a` only, the unchanged `tables` and `overwrite = TRUE` deletes `data/b.csv`, with the message "Removed data resource no longer declared", although the new `tables.csv` still lists it. A space in a `table_id` of `tables` has the same effect, because the writer then skips the table. With `a` at `raw/b.csv`, `data/b.csv` holds the rows of `a`. Both packages do this.
+- **B-494.** `prune = TRUE` deletes first and installs after that, so each cause of a failed install empties the package. B-486 closes one cause. Two that stay are a table at `data/b.csv` with another at `data/b.csv/a.csv`, in both packages, and a file name of 300 characters, in metasalmon. A comment in each writer calls the order deliberate, so this one needs Brett's decision.
+- **B-495.** On a FUSE mount that ignores case, a move from `data/Sub/a.csv` to `data/sub/a.csv` keeps the data once B-484 is fixed, but the folder on disk is still `Sub`. Validation passes there. A copy on a disk that respects case fails with "could not be loaded". Both packages do this. Not run on macOS or Windows itself.
+
+### B-484 to B-487 — four ways a write loses or hides data, found by the review of B-463 and B-483
+
+**Measured 2026-12-23** on metasalmon `aae37818` and metasalmonpy `91ee546`, with a package of two small tables, `s1` and `s2`. All four are older than those items.
+
+- **B-484.** This one needs a file system that ignores case, which is the default on macOS and Windows. Reading a package, changing `file_name` from `data/s1.csv` to `data/S1.csv` and writing it back with `overwrite = TRUE` leaves only `s2.csv` in `data/`. The writer installs `data/S1.csv`, takes `data/s1.csv` for a file that is no longer declared, and deletes it, and the two are one file. The one message says "Removed data resource no longer declared". Two tables at `data/a.csv` and `data/A.csv` are both written there, so the first holds the rows of the second, and the check that B-483 added does not see it. Validation then refuses both packages in the default mode, but the data is gone. *(Correction, 2026-12-24: it refuses the second only where the two tables have different columns or codes. Two tables with one numeric column `n` each became one file, and validation accepted the package.)* metasalmonpy does the same in both cases. Run on Linux through a FUSE mount that ignores case, and not on macOS or Windows itself. On a mount that respects case, no data is lost. The metasalmonpy half is B-488.
+- **B-485.** A package whose `tables.csv` names `raw/s1.csv`, with a file of the person's own at `data/s1.csv` that `tables.csv` does not list. After a read and a rewrite, `data/s1.csv` holds the table, and the person's file is gone. The message names only `raw/s1.csv`. metasalmonpy does the same. `vignettes/post-review-package-publication.Rmd` says that the file is replaced. The metasalmonpy half is B-489, which also has those of B-486 and B-487.
+- **B-486.** With `file_name` set to `data/s1/`, `overwrite = TRUE` and `prune = TRUE`, the writer stops with "Could not atomically install SDP metadata file", and the package folder holds no files. Without `prune`, it stops with the same message and every file stays. metasalmonpy stops first with "Resource file_name must name a file.", and changes nothing in either case. **Measured 2026-12-24:** with `data/.` and `prune=True`, metasalmonpy also empties the package.
+- **B-487.** With `"s1 "` for `s1` as the `table_id` of a dictionary built in memory, or `"d "` for `d` as its `dataset_id`, the resource `s1` in `datapackage.json` lists no columns, and the writer says nothing. Default validation warns, `require_iris = TRUE` refuses, and one read and rewrite repairs it. A space in `column_name` does no harm. Neither does a space typed into `column_dictionary.csv`, because the reader trims it. metasalmonpy does the same.

@@ -163,8 +163,11 @@ writes:
         named members failed it. In a member repository anyone else has worked
         in this row does not apply at all: prepare the work in the worktree,
         show Brett the diff and the pull request text in chat, and wait for him
-        to say yes before pushing anything. When participation cannot be
-        determined the repository is shared.
+        to say yes before pushing anything. One exception: in
+        dfo-salmon-ontology he says yes to the work, and need not see the pull
+        request text first (Brett, 2026-12-23; the note under the participation
+        table). When participation cannot be determined the repository is
+        shared.
       shape: >-
         ordinary commits, fast-forward only. Under "Coherent batches", the
         same owner implements related claimed items on the lead branch and
@@ -1304,19 +1307,20 @@ an issue, or opened a pull request:
 | `psc-salmon-vocabularies` | PSC, on GitLab | **no** |
 | `smn-sci-plgn` (measured 2026-11-24, when it was admitted) | none: every pull request and issue is Brett's, and the only other commit author is the agent account | yes |
 
-**`dfo-salmon-ontology` has a reviewer, which changes how work leaves this
-machine for it, not whether the grant applies** (Brett, 2026-09-23: *"Note that
-for the dfo-salmon-ontology I have a new collaborator who will need to review
-MRs so we cant auto push them any more and I want to review any MR or issue
-text."*). A change reaches that repository only as a merge request that
-collaborator reviews, and never as a push to its default branch, whether by an
-agent or by Brett applying an agent's patch. Brett reviews the text of every
-merge request and every issue an agent drafts for it before it is posted. So a
-hand-back there ends at a diff and the text of a merge request shown to him,
-and his yes leads to a merge request for review rather than to a push. The
-table row still records the 2026-09-10 measurement. Whoever re-measures
-participation there counts the collaborator from their first commit, issue or
-merge request, as the test above counts anyone.
+**`dfo-salmon-ontology` is shared, and for now Brett decides alone there**
+(Brett, 2026-12-22; on posting text, 2026-12-23). This replaces his 2026-09-23
+rule, under which a collaborator reviewed every merge request and Brett read the
+text of every merge request and issue before it was posted. Now an agent asks
+him before it opens a pull request there. Once he agrees to the work, the agent
+may post the text of the pull request or issue without showing it to him first.
+For this repository only, that replaces every rule in this file that says the
+pull request text is shown to him in chat before anything is pushed or posted.
+An agent never pushes to that repository's default branch, and it never merges
+there without his review. The branch rule there still asks for one approving
+review: an agent does not bypass it unless Brett tells it to, for the pull
+requests he names. The grant does not apply, and the table row still records the
+2026-09-10 measurement. *Retires when* Brett says that a collaborator's review
+applies there again.
 
 **Do not use the collaborator list for this test.** Every repository in the
 organization shows the same eight collaborators, because the organization's

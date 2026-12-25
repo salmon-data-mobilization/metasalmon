@@ -1,0 +1,13 @@
+id: B-462
+kind: defect
+title: 'metasalmonpy accepts an invented smn or gcdfo term, because its IRI check asks only whether the web address answers'
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: [B-461]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, strict validation refuses an smn or gcdfo IRI that is not in a term list shipped with the package, offline, and the message names the list''s version. The list records each term''s IRI, label, kind and whether it is retired, and carries a SHA-256. A test shows https://w3id.org/smn/SpawnerAbundance, which does not exist, refused, and the Fraser coho example still passing. CHANGELOG.md has an entry. THE METASALMON HALF IS B-461, and each names the other.'

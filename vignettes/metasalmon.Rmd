@@ -108,11 +108,12 @@ review
 ```
 ── escapement · spawner_count · variable ──────────────────────────
    field:   column_dictionary.csv · term_iri
-   current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+   current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 
-   [1] Spawner Abundance   smn   score 4.9
-       The number of mature salmon returning to spawn in a stream.
-       https://w3id.org/smn/SpawnerAbundance
+   [1] Spawner abundance   gcdfo   score 4.9
+       The abundance (count) of adult salmon that reach spawning grounds in a
+       given system and time period.
+       https://w3id.org/gcdfo/salmon#SpawnerAbundance
        review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
 ```
 
@@ -162,6 +163,8 @@ When `review_metadata()` reports nothing, strict validation passes:
 ```{r, purl = FALSE}
 validate_salmon_datapackage(pkg_path, require_iris = TRUE)
 ```
+
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no term, such as a misspelled one. `review_metadata()` lists it where a `set_sdp_*()` call can correct it. In another file, such as the reviewed-selections ledger, only the message of `validate_salmon_datapackage()` names it, with its file, row and field. Those addresses answer for any name, so validation compares each IRI with a list of the two vocabularies' terms that ships with the package, and needs no network to do it.
 
 Editing `metadata/*.csv` in a spreadsheet still works and is still supported.
 It is the fallback rather than the recommended path, for one reason: a
@@ -219,7 +222,7 @@ pkg <- read_salmon_datapackage(pkg_path)
 validate_salmon_datapackage(pkg_path, require_iris = FALSE)
 ```
 
-That review-state validation is the first follow-up check. For the full post-review workflow — reloading the package, detecting unresolved semantic gaps, deciding shared salmon-domain vs DFO-specific routing, drafting term requests, rebuilding EDH XML if needed, and only then running strict final validation — continue with:
+That review-state validation is the first follow-up check. It also warns when `datapackage.json` no longer agrees with the CSVs you edited; [rewrite the package](post-review-package-publication.html#run-strict-final-validation) before strict validation. For the full post-review workflow — reloading the package, detecting unresolved semantic gaps, deciding shared salmon-domain vs DFO-specific routing, drafting term requests, rebuilding EDH XML if needed, and only then running strict final validation — continue with:
 
 - [After Excel Review: Finalize and Publish Your Package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html)
 

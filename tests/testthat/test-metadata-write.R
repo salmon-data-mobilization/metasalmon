@@ -32,13 +32,13 @@ review_fixture_search <- function(query, role = NA_character_,
   switch(
     as.character(role),
     variable = dplyr::bind_rows(
-      hit("Spawner Abundance", "https://w3id.org/smn/SpawnerAbundance", "variable",
-          "Mature salmon returning to spawn in a stream {reach}.", 4.9),
+      hit("Spawner Abundance", "https://w3id.org/gcdfo/salmon#SpawnerAbundance", "variable",
+          "Mature salmon returning to spawn in a stream {reach}.", 4.9, source = "gcdfo"),
       hit("Escapement", "https://w3id.org/smn/Escapement", "variable",
           "Fish that escape the fishery.", 3.2)
     ),
     property = hit("Abundance", "https://w3id.org/smn/Abundance", "property", "A count property.", 4.1),
-    entity = hit("Spawner", "https://w3id.org/smn/Spawner", "entity", "A mature salmon.", 4.0),
+    entity = hit("Population", "https://w3id.org/smn/Population", "entity", "A group of salmon.", 4.0),
     unit = hit("Count", "http://qudt.org/vocab/unit/NUM", "unit", "A dimensionless count.", 3.9),
     tibble::tibble()
   )
@@ -125,13 +125,14 @@ test_that("the review round trip clears every REVIEW: marker and leaves the data
   expect_length(markers, 0L)
   expect_equal(
     dictionary$term_iri[dictionary$column_name == "spawner_count"],
-    "https://w3id.org/smn/SpawnerAbundance"
+    "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
   )
 
   # The point of "surgical": a review decision must not rewrite the data.
   expect_identical(readBin(data_path, "raw", file.info(data_path)$size), data_before)
 
   resolve_free_text_placeholders(path)
+  rewrite_edited_package(path)
   expect_no_error(suppressMessages(
     validate_salmon_datapackage(path, require_iris = TRUE)
   ))
@@ -167,7 +168,7 @@ test_that("only decided fields are written; undecided slots keep their markers",
     col_types = readr::cols(.default = readr::col_character())
   )
   row <- dictionary[dictionary$column_name == "spawner_count", , drop = FALSE]
-  expect_equal(row$term_iri[[1]], "https://w3id.org/smn/SpawnerAbundance")
+  expect_equal(row$term_iri[[1]], "https://w3id.org/gcdfo/salmon#SpawnerAbundance")
   # `property_iri` was seeded with a marker and never decided, so it must be
   # exactly as it was. This is the contract that makes the write re-runnable
   # across a review done in several sittings.
@@ -247,7 +248,7 @@ test_that("the descriptor is kept in step with the dictionary in the same write"
   descriptor <- jsonlite::read_json(file.path(path, "datapackage.json"), simplifyVector = FALSE)
   resource <- Filter(function(r) identical(r$name, "spawners"), descriptor$resources)[[1]]
   field <- Filter(function(f) identical(f$name, "spawner_count"), resource$schema$fields)[[1]]
-  expect_equal(field$term_iri, "https://w3id.org/smn/SpawnerAbundance")
+  expect_equal(field$term_iri, "https://w3id.org/gcdfo/salmon#SpawnerAbundance")
   expect_false(grepl("REVIEW", field$term_iri %||% "", fixed = TRUE))
 
   rejected <- reject_suggestion(
@@ -339,8 +340,8 @@ test_that("a reviewed decision is not overruled by the unattended auto-apply heu
     target_sdp_file = "column_dictionary.csv",
     target_sdp_field = "term_iri",
     label = "Spawner Abundance",
-    iri = "https://w3id.org/smn/SpawnerAbundance",
-    source = "smn",
+    iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+    source = "gcdfo",
     decision = "accepted"
   )
 
@@ -351,7 +352,7 @@ test_that("a reviewed decision is not overruled by the unattended auto-apply heu
     overwrite = TRUE,
     verbose = FALSE
   )
-  expect_equal(applied$term_iri, "https://w3id.org/smn/SpawnerAbundance")
+  expect_equal(applied$term_iri, "https://w3id.org/gcdfo/salmon#SpawnerAbundance")
 
   # The unattended path keeps the gate: it is the whole reason the gate exists.
   seeded <- apply_semantic_suggestions(
@@ -823,8 +824,8 @@ owl_class_type_iri <- "http://www.w3.org/2002/07/owl#Class"
 typed_fixture_package <- function(type_iris = c(NA_character_, owl_class_type_iri)) {
   hits <- tibble::tibble(
     label = c("Spawner Abundance", "Spawner count"),
-    iri = c("https://w3id.org/smn/SpawnerAbundance", owl_class_iri),
-    source = c("smn", "ols"), ontology = c("smn", "ols"), role = "variable",
+    iri = c("https://w3id.org/gcdfo/salmon#SpawnerAbundance", owl_class_iri),
+    source = c("gcdfo", "ols"), ontology = c("gcdfo", "ols"), role = "variable",
     match_type = "label_exact",
     definition = c("Mature salmon returning to spawn.", "A count of spawners."),
     score = c(4.9, 3.2),

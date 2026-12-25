@@ -1,0 +1,13 @@
+id: B-520
+kind: defect
+title: 'metasalmon strict validation passes an invented term in two unusual forms of the reviewed-selections ledger'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-462]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, strict validation refuses an invented smn or gcdfo term in metadata/semantic/reviewed_semantic_selections.csv in both forms that B-462 found: a row that ends in an extra comma when decision is the last column, and a row in which a cell that names it, such as column_name, holds a byte that is not UTF-8. A test for each fails without the change. NEWS.md has an entry. metasalmonpy refuses both once B-462 is merged (its PARITY.md row 69, points b and c), and the change says which part of that row it retires.'

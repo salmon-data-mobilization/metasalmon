@@ -14,13 +14,16 @@ psc:
 **Execplan:** to be written. Findings: [comprehensive ecosystem review](../plans/2026-08-10-comprehensive-ecosystem-review.md).
 
 metasalmon is the workshop's designated final gate before DataONE deposit, and
-the gate under-checks. Confirmed premise, re-verified after sdp-0.3.0 rewrote
-the rule set: **zero of the 14 rule ids in
-`sdp.rules.yaml` appear anywhere in `R/`** — the validator reimplements the spec
-by hand, so spec and implementation can diverge silently, and three
-error-severity rules are loaded and never executed. `validate_salmon_datapackage()`
-additionally checks no required-column nullability, no schema-required metadata
-fields, and reports success on corrupt SSSOM/decomposition artifacts.
+the gate under-checked. The premise, as re-verified after sdp-0.3.0 rewrote
+the rule set: zero of the 14 rule ids in
+`sdp.rules.yaml` appeared anywhere in `R/` — the validator reimplemented the spec
+by hand, so spec and implementation could diverge silently, and three
+error-severity rules were loaded and never executed. **B-48 replaced that with a
+dispatch from the declared ids** (`.ms_sdp_rule_checks()` in
+`R/schema-helpers.R`), and the backlog's #48 entry holds the measurement of each
+rule before it; B-463 is the metasalmonpy half. `validate_salmon_datapackage()`
+at that time also checked no required-column nullability, no schema-required metadata
+fields, and reported success on corrupt SSSOM/decomposition artifacts.
 **Declared primary keys are now checked** — 0.2.6 made a duplicate, missing, or
 absent key component a hard error under #77, so that item has dropped off S1's
 list even though it was #49's first example.
@@ -71,7 +74,8 @@ different question — not which rules exist, but which artifact declares them.
 
 **The change that stops it recurring:** a conformance test that fails when the
 spec declares a rule the implementation does not execute. Drive the checks from
-the parsed rule ids.
+the parsed rule ids. In metasalmon this is
+`tests/testthat/test-sdp-rule-dispatch.R` (B-48).
 
 **Cross-repo — the "no LICENSE, CI, or Pages configuration" ask has split, and
 carrying it as one line hid that a third of it is done.** Checked 2026-08-21:

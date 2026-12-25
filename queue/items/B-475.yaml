@@ -1,0 +1,13 @@
+id: B-475
+kind: defect
+title: 'R changes an unquoted SSSOM version: 1.10 is written back as 1.1, and 2026.10 as 2026.1, without a warning'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, reading a mapping set whose embedded metadata has an unquoted version such as 1.10 or 2026.10 and writing it with write_sdp_sssom() keeps that text in the .sssom.tsv file and in mapping-sets.json, as metasalmonpy does. Tests pin both versions, and NEWS.md has an entry.'

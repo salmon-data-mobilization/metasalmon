@@ -1,0 +1,13 @@
+id: B-466
+kind: defect
+title: 'metasalmonpy refuses a missing mapping_cardinality in a mapping set built in memory, the mirror half of B-465'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P4
+blocked_by: [B-465]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a mapping set whose mapping_cardinality holds None is validated and written as metasalmon does once B-465 lands, with the same bytes and the same refusal for a sssom:NoTermFound row. Tests pin both, and CHANGELOG.md has an entry. THE METASALMON HALF IS B-465, and each names the other.'

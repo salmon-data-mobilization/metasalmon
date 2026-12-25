@@ -12,8 +12,8 @@
 <link rel="icon" sizes="any" href="../favicon.ico">
 <link rel="manifest" href="../site.webmanifest">
 <script src="../deps/jquery-3.6.0/jquery-3.6.0.min.js"></script><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
-<script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
+<link href="../deps/bootstrap-5.3.8/bootstrap.min.css" rel="stylesheet">
+<script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="After Excel Review: Finalize and Publish Your Package">
 </head>
@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">metasalmon</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.5.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.6.3</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -270,12 +270,14 @@ SDP-only filters.</p>
 <p>Only an open gap with an explicit SMN or GCDFO target and no hold
 reaches the issue preview. Proposed/rejected and do-not-mint records,
 unresolved blockers, conflicts, contested meanings, evidence needs and
-deprecated cards remain visible with <code>commons_hold_reason</code>.
-PSC CV, new-scheme and undecided targets are held because this pipeline
-has no defined route for them. <code>scope</code>,
-<code>scope_overrides</code> and <code>ask</code> cannot reopen or
-redirect these source declarations. Draft/unverified cards can produce
-drafts; they do not establish approval.</p>
+deprecated cards remain visible with <code>commons_hold_reason</code>. A
+profile gap stays visible as <code>profile-target</code> because profile
+concepts are minted in <code>salmon-domain-ontology</code>, not
+requested through a gap. PSC CV, new-scheme and undecided targets are
+held because this pipeline has no defined route for them.
+<code>scope</code>, <code>scope_overrides</code> and <code>ask</code>
+cannot reopen or redirect these source declarations. Draft/unverified
+cards can produce drafts; they do not establish approval.</p>
 <p>Bodies retain the exact draft gap note and identify its concept card.
 A curator must still supply the term definition and type. This preview
 makes no issue or authentication request. The matching Python reader
@@ -415,8 +417,13 @@ available<a class="anchor" aria-label="anchor" href="#retain-semantic-mapping-an
 <p>Use SSSOM for reviewed relationships between whole vocabulary
 concepts. That includes an explicit <code>sssom:NoTermFound</code> row
 when a released PSC compound measurement has no defensible match in
-another versioned vocabulary. Do not put property/entity/unit
-decomposition columns into SSSOM.</p>
+another versioned vocabulary. A row whose
+<code>predicate_modifier</code> is <code>Not</code> records a reviewed
+candidate that is not a match; metasalmon never reads it as an
+alignment, and <code><a href="../reference/verify_sdp_semantic_iris.html">verify_sdp_semantic_iris()</a></code> skips the row, so
+it checks one of that row’s identifiers only when a positive row also
+carries it. Do not put property/entity/unit decomposition columns into
+SSSOM.</p>
 <div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/write_sdp_sssom.html">write_sdp_sssom</a></span><span class="op">(</span></span>
 <span>  <span class="va">pkg_path</span>,</span>

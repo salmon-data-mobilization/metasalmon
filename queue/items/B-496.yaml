@@ -1,0 +1,13 @@
+id: B-496
+kind: defect
+title: 'metasalmonpy half of B-494 and B-495: prune=True deletes before it installs, and a folder that changes only in case keeps its old name'
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage(overwrite=True, prune=True) leaves the package on disk as it was when the new files cannot be installed, and still deletes every file that the call did not write when they are installed (B-494). On a file system that ignores case, a rewrite that moves a table from data/Sub/a.csv to data/sub/a.csv leaves tables.csv, datapackage.json and the disk with one spelling of the folder, and says so where that is not the spelling that was given (B-495). A test pins each, the docstrings that call the present order deliberate are corrected, and CHANGELOG.md has the entries. THE METASALMON HALVES ARE B-494 AND B-495.'

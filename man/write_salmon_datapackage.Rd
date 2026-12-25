@@ -49,11 +49,20 @@ package validation passes. Use \code{FALSE} for draft authoring output.}
 \item{prune}{Logical; if \code{FALSE} (default), only files this writer owns are
 replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
 \code{tables.csv} (including any a previous write declared and this one does
-not), \code{datapackage.json}, and the ownership sentinel. Everything else is
+not), \code{datapackage.json}, and the ownership sentinel. A table that
+\code{table_meta} lists and \code{resources} has no data for keeps its own file, and
+the writer stops where its \code{file_name} is another one. Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
 \verb{metadata/semantic/}, EML and EDH XML, \code{eml-mapping.yml}, review notes, and
-\verb{publication/} artifacts. If \code{TRUE}, every entry in the directory is
-deleted first (the pre-0.2.0 behaviour). Requires \code{overwrite = TRUE}.}
+\verb{publication/} artifacts. The new \code{datapackage.json} still declares the
+observation structures under \verb{metadata/structure/}, and keeps the top-level
+keys you added to the old one (such as \code{sources}), unless \code{dataset_meta}
+has a value in a column of that name. Keys added to the descriptor of
+another dataset are left out with a warning. So is a \code{resources} entry you
+added that is not a table, because the SDP profile accepts only
+tables there. If \code{TRUE}, every entry in the directory that this call does
+not write is deleted, after the new package is in place. Requires
+\code{overwrite = TRUE}.}
 }
 \value{
 Invisibly returns the path to the created package
@@ -71,14 +80,19 @@ the package root.
 The SDP CSV files remain the canonical package metadata. \code{datapackage.json}
 is a convenience export, not the source of truth.
 
-The write is transactional over the files it owns: every output is fully
-rendered before anything on disk is deleted or replaced, and a failure while
-installing the rendered files restores the previous package. An error partway
-through therefore leaves an existing package intact rather than destroyed.
-The one exception is \code{prune = TRUE}, which deletes files the writer does not
-own and so cannot restore: the wipe still happens only after every
-input-dependent step has succeeded, but a filesystem failure (disk full,
-permissions) between the wipe and the install can lose the deleted files.
+The write is transactional: every output is fully rendered before anything on
+disk is deleted or replaced, and a failure while installing the rendered files
+restores the previous package. An error partway through therefore leaves an
+existing package intact rather than destroyed. That includes \code{prune = TRUE},
+which deletes the old files only when the new package is in place. If R itself
+is killed while it swaps the two, the old files are in the folder \code{old}, inside
+a folder of the package whose name starts with \verb{.sdp-prune-}.
+
+macOS and Windows take \code{data/Sub} and \code{data/sub} for one folder. There a folder
+under \verb{data/} keeps the name that it has on disk, and \code{tables.csv} gets that
+name, with a message, so that the package can also be read on Linux. With
+\code{prune = TRUE} no old folder stays, so the first table in \code{resources} with the
+folder gives its name.
 }
 \examples{
 # Create a simple package

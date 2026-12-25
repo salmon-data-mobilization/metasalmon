@@ -1,0 +1,13 @@
+id: B-474
+kind: defect
+title: 'write_sdp_sssom() in R stops on a number, a date or a factor in an optional column of a set built in memory, and writes a numeric NaN as text'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_sssom() writes a set built in memory whose optional columns hold numbers, Dates or factors, or refuses it with a message that names the column. A numeric NaN is an empty cell, and a column of only NaN is left out, as metasalmonpy writes it. Tests pin each, and NEWS.md has an entry. The sentence on NaN in metasalmonpy CHANGELOG.md, which names this item, is then out of date.'

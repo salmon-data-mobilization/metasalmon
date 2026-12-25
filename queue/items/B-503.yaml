@@ -1,0 +1,13 @@
+id: B-503
+kind: defect
+title: 'metasalmon ranks a deprecated smn or gcdfo term in a term search as if it were current'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, find_terms() ranks an smn or gcdfo term that its ontology marks owl:deprecated true below every current term, from the live modules and from a pinned release. Its definition begins with a notice that it is retired and names the replacement, if the ontology does. The drafts of create_sdp() never choose such a term. No column or argument is added. A test on a small ontology excerpt fails without the change; one case is "chum salmon", where smn:NCBITaxon_8018 must come after every current term. The ranking fixture that calls smn:SalmonPopulationGroup a management grouping says that its membership follows biological population structure (Q74 decision 7). NEWS.md has an entry. THE OTHER HALF: B-507.'

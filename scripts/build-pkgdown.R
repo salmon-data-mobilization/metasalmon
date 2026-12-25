@@ -198,6 +198,17 @@ if (length(unlisted_sources) > 0L) {
   )
 }
 
+# Outside a UTF-8 locale, cli prints its tick and information symbols as plain
+# "v" and "i", and the build bakes that into every example's output.
+# Retires when: pkgdown sets the locale its examples run in.
+if (!isTRUE(l10n_info()[["UTF-8"]])) {
+  stop(
+    "This R session is not in a UTF-8 locale, so example output would lose its ",
+    "symbols. Run it again with LC_ALL=C.UTF-8. Nothing was built.",
+    call. = FALSE
+  )
+}
+
 # The running toolchain is read with the same expressions pkgdown uses to write
 # docs/pkgdown.yml, so the record and this run are compared in one rendering.
 toolchain_value <- function(x) {

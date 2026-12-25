@@ -16,7 +16,7 @@ SystemRequirements: Python 3 with the frictionless Python package, optional:
     used only by dwc_dp_build_descriptor(validate = TRUE).
 Imports:
     tibble,
-    readr,
+    readr (>= 2.0.0),
     jsonlite,
     cli,
     rlang,

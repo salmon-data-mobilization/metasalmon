@@ -965,9 +965,10 @@
 #' attr(dict, "semantic_suggestions") <- dplyr::bind_cols(
 #'   target,
 #'   tibble::tibble(
-#'     label = "Spawner Abundance", iri = "https://w3id.org/smn/SpawnerAbundance",
-#'     source = "smn", ontology = "smn", role = "variable", match_type = "label",
-#'     definition = "Mature salmon returning to spawn.", score = 4.9
+#'     label = "Spawner abundance",
+#'     iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+#'     source = "gcdfo", ontology = "gcdfo", role = "variable", match_type = "label",
+#'     definition = "Adult salmon that reach spawning grounds.", score = 4.9
 #'   )
 #' )
 #' review_dir <- file.path(tempdir(), "review-packet-example")
@@ -1048,7 +1049,7 @@ write_semantic_review_packet <- function(x,
   }
   if (isTRUE(overwrite) && length(existing) > 0L) {
     .ms_assert_managed_path_contained(review_dir, existing)
-    unlink(existing, force = TRUE)
+    .ms_unlink(existing, force = TRUE)
   }
   packet_path <- .ms_semantic_review_file(review_dir, "packet", 1L)
   writes <- stats::setNames(list(.ms_semantic_review_canonical_bytes(packet)), packet_path)

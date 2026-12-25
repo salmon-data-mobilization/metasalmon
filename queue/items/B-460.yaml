@@ -1,0 +1,15 @@
+id: B-460
+kind: defect
+title: 'gcdfo repeats and extends smn''s own terms, so one gcdfo pull request must clean the border after smn 0.0.4'
+state: done
+claimable: false
+repo: dfo-salmon-ontology
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+# 2026-12-23: closed. Brett approved the last part and gcdfo pull request 97 merged (c6143f0). gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric is now the probability that the percent change is at or below -25%, with probability (ncit:C54154) as its property and Research Documents 2009/058 and 2011/087 as its sources. The published file at w3id.org/gcdfo/salmon was checked and is identical to the merged one.
+# 2026-12-23: gcdfo pull request 95 merged (2b8af68). Brett ruled in chat, "yes to all three", that the trend, change, ratio and percentile metrics keep their present properties. One part is left. gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric keeps gcdfo:SpawnerAbundance, because its definition is wrong too: DFO computes the probability that the three-generation change is at or below -25%, not that abundance is below a benchmark. Its definition, source and property change together when Brett approves the new meaning.
+retires_when: 'IN GCDFO, with SMN_PIN at smn 0.0.4 and the published docs regenerated: gcdfo makes no logical statement about an smn term and gives none a second definition; smn:IndicatorRiver has no information-record ancestor; the mapping set has no duplicated row; gcdfo:GenerationalAverageAbundance uses smn:Abundance as its property (Q9); gcdfo:ProbabilityDeclineBelowLowerBenchmarkMetric has a definition, source and property that Brett approved; the property of the trend, change, ratio and percentile metrics is ruled by Brett; and make ci loads gcdfo and smn together and fails when a class is both an observed value and a target, shown failing on a known-bad file. The measurements are in knowledge/backlog.md.'

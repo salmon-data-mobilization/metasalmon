@@ -1,0 +1,12 @@
+id: B-480
+kind: defect
+title: 'metasalmonpy drafts gcdfo:SpawnerAbundance for columns named spawner_abundance_trend and relative_spawner_abundance, not the class of their own name'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, with sources smn and gcdfo, the first drafted term_iri for a spawner_abundance_trend column is gcdfo:SpawnerAbundanceTrend and for relative_spawner_abundance is gcdfo:RelativeSpawnerAbundance, and spawner_abundance and spawner_count still draft gcdfo:SpawnerAbundance. Tests pin the four, and CHANGELOG.md has an entry. THE METASALMON HALF IS B-479, and each names the other.'

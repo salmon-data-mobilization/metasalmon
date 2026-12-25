@@ -13,8 +13,9 @@
 # the generator's own output on both bundled examples, so a regression in
 # either the role heuristic or the seeder fails here rather than in a sibling
 # repository's validator. metasalmon's own `validate_salmon_datapackage()` does
-# not report this class yet (backlog #48/#49, stream S1); when it does, the
-# helper below can go and the create_sdp() tests can assert on the validator.
+# not report this class: it runs the rules `sdp.rules.yaml` declares, and none
+# of them states this one. When it does, the helper below can go and the
+# create_sdp() tests can assert on the validator.
 
 codes_rows_off_categorical <- function(pkg_path) {
   read_meta <- function(name) {
@@ -187,8 +188,31 @@ test_that("date and date-time text seeds no code list unless declared as a facto
   expect_identical(.ms_code_list_values(c("2001-11-06", "NA")), c("2001-11-06", "NA"))
   expect_identical(.ms_code_list_values("2001-02-30T10:00:00"), "2001-02-30T10:00:00")
   expect_identical(.ms_code_list_values("10:00:00"), "10:00:00")
-  expect_identical(.ms_code_list_values(c(" ", "")), c(" ", ""))
   expect_false(infer_column_role("SURVEY_WAVE", c("2001-11-06", "2001-11-07")) == "categorical")
+})
+
+test_that("blank text is a missing cell and not a code", {
+  # The data file is read back with a blank cell as missing, so a code row for
+  # one can match no value, and the specification refuses a row with neither a
+  # `code_value` nor a `vocabulary_iri` (hub item B-48).
+  expect_identical(.ms_code_list_values(c(" ", "")), character())
+  expect_identical(.ms_code_list_values(c("", "weir ", " ", "weir ")), "weir ")
+  expect_false(infer_column_role("SURVEY_WAVE", c("", " ")) == "categorical")
+
+  # Base R's `read.csv()` hands blank text cells over as "".
+  path <- withr::local_tempdir()
+  suppressMessages(suppressWarnings(create_sdp(
+    data.frame(year = 2001:2004, gear = c("weir", "", "seine", " "), note = ""),
+    path = file.path(path, "blank-sdp"),
+    dataset_id = "blank-demo", table_id = "catch",
+    seed_semantics = FALSE, check_updates = FALSE
+  )))
+  got <- codes_rows_off_categorical(file.path(path, "blank-sdp"))
+  expect_identical(got$codes$code_value, c("weir", "seine"))
+  expect_equal(nrow(got$offending), 0L)
+  expect_no_error(suppressMessages(suppressWarnings(
+    validate_salmon_datapackage(file.path(path, "blank-sdp"))
+  )))
 })
 
 test_that("create_sdp() seeds no date-text codes on the all-character bundled sample", {

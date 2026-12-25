@@ -18,9 +18,10 @@
 # validation: the Frictionless schema's `constraints.required` (surfaced as
 # `field$requirement`, which had five producers and no consumers before this),
 # the prose placeholder markers, the unresolved `REVIEW:` IRI marker, the
-# measurement-column IRI requirement, and the table observation-unit IRI
-# requirement. A field that no retrieval ever touched is as visible to it as
-# one with five candidates.
+# measurement-column IRI requirement, the table observation-unit IRI
+# requirement, and the shipped list of smn and gcdfo terms (hub item B-461). A
+# field that no retrieval ever touched is as visible to it as one with five
+# candidates.
 #
 # "The rules that actually decide strict validation" is the whole claim, so a
 # rule it omits is a defect and not a scoping choice. It omitted the `REVIEW:`
@@ -28,6 +29,16 @@
 # printed "No outstanding metadata." for a package strict validation refused.
 # `.ms_is_unresolved_iri()` records why that needed a second test rather than
 # a wider first one.
+#
+# WHERE THE CLAIM IS NOT YET TRUE, and each is a residual and not a choice: an
+# IRI the term list refuses in a file that no `set_sdp_*()` call writes (the
+# extension CSVs, an SSSOM mapping set, the reviewed-selections ledger); the
+# rules that read a published vocabulary for a method, a protocol or a
+# statistical modifier (hub item B-48), for its TYPE and for whether the
+# vocabulary still declares a term that the list holds as retired, which need
+# a network that this function does not use; a `datapackage.json` that
+# disagrees with the CSVs; and the undeclared `*_iri` column of hub item
+# B-185. The documentation of `review_metadata()` names them to the user.
 #
 # THE CONTRACT IT IS JUDGED AGAINST: every row `review_metadata()` reports
 # prints a runnable `set_sdp_*()` call that fixes it, and when the last row is
@@ -165,12 +176,7 @@
 # default is then already offline, and the first branch has nothing left to say.
 .ms_metadata_schema_fields <- function(file_name) {
   table_name <- .ms_metadata_schema_tables()[[file_name]]
-  schema <- if (.ms_sdp_schema_options_are_default()) {
-    .ms_vendored_sdp_schema()
-  } else {
-    .ms_load_sdp_schema(quiet = TRUE)
-  }
-  schema$metadata_tables[[table_name]]$fields
+  .ms_sdp_contract_schema()$metadata_tables[[table_name]]$fields
 }
 
 # The fields the schema declares `constraints.required`. THE FIRST CONSUMER of
@@ -264,7 +270,7 @@
                                  table_id = NA_character_,
                                  column_name = NA_character_,
                                  code_value = NA_character_,
-                                 hint = NULL) {
+                                 hint = NULL, note = NA_character_) {
   placeholder_hint <- .ms_strip_review_placeholder_prefix(current)
   if (is.null(hint)) {
     hint <- if (nzchar(placeholder_hint) && .ms_is_review_placeholder(current)) {
@@ -286,7 +292,7 @@
     current_value = .ms_scalar_text(current),
     reason = reason,
     hint = hint,
-    note = NA_character_
+    note = note
   )
 }
 
@@ -343,7 +349,10 @@
   gap_keys <- .ms_metadata_slot_key(
     review$file, review$table_id, review$column_name, review$code_value, review$field
   )
-  hit <- gap_keys %in% names(lookup)
+  # A row that already has a note is a value strict validation refuses for
+  # what it says (hub item B-461), and its note is how to correct it. That is
+  # the newer fact about the slot: the IRI was written after the rejection.
+  hit <- gap_keys %in% names(lookup) & is.na(review$note)
   if (!any(hit)) {
     return(review)
   }
@@ -354,6 +363,36 @@
     paste0("you rejected every candidate here: ", matched_reason)
   )
   review
+}
+
+# For each `*_iri` field in `fields`, why strict validation refuses the smn or
+# gcdfo IRI in each row of `frame`, or NA (hub item B-461). The validator asks
+# the same list (`.ms_shared_term_problems()`) about the same cells, split the
+# same way (`.ms_semantic_iri_cells()`), so the two cannot disagree about which
+# IRI is refused. A retired term is not here: validation warns about one and
+# does not refuse it.
+.ms_unlisted_term_notes <- function(frame, file_name, fields) {
+  fields <- fields[grepl("_iri$", fields)]
+  scalar <- .ms_sdp_scalar_iri_fields[[file_name]]
+  lapply(stats::setNames(fields, fields), function(field) {
+    cells <- .ms_semantic_iri_cells(
+      tibble::tibble(value = frame[[field]]), "value", file_name,
+      scalar_fields = if (field %in% scalar) "value" else character()
+    )
+    problems <- .ms_shared_term_problems(cells$iri)
+    notes <- rep(NA_character_, nrow(frame))
+    for (at in which(problems$outcome %in% c("unlisted", "respelled"))) {
+      row <- cells$row[[at]]
+      # The console prints the cell above this note, so the note names the IRI
+      # only where the cell holds more than one.
+      subject <- if (sum(cells$row == row) > 1L) cells$iri[[at]] else "It"
+      notes[[row]] <- paste(
+        c(stats::na.omit(notes[[row]]), paste(subject, problems$detail[[at]])),
+        collapse = " "
+      )
+    }
+    notes
+  })
 }
 
 # Every field of one metadata file that still blocks strict validation.
@@ -379,7 +418,7 @@
   # field loop runs first. `reported` is reset for each metadata row below.
   reported <- character()
 
-  add <- function(row, field, reason, hint = NULL) {
+  add <- function(row, field, reason, hint = NULL, note = NA_character_) {
     if (field %in% reported) {
       return(invisible(NULL))
     }
@@ -388,7 +427,7 @@
     gaps[[length(gaps) + 1L]] <<- .ms_metadata_gap_row(
       file_name, field, frame[[field]][[row]], reason,
       table_id = at$table_id, column_name = at$column_name, code_value = at$code_value,
-      hint = hint
+      hint = hint, note = note
     )
     invisible(NULL)
   }
@@ -398,6 +437,7 @@
   # Schema order, so the printed calls name their arguments in the order the
   # spec declares them rather than in whichever order the scan happened to run.
   scan_fields <- intersect(purrr::map_chr(.ms_metadata_schema_fields(file_name), "name"), names(frame))
+  unlisted <- .ms_unlisted_term_notes(frame, file_name, scan_fields)
 
   for (row in seq_len(nrow(frame))) {
     reported <- character()
@@ -426,6 +466,17 @@
           add(row, field, "iri", hint = .ms_metadata_iri_hint(field))
           next
         }
+      }
+      # An smn or gcdfo IRI that names no term, in any declared IRI field of
+      # any file: the validator asks the term list about every one. The note
+      # carries what the validator says, which for another spelling of a real
+      # term is the exact IRI to write.
+      if (!is.null(unlisted[[field]]) && !is.na(unlisted[[field]][[row]])) {
+        add(
+          row, field, "unlisted",
+          hint = .ms_metadata_iri_hint(field), note = unlisted[[field]][[row]]
+        )
+        next
       }
       if (field %in% keys) {
         next
@@ -494,9 +545,29 @@
 #'   `statistical_modifier_iri`). A marker in `codes.csv` or `dataset.csv` is
 #'   not listed, because strict validation does not refuse it there. Where
 #'   retrieval found candidates for one, [review_semantics()] shows them;
+#' * an IRI in the `smn` or `gcdfo` vocabulary that names no term of it, or
+#'   that is another spelling of one (`http://` for `https://`, another letter
+#'   case, the CURIE `smn:Stock`), in any schema-declared `*_iri` field of the
+#'   four metadata files. The note under the call says what validation says,
+#'   which for another spelling is the exact IRI to write;
 #' * measurement columns missing `term_iri`, `property_iri`, `entity_iri` or
 #'   `unit_iri`;
 #' * `tables.csv` rows with a blank `observation_unit_iri`.
+#'
+#' What strict validation refuses and this does not list:
+#'
+#' * such an IRI in a file other than the four (the measurement
+#'   decompositions, the observation components, `semantic_vocabulary.csv`, an
+#'   SSSOM mapping set and the reviewed-selections ledger) or in an `*_iri`
+#'   column the schema does not declare. No `set_sdp_*()` call writes those;
+#' * a `method_iri`, a `protocol_iri` or a `statistical_modifier_iri` that the
+#'   published vocabulary refuses: a term that is not of the type its field
+#'   needs, or a retired term that the vocabulary no longer declares. A
+#'   `set_sdp_*()` call corrects the field, but validation learns this from
+#'   the published vocabulary, and this function does not use a network;
+#' * a `datapackage.json` that no longer agrees with the CSVs.
+#'
+#' [validate_salmon_datapackage()] names each one.
 #'
 #' It never contacts an LLM, and under the default options it never contacts a
 #' network: the SDP schema it reads the required fields from is the copy
@@ -641,6 +712,7 @@ review_metadata <- function(path) {
     placeholder = "placeholder text, refused by strict validation",
     required = "required by the SDP schema and blank",
     iri = "required IRI and not yet decided",
+    unlisted = "not the IRI of an smn or gcdfo term, refused by strict validation",
     reason
   )
 }
@@ -915,8 +987,7 @@ print.ms_metadata_review <- function(x, ...) {
 # a metadata CSV AND the descriptor keys that duplicate it, so both are
 # rendered to bytes first and installed as ONE transactional set -- per-file
 # atomicity would still leave a window where the CSV is new and the descriptor
-# is old, and `datapackage_consistent_with_csv_metadata` is one of the dead
-# rules in `sdp.rules.yaml`, so nothing would ever detect it.
+# is old, a package strict validation refuses.
 .ms_set_sdp_metadata <- function(path, file_name, keys, values, quiet = FALSE,
                                  call = parent.frame()) {
   if (!is.character(path) || length(path) != 1L || is.na(path) || !dir.exists(path)) {
@@ -986,6 +1057,13 @@ print.ms_metadata_review <- function(x, ...) {
 
   for (field in names(values)) {
     value <- .ms_assert_metadata_value(values[[field]], field, call = call)
+    if (identical(field, "required") && !is.na(value) && is.na(.ms_parse_logical(value))) {
+      # Every reader takes any other text as "not required".
+      cli::cli_abort(
+        "{.arg required} must be {.code TRUE} or {.code FALSE}, and not {.val {value}}.",
+        call = call
+      )
+    }
     if (!field %in% names(frame)) {
       frame[[field]] <- NA_character_
     }

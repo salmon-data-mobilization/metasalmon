@@ -196,6 +196,15 @@
 #'   `"statistical_modifier"`, `"method"`, or `"unit"`. Results are ranked
 #'   higher when they match preferred ontologies for the role, and when
 #'   `sources` is `NULL` the role also chooses which sources are searched.
+#'   A gcdfo term for a whole measured quantity, such as
+#'   `gcdfo:SpawnerAbundance`, is found as a `"variable"` and not as a
+#'   `"property"`, whose terms are characteristics such as `smn:Abundance`. The
+#'   exceptions are the four that gcdfo uses as the property of a status metric,
+#'   such as `gcdfo:SpawnerAbundanceTrend`: a property search finds those too,
+#'   ranked lower when the query names a count, a number, an abundance or
+#'   spawners. The same holds for a whole quantity in smn, such as
+#'   `smn:CatchAbundance`, but smn's length measurements, such as
+#'   `smn:TotalLengthMeasurement`, are found as both.
 #' @param sources Character vector of vocabulary sources to query, or `NULL`
 #'   (the default) to query the sources [sources_for_role()] names for `role`;
 #'   with no role, that is `c("smn", "gcdfo", "ols", "nvs")`. Options:
@@ -1820,6 +1829,42 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   )
 }
 
+# The IRIs in a parsed ontology that are whole measured quantities: IAO's
+# "measurement datum" and every class below it, however many steps down.
+#
+# A whole quantity is a column's term, and its property is the characteristic
+# measured, never the same IRI (Q9, knowledge/questions.md). The class tree says
+# which terms are whole quantities. The walk needs the whole document: gcdfo's
+# file carries the smn classes between its own and the datum. Only the RDF/XML
+# reader calls this. smn's Turtle modules and releases take their roles from the
+# words `.smn_role_flags()` reads, which make the seven smn classes below the
+# datum variables and not properties (measured 2026-12-23). When the modules
+# cannot be read, `.smn_term_index()` falls back to smn's RDF/XML, and there the
+# walk does apply. Retires when: both ontologies give each of these classes its
+# I-ADOPT role themselves.
+.ms_measured_quantity_iris <- function(iris, superclasses) {
+  found <- "http://purl.obolibrary.org/obo/IAO_0000109"
+  repeat {
+    below <- iris[vapply(superclasses, function(x) any(x %in% found), logical(1))]
+    if (all(below %in% found)) {
+      return(found)
+    }
+    found <- union(found, below)
+  }
+}
+
+# Terms whose `iadoptProperty` typing the parser ignores, because each is never a
+# property. The class tree cannot decide this: gcdfo:SpawnerAbundance has the
+# same parent as the trend, change, percentile and ratio classes, and Brett
+# ruled those four are the properties of their status metrics but
+# gcdfo:SpawnerAbundance is only ever a term (Q9 and its note on the metrics).
+# This removes a role and gives none. The class tree gives the variable role,
+# and that role is what keeps the property search's word match from offering the
+# term, so both are needed.
+# Retires when: no gcdfo file the package reads, pinned releases included, names
+# it with `iadoptProperty` (B-460 changes the last metric that does).
+.ms_never_a_property <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
+
 .parse_salmon_rdfxml <- function(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)") {
   ns <- .ms_rdfxml_ns()
   nodes <- xml2::xml_find_all(doc, "/*/*[@rdf:about][not(self::owl:Ontology)]", ns = ns)
@@ -1842,10 +1887,8 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     alt_labels <- .xml_text_values(node, "./skos:altLabel", ns)
     in_scheme <- .xml_resource_values(node, "./skos:inScheme", ns)
     rdf_types <- .xml_resource_values(node, "./rdf:type", ns)
-    parents <- unique(c(
-      .xml_resource_values(node, "./skos:broader", ns),
-      .xml_resource_values(node, "./rdfs:subClassOf", ns)
-    ))
+    superclasses <- .xml_resource_values(node, "./rdfs:subClassOf", ns)
+    parents <- unique(c(.xml_resource_values(node, "./skos:broader", ns), superclasses))
     iadopt_property <- .xml_resource_values(node, "./*[local-name()='iadoptProperty']", ns)
     iadopt_entity <- .xml_resource_values(node, "./*[local-name()='iadoptEntity']", ns)
     iadopt_constraint <- .xml_resource_values(node, "./*[local-name()='iadoptConstraint']", ns)
@@ -1875,6 +1918,7 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
       type_iris = paste(rdf_types, collapse = " | "),
       search_text = tolower(search_text),
       is_variable = length(c(iadopt_property, iadopt_entity, iadopt_constraint)) > 0,
+      superclass_targets = list(superclasses),
       iadopt_property_targets = list(iadopt_property),
       iadopt_entity_targets = list(iadopt_entity),
       iadopt_constraint_targets = list(iadopt_constraint),
@@ -1882,15 +1926,20 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     )
   })
 
+  measured_quantities <- .ms_measured_quantity_iris(rows$iri, rows$superclass_targets)
   rows <- dplyr::filter(rows, grepl(iri_pattern, .data$iri))
 
-  property_targets <- unique(unlist(rows$iadopt_property_targets, use.names = FALSE))
+  property_targets <- setdiff(
+    unlist(rows$iadopt_property_targets, use.names = FALSE),
+    .ms_never_a_property
+  )
   entity_targets <- unique(unlist(rows$iadopt_entity_targets, use.names = FALSE))
   constraint_targets <- unique(unlist(rows$iadopt_constraint_targets, use.names = FALSE))
   method_targets <- unique(unlist(rows$used_procedure_targets, use.names = FALSE))
 
   rows %>%
     dplyr::mutate(
+      is_variable = .data$is_variable | .data$iri %in% measured_quantities,
       is_property = .data$iri %in% property_targets,
       is_entity = .data$iri %in% entity_targets,
       is_constraint = .data$iri %in% constraint_targets,
@@ -1944,12 +1993,46 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   index
 }
 
+# Where the published smn and gcdfo RDF/XML is, and which IRIs each owns: one
+# spelling for the term indexes below and for the validator's vocabulary graph
+# (`R/vocabulary-graph.R`), which fetch through the same session cache.
+.ms_shared_vocabulary_sources <- function() {
+  list(
+    smn = list(
+      url = "https://w3id.org/smn/",
+      fallback_urls = "https://w3id.org/smn",
+      iri_pattern = "^https?://w3id\\.org/smn(#|/|$)"
+    ),
+    gcdfo = list(
+      url = "https://w3id.org/gcdfo/salmon",
+      fallback_urls = c(
+        "https://w3id.org/gcdfo/salmon/",
+        "https://dfo-pacific-science.github.io/dfo-salmon-ontology/gcdfo.owl"
+      ),
+      iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)"
+    )
+  )
+}
+
+.ms_vocabulary_cache_dir <- function(vocabulary) {
+  file.path(tempdir(), "metasalmon-ontology-rdf-cache", vocabulary)
+}
+
+.ms_fetch_vocabulary_rdfxml <- function(vocabulary, timeout_seconds = 30) {
+  source <- .ms_shared_vocabulary_sources()[[vocabulary]]
+  fetch_salmon_ontology(
+    url = source$url,
+    accept = "application/rdf+xml",
+    cache_dir = .ms_vocabulary_cache_dir(vocabulary),
+    timeout_seconds = timeout_seconds,
+    fallback_urls = source$fallback_urls
+  )
+}
+
 .smn_term_index <- function(refresh = FALSE) {
   .ms_cached_term_index(.smn_index_cache, refresh, function() {
-    cache_dir <- file.path(tempdir(), "metasalmon-ontology-rdf-cache", "smn")
-
     module_index <- tryCatch(
-      .smn_module_index_bundle(cache_dir)$index,
+      .smn_module_index_bundle(.ms_vocabulary_cache_dir("smn"))$index,
       error = function(e) NULL
     )
     if (!is.null(module_index) && nrow(module_index) > 0) {
@@ -1958,14 +2041,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 
     # The modules are Turtle-first on W3ID; the root is the RDF/XML fallback for
     # when they are unavailable or parse to nothing.
-    path <- fetch_salmon_ontology(
-      url = "https://w3id.org/smn/",
-      accept = "application/rdf+xml",
-      cache_dir = cache_dir,
-      fallback_urls = c("https://w3id.org/smn")
-    )
-    doc <- suppressWarnings(xml2::read_xml(path))
-    suppressWarnings(.parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)"))
+    doc <- suppressWarnings(xml2::read_xml(.ms_fetch_vocabulary_rdfxml("smn")))
+    suppressWarnings(.parse_salmon_rdfxml(
+      doc, iri_pattern = .ms_shared_vocabulary_sources()$smn$iri_pattern
+    ))
   })
 }
 
@@ -1973,17 +2052,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # Same shape as the SMN index: the fetch preceded the cache check, so the
   # cache could never prevent the network round trip it existed to avoid.
   .ms_cached_term_index(.gcdfo_index_cache, refresh, function() {
-    path <- fetch_salmon_ontology(
-      url = "https://w3id.org/gcdfo/salmon",
-      accept = "application/rdf+xml",
-      cache_dir = file.path(tempdir(), "metasalmon-ontology-rdf-cache", "gcdfo"),
-      fallback_urls = c(
-        "https://w3id.org/gcdfo/salmon/",
-        "https://dfo-pacific-science.github.io/dfo-salmon-ontology/gcdfo.owl"
-      )
+    doc <- xml2::read_xml(.ms_fetch_vocabulary_rdfxml("gcdfo"))
+    .parse_salmon_rdfxml(
+      doc, iri_pattern = .ms_shared_vocabulary_sources()$gcdfo$iri_pattern
     )
-    doc <- xml2::read_xml(path)
-    .parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)")
   })
 }
 
@@ -1994,16 +2066,27 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 
   role <- tolower(role)
   scheme_text <- tolower(paste(index$in_scheme, index$label, index$role_hints))
+  relation <- grepl(
+    "(object|datatype|annotation)property",
+    tolower(paste(index$resource_kind, index$type_iris))
+  )
   keep <- switch(role,
     unit = rep(FALSE, nrow(index)),
     variable = index$is_variable | (
       grepl("count|rate|abundance|estimate|escapement|spawner|recruit|run", index$search_text) &
         !grepl("context|scheme|method|procedure", scheme_text)
     ),
-    property = index$is_property | (
-      grepl("abundance|count|rate|length|weight|size|status|confidence|level|phase", index$search_text) &
+    # The word match stands in for a role the term does not have, so it never
+    # offers a term typed only as a variable as its own property (Q9).
+    # Relations are left out because `.ms_validate_semantic_role_type()` refuses
+    # one in every slot, and with the variables gone smn:catchYear would lead
+    # the list for "catch". Retires when: `.smn_role_flags()` stops reading the
+    # type `owl:ObjectProperty` as the word "property", and this word match goes.
+    property = !relation & (index$is_property | (
+      !index$is_variable &
+        grepl("abundance|count|rate|length|weight|size|status|confidence|level|phase", index$search_text) &
         !grepl("context|scheme|method|procedure", scheme_text)
-    ),
+    )),
     entity = index$is_entity | (
       tolower(index$resource_kind) %in% c("class", "namedindividual") &
         !grepl("theme|scheme|measurement|assessment|benchmark|reference point|procedure|method|property|characteristic|context",
@@ -2105,6 +2188,24 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   index <- .gcdfo_match_terms(index, query)
   if (nrow(index) == 0) {
     return(.empty_terms(role))
+  }
+
+  # A gcdfo term can be a whole quantity and the property of a status metric,
+  # such as gcdfo:SpawnerAbundanceTrend. When the query asks for a count of fish,
+  # a match with its words says that the term is the column's term, so as a
+  # property it ranks lower. Without this, gcdfo:RelativeSpawnerAbundance
+  # outranks smn:Abundance for a spawner count, and each such term leads both
+  # slots for its own name (Q9). A query without such a word, "percent change"
+  # for example, asks for the status metric, and there the ruled class leads.
+  # 9 is enough to put a term searched by its exact name (20) second to
+  # smn:Abundance (at least 11.85), where a short shortlist still shows it. The
+  # optional rerank can add 1 more, and with it on the trend and percentile
+  # classes still lead both slots for their own name. A match on the definition
+  # alone can go below zero. Only a caller's `min_score` sees that, because
+  # drafting has a score limit only where it also requires a match on a label.
+  # Retires when: no gcdfo term is both a whole quantity and a property.
+  if (identical(tolower(role %||% ""), "property") && .is_count_like_query(query, role)) {
+    index$backend_score <- index$backend_score - ifelse(index$is_variable, 9, 0)
   }
 
   tibble::tibble(

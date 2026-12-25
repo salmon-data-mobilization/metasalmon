@@ -1,12 +1,12 @@
 id: B-119
 kind: defect
 title: Stop variable and property retrieving the identical gcdfo ranked list
-state: icebox
+state: done
 claimable: true
 repo: metasalmon
 venue: either
 severity: P2
-blocked_by: [Q-09]
+blocked_by: []
 legacy: '#119'
 evidence: knowledge/backlog.md
-retires_when: 'The two roles return materially different candidate sets for a measurement query against gcdfo, or the overlap is ruled correct and this item closes as expected behaviour with that ruling recorded.'
+retires_when: 'The two roles return materially different candidate sets for a measurement query against gcdfo, or the overlap is ruled correct and this item closes as expected behaviour with that ruling recorded. In either case the same change records the Q9 ruling where the gold standard still calls the spawner count''s property interim: the pending_decisions comment on spawner_property_iri in data-raw/fraser_coho_gold_standard.R, and the "Blank on purpose" paragraph of inst/extdata/example-data-README.md.'

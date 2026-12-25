@@ -399,7 +399,7 @@ test_that("EML method steps come from tables.csv and dataset.csv placements", {
     na = "",
     show_col_types = FALSE
   )
-  tables$method_iri <- "https://example.org/methods/mark-recapture"
+  tables$method_iri <- "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram"
   tables$protocol_iri <- "https://example.org/protocols/mark-recapture"
   tables$protocol_citation <-
     "Example Salmon Program. 2026. Mark-recapture protocol."
@@ -408,7 +408,7 @@ test_that("EML method steps come from tables.csv and dataset.csv placements", {
   # the protocol IRIs are citations and deliberately are not.
   add_table_method_to_review_closure(
     package_path,
-    "https://example.org/methods/mark-recapture",
+    "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram",
     "Mark-recapture"
   )
   dataset_path <- file.path(package_path, "metadata", "dataset.csv")
@@ -437,7 +437,7 @@ test_that("EML method steps come from tables.csv and dataset.csv placements", {
   expect_match(table_text, "table 'counts'", fixed = TRUE)
   expect_match(
     table_text,
-    "https://example.org/methods/mark-recapture",
+    "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram",
     fixed = TRUE
   )
   expect_match(
@@ -464,7 +464,7 @@ test_that("EML method steps come from tables.csv and dataset.csv placements", {
   expect_identical(result$methods$scope, c("counts", "dataset"))
   expect_identical(
     result$methods$method_iri,
-    c("https://example.org/methods/mark-recapture", NA_character_)
+    c("https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram", NA_character_)
   )
   expect_identical(result$used_methods, character(0))
 })
@@ -532,8 +532,8 @@ test_that("EML asserts only row-varying procedures actually observed", {
   expect_setequal(
     used,
     c(
-      "https://example.org/methods/mark-recapture",
-      "https://example.org/methods/expanded-count"
+      "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram",
+      "https://w3id.org/gcdfo/salmon#VisualGroundCount"
     )
   )
   expect_false("https://example.org/methods/unobserved" %in% used)
@@ -824,6 +824,7 @@ test_that("EML units require an exact reviewed canonical-IRI crosswalk", {
   dictionary$unit_iri[dictionary$column_name == "count"] <-
     "http://qudt.org/vocab/unit/M"
   readr::write_csv(dictionary, dictionary_path, na = "")
+  rewrite_edited_package(package_path)
 
   vocabulary_path <- file.path(
     package_path,

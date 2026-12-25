@@ -1,0 +1,13 @@
+id: B-509
+kind: defect
+title: 'metasalmonpy cuts an smn definition at the first semicolon, so three terms lose theirs in a term search'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the reader of the smn and gcdfo Turtle modules does not end a value at a semicolon, a full stop or a comma that is inside a quoted text. find_terms() returns the whole definition of smn:FishLength, smn:observedTaxonFamily and smn:observedTaxonSpecies, which hold a semicolon. A test on a small Turtle excerpt fails without the change, and covers a one-line and a three-quote text. CHANGELOG.md has an entry. THE OTHER HALF: B-508.'

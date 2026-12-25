@@ -1,0 +1,13 @@
+id: B-482
+kind: defect
+title: 'metasalmonpy writes two kinds of value that its own reader or validator refuses'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P4
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a rewrite never writes Infinity in datapackage.json for an added number such as 1e400, and a package whose codes were taken from a float or boolean data column declared string validates straight after it is written. Tests pin both, and CHANGELOG.md has an entry.'

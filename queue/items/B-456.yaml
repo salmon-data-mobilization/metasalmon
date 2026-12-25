@@ -1,7 +1,7 @@
 id: B-456
 kind: defect
 title: 'smn-sci-plgn''s skills still pin metasalmon and metasalmonpy v0.6.1 after v0.6.2 shipped, and the joint release carrying B-450 and B-451 widens the lag'
-state: ready
+state: done
 claimable: true
 repo: smn-sci-plgn
 venue: claude-code

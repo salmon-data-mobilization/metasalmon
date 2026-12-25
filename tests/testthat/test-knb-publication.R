@@ -155,15 +155,15 @@ make_knb_test_methods_and_structure <- function(path) {
     na = "",
     show_col_types = FALSE
   )
-  tables$method_iri <- "https://example.org/methods/count-compilation"
+  tables$method_iri <- "https://w3id.org/gcdfo/salmon#FixedSiteCensusManual"
   tables$protocol_iri <- "https://example.org/protocols/count-compilation"
   tables$protocol_citation <-
     "Example Salmon Program. 2026. Count compilation."
   readr::write_csv(tables, tables_path, na = "")
   add_table_method_to_review_closure(
     path,
-    "https://example.org/methods/count-compilation",
-    "Count compilation"
+    "https://w3id.org/gcdfo/salmon#FixedSiteCensusManual",
+    "Fixed Site Census (Manual)"
   )
   structures <- tibble::tibble(
     dataset_id = "demo-salmon-2026",
@@ -3889,6 +3889,7 @@ test_that("a dry run can be re-planned after correcting an input", {
     dictionary$column_description[[1]], "Clarified after review."
   )
   readr::write_csv(dictionary, dictionary_path, na = "")
+  rewrite_edited_package(package_path)
 
   # The default still refuses, and now says what to do about it.
   expect_error(

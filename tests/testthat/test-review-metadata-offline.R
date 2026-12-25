@@ -98,44 +98,8 @@ local_shipped_schema_defaults <- function(env = parent.frame()) {
   invisible()
 }
 
-# Name a local socket as every HTTP(S) proxy for the rest of the calling test.
-# Returns a function that counts, and drains, the connections that reached it.
-local_proxy_listener <- function(env = parent.frame()) {
-  # Twenty distinct candidates drawn at once: under a preserved seed, a draw per
-  # attempt would return the same port every time.
-  candidates <- 49152L + withr::with_preserve_seed(sample.int(16000L, 20L))
-  listener <- NULL
-  for (port in candidates) {
-    listener <- tryCatch(serverSocket(port), error = function(e) NULL)
-    if (!is.null(listener)) {
-      break
-    }
-  }
-  if (is.null(listener)) {
-    stop("could not open a local listening socket on any of 20 ports")
-  }
-  withr::defer(close(listener), envir = env)
-
-  proxy <- sprintf("http://127.0.0.1:%d", port)
-  withr::local_envvar(
-    c(
-      http_proxy = proxy, HTTP_PROXY = proxy,
-      https_proxy = proxy, HTTPS_PROXY = proxy,
-      all_proxy = proxy, ALL_PROXY = proxy,
-      no_proxy = NA, NO_PROXY = NA
-    ),
-    .local_envir = env
-  )
-
-  function() {
-    reached <- 0L
-    while (isTRUE(socketSelect(list(listener), timeout = 0))) {
-      close(socketAccept(listener))
-      reached <- reached + 1L
-    }
-    reached
-  }
-}
+# `local_proxy_listener()` is in helper-offline.R: the test of the shipped term
+# list (hub item B-461) listens the same way.
 
 test_that("review_metadata() and the four setters make no network request", {
   pkg <- offline_fixture_package()
@@ -218,6 +182,55 @@ test_that("review_metadata() and the four setters make no network request", {
   # POSITIVE CONTROL, LAYER 2: the package's real fetch reaches the listener.
   # Nothing answers there, so it fails once the short timeout passes -- after
   # connecting, which is the thing counted.
+  try(real_fetch(.ms_default_sdp_schema_base_url(), timeout = 0.25), silent = TRUE)
+  expect_gte(connections(), 1L)
+})
+
+test_that("review_metadata() judges an smn or gcdfo term without a network request", {
+  # Hub item B-461: the scan now says whether an smn or gcdfo IRI names a term.
+  # It asks the list that ships with the package. The other way to know, the
+  # published vocabulary at w3id.org, would break the promise this file pins.
+  pkg <- offline_fixture_package()
+  invented <- "https://w3id.org/smn/SpawnerAbundance"
+  set_sdp_column(pkg, "spawner_count", table = "spawners", term_iri = invented, quiet = TRUE)
+  set_sdp_column(
+    pkg, "spawner_count", table = "spawners",
+    entity_iri = "https://w3id.org/smn/Population", quiet = TRUE
+  )
+  real_fetch <- .ms_fetch_remote_sdp_schema
+
+  local_shipped_schema_defaults()
+  fetches <- 0L
+  local_mocked_bindings(
+    .ms_fetch_remote_sdp_schema = function(...) {
+      fetches <<- fetches + 1L
+      stop("B-175 sentinel: the remote SDP schema was fetched")
+    },
+    # The reader of the published vocabulary, which validation uses for the
+    # rules of hub item B-48 and which this scan must not reach.
+    .ms_vocabulary_graph = function(vocabulary) {
+      fetches <<- fetches + 1L
+      stop("B-461 sentinel: the published vocabulary was read")
+    }
+  )
+  connections <- local_proxy_listener()
+
+  # A cold read of the list, as in a new session.
+  saved <- as.list(.ms_shared_term_list_cache, all.names = TRUE)
+  withr::defer(list2env(saved, envir = .ms_shared_term_list_cache))
+  rm(list = ls(.ms_shared_term_list_cache, all.names = TRUE), envir = .ms_shared_term_list_cache)
+
+  output <- utils::capture.output(review <- print(review_metadata(pkg)))
+  expect_identical(fetches, 0L)
+  expect_identical(connections(), 0L)
+
+  # The silence is from a scan that judged both terms: the invented one is
+  # listed, and the real one is not.
+  hit <- review[review$field %in% c("term_iri", "entity_iri") & review$reason == "unlisted", , drop = FALSE]
+  expect_identical(paste(hit$column_name, hit$field, hit$current_value), paste("spawner_count term_iri", invented))
+  expect_true(exists("index", envir = .ms_shared_term_list_cache, inherits = FALSE))
+
+  # POSITIVE CONTROL: the listener hears a request that is made.
   try(real_fetch(.ms_default_sdp_schema_base_url(), timeout = 0.25), silent = TRUE)
   expect_gte(connections(), 1L)
 })

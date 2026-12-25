@@ -1,0 +1,13 @@
+id: B-484
+kind: defect
+title: 'On a file system that ignores case, the default on macOS and Windows, a rewrite that changes only the case of a file name deletes the table, and two names that differ only in case become one file'
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, on a file system that ignores case, write_salmon_datapackage(overwrite = TRUE) keeps the data of a table whose path changes from data/s1.csv to data/S1.csv, and stops before it writes when two tables with different data have paths that differ only in case. On a file system that respects case, both keep working as they do now. Tests pin both on a file system that ignores case, for example a macOS or Windows CI runner, or prove the comparison without one. NEWS.md has an entry. THE METASALMONPY HALF IS B-488, and each names the other.'

@@ -1,7 +1,7 @@
 id: B-60
 kind: defect
 title: Example and API-surface gaps
-state: ready
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code

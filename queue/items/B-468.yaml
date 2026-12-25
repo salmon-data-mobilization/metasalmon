@@ -1,0 +1,12 @@
+id: B-468
+kind: defect
+title: 'metasalmonpy offers no useful property for catch, escapement or recruits, the mirror half of B-467'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+severity: P2
+blocked_by: [B-464, B-467]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, with sources smn and gcdfo, the property searches that B-467 names give the same first term as metasalmon, or no term where metasalmon gives none. Tests pin each query on the same excerpt, and CHANGELOG.md has an entry. THE METASALMON HALF IS B-467, and each names the other.'

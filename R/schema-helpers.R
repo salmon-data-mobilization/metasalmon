@@ -229,6 +229,167 @@
     identical(.ms_default_sdp_schema_base_url(), .ms_sdp_schema_pinned_base_url())
 }
 
+# The schema a local check reads: the bundled one under the default options, the
+# one the options select under any other setting. `.ms_metadata_schema_fields()`
+# (`R/sdp-field-setters.R`) records why, and the retirement condition.
+.ms_sdp_contract_schema <- function() {
+  if (.ms_sdp_schema_options_are_default()) {
+    .ms_vendored_sdp_schema()
+  } else {
+    .ms_load_sdp_schema(quiet = TRUE)
+  }
+}
+
+# --------------------------------------------------------------------------
+# The rule dispatch
+# --------------------------------------------------------------------------
+#
+# `sdp.rules.yaml` declares what a package must meet. Validation walks the ids
+# it declares and runs the check registered under each, so a rule cannot be
+# loaded and never executed (hub item B-48: three of them were, and four more
+# were checked in part). `tests/testthat/test-sdp-rule-dispatch.R` fails when a
+# declared id has no check, or has one that lets a violating package through.
+
+.ms_sdp_rule_ids <- function(schema = .ms_sdp_contract_schema()) {
+  rules <- schema$rules$rules %||% list()
+  unique(vapply(
+    rules, function(rule) .ms_scalar_text(rule$id %||% ""), character(1)
+  ))
+}
+
+# The checks behind each rule id, by the stage of validation that runs them.
+# The stages exist because validation reports through several channels, and a
+# rule can need more than one:
+#
+#   package          the loaded frames and files. Returns issue rows; each is a
+#                    structural error in every mode.
+#   dictionary       `validate_dictionary()`, which also runs on its own.
+#                    Reports for itself.
+#   structure_files  the presence of the optional structure files. Aborts.
+#   structure        the bindings those files declare. Aborts.
+#   metadata         what the metadata says against its descriptor and against
+#                    the shared vocabularies. Returns findings
+#                    (`.ms_sdp_rule_findings()`).
+.ms_sdp_rule_checks <- function() {
+  list(
+    codes_required_for_categorical_columns = list(
+      package = .ms_check_codes_file_present
+    ),
+    code_value_required_without_vocabulary_iri = list(
+      package = .ms_check_code_values_present
+    ),
+    measurement_columns_require_iadopt_fields = list(
+      dictionary = .ms_check_measurement_iris
+    ),
+    table_file_paths_exist = list(
+      package = .ms_check_table_file_paths
+    ),
+    column_dictionary_matches_data_headers = list(
+      package = .ms_check_dictionary_headers
+    ),
+    datapackage_consistent_with_csv_metadata = list(
+      metadata = .ms_check_descriptor_agreement
+    ),
+    observation_structure_files_are_paired = list(
+      structure_files = .ms_check_structure_files_paired
+    ),
+    one_measure_per_observation_structure = list(
+      structure = .ms_check_structure_measures
+    ),
+    observation_components_reference_columns = list(
+      structure = .ms_check_component_columns
+    ),
+    observation_component_order = list(
+      structure = .ms_check_component_order
+    ),
+    dimensions_define_measure_grain = list(
+      structure = .ms_check_measure_grain
+    ),
+    methods_are_sosa_procedures = list(
+      structure = .ms_check_table_method_shape,
+      metadata = .ms_check_method_placements
+    ),
+    statistical_modifier_is_variable_identity = list(
+      dictionary = .ms_check_modifier_shape,
+      metadata = .ms_check_modifier_concepts
+    ),
+    row_varying_procedures_use_codes = list(
+      structure = .ms_check_procedure_codes,
+      metadata = .ms_check_procedure_code_terms
+    )
+  )
+}
+
+# Declared by the schema and answered by no check here: what an SDP release
+# that adds a rule looks like to an older metasalmon.
+.ms_sdp_unchecked_rule_ids <- function(schema = .ms_sdp_contract_schema()) {
+  setdiff(.ms_sdp_rule_ids(schema), names(.ms_sdp_rule_checks()))
+}
+
+# Run one stage's checks in the order the schema declares the rules. Every
+# failure names its rule: a condition carries `sdp_rule_ids`, a returned row
+# `sdp_rule_id`.
+.ms_run_sdp_rule_checks <- function(stage, context,
+                                    schema = .ms_sdp_contract_schema()) {
+  checks <- .ms_sdp_rule_checks()
+  found <- list()
+  for (rule_id in .ms_sdp_rule_ids(schema)) {
+    check <- checks[[rule_id]][[stage]]
+    if (is.null(check)) {
+      next
+    }
+    rows <- withCallingHandlers(
+      check(context),
+      error = function(cnd) {
+        cnd$sdp_rule_ids <- rule_id
+        rlang::cnd_signal(cnd)
+      }
+    )
+    if (is.data.frame(rows) && nrow(rows) > 0L) {
+      rows$sdp_rule_id <- rule_id
+      found[[length(found) + 1L]] <- rows
+    }
+  }
+  dplyr::bind_rows(found)
+}
+
+# The rules behind a set of issue rows, for the condition and for its message.
+.ms_issue_rule_ids <- function(issues) {
+  ids <- unique(issues[["sdp_rule_id"]])
+  ids[!is.na(ids)]
+}
+
+# The plain text naming the rules behind a refusal, or nothing. A caller hands it
+# to `.ms_cli_bullets()`, which turns nothing into no bullet.
+.ms_rule_id_line <- function(rule_ids) {
+  if (length(rule_ids) == 0L) {
+    return(character())
+  }
+  paste0("SDP rule: ", paste(rule_ids, collapse = ", "), ".")
+}
+
+# A rule nothing checks is not a rule the package passed.
+.ms_report_unchecked_sdp_rules <- function(require_iris = FALSE,
+                                           schema = .ms_sdp_contract_schema()) {
+  unchecked <- .ms_sdp_unchecked_rule_ids(schema)
+  message <- if (length(.ms_sdp_rule_ids(schema)) == 0L) {
+    "The loaded SDP schema declares no rules, so none was checked."
+  } else if (length(unchecked) > 0L) {
+    c(
+      "The loaded SDP schema declares {length(unchecked)} rule{?s} this version of metasalmon does not check.",
+      .ms_cli_bullets(unchecked, "x"),
+      "i" = "Update {.pkg metasalmon}, or select the SDP schema release it implements."
+    )
+  }
+  if (is.null(message)) {
+    return(invisible(NULL))
+  }
+  if (isTRUE(require_iris)) {
+    cli::cli_abort(message, sdp_rule_ids = unchecked)
+  }
+  cli::cli_warn(message)
+}
+
 .ms_fetch_remote_sdp_schema <- function(base_url, timeout = 2) {
   fetch_text <- function(path) {
     url <- paste0(sub("/+$", "", base_url), "/", path)

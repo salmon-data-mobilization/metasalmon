@@ -11,14 +11,19 @@
 #' The SDP CSV files remain the canonical package metadata. `datapackage.json`
 #' is a convenience export, not the source of truth.
 #'
-#' The write is transactional over the files it owns: every output is fully
-#' rendered before anything on disk is deleted or replaced, and a failure while
-#' installing the rendered files restores the previous package. An error partway
-#' through therefore leaves an existing package intact rather than destroyed.
-#' The one exception is `prune = TRUE`, which deletes files the writer does not
-#' own and so cannot restore: the wipe still happens only after every
-#' input-dependent step has succeeded, but a filesystem failure (disk full,
-#' permissions) between the wipe and the install can lose the deleted files.
+#' The write is transactional: every output is fully rendered before anything on
+#' disk is deleted or replaced, and a failure while installing the rendered files
+#' restores the previous package. An error partway through therefore leaves an
+#' existing package intact rather than destroyed. That includes `prune = TRUE`,
+#' which deletes the old files only when the new package is in place. If R itself
+#' is killed while it swaps the two, the old files are in the folder `old`, inside
+#' a folder of the package whose name starts with `.sdp-prune-`.
+#'
+#' macOS and Windows take `data/Sub` and `data/sub` for one folder. There a folder
+#' under `data/` keeps the name that it has on disk, and `tables.csv` gets that
+#' name, with a message, so that the package can also be read on Linux. With
+#' `prune = TRUE` no old folder stays, so the first table in `resources` with the
+#' folder gives its name.
 #'
 #' @param resources Named list of data frames/tibbles (one per resource)
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
@@ -42,11 +47,20 @@
 #' @param prune Logical; if `FALSE` (default), only files this writer owns are
 #'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
 #'   `tables.csv` (including any a previous write declared and this one does
-#'   not), `datapackage.json`, and the ownership sentinel. Everything else is
+#'   not), `datapackage.json`, and the ownership sentinel. A table that
+#'   `table_meta` lists and `resources` has no data for keeps its own file, and
+#'   the writer stops where its `file_name` is another one. Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
-#'   `publication/` artifacts. If `TRUE`, every entry in the directory is
-#'   deleted first (the pre-0.2.0 behaviour). Requires `overwrite = TRUE`.
+#'   `publication/` artifacts. The new `datapackage.json` still declares the
+#'   observation structures under `metadata/structure/`, and keeps the top-level
+#'   keys you added to the old one (such as `sources`), unless `dataset_meta`
+#'   has a value in a column of that name. Keys added to the descriptor of
+#'   another dataset are left out with a warning. So is a `resources` entry you
+#'   added that is not a table, because the SDP profile accepts only
+#'   tables there. If `TRUE`, every entry in the directory that this call does
+#'   not write is deleted, after the new package is in place. Requires
+#'   `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -129,13 +143,24 @@ write_salmon_datapackage <- function(
     )
   }
 
+  # A factor cannot take a path that is not one of its levels.
+  table_meta$file_name <- as.character(table_meta$file_name)
   resolved_file_names <- character()
+  # Whose path the caller did not give: `file_name` is blank or outside `data/`.
+  path_not_given <- character()
   for (resource_name in writable_resources) {
-    file_name <- table_meta$file_name[table_meta$table_id == resource_name][1]
-    if (is.na(file_name) || file_name == "") {
+    given <- table_meta$file_name[table_meta$table_id == resource_name][1]
+    if (is.na(given) || given == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
+      path_not_given <- c(path_not_given, resource_name)
+    } else {
+      file_name <- given
     }
-    file_name <- .ms_force_data_subdir(.ms_normalize_resource_file_name(file_name))
+    normalized <- .ms_normalize_resource_file_name(file_name)
+    file_name <- .ms_force_data_subdir(normalized)
+    if (.ms_one_spelling(file_name) != .ms_one_spelling(normalized)) {
+      path_not_given <- c(path_not_given, resource_name)
+    }
     table_meta$file_name[table_meta$table_id == resource_name] <- file_name
     resolved_file_names[[resource_name]] <- file_name
   }
@@ -159,8 +184,10 @@ write_salmon_datapackage <- function(
     )
   )
   managed_paths <- .ms_package_managed_paths(path, data_file_names = resolved_file_names)
-  orphaned <- setdiff(.ms_previous_declared_data_paths(path), resolved_file_names)
-  orphaned <- orphaned[file.exists(file.path(path, orphaned))]
+  previous_tables <- .ms_previous_tables(path)
+  previous <- unique(unname(previous_tables))
+  # The files that `tables.csv` lists, by the id of the table.
+  listed <- .ms_listed_file(path, previous_tables, previous_tables)
 
   # Non-destructive preflight only. Nothing on disk is deleted or replaced
   # until every input-dependent computation below has succeeded: the old
@@ -171,18 +198,73 @@ write_salmon_datapackage <- function(
   # happens in one place, `.ms_commit_package_write()`, at the end.
   .ms_check_package_write_dir(path, overwrite = overwrite, prune = prune)
 
+  # Before a data file is read below, as `.ms_commit_package_write()` does before
+  # it writes one: never through a link that leads outside the package.
+  .ms_assert_managed_path_contained(path, managed_paths)
+
+  # Tables that this call lists and has no data for keep their files (B-492).
+  keep <- character()
+  kept_rows <- integer()
+  table_ids <- .ms_ids_as_written(table_meta$table_id)
+  has_data <- table_meta$table_id %in% writable_resources
+  # New tables with no data and no file.
+  empty_rows <- integer()
+  if (!isTRUE(prune)) {
+    for (row in which(!has_data)) {
+      table_meta$file_name[row] <- .ms_kept_file(path, table_meta, row, previous_tables)
+      file <- .ms_named_paths(table_meta$file_name[row], table_ids[row])
+      keep <- c(keep, file, listed[names(listed) == table_ids[row]])
+      if (length(file) > 0 && .ms_is_file(file.path(path, file))) {
+        # Not where the call writes the data of another table to a file of both.
+        shared <- .ms_other_owners(path, table_meta, row, previous_tables, file)$stay
+        if (nzchar(table_ids[row]) && !any(shared %in% table_ids[has_data])) {
+          kept_rows <- c(kept_rows, row)
+        }
+      } else if (!table_ids[row] %in% c("", names(listed))) {
+        empty_rows <- c(empty_rows, row)
+      }
+    }
+  }
+
+  # The folders as they are on disk (B-495). `prune = TRUE` leaves none of them.
+  # First the tables with data, whose folders this call makes, then the others.
+  given_names <- resolved_file_names
+  named <- names(.ms_named_paths(table_meta$file_name, seq_len(nrow(table_meta))))
+  named <- setdiff(as.integer(named), which(has_data))
+  given <- c(given_names, as.character(table_meta$file_name[named]))
+  spelled <- .ms_spell_folders(path, given, on_disk = !isTRUE(prune))
+  resolved_file_names <- spelled[seq_along(given_names)]
+  for (resource_name in names(resolved_file_names)) {
+    table_meta$file_name[table_meta$table_id == resource_name] <- resolved_file_names[[resource_name]]
+  }
+  table_meta$file_name[named] <- utils::tail(spelled, length(named))
+  spelled <- stats::setNames(spelled, given)
+
+  orphaned <- previous[
+    file.exists(file.path(path, previous)) &
+      is.na(.ms_match_file(path, previous, resolved_file_names))
+  ]
+  # A new id for a table, with no data and another path, looks like one table that
+  # is gone and one that is new. The rows would be deleted.
+  gone <- listed[!names(listed) %in% c("", table_ids) & .ms_is_file(file.path(path, listed))]
+  gone <- gone[is.na(.ms_match_file(path, gone, c(resolved_file_names, keep)))]
+  if (length(empty_rows) > 0 && length(gone) > 0) {
+    cli::cli_abort(c(
+      "This call has no data and no file for the new table {.val {table_ids[empty_rows[[1]]]}}, and it would delete {.file {gone[[1]]}}, the file of table {.val {names(gone)[[1]]}}, which {.arg table_meta} no longer lists.",
+      "i" = "If this is one table with a new id, give {.file {gone[[1]]}} as its {.field file_name}, or give its data with the new id.",
+      "i" = "If not, take table {.val {table_ids[empty_rows[[1]]]}} out of {.arg table_meta} until you have its data.",
+      "i" = "No file was changed."
+    ))
+  }
+  # The first table that is written to the file of each.
+  first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
+
   # Render resources to bytes and build the derived datapackage descriptor.
-  # `writes` is keyed by absolute target path; list-assignment by name keeps
-  # the last rendering when two resources resolve to one file, matching the
-  # last-write-wins behaviour of the sequential writes it replaced.
+  # `writes` is keyed by absolute target path.
   writes <- list()
   resource_list <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
-
-    table_info <- table_meta %>%
-      dplyr::filter(.data$table_id == resource_name)
-
     file_name <- resolved_file_names[[resource_name]]
 
     file_path <- file.path(path, file_name)
@@ -197,15 +279,65 @@ write_salmon_datapackage <- function(
     # package's own reader parses as NA. Date only; readr's POSIXct output is
     # already correct and coercing it would change bytes. See
     # `.ms_iso_date_columns()`.
-    writes[[file_path]] <- .ms_sdp_extension_csv_bytes(
+    bytes <- .ms_sdp_extension_csv_bytes(
       .ms_iso_date_columns(resource_df),
       na = .ms_csv_na_token()
     )
+    one_file <- .ms_one_spelling(given_names[[resource_name]])
+    first <- first_at[match(resource_name, writable_resources)]
+    first_file <- .ms_one_spelling(given_names[[first]])
+    first_bytes <- writes[[file.path(path, resolved_file_names[[first]])]]
+    # Nothing is lost where the two hold the same data.
+    if (!is.null(first_bytes) && !identical(first_bytes, bytes)) {
+      cli::cli_abort(c(
+        "Tables {.val {writable_resources[[first]]}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "i" = if (first_file != one_file) {
+          "This file system takes {.file {first_file}} and {.file {one_file}} for one file, or the writer could not test that in {.path {path}}."
+        },
+        "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
+        "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
+        "i" = "No file was changed."
+      ))
+    }
+    owner <- .ms_match_file(path, one_file, keep)
+    table_id <- table_ids[match(resource_name, table_meta$table_id)]
+    if (!is.na(owner) && .ms_would_replace(file_path, bytes) &&
+        is.na(.ms_match_file(path, one_file, listed[names(listed) == table_id]))) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {names(keep)[[owner]]}}, which this call lists and has no data for.",
+        "i" = "Give table {.val {resource_name}} another {.field file_name} under {.file data/}, or give the data of table {.val {names(keep)[[owner]]}} too, with a path of its own.",
+        "i" = "No file was changed."
+      ))
+    }
+    # A file that the person put there is not this package's to replace, unless
+    # the caller names it, or asks with `prune = TRUE` to delete what is there.
+    if (resource_name %in% path_not_given && !isTRUE(prune) &&
+        .ms_would_replace(file_path, bytes) &&
+        is.na(.ms_match_file(path, one_file, listed))) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file there. The {.file tables.csv} on disk does not list that file, or cannot be read.",
+        "i" = "The writer chose this path, because the {.field file_name} of the table is blank or outside {.file data/}.",
+        "i" = "Give the table a {.field file_name} under {.file data/} that is free, or move the other file.",
+        "i" = "No file was changed."
+      ))
+    }
 
+    writes[[file_path]] <- bytes
+  }
+
+  # A table that keeps its file is described too.
+  written_rows <- match(writable_resources, table_meta$table_id)
+  for (row in c(written_rows, kept_rows)) {
+    resource_name <- if (row %in% kept_rows) table_ids[row] else as.character(table_meta$table_id[row])
+    table_info <- table_meta[row, ]
+
+    # Without the spaces that a reader trims from the ids, so that this write and
+    # a rewrite of the package list the same columns.
     table_dict <- dict %>%
       dplyr::filter(
-        .data$dataset_id == .env$target_dataset_id,
-        .data$table_id == resource_name
+        trimws(.data$dataset_id) == trimws(.env$target_dataset_id),
+        trimws(.data$table_id) == trimws(.env$resource_name) |
+          .ms_ids_as_written(.data$table_id) == trimws(.env$resource_name)
       )
 
     fields <- purrr::map(
@@ -215,7 +347,7 @@ write_salmon_datapackage <- function(
 
     resource_entry <- list(
       name = resource_name,
-      path = file_name,
+      path = table_info$file_name,
       profile = "tabular-data-resource",
       schema = list(fields = fields)
     )
@@ -268,6 +400,9 @@ write_salmon_datapackage <- function(
     resources = resource_list
   )
 
+  if (isTRUE(write_datapackage) && !isTRUE(prune)) {
+    datapackage <- .ms_descriptor_keep_unowned(datapackage, path, dataset_meta)
+  }
   datapackage <- .ms_descriptor_apply_dataset_meta(datapackage, dataset_meta)
 
   # Render canonical SDP metadata after any file_name defaults were resolved.
@@ -286,16 +421,36 @@ write_salmon_datapackage <- function(
   # The single destructive step: everything above this line is pure
   # computation over the caller's inputs, everything below it is filesystem
   # installation of already-final bytes.
-  .ms_commit_package_write(
+  installed <- .ms_commit_package_write(
     path,
     writes,
     managed_paths = managed_paths,
+    keep = keep,
     prune = prune
   )
+  # A relative path from a folder that `prune` has deleted leads nowhere.
+  if (!dir.exists(path)) {
+    path <- installed
+  }
 
+  # `.ms_commit_package_write()` names one that it could not remove.
+  orphaned <- orphaned[!file.exists(file.path(path, orphaned))]
   if (!isTRUE(prune) && length(orphaned) > 0) {
     cli::cli_alert_info(
       "Removed data resource{?s} no longer declared in {.file tables.csv}: {.file {orphaned}}"
+    )
+  }
+
+  for (given in unique(names(spelled)[names(spelled) != spelled])) {
+    cli::cli_alert_info(c(
+      "This file system takes {.file {given}} and {.file {spelled[[given]]}} for one file, so {.file tables.csv} has {.file {spelled[[given]]}}, as the folder is spelled on disk. ",
+      "To use another name, give it in the {.field file_name} of every table in the folder, and rename the folder if it is there already."
+    ))
+  }
+
+  for (row in kept_rows) {
+    cli::cli_alert_info(
+      "This call has no data for table {.val {table_ids[row]}}, so {.file {table_meta$file_name[row]}} stays as before."
     )
   }
 
@@ -347,20 +502,24 @@ write_salmon_datapackage <- function(
 # -- `write_salmon_datapackage()` has always used; the file itself is
 # installed later by `.ms_commit_package_write()`. Deliberately NOT
 # `.ms_sdp_extension_json_bytes()`: that helper goes through `toJSON()` with
-# `na = "null"`, `digits = NA` and a trailing newline, none of which
-# `write_json()` emits, and changing the descriptor's bytes is an observable
-# behaviour change this fix must not smuggle in.
+# `na = "null"` and a trailing newline, neither of which `write_json()` emits,
+# and changing the descriptor's bytes is an observable behaviour change this fix
+# must not smuggle in.
+#
+# `digits = NA` moves none of the bytes this package writes, which hold no
+# number. It is for the numbers a person added, such as a bounding box: the
+# default rounds them to four decimal places.
 .ms_datapackage_json_bytes <- function(datapackage) {
-  temporary <- tempfile(fileext = ".json")
-  on.exit(unlink(temporary), add = TRUE)
-  jsonlite::write_json(
-    datapackage,
-    temporary,
-    pretty = TRUE,
-    auto_unbox = TRUE,
-    null = "null"
-  )
-  readBin(temporary, what = "raw", n = file.info(temporary)$size)
+  .ms_rendered_bytes(function(con) {
+    jsonlite::write_json(
+      datapackage,
+      con,
+      pretty = TRUE,
+      auto_unbox = TRUE,
+      null = "null",
+      digits = NA
+    )
+  })
 }
 
 .ms_dir_entries <- function(path) {
@@ -526,6 +685,11 @@ write_salmon_datapackage <- function(
 # would carry. Degrades to nothing if the previous tables.csv is absent or
 # unreadable — a corrupt file must never widen the deletion set.
 .ms_previous_declared_data_paths <- function(path) {
+  unname(.ms_previous_tables(path))
+}
+
+# The same paths, each with the id of its table as its name.
+.ms_previous_tables <- function(path) {
   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
   if (length(tables_path) != 1L || is.na(tables_path) || !file.exists(tables_path)) {
     return(character())
@@ -537,24 +701,108 @@ write_salmon_datapackage <- function(
       if (!"file_name" %in% names(previous)) {
         return(character())
       }
-      names <- trimws(as.character(previous$file_name))
-      names <- names[!is.na(names) & nzchar(names)]
-      if (length(names) == 0L) {
-        return(character())
-      }
       # Normalize (which rejects `..` and absolute paths) but do NOT force into
       # `data/`: a previous write may legitimately have declared `exports/x.csv`.
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
-      vapply(
-        names,
-        function(n) .ms_normalize_resource_file_name(n),
-        character(1),
-        USE.NAMES = FALSE
-      )
+      ids <- previous[["table_id"]] %||% rep("", nrow(previous))
+      .ms_named_paths(previous$file_name, .ms_ids_as_written(ids))
     },
     error = function(e) character()
   )
+}
+
+# The ids as a reader of their CSV gives them. R spells the number 100000 as
+# `1e+05`, and the file has `100000`. A missing id is an empty cell.
+.ms_ids_as_written <- function(ids) {
+  written <- trimws(as.character(ids))
+  if (is.numeric(ids) && !all(is.na(ids))) {
+    bytes <- .ms_sdp_extension_csv_bytes(tibble::tibble(id = ids[!is.na(ids)]))
+    written[!is.na(ids)] <- strsplit(rawToChar(bytes), "\n", fixed = TRUE)[[1]][-1]
+  }
+  written[is.na(written)] <- ""
+  written
+}
+
+.ms_is_file <- function(files) {
+  file.exists(files) & !dir.exists(files)
+}
+
+# Where the files of listed paths are, with `on_disk` as the paths in `tables.csv`
+# on disk. metasalmonpy also reads `sites.csv` from `data/sites.csv`, so a path with
+# no file stands for the one there, unless `tables.csv` lists that one itself.
+.ms_listed_file <- function(path, file_names, on_disk) {
+  in_data <- file_names
+  in_data[] <- file.path("data", file_names)
+  moved <- !.ms_is_file(file.path(path, file_names)) &
+    is.na(.ms_match_file(path, in_data, on_disk))
+  file_names[moved] <- in_data[moved]
+  file_names
+}
+
+# The ids of the other tables of `table_meta` that have `file` in `tables.csv` on
+# disk: those that `stay` there in this call, and those that `left` it.
+.ms_other_owners <- function(path, table_meta, row, on_disk, file) {
+  table_ids <- .ms_ids_as_written(table_meta$table_id)
+  listed <- .ms_listed_file(path, on_disk, on_disk)
+  owners <- names(listed)[!is.na(.ms_match_file(path, listed, file))]
+  others <- which(table_ids %in% setdiff(owners, table_ids[row]))
+  stays <- vapply(others, function(other) {
+    now <- .ms_listed_file(path, .ms_named_paths(table_meta$file_name[other]), on_disk)
+    length(now) == 0 || !is.na(.ms_match_file(path, now, file))
+  }, logical(1))
+  list(stay = table_ids[others[stays]], left = table_ids[others[!stays]])
+}
+
+# The `file_name` of a table that `table_meta` lists and the call has no data for.
+# The writer has nothing to put at another path, and the file there can hold the
+# rows of another table. So it stops where the path is not that of the table's own
+# file, which is one that no other table has too.
+.ms_kept_file <- function(path, table_meta, row, on_disk) {
+  given <- table_meta$file_name[row]
+  table_id <- .ms_ids_as_written(table_meta$table_id)[row]
+  others <- function(file) .ms_other_owners(path, table_meta, row, on_disk, file)
+  listed <- .ms_listed_file(path, on_disk, on_disk)
+  here <- unname(listed[names(listed) == table_id & .ms_is_file(file.path(path, listed))])
+  own <- here[vapply(here, function(file) length(others(file)$stay) == 0, logical(1))]
+  if (is.na(given) || !nzchar(trimws(given))) {
+    return(if (length(here) > 0) .ms_one_spelling(c(own, here)[[1]]) else given)
+  }
+  file <- .ms_listed_file(path, .ms_named_paths(given), on_disk)
+  if (length(own) > 0 && (length(file) == 0 || all(is.na(.ms_match_file(path, own, file))))) {
+    cli::cli_abort(c(
+      "This call has no data for table {.val {table_id}}, so its {.field file_name} cannot change from {.file {own[[1]]}} to {.file {given}}.",
+      "i" = "Give the data of the table too, or leave its {.field file_name} as it is.",
+      "i" = "No file was changed."
+    ))
+  }
+  if (length(file) == 0 || !.ms_is_file(file.path(path, file))) {
+    return(given)
+  }
+  if (length(own) == 0 && length(others(file)$stay) == 0 && length(others(file)$left) > 0) {
+    cli::cli_abort(c(
+      "This call has no data for table {.val {table_id}}, and its {.field file_name}, {.file {file}}, has the data of table {.val {others(file)$left[[1]]}}.",
+      "i" = "Give the data of table {.val {table_id}} too, or another {.field file_name}, or take it out of {.arg table_meta}.",
+      "i" = "No file was changed."
+    ))
+  }
+  # As `tables.csv` on disk spells it: no file gets another name here.
+  .ms_one_spelling(c(here[!is.na(.ms_match_file(path, here, file))], unname(file))[[1]])
+}
+
+# `file_names` in one form, named by `table_ids`, without those that are blank or
+# refused. One that is refused says nothing about the others.
+.ms_named_paths <- function(file_names, table_ids = NULL) {
+  paths <- vapply(
+    as.character(file_names),
+    function(n) {
+      tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  names(paths) <- table_ids
+  paths[!is.na(paths)]
 }
 
 .ms_is_metasalmon_package_dir <- function(path) {
@@ -659,15 +907,9 @@ write_salmon_datapackage <- function(
 # shadows, a stale codes.csv). An abort anywhere leaves the previous package
 # intact.
 #
-# Prune wipes files this writer does not own, which is exactly what makes the
-# rollback guarantee unavailable there: the wiped sidecars are not in the
-# write set, so nothing exists to restore them from. The wipe therefore runs
-# as late as possible -- after every input-dependent computation and the full
-# byte rendering have succeeded -- and the residual window is pure filesystem
-# failure (disk full, permissions revoked) between the wipe and the install.
-# That difference is deliberate: `prune = TRUE` is an explicit request to
-# delete everything this call does not write.
-# `prune = TRUE` wipes the directory before installing the new bytes, and
+# Prune: `.ms_replace_dir_entries()`, which has the same guarantee.
+
+# `prune = TRUE` deletes everything that this call does not write, and
 # `semantic_suggestions.csv` is not among the files a rewrite produces unless
 # semantics were seeded again. When it holds recorded review decisions, that
 # wipe destroys the audit trail this package exists to keep -- silently, and
@@ -723,16 +965,15 @@ write_salmon_datapackage <- function(
 .ms_commit_package_write <- function(path,
                                      writes,
                                      managed_paths = character(),
+                                     keep = character(),
                                      prune = FALSE) {
   # Containment before anything destructive: refuse to delete or replace
-  # through a symbolic link. The same guard the pre-#96 unlink ran, now also
-  # covering the prune wipe (which previously relied on the writer's earlier
-  # metadata-subset check alone).
+  # through a symbolic link.
   .ms_assert_managed_path_contained(path, managed_paths)
 
   if (isTRUE(prune)) {
     .ms_warn_pruning_recorded_decisions(path, writes)
-    unlink(.ms_dir_entries(path), recursive = TRUE, force = TRUE)
+    return(.ms_replace_dir_entries(path, writes))
   }
 
   for (target_dir in unique(dirname(names(writes)))) {
@@ -741,15 +982,106 @@ write_salmon_datapackage <- function(
 
   .ms_sdp_extension_atomic_write_set(writes)
 
-  if (!isTRUE(prune)) {
-    stale <- setdiff(managed_paths, names(writes))
-    stale <- stale[file.exists(stale)]
-    # No `recursive =`: if a managed path ever resolves to a directory, unlink()
-    # is a no-op rather than a recursive wipe.
-    unlink(stale, force = TRUE)
+  # By the file a path names, and not by its text: a table that was at
+  # `data//a.csv` and is now written to `data/a.csv` is not stale.
+  inside <- function(file) substring(file, nchar(path) + 2L)
+  stale <- managed_paths[file.exists(managed_paths)]
+  stale <- stale[is.na(.ms_match_file(path, inside(stale), c(inside(names(writes)), keep)))]
+  # No `recursive =`: if a managed path ever resolves to a directory, unlink()
+  # is a no-op rather than a recursive wipe.
+  .ms_unlink(stale, force = TRUE)
+  left <- stale[file.exists(stale) & !dir.exists(stale)]
+  if (length(left) > 0) {
+    cli::cli_warn(
+      "The package is written, but {cli::qty(left)}{?this old file/these old files} could not be removed: {.file {inside(left)}}."
+    )
   }
 
   invisible(path)
+}
+
+# Put `writes` in the place of everything in the folder `path` (hub item B-494).
+# The new package is first written to a folder of its own, where a full disk, or a
+# path that this disk cannot hold, changes nothing. Then each old entry moves out,
+# and each new one moves in. Those are renames, and a failure moves them all back.
+# Nothing is deleted before the new package is in place.
+.ms_replace_dir_entries <- function(path, writes) {
+  entries <- function(folder) list.files(folder, all.files = TRUE, no.. = TRUE)
+  move <- function(entry, from, to) {
+    problem <- .ms_move_entry(entry, from, to)
+    # An old entry that another program has deleted since is no failure.
+    if (nzchar(problem) && (from != path || entry %in% entries(from))) {
+      cli::cli_abort(c(
+        "Could not move {.file {entry}}, so {.code prune = TRUE} deleted nothing.",
+        "x" = "{problem}",
+        "i" = "Close the programs that use it and make sure that you can change it, or write the package to a new folder."
+      ))
+    }
+  }
+
+  names(writes) <- substring(names(writes), nchar(file.path(path, "")) + 1L)
+  # The working folder of R can be in the package, and then it moves too.
+  path <- normalizePath(path, winslash = "/")
+  before <- entries(path)
+  work <- tempfile(".sdp-prune-", tmpdir = path)
+  new <- file.path(work, "new")
+  old <- file.path(work, "old")
+  staged <- character()
+  done <- FALSE
+  on.exit({
+    if (!done) {
+      # The new entries first, because the old ones have the same names.
+      for (entry in setdiff(staged, entries(new))) .ms_move_entry(entry, path, new)
+      for (entry in entries(old)) .ms_move_entry(entry, old, path)
+    }
+    if (done || length(entries(old)) == 0) {
+      .ms_delete_folder(work)
+      if (dir.exists(work)) {
+        cli::cli_warn("Could not delete the folder {.file {work}}. The package does not need it.")
+      }
+    } else {
+      cli::cli_warn(
+        "Not every file of the old package could be moved back. The others are in {.file {old}}."
+      )
+    }
+  }, add = TRUE)
+
+  names(writes) <- file.path(new, names(writes))
+  tryCatch(
+    {
+      for (folder in unique(c(old, dirname(names(writes))))) {
+        tryCatch(
+          if (!dir.exists(folder)) dir.create(folder, recursive = TRUE),
+          warning = function(warning) cli::cli_abort("{conditionMessage(warning)}")
+        )
+      }
+      .ms_sdp_extension_atomic_write_set(writes)
+    },
+    error = function(error) {
+      cli::cli_abort(
+        "The new files could not be written, so {.code prune = TRUE} deleted nothing.",
+        parent = error
+      )
+    }
+  )
+
+  staged <- entries(new)
+  for (entry in before) {
+    move(entry, path, old)
+  }
+  for (entry in staged) {
+    move(entry, new, path)
+  }
+  done <- TRUE
+  invisible(path)
+}
+
+# Moves `entry`, and gives the reason where it cannot, or "".
+.ms_move_entry <- function(entry, from, to) {
+  tryCatch(
+    if (file.rename(file.path(from, entry), file.path(to, entry))) "" else "Unknown reason.",
+    warning = conditionMessage
+  )
 }
 
 #' Infer Salmon Data Package artifacts from resource tables
@@ -1065,8 +1397,8 @@ infer_salmon_datapackage_artifacts <- function(
 #'   `.metasalmon-package` sentinel on its own is not recognised.
 #' @param prune Logical; if `FALSE` (default), reviewed sidecars in an existing
 #'   package directory are preserved and only files this writer owns are
-#'   replaced. If `TRUE`, the directory is emptied first. Requires
-#'   `overwrite = TRUE`. See [write_salmon_datapackage()].
+#'   replaced. If `TRUE`, everything else is deleted, after the new package is
+#'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()].
 #' @param include_edh_xml Logical; when `TRUE`, writes an HNAP-aware EDH XML
 #'   metadata file to `metadata/metadata-edh-hnap.xml` using
 #'   `edh_build_hnap_xml()`. The default is `FALSE`. Because `create_sdp()`
@@ -1425,8 +1757,8 @@ create_sdp <- function(
   # generic writer's managed-path inventory deliberately does not know about it.
   #
   # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
-  # are unchanged (backlog #111). The removal branch stays a plain `unlink()`:
-  # deleting a file is already atomic, and the atomic write set has no delete.
+  # are unchanged (backlog #111). The removal branch only deletes: that is
+  # already atomic for one file, and the atomic write set has no delete.
   suggestions_path <- file.path(pkg_path, "semantic_suggestions.csv")
   if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
     .ms_sdp_extension_atomic_write(
@@ -1434,7 +1766,7 @@ create_sdp <- function(
       suggestions_path
     )
   } else if (file.exists(suggestions_path)) {
-    unlink(suggestions_path, force = TRUE)
+    .ms_unlink(suggestions_path, force = TRUE)
   }
 
   if (isTRUE(include_edh_xml)) {
@@ -1995,17 +2327,93 @@ read_salmon_datapackage <- function(path) {
 #' appear in `codes.csv` when present; that the optional observation-structure,
 #' SSSOM mapping-set and measurement-decomposition artifacts validate when
 #' present; and then runs [validate_dictionary()] plus [validate_semantics()].
+#' It checks every rule the Salmon Data Package specification declares in
+#' `sdp.rules.yaml`, and an error from one names the rule's id, in its message
+#' or in its `sdp_rule_ids` field.
 #' Under `require_iris = TRUE` it additionally refuses `REVIEW:` markers,
 #' unresolved `MISSING ...:` placeholders, blank schema-required metadata
-#' fields and blank table `observation_unit_iri` values (a column a metadata
-#' file does not have counts as blank in every row); in the default mode
-#' those are reported as warnings. This is the pre-flight check before sharing
-#' a package-first submission.
+#' fields, blank table `observation_unit_iri` values (a column a metadata
+#' file does not have counts as blank in every row) and an `smn` or `gcdfo`
+#' IRI that names no term; in the default mode those are reported as
+#' warnings. This is the pre-flight check before sharing a package-first
+#' submission.
+#'
+#' @section Rules that read a published vocabulary:
+#' A table's `method_iri`, and the `term_iri` of each code in a
+#' `sosa:usedProcedure` column, must reach a resource typed `sosa:Procedure` by
+#' zero or more `skos:broader` steps in the published `smn` or `gcdfo`
+#' vocabulary. A `protocol_iri` in either vocabulary must do the same, and a
+#' `statistical_modifier_iri` in either must reach an
+#' `iop:StatisticalModifier`. Validation reads those vocabularies from w3id.org,
+#' once per session and only when a package names such a term. If one cannot be
+#' read, the next validation tries again; an address that does not answer is
+#' given ten seconds.
+#'
+#' An IRI its vocabulary does not declare, and one that reaches nothing of the
+#' right type, are errors. An IRI that could not be checked, because its
+#' vocabulary could not be read or is neither of the two, is a warning, and an
+#' error under `require_iris = TRUE`. The exception is a `protocol_iri` or a
+#' `statistical_modifier_iri` outside the two: it is reported as not checked and
+#' accepted in both modes.
+#'
+#' A `method_iri` value in `column_dictionary.csv`, where sdp-0.2.0 recorded a
+#' method, is an error: nothing reads it there. [migrate_sdp_methods()] moves it.
+#'
+#' @section Terms that smn and gcdfo do not have:
+#' `https://w3id.org/smn/<name>` and `https://w3id.org/gcdfo/salmon#<name>`
+#' answer for any name, so an address that answers does not show that a term
+#' exists. Validation therefore compares every selected semantic IRI of the
+#' package with a list of the terms of the two vocabularies that metasalmon
+#' ships, and makes no request to do it. The IRIs are the ones
+#' [verify_sdp_semantic_iris()] requests: the `*_iri` fields of the metadata
+#' CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
+#' the reviewed SSSOM mapping sets.
+#'
+#' An `smn` or `gcdfo` IRI that names no term in the list is a warning, and an
+#' error under `require_iris = TRUE`. The message names the cell, the IRI and
+#' the version of the vocabulary that the list was built from. Another
+#' spelling of a real term is treated the same, such as `http://` for
+#' `https://`, another letter case, `gcdfo#ConservationUnit` for
+#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock`, and its message
+#' gives the exact IRI to write. A term that its vocabulary has deprecated or
+#' removed is a warning in both modes, because it was a term when the package
+#' was written.
+#'
+#' The fields of the section above are the exception: a table's `method_iri`,
+#' the `term_iri` of a code in a `sosa:usedProcedure` column, and a
+#' `protocol_iri` or a `statistical_modifier_iri` in either vocabulary. The
+#' published vocabulary decides those when it can be read, and an IRI that it
+#' does not declare is an error in both modes, whether the term is invented or
+#' retired. That message ends with what the list says: the version of the
+#' list, that the term is retired, or the exact IRI to write.
+#'
+#' Not compared: the address of an ontology itself, of a version of it (three
+#' numbers, such as `https://w3id.org/smn/0.0.5`) or of a path below its
+#' namespace (such as `https://w3id.org/smn/modules/01-entity-systematics`),
+#' and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
+#' `metadata/semantic_vocabulary.csv` are not compared when they cannot be
+#' read, and a warning says so.
+#'
+#' The list is a snapshot, and
+#' `system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")`
+#' names the version of each vocabulary, the files it was built from and their
+#' SHA-256 values. A term that a vocabulary gains later is refused until
+#' metasalmon ships a new list. [find_terms()] reads both vocabularies as they
+#' are published on the day, so it can offer such a term before the list has
+#' it.
+#'
+#' @section Editing the metadata CSVs by hand:
+#' `datapackage.json` repeats part of the CSV metadata. When the two disagree,
+#' validation warns, and `require_iris = TRUE` refuses the package. The CSVs are
+#' canonical: read the package with [read_salmon_datapackage()] and write it
+#' back to the same path with [write_salmon_datapackage()] and
+#' `overwrite = TRUE`. That keeps the declared observation structures and
+#' every file the writer does not own.
 #'
 #' @param path Character; directory containing the Salmon Data Package.
 #' @param require_iris Logical; if `TRUE`, require non-empty semantic IRIs for
 #'   measurement fields (`term_iri`, `property_iri`, `entity_iri`, and
-#'   `unit_iri`).
+#'   `unit_iri`), and refuse a package that is not ready to publish.
 #'
 #' @return Invisibly returns a list with components:
 #'   - `package`: loaded package list from [read_salmon_datapackage()].
@@ -2028,6 +2436,7 @@ read_salmon_datapackage <- function(path) {
 #' }
 validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   pkg <- read_salmon_datapackage(path)
+  .ms_report_unchecked_sdp_rules(require_iris)
 
   .ms_validate_dataset_id_alignment(
     pkg$dataset,
@@ -2044,7 +2453,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   # SDP procedure and observation-structure resources are optional. Their
   # absence preserves the historic validation path; when present, validate the
   # canonical files and their data-level bindings before semantic checks.
-  .ms_validate_optional_sdp_observation_metadata(path)
+  structures <- .ms_validate_optional_sdp_observation_metadata(path)
   .ms_validate_optional_sdp_semantic_artifacts(path)
 
   final_review_issues <- if (isTRUE(require_iris)) {
@@ -2086,36 +2495,60 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (nrow(metadata_review_issues) > 0) {
     semantic_validation$issues <- dplyr::bind_rows(semantic_validation$issues, metadata_review_issues)
   }
-  # Unconditional: a method or protocol placement that is not an absolute IRI
-  # is malformed in every validation mode, not only under `require_iris`.
-  placement_issues <- dplyr::bind_rows(
-    .ms_collect_placement_iri_issues(
-      pkg$tables,
-      source_name = "metadata/tables.csv",
-      id_fields = c("table_id", "file_name")
+  rule_findings <- dplyr::bind_rows(
+    tibble::tibble(
+      message = character(), level = character(), outcome = character(),
+      sdp_rule_id = character()
     ),
-    .ms_collect_placement_iri_issues(
-      pkg$dataset,
-      source_name = "metadata/dataset.csv",
-      id_fields = "dataset_id",
-      fields = "protocol_iri"
-    )
+    .ms_run_sdp_rule_checks("metadata", list(
+      package = pkg,
+      path = path,
+      components = structures$components,
+      reader = .ms_vocabulary_reader()
+    ))
   )
+  # Unconditional: a method or protocol placement that is not an absolute IRI
+  # is malformed in every validation mode, not only under `require_iris`. It is
+  # reported with the semantic issues, which the result returns.
+  malformed <- rule_findings$outcome == "malformed"
+  placement_issues <- rule_findings[malformed, c("message", "sdp_rule_id")]
+  rule_findings <- rule_findings[!malformed, , drop = FALSE]
   if (nrow(placement_issues) > 0) {
-    semantic_validation$issues <- dplyr::bind_rows(semantic_validation$issues, placement_issues)
+    semantic_validation$issues <- dplyr::bind_rows(
+      semantic_validation$issues, placement_issues["message"]
+    )
   }
+
+  # An smn or gcdfo IRI that names no term (hub item B-461). The term list that
+  # ships with the package answers, so this makes no request. It is reported
+  # with the semantic issues in every mode, as a REVIEW: marker is, and strict
+  # validation refuses it. A retired term is reported and not refused HERE. In
+  # a field that a rule above holds to the published vocabulary (a method, a
+  # protocol, a statistical modifier, the code of a procedure column), a term
+  # that the vocabulary no longer declares is already in `rule_findings` as
+  # absent, refused in every mode, with what the list says at the end of its
+  # message; `.ms_shared_term_findings()` does not report that cell again.
+  term_findings <- .ms_shared_term_findings(path, pkg, rule_findings)
+  semantic_validation$issues <- dplyr::bind_rows(
+    semantic_validation$issues, term_findings["message"]
+  )
 
   if (isTRUE(require_iris)) {
     # A malformed placement IRI is worse than an unreviewed one: strict
     # validation must block it, exactly as it blocks a REVIEW: marker.
+    refused <- rule_findings$level != "warning"
     final_review_issues <- dplyr::bind_rows(
       final_review_issues,
       metadata_review_issues,
-      placement_issues
+      placement_issues,
+      rule_findings[refused, c("message", "sdp_rule_id")],
+      term_findings[term_findings$level == "strict", "message"]
     )
   }
+  .ms_report_sdp_rule_findings(rule_findings, require_iris)
 
   if (isTRUE(require_iris) && nrow(final_review_issues) > 0) {
+    rule_ids <- .ms_issue_rule_ids(final_review_issues)
     preview <- utils::head(unique(final_review_issues$message), 10)
     abort_lines <- c(
       sprintf(
@@ -2124,7 +2557,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         ifelse(nrow(final_review_issues) == 1, "", "s")
       ),
       .ms_cli_bullets(preview, "x"),
-      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, and any REVIEW-prefixed IRIs before strict validation."
+      "i" = "Resolve placeholder metadata, blank schema-required fields, blank table IRIs, malformed metadata IRIs, any REVIEW-prefixed IRIs, every smn or gcdfo IRI that names no term, and every SDP rule finding before strict validation."
     )
     if (nrow(final_review_issues) > length(preview)) {
       abort_lines <- c(
@@ -2136,7 +2569,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         )
       )
     }
-    cli::cli_abort(abort_lines)
+    abort_lines <- c(
+      abort_lines,
+      .ms_cli_bullets(.ms_rule_hint(rule_ids), "i"),
+      .ms_cli_bullets(.ms_rule_id_line(rule_ids), "i")
+    )
+    cli::cli_abort(abort_lines, sdp_rule_ids = rule_ids)
   }
 
   if (nrow(semantic_validation$issues) > 0) {
@@ -2552,35 +2990,22 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
 
+  # The `sdp.rules.yaml` rules about the package's files. The checks below this
+  # line are metasalmon's own, and skip a table those rules already refused.
+  issues <- c(issues, list(.ms_run_sdp_rule_checks(
+    "package", list(package = pkg, path = path)
+  )))
+
   for (i in seq_len(nrow(pkg$tables))) {
     table_row <- pkg$tables[i, , drop = FALSE]
     table_id <- .ms_scalar_text(table_row$table_id)
-    if (!nzchar(table_id)) {
-      next
-    }
-
-    file_name <- .ms_scalar_text(table_row$file_name)
     if (!table_id %in% names(pkg$resources)) {
-      add_issue(
-        "resource",
-        sprintf(
-          "Table '%s' points to resource '%s', but that file could not be loaded.",
-          table_id,
-          file_name
-        ),
-        table_id = table_id
-      )
       next
     }
 
     table_dict <- pkg$dictionary[pkg$dictionary$table_id == table_id, , drop = FALSE]
     dict_cols <- trimmed_unique(table_dict$column_name)
     if (length(dict_cols) == 0) {
-      add_issue(
-        "dictionary",
-        sprintf("No dictionary rows found for table '%s'.", table_id),
-        table_id = table_id
-      )
       next
     }
 
@@ -2670,34 +3095,6 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         table_id = table_id,
         column_name = mismatch$column,
         value = paste(mismatch$examples, collapse = ", ")
-      )
-    }
-
-    missing_in_data <- setdiff(dict_cols, data_cols)
-    if (length(missing_in_data) > 0) {
-      add_issue(
-        "columns",
-        sprintf(
-          "Table '%s' is missing dictionary columns in data: %s.",
-          table_id,
-          paste(missing_in_data, collapse = ", ")
-        ),
-        table_id = table_id,
-        column_name = paste(missing_in_data, collapse = ", ")
-      )
-    }
-
-    extra_in_data <- setdiff(data_cols, dict_cols)
-    if (length(extra_in_data) > 0) {
-      add_issue(
-        "columns",
-        sprintf(
-          "Table '%s' has data columns not listed in column_dictionary.csv: %s.",
-          table_id,
-          paste(extra_in_data, collapse = ", ")
-        ),
-        table_id = table_id,
-        column_name = paste(extra_in_data, collapse = ", ")
       )
     }
 
@@ -2868,7 +3265,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
 
-  if (length(issues) == 0) {
+  issues <- dplyr::bind_rows(issues)
+  if (nrow(issues) == 0L) {
     return(tibble::tibble(
       issue_type = character(),
       table_id = character(),
@@ -2878,7 +3276,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     ))
   }
 
-  dplyr::bind_rows(issues)
+  issues
 }
 
 .ms_abort_package_validation_issues <- function(issues) {
@@ -2903,8 +3301,10 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       )
     )
   }
+  rule_ids <- .ms_issue_rule_ids(issues)
+  cli_lines <- c(cli_lines, .ms_cli_bullets(.ms_rule_id_line(rule_ids), "i"))
 
-  cli::cli_abort(cli_lines)
+  cli::cli_abort(cli_lines, sdp_rule_ids = rule_ids)
 }
 
 # The one missing-value token, used by every canonical read and write.
@@ -3111,7 +3511,16 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(list(path = license_text))
   }
 
-  cli::cli_abort("Unknown SDP publication license: {.val {license}}.")
+  accepted <- .ms_writable_licenses()
+  cli::cli_abort(c(
+    "Unknown SDP publication license: {.val {license}}.",
+    "i" = "In {.file dataset.csv}, use {accepted}."
+  ))
+}
+
+# What `.ms_license_descriptor()` can write, for a person who typed another.
+.ms_writable_licenses <- function() {
+  "CC-BY-4.0, MIT, Open Government Licence - Canada, or the URL of the license text"
 }
 
 .ms_descriptor_provenance <- function(datapackage) {
@@ -3872,8 +4281,123 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (grepl("(^|/)\\.\\.(/|$)", normalized)) {
     cli::cli_abort("{.field file_name} must not contain '..' path segments.")
   }
+  if (grepl("(^|/)\\.?$", normalized)) {
+    cli::cli_abort("{.field file_name} must name a file, and {.val {normalized}} names a folder.")
+  }
 
   normalized
+}
+
+# One spelling for every path that names one file. The writer compares paths with
+# it, and `tables.csv` keeps the spelling that it was given.
+.ms_one_spelling <- function(file_name) {
+  sub("^(\\./)+", "", gsub("/(\\./|/)+", "/", file_name))
+}
+
+# Delete these paths and no others. `unlink()` reads `[`, `*` and `?` as
+# wildcards, so `data/s[1].csv` would delete `data/s1.csv` (hub item B-490).
+.ms_unlink <- function(paths, recursive = FALSE, force = FALSE) {
+  # `force` only on Windows. Elsewhere a file needs no mode of its own to be
+  # deleted, and `force` gives mode 0777 to what a link points to, also outside
+  # the package. `expand = FALSE` also turns off the expansion of `~`.
+  force <- force && .Platform$OS.type == "windows"
+  unlink(path.expand(paths), recursive = recursive, force = force, expand = FALSE)
+}
+
+# Delete a folder with everything in it, read-only folders too.
+.ms_delete_folder <- function(folder) {
+  .ms_unlink(folder, recursive = TRUE, force = TRUE)
+  todo <- if (.Platform$OS.type == "windows") character() else folder[dir.exists(folder)]
+  while (length(todo) > 0) {
+    Sys.chmod(todo, "0700", use_umask = FALSE)
+    inside <- list.files(todo, all.files = TRUE, full.names = TRUE, no.. = TRUE)
+    # Not what a link points to, which can be outside the package.
+    todo <- inside[dir.exists(inside) & !nzchar(Sys.readlink(inside))]
+  }
+  .ms_unlink(folder, recursive = TRUE, force = TRUE)
+}
+
+# Whether two paths inside the package at `path` name one file. macOS and Windows
+# ignore case by default, so `data/A.csv` is `data/a.csv` there, and macOS also
+# ignores how an accent is stored. Only the file system knows, so two paths that
+# differ in nothing else are tried in a temporary folder. If that fails, the
+# answer is TRUE, so that nothing is lost on a guess. `exists` is for tests.
+.ms_same_file <- function(path, first, second, exists = file.exists) {
+  first <- .ms_one_spelling(first)
+  second <- .ms_one_spelling(second)
+  if (identical(first, second)) {
+    return(TRUE)
+  }
+  if (!identical(.ms_folded_path(first), .ms_folded_path(second))) {
+    return(FALSE)
+  }
+
+  probe <- tempfile(".sdp-same-file-", tmpdir = path)
+  on.exit(.ms_unlink(probe, recursive = TRUE, force = TRUE), add = TRUE)
+  tried <- file.path(probe, first)
+  dir.create(dirname(tried), recursive = TRUE, showWarnings = FALSE)
+  if (!suppressWarnings(file.create(tried))) {
+    return(TRUE)
+  }
+  exists(file.path(probe, second))
+}
+
+.ms_folded_path <- function(file) {
+  stringi::stri_trans_casefold(stringi::stri_trans_nfc(.ms_one_spelling(file)))
+}
+
+# `files` with the name that each folder has on disk, or in an earlier one of
+# `files`, where the file system takes the two for one folder (hub item B-495).
+# With another name in `tables.csv`, a copy of the package cannot be read on Linux.
+# `data` stays, because the writer and the readers use that name.
+.ms_spell_folders <- function(path, files, on_disk = TRUE) {
+  seen <- character()
+  for (i in seq_along(files)) {
+    parts <- strsplit(files[[i]], "/", fixed = TRUE)[[1]]
+    for (end in seq_len(length(parts) - 1L)) {
+      folder <- paste(parts[seq_len(end)], collapse = "/")
+      if (parts[[end]] %in% c("", ".") || .ms_one_spelling(folder) == "data") {
+        next
+      }
+      parent <- paste(c(parts[seq_len(end - 1L)], ""), collapse = "/")
+      there <- if (on_disk) list.files(file.path(path, parent), all.files = TRUE, no.. = TRUE)
+      # A name that is not text, such as one from an old ZIP file, is no match.
+      there <- there[validUTF8(enc2utf8(as.character(there)))]
+      if (parts[[end]] %in% there) {
+        next
+      }
+      known <- c(paste0(rep(parent, length(there)), there), seen)
+      at <- .ms_match_file(path, folder, known)
+      if (is.na(at)) {
+        seen <- c(seen, folder)
+      } else {
+        parts[[end]] <- basename(known[[at]])
+      }
+    }
+    files[[i]] <- paste(parts, collapse = "/")
+  }
+  files
+}
+
+# `match()` for paths inside the package at `path`, by the file that each names.
+.ms_match_file <- function(path, files, others) {
+  folded <- .ms_folded_path(files)
+  others_folded <- .ms_folded_path(others)
+  vapply(seq_along(files), function(i) {
+    for (j in which(others_folded == folded[[i]])) {
+      if (.ms_same_file(path, others[[j]], files[[i]])) {
+        return(j)
+      }
+    }
+    NA_integer_
+  }, 1L)
+}
+
+.ms_would_replace <- function(file, bytes) {
+  file.exists(file) && !dir.exists(file) && !(
+    file.size(file) == length(bytes) &&
+      identical(readBin(file, "raw", length(bytes)), bytes)
+  )
 }
 
 .ms_force_data_subdir <- function(file_name) {
@@ -4102,7 +4626,11 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     "",
     "Editing metadata/*.csv in a spreadsheet still works and is still supported. It is the fallback,",
     "not the recommended path: a spreadsheet edit leaves no record of why a term was chosen.",
-    "If you do use one, save the files back as CSV before re-validating in R.",
+    "If you do use one, save the files back as CSV, then rewrite the package before validating it,",
+    "so that datapackage.json agrees with them:",
+    "  pkg <- read_salmon_datapackage(pkg_path)",
+    "  write_salmon_datapackage(pkg$resources, pkg$dataset, pkg$tables, pkg$dictionary,",
+    "                           codes = pkg$codes, path = pkg_path, overwrite = TRUE)",
     "Guide: https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html"
   )
   # Rendered to bytes before anything on disk is touched, then installed by

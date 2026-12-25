@@ -10,9 +10,8 @@
 # change `metadata/column_dictionary.csv`, `metadata/codes.csv`,
 # `metadata/tables.csv`, `semantic_suggestions.csv` AND the field entries
 # `datapackage.json` duplicates. Replacing each atomically still leaves a window
-# where the CSV is new and the descriptor is old, and the rule that would catch
-# that drift (`datapackage_consistent_with_csv_metadata`) is one of the dead
-# rules in `sdp.rules.yaml` -- nothing would detect it. So every affected file
+# where the CSV is new and the descriptor is old, which strict validation refuses
+# (`datapackage_consistent_with_csv_metadata`). So every affected file
 # is rendered to bytes first and installed as one set by
 # `.ms_commit_package_write()`, which stages every replacement before moving any
 # current file and restores the originals on failure.
@@ -26,13 +25,12 @@
 # builds the whole descriptor, and the setters/write-back below, which change a
 # few cells and must leave the descriptor in the state a rebuild would have
 # produced. Two producers of one shape is the defect class `AGENTS.md` calls
-# "one value, one rendering": they look correct separately and disagree in
-# ways nothing checks, because the rule that would catch CSV/descriptor drift
-# (`datapackage_consistent_with_csv_metadata`) is one of the dead rules in
-# `sdp.rules.yaml`.
+# "one value, one rendering": they look correct separately and disagree.
 #
 # So the three builders below are the ONE spelling, and both producers call
-# them. `write_salmon_datapackage()` calls them on the frames it is about to
+# them, as does the check that compares a descriptor with its CSVs
+# (`.ms_check_descriptor_agreement()`, `R/sdp-rule-checks.R`).
+# `write_salmon_datapackage()` calls them on the frames it is about to
 # write; the setters call them on the frames they just read and edited. That
 # makes "the patch produces the shape a rebuild would" true by construction
 # rather than by a test that has to imagine every field.
@@ -64,10 +62,10 @@
 }
 
 # `required` is logical on the writer's in-memory path and character on the
-# read-from-CSV path. `isTRUE(as.logical(x))` answers both, and answers `NA`
-# and a blank the same way the writer's `isTRUE()` did.
+# read-from-CSV path. The reader's own parser answers both, because `as.logical()`
+# takes `tRuE` for missing where the reader takes it for `TRUE`.
 .ms_descriptor_required_flag <- function(value) {
-  isTRUE(suppressWarnings(as.logical(value)))
+  isTRUE(.ms_parse_logical(value))
 }
 
 # One `schema.fields[]` entry, built from one `column_dictionary.csv` row.
@@ -181,6 +179,99 @@
     }
   }
   datapackage
+}
+
+# The top-level descriptor keys that belong to a rebuild. `creator` and `license`
+# are the two `read_salmon_datapackage()` still reads as `dataset.csv` cells from
+# a descriptor that predates `contributors` and `licenses`.
+.ms_descriptor_rebuilt_keys <- function() {
+  c(
+    "profile", "name", "id", "title", "description", "sdp", "resources",
+    "contributors", "licenses", "temporal", "creator", "license"
+  )
+}
+
+# A resource that is a data table, which `tables.csv` alone declares.
+.ms_descriptor_is_data_table <- function(resource) {
+  identical(resource$profile, "tabular-data-resource") &&
+    !isTRUE(startsWith(.ms_descriptor_text(resource$path), "metadata/"))
+}
+
+# Complete a rebuilt descriptor with what an in-place rewrite leaves standing.
+#
+# `write_salmon_datapackage()` replaces only the files it owns, so the
+# observation-structure files survive it, and a descriptor that stopped
+# declaring them is one validation refuses. They are declared from what is on
+# disk rather than copied from the previous descriptor, so a descriptor that
+# lost them, or cannot be parsed, is repaired by the same rewrite.
+#
+# The rest is the top-level keys a person added, except one that names a
+# `dataset.csv` column with a value: the CSV is canonical, so an older copy must
+# not outlive it. They describe one dataset, so a package written over another
+# dataset's does not take them, and the writer says so. An added RESOURCE is not
+# kept. The SDP profile requires every
+# resource to be a table with a schema, so keeping a document there would write a
+# descriptor the profile refuses; the writer says what it left out instead.
+#
+# Called before `.ms_descriptor_apply_dataset_meta()`, which appends its keys, so
+# that a setter's patch and a rebuild put the added keys in one place.
+.ms_descriptor_keep_unowned <- function(datapackage, path, dataset_meta) {
+  if (all(file.exists(unlist(.ms_sdp_observation_paths(path))))) {
+    datapackage$resources <- c(
+      datapackage$resources, .ms_sdp_observation_descriptor_resources()
+    )
+    datapackage$sdp$metadata <- c(
+      datapackage$sdp$metadata, .ms_sdp_observation_descriptor_metadata()
+    )
+  }
+
+  previous_path <- file.path(path, "datapackage.json")
+  if (!file.exists(previous_path)) {
+    return(datapackage)
+  }
+  previous <- tryCatch(
+    jsonlite::read_json(previous_path, simplifyVector = FALSE),
+    error = function(cnd) NULL
+  )
+  if (!is.list(previous) || is.null(names(previous))) {
+    cli::cli_warn(
+      "The old {.file datapackage.json} could not be read as a JSON object, so anything added to it by hand is not in the new one."
+    )
+    return(datapackage)
+  }
+
+  left_out <- purrr::discard(
+    purrr::keep(previous$resources %||% list(), is.list),
+    function(resource) {
+      identical(resource$profile, "tabular-data-resource") ||
+        .ms_descriptor_text(resource$path) %in%
+          purrr::map_chr(datapackage$resources, "path")
+    }
+  )
+  if (length(left_out) > 0L) {
+    named <- purrr::map_chr(left_out, function(resource) {
+      paste(unlist(resource$path %||% resource$name %||% "(no path)"), collapse = ", ")
+    })
+    cli::cli_warn(c(
+      "The new {.file datapackage.json} leaves out {length(left_out)} entr{?y/ies} of {.field resources} that {?is not a table/are not tables}.",
+      .ms_cli_bullets(named, "x"),
+      "i" = "The SDP profile accepts only tables there. Describe a document under a top-level key of its own, such as {.field sources}, which a rewrite keeps."
+    ))
+  }
+
+  stated <- names(dataset_meta)[
+    purrr::map_lgl(dataset_meta, .ms_meta_scalar_present)
+  ]
+  added <- setdiff(names(previous), c(.ms_descriptor_rebuilt_keys(), stated))
+  if (length(added) > 0L && !is.null(previous$id) &&
+      !.ms_descriptor_same(previous$id, datapackage$id)) {
+    cli::cli_warn(c(
+      "The old {.file datapackage.json} describes another dataset, so the new one leaves out what was added to it by hand.",
+      .ms_cli_bullets(added, "x")
+    ))
+    return(datapackage)
+  }
+  c(datapackage, previous[added])
 }
 
 # The descriptor's spelling of one `dataset.csv` temporal cell.

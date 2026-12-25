@@ -225,21 +225,21 @@ fetch_salmon_ontology <- function(
   # The old validators describe the old body, so they go first: a failure
   # part-way through leaves a copy with no validators, which is fetched in full
   # next time, rather than a new body paired with an old body's validators.
-  unlink(c(entry$etag, entry$last_modified), force = TRUE)
+  .ms_unlink(c(entry$etag, entry$last_modified), force = TRUE)
   if (any(file.exists(c(entry$etag, entry$last_modified)))) {
     cli::cli_abort("Failed to reset cached ontology validators.")
   }
 
   temp_ttl <- tempfile(tmpdir = dirname(entry$body), fileext = ".ttl")
   on.exit(unlink(temp_ttl, force = TRUE), add = TRUE)
-  writeBin(content, temp_ttl)
+  .ms_write_bytes(content, temp_ttl)
   if (!file.rename(temp_ttl, entry$body)) {
     cli::cli_abort("Failed to update cached ontology file at {.path {entry$body}}.")
   }
 
   .ms_ontology_store_validator(httr::headers(res)[["etag"]], entry$etag)
   .ms_ontology_store_validator(httr::headers(res)[["last-modified"]], entry$last_modified)
-  unlink(paste0(entry$body, ".invalid"), force = TRUE)
+  .ms_unlink(paste0(entry$body, ".invalid"), force = TRUE)
   if (file.exists(paste0(entry$body, ".invalid"))) {
     cli::cli_abort("Failed to complete cached ontology replacement.")
   }
