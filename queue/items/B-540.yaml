@@ -1,0 +1,13 @@
+id: B-540
+kind: defect
+title: 'metasalmon drops each blank row when it reads a table with one column, and a rewrite then loses the row'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a table with one column and missing values in it has the same rows after write_salmon_datapackage() and read_salmon_datapackage(), as text and as numbers, and a rewrite gives the same bytes. A blank line above the header of a hand-made file still does not become the header. A test fails without the change, and NEWS.md has an entry. THE OTHER HALF: B-541.'
