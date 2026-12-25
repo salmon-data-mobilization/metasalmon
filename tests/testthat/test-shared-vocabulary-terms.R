@@ -840,14 +840,19 @@ test_that("every file that holds a selected semantic IRI is asked about, and nam
 # subject of row n is https://example.org/subject/S-000n. The writer sorts the
 # mappings, and a finding names the row of the file in the package, so the
 # subjects are numbered to sort in the order given. `skos`, `semapv` and
-# `sssom` are built-in prefixes, so no set declares them.
+# `sssom` are built-in prefixes, so no set declares them. With `write = FALSE`
+# the set is not put into the package, and the path of its source is returned:
+# a test that needs two sets writes both in one call.
 write_term_fixture_mappings <- function(root, rows,
                                         curie_map = c(
                                           smn = "https://w3id.org/smn/",
                                           gcdfo = "https://w3id.org/gcdfo/salmon#"
                                         ),
+                                        name = "term-test", write = TRUE,
                                         env = parent.frame()) {
-  source <- file.path(withr::local_tempdir(.local_envir = env), "term-test.sssom.tsv")
+  source <- file.path(
+    withr::local_tempdir(.local_envir = env), paste0(name, ".sssom.tsv")
+  )
   mappings <- vapply(seq_along(rows), function(at) {
     row <- rows[[at]]
     gap <- identical(row[[3]], "sssom:NoTermFound")
@@ -858,7 +863,7 @@ write_term_fixture_mappings <- function(root, rows,
   }, character(1))
   writeLines(c(
     "# sssom_version: 1.1",
-    "# mapping_set_id: https://example.org/mappings/term-test",
+    paste0("# mapping_set_id: https://example.org/mappings/", name),
     "# mapping_set_version: v0",
     "# license: https://creativecommons.org/licenses/by/4.0/",
     "# subject_source: https://example.org/subject/",
@@ -873,6 +878,9 @@ write_term_fixture_mappings <- function(root, rows,
     ), collapse = "\t"),
     mappings
   ), source, useBytes = TRUE)
+  if (!write) {
+    return(source)
+  }
   write_sdp_sssom(root, mapping_sets = source)
   jsonlite::read_json(
     file.path(root, "metadata/semantic/mapping-sets.json")
@@ -966,11 +974,13 @@ test_that("an invented smn or gcdfo term that a mapping set writes as a short na
       c("skos:closeMatch", "", "term:NoSuch{OtherName}"),
       # A rejected candidate is not a selection, and a gap is not a term.
       c("skos:exactMatch", "Not", "smn:NoSuchNegated"),
-      c("skos:exactMatch", "", "sssom:NoTermFound")
+      c("skos:exactMatch", "", "sssom:NoTermFound"),
+      # A prefix name may have a dot. The reader takes it, and it is judged.
+      c("skos:closeMatch", "", "smn.v1:NoSuchDotted")
     ),
     curie_map = c(
       smn = "https://w3id.org/smn/", gcdfo = "https://w3id.org/gcdfo/salmon#",
-      term = "https://w3id.org/smn/"
+      term = "https://w3id.org/smn/", smn.v1 = "https://w3id.org/smn/"
     )
   )
   expected <- c(
@@ -985,11 +995,15 @@ test_that("an invented smn or gcdfo term that a mapping set writes as a short na
     paste0(
       mapping_set, " row 6 field object_id: term:NoSuch{OtherName} (",
       smn_term("NoSuch{OtherName}"), ") ", unlisted_detail("smn")
+    ),
+    paste0(
+      mapping_set, " row 9 field object_id: smn.v1:NoSuchDotted (", smn_term("NoSuchDotted"), ") ",
+      unlisted_detail("smn")
     )
   )
 
   refused <- validation_outcome(pkg, require_iris = TRUE)
-  expect_match(refused$error, "Final validation failed with 3 unresolved review issues", fixed = TRUE)
+  expect_match(refused$error, "Final validation failed with 4 unresolved review issues", fixed = TRUE)
   for (message in expected) {
     expect_match(refused$error, message, fixed = TRUE)
   }
@@ -998,7 +1012,7 @@ test_that("an invented smn or gcdfo term that a mapping set writes as a short na
   warned <- validation_outcome(pkg, require_iris = FALSE)
   expect_null(warned$error)
   expect_length(warned$warnings, 1L)
-  expect_match(warned$warnings, "reported 3 semantic issues", fixed = TRUE)
+  expect_match(warned$warnings, "reported 4 semantic issues", fixed = TRUE)
   expect_identical(semantic_issue_messages(warned), expected)
 })
 
@@ -1072,15 +1086,19 @@ test_that("a prefix whose address is another spelling of a namespace is one find
         c("skos:closeMatch", "", "smn:NoSuchTerm"),
         c("skos:exactMatch", "", "gcdfo:EscapementMeasurement"),
         c("skos:exactMatch", "", "gcdfo:SpawnerAbundance"),
-        # A prefix with the exact address, beside them, is not reported.
-        c("skos:exactMatch", "", "term:returnYear")
+        # A prefix with the exact address, beside them, is not reported. Nor
+        # is one whose address goes on below the exact address: `type:6` is
+        # gcdfo's term Type6, as the list spells it.
+        c("skos:exactMatch", "", "term:returnYear"),
+        c("skos:exactMatch", "", "type:6")
       )
     ),
     curie_map = c(
       smn = "http://w3id.org/smn/", gcdfo = "https://w3id.org/gcdfo#",
-      term = "https://w3id.org/smn/"
+      term = "https://w3id.org/smn/", type = "https://w3id.org/gcdfo/salmon#Type"
     )
   )
+  expect_identical(term_problem(gcdfo_term("Type6"))$outcome, NA_character_)
   strict <- c(
     prefix_finding(mapping_set, "smn", "http://w3id.org/smn/", "smn"),
     prefix_finding(mapping_set, "gcdfo", "https://w3id.org/gcdfo#", "gcdfo"),
@@ -1219,6 +1237,37 @@ test_that("a prefix whose address lacks only the separator is one finding, and a
   expect_identical(semantic_issue_messages(warned), expected)
 })
 
+test_that("each set of a package gets its own finding for a prefix, in any spelling of its address", {
+  pkg <- gold_standard_copy()
+  # Capitals, and a percent-encoded letter: each is still the place of the smn
+  # terms to a reader.
+  curie_map <- c(smn = "HTTPS://W3ID.ORG/SMN/", enc = "https://w3id.org/sm%6E/")
+  rows <- list(c("skos:exactMatch", "", "smn:Stock"), c("skos:exactMatch", "", "enc:Stock"))
+  sources <- c(
+    write_term_fixture_mappings(pkg, rows, curie_map, name = "term-test-a", write = FALSE),
+    write_term_fixture_mappings(pkg, rows, curie_map, name = "term-test-b", write = FALSE)
+  )
+  write_sdp_sssom(pkg, mapping_sets = sources)
+  sets <- vapply(
+    jsonlite::read_json(file.path(pkg, "metadata/semantic/mapping-sets.json"))$mapping_sets,
+    function(entry) entry$path, character(1)
+  )
+  expect_identical(basename(sets), basename(sources))
+  expected <- c(
+    prefix_finding(sets[[1]], "smn", "HTTPS://W3ID.ORG/SMN/", "smn"),
+    prefix_finding(sets[[1]], "enc", "https://w3id.org/sm%6E/", "smn"),
+    prefix_finding(sets[[2]], "smn", "HTTPS://W3ID.ORG/SMN/", "smn"),
+    prefix_finding(sets[[2]], "enc", "https://w3id.org/sm%6E/", "smn")
+  )
+  expect_match(
+    validation_outcome(pkg, require_iris = TRUE)$error,
+    "failed with 4 unresolved review issues", fixed = TRUE
+  )
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_identical(semantic_issue_messages(warned), expected)
+})
+
 test_that("each short name of a list in one cell is judged", {
   pkg <- gold_standard_copy()
   mapping_set <- write_term_fixture_mappings(
@@ -1255,6 +1304,7 @@ test_that("a predicate in the SKOS namespace that is not a SKOS property is a wa
       c("skos:exactmatch", "", "smn:Stock"),
       c("https://www.w3.org/2004/02/skos/core#closeMatch", "", "smn:Stock"),
       c("skos:broadMatch|skos:nearlyMatch", "", "smn:Stock"),
+      c("http://www.w3.org/2004/02/SKOS/core#exactMatch", "", "smn:Stock"),
       # KNOWN GOOD. No set here declares `skos`: it is a built-in prefix. A
       # property of SKOS that is not a mapping property is still a property.
       c("skos:exactMatch", "", "smn:Stock"),
@@ -1263,7 +1313,11 @@ test_that("a predicate in the SKOS namespace that is not a SKOS property is a wa
       # Not asked about: a predicate of another vocabulary, and a row that
       # records a rejected candidate.
       c("https://example.org/predicate/totallySameMatch", "", "smn:Stock"),
-      c("skos:noSuchNegated", "Not", "smn:Stock")
+      c("skos:noSuchNegated", "Not", "smn:Stock"),
+      # Only a predicate is asked about. A class of SKOS is a right object,
+      # and no list here says which names SKOS has outside its properties.
+      c("skos:exactMatch", "", "skos:Concept"),
+      c("skos:exactMatch", "", "skos:noSuchName")
     )
   )
   cell <- function(row, value) sprintf("%s row %d field predicate_id: %s", mapping_set, row, value)
@@ -1283,26 +1337,36 @@ test_that("a predicate in the SKOS namespace that is not a SKOS property is a wa
       cell(5L, "https://www.w3.org/2004/02/skos/core#closeMatch"),
       respelled(paste0(skos, "closeMatch"))
     ),
-    paste(cell(6L, paste0("skos:nearlyMatch (", skos, "nearlyMatch)")), none)
+    paste(cell(6L, paste0("skos:nearlyMatch (", skos, "nearlyMatch)")), none),
+    paste(
+      cell(7L, "http://www.w3.org/2004/02/SKOS/core#exactMatch"),
+      respelled(paste0(skos, "exactMatch"))
+    )
   )
   for (require_iris in c(FALSE, TRUE)) {
     outcome <- validation_outcome(pkg, require_iris = require_iris)
     expect_null(outcome$error, info = paste("require_iris =", require_iris))
     expect_length(outcome$warnings, 1L)
-    expect_match(outcome$warnings, "reported 6 semantic issues", fixed = TRUE, info = paste("require_iris =", require_iris))
+    expect_match(outcome$warnings, "reported 7 semantic issues", fixed = TRUE, info = paste("require_iris =", require_iris))
     expect_identical(semantic_issue_messages(outcome), expected, info = paste("require_iris =", require_iris))
   }
   findings <- .ms_shared_term_findings(pkg)
   expect_identical(unique(findings$level), "warning")
   expect_identical(
     findings$outcome,
-    c("unlisted", "unlisted", "unlisted", "respelled", "respelled", "unlisted")
+    c("unlisted", "unlisted", "unlisted", "respelled", "respelled", "unlisted", "respelled")
   )
 
-  # The list is the 28 properties of SKOS, and the five that a message names
-  # are among them.
-  expect_length(.ms_skos_properties, 28L)
-  expect_identical(anyDuplicated(.ms_skos_properties), 0L)
+  # The list is the 28 properties of SKOS, name by name, and the five that a
+  # message names are among them.
+  expect_identical(.ms_skos_properties, c(
+    "altLabel", "broadMatch", "broader", "broaderTransitive", "changeNote",
+    "closeMatch", "definition", "editorialNote", "exactMatch", "example",
+    "hasTopConcept", "hiddenLabel", "historyNote", "inScheme", "mappingRelation",
+    "member", "memberList", "narrowMatch", "narrower", "narrowerTransitive",
+    "notation", "note", "prefLabel", "related", "relatedMatch", "scopeNote",
+    "semanticRelation", "topConceptOf"
+  ))
   expect_in(
     c("exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"),
     .ms_skos_properties
