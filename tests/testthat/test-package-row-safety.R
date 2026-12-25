@@ -142,6 +142,47 @@ test_that("rows with one table_id and one file are named as copies, with no loss
   expect_match(conditionMessage(error), "would be lost")
 })
 
+test_that("each repeated id of tables.csv gets its own warning (B-538)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = data.frame(n = 2), c = data.frame(n = 3), d = data.frame(n = 4)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id <- c("a", "a", "c", "c")
+    rows
+  })
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 2L)
+  expect_match(said[[1]], "2 rows with the table_id \"a\"")
+  expect_match(said[[1]], "holds the rows of 'data/b.csv', and not those of 'data/a.csv'")
+  expect_match(said[[2]], "2 rows with the table_id \"c\"")
+  expect_match(said[[2]], "holds the rows of 'data/d.csv', and not those of 'data/c.csv'")
+  expect_named(package$resources, c("a", "c"))
+})
+
+test_that("a repeated id that the call has no data for is written as before (B-538)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = data.frame(n = 2), c = data.frame(n = 3)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id <- c("a", "a", "c")
+    rows
+  })
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  before <- row_safety_bytes(root)
+  # Two rows with the id `a`, and data for table `c` only: no data can go to the
+  # wrong row, so the writer does not stop, and the two files stay as they are.
+  package$resources <- list(c = data.frame(n = 30))
+  expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(package, root))))
+  after <- row_safety_bytes(root)
+  expect_identical(rawToChar(after[["data/c.csv"]]), "n\n30\n")
+  expect_identical(after[c("data/a.csv", "data/b.csv")], before[c("data/a.csv", "data/b.csv")])
+  expect_identical(after[["metadata/tables.csv"]], before[["metadata/tables.csv"]])
+})
+
 test_that("the reader says what a repeated id holds in each case (B-538)", {
   root <- row_safety_package()
   warned <- function(file_names) {
@@ -664,6 +705,19 @@ test_that("metadata in R that is not UTF-8 stops the writer, and names the argum
 
   }
 
+  # A factor is checked by the text of its values.
+  changed <- package
+  changed$tables$description <- structure(
+    1:2, levels = c(row_safety_not_utf8("Rivi\u00e8re"), "plain"), class = "factor"
+  )
+  error <- expect_error(
+    suppressMessages(row_safety_rewrite(changed, root)),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_match(conditionMessage(error), "`table_meta` has text that is not valid UTF-8")
+  expect_match(conditionMessage(error), "Column description, row 1, has \"Rivi<e8>re\"")
+  expect_identical(row_safety_bytes(root), before)
+
   # Text that R marks as latin1 is valid text: it is written as UTF-8.
   for (cell in cells) {
     package[[cell[[1]]]][[cell[[3]]]][1] <- iconv("Rivi\u00e8re", "UTF-8", "latin1")
@@ -717,6 +771,102 @@ test_that("a rewrite repairs a tables.csv that is not UTF-8, and review files ar
   expect_identical(semantic_suggestions(root)$decision, "accepted")
   cells <- .ms_semantic_iri_csv(suggestions, "semantic_suggestions.csv", fields = "iri")
   expect_identical(cells$iri, "https://example.org/t")
+})
+
+# A package with a `semantic_suggestions.csv`, from a search that needs no network.
+row_safety_review_package <- function(env = parent.frame()) {
+  hits <- function(query, role = NA_character_, sources = NULL, ...) {
+    tibble::tibble(
+      label = paste("Term", 1:2, "for", role),
+      iri = paste0("https://example.org/candidates/", role, "/", 1:2),
+      source = "smn", ontology = "smn", role = role,
+      match_type = "label_exact", definition = "A term.", score = c(4.5, 3.5)
+    )
+  }
+  path <- file.path(withr::local_tempdir(.local_envir = env), "package")
+  suppressMessages(with_mocked_bindings(
+    find_terms = hits,
+    create_sdp(
+      list(catch = data.frame(catch_weight = c(12.5, 8.1))),
+      path = path, dataset_id = "d", table_id = "catch", semantic_max_per_role = 2,
+      seed_semantics = TRUE, seed_verbose = FALSE, check_updates = FALSE
+    )
+  ))
+  list(path = path, hits = hits, suggestions = file.path(path, "semantic_suggestions.csv"))
+}
+
+# Write `rows` to `file`, with the bytes of `Rivi<e8>re` where a cell has `PLACE`.
+row_safety_write_with_byte <- function(rows, file) {
+  readr::write_csv(rows, file, na = "")
+  text <- readChar(file, file.size(file), useBytes = TRUE)
+  name <- rawToChar(c(charToRaw("Rivi"), as.raw(0xE8), charToRaw("re")))
+  writeBin(charToRaw(gsub("PLACE", name, text, fixed = TRUE, useBytes = TRUE)), file)
+}
+
+# How often the byte `<e8>` is in a file.
+row_safety_byte_count <- function(file) {
+  sum(readBin(file, "raw", file.size(file)) == as.raw(0xE8))
+}
+
+test_that("the functions that read semantic_suggestions.csv take a byte that is not UTF-8, as before (B-543)", {
+  # A definition or a label from an ontology can hold such a byte. These reads
+  # are lenient: 0.6.3 read the file, and kept the byte in what it wrote.
+  made <- row_safety_review_package()
+  rows <- semantic_review_read_csv(made$suggestions)
+
+  # `apply_sdp_semantics()` records the decision, and keeps the other cells.
+  review <- suppressMessages(review_semantics(made$path))
+  review <- accept_suggestion(review, "catch_weight", "variable", rank = 2)
+  rows$definition[[1]] <- "PLACE"
+  row_safety_write_with_byte(rows, made$suggestions)
+  expect_identical(row_safety_byte_count(made$suggestions), 1L)
+  expect_no_error(suppressMessages(apply_sdp_semantics(made$path, review)))
+  expect_identical(row_safety_byte_count(made$suggestions), 1L)
+  rows <- semantic_review_read_csv(made$suggestions)
+  expect_identical(sum(rows$decision %in% "accepted"), 1L)
+
+  # `review_metadata()` reads back why the candidates of a field were rejected.
+  rejected <- rows$target_sdp_field == "property_iri"
+  rows$decision[rejected] <- "rejected"
+  rows$decision_reason[rejected] <- "none of these fits"
+  rows$definition[[1]] <- "PLACE"
+  row_safety_write_with_byte(rows, made$suggestions)
+  row_safety_edit(made$path, "metadata/column_dictionary.csv", function(dictionary) {
+    dictionary$property_iri <- NA
+    dictionary
+  })
+  gaps <- review_metadata(made$path)
+  expect_identical(
+    gaps$note[gaps$field == "property_iri"],
+    "you rejected every candidate here: none of these fits"
+  )
+})
+
+test_that("ingest_semantic_assessments() keeps a row of semantic_suggestions.csv with a byte that is not UTF-8 (B-543)", {
+  made <- row_safety_review_package()
+  built <- write_semantic_review_packet(made$path, search_fn = made$hits, quiet = TRUE)
+  slots <- .ms_semantic_review_slots(semantic_review_read_json(built$path))
+  harness <- dplyr::bind_rows(lapply(slots, function(slot) {
+    semantic_review_harness_row(
+      slot$target, llm_decision = "review", llm_confidence = 0.5, llm_rationale = "Later."
+    )
+  }))
+  # A row of a target that the packet does not hold, such as one that a person
+  # added: the ingester writes the file again, and must keep the row as it is.
+  rows <- semantic_review_read_csv(made$suggestions)
+  extra <- rows[1, ]
+  extra$column_name <- "elsewhere"
+  extra$target_row_key <- "d/catch/elsewhere"
+  extra$label <- "PLACE"
+  extra$decision <- "accepted"
+  row_safety_write_with_byte(dplyr::bind_rows(rows, extra), made$suggestions)
+  expect_no_error(ingest_semantic_assessments(
+    made$path, assessments = harness, packet_id = built$packet_id,
+    search_fn = function(...) stop("no search"), quiet = TRUE
+  ))
+  expect_true(file.exists(file.path(made$path, "review", "semantic-llm-assessments.csv")))
+  expect_identical(row_safety_byte_count(made$suggestions), 1L)
+  expect_identical(nrow(semantic_review_read_csv(made$suggestions)), nrow(rows) + 1L)
 })
 
 test_that("a column whose values cannot go to a CSV file stops the writer (B-545)", {
