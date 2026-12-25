@@ -196,6 +196,29 @@ test_that("find_terms ranks a retired term below every current one, with its col
   expect_false(any(grepl("retired|deprecated|replaced", names(found))))
 })
 
+test_that("the note of a retired smn term does not bring it to the top", {
+  # smn's note for `NCBITaxon_8018` has the words "chum salmon", so a search for
+  # them gave the retired term first (hub item B-503).
+  smn <- .parse_smn_ttl_modules(smn_module(
+    "smn:NCBITaxon_8018 a owl:Class ;",
+    "  rdfs:label \"Oncorhynchus keta proxy class\"@en ;",
+    "  rdfs:comment \"Deprecated. Use obo:NCBITaxon_8018 (Oncorhynchus keta, chum salmon).\"@en ;",
+    "  owl:deprecated true ;",
+    "  dcterms:isReplacedBy <http://purl.obolibrary.org/obo/NCBITaxon_8018> .",
+    "",
+    "smn:SalmonGroup a owl:Class ;",
+    "  rdfs:label \"Salmon group\"@en ;",
+    "  iao:0000115 \"A group of salmon.\"@en ."
+  ))
+  local_mocked_bindings(.smn_term_index = function(refresh = FALSE) smn)
+  found <- find_terms("chum salmon", role = "entity", sources = "smn", expand_query = FALSE)
+  expect_identical(found$iri, paste0("https://w3id.org/smn/", c("SalmonGroup", "NCBITaxon_8018")))
+  expect_true(startsWith(
+    found$definition[[2]],
+    "RETIRED TERM: use http://purl.obolibrary.org/obo/NCBITaxon_8018 instead."
+  ))
+})
+
 test_that("a retired term does not stop the search of the other sources", {
   asked <- character()
   local_mocked_bindings(
