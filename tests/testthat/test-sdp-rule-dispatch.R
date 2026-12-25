@@ -2339,6 +2339,112 @@ test_that("a package with only a descriptor is read by the whole names of its ke
       resource
     }))$dictionary$required
   )))
+
+  # THE KEYS WITH NO CASE ABOVE, in one descriptor made by hand. Each of these
+  # keys of a license, of the descriptor (`creator`), of a contributor, of a
+  # resource, of a field, of its `constraints` and of its `custom` is there
+  # only under a longer name. The read gives the id of the dataset, the
+  # default type of the field, and no other value. With `$`, each note was
+  # read as the real key.
+  read_descriptor <- function(descriptor) {
+    root <- withr::local_tempdir()
+    writeBin(.ms_datapackage_json_bytes(descriptor), file.path(root, "datapackage.json"))
+    suppressWarnings(suppressMessages(read_salmon_datapackage(root)))[
+      c("dataset", "tables", "dictionary")
+    ]
+  }
+  noted <- list(
+    name = "d",
+    licenses = list(list(titleNote = "License title", pathNote = "https://example.org/license")),
+    creatorNote = "Top creator",
+    contributors = list(
+      list(role = "creator", titleNote = "Creator title", nameNote = "Creator name"),
+      list(
+        role = "contact", titleNote = "Contact title", nameNote = "Contact name",
+        emailNote = "contact@example.org"
+      )
+    ),
+    resources = list(list(
+      # A resource with the real `path` of a metadata file is not a table.
+      nameNote = "t", pathNote = "metadata/notes.csv", descriptionNote = "About t",
+      schema = list(fields = list(list(
+        nameNote = "a", titleNote = "A", descriptionNote = "About a", typeNote = "integer",
+        column_roleNote = "measurement", unit_labelNote = "fish",
+        unit_iriNote = "https://example.org/unit", term_iriNote = "https://example.org/term",
+        term_typeNote = "skos_concept", property_iriNote = "https://example.org/property",
+        entity_iriNote = "https://example.org/entity",
+        constraint_iriNote = "https://example.org/constraint",
+        statistical_modifier_iriNote = "https://example.org/modifier",
+        constraints = list(requiredNote = TRUE),
+        customNote = list("sdp:columnRole" = "identifier")
+      )))
+    ))
+  )
+  only <- function(frame, known) {
+    expect_identical(nrow(frame), 1L)
+    expect_identical(as.list(frame[names(known)]), known)
+    others <- setdiff(names(frame), names(known))
+    expect_identical(others[!vapply(frame[others], is.na, logical(1))], character())
+  }
+  with_notes <- read_descriptor(noted)
+  only(with_notes$dataset, list(dataset_id = "d"))
+  only(with_notes$tables, list(dataset_id = "d"))
+  only(with_notes$dictionary, list(dataset_id = "d", value_type = "string"))
+
+  # POSITIVE CONTROL: the same descriptor with the real names gives each of
+  # the values. Three of them, because a key is read only where the key before
+  # it has no value: `title` before `name`, `custom` before the field, a
+  # contributor before `creator`.
+  real_names <- function(entry) {
+    if (!is.list(entry)) {
+      return(entry)
+    }
+    if (!is.null(names(entry))) {
+      names(entry) <- sub("Note$", "", names(entry))
+    }
+    lapply(entry, real_names)
+  }
+  real <- real_names(noted)
+  real$resources[[1]]$path <- "data/t.csv"
+  first <- read_descriptor(real)
+  expect_identical(
+    as.list(first$dataset[c("license", "creator", "contact_name", "contact_email")]),
+    list(
+      license = "License title", creator = "Creator title", contact_name = "Contact title",
+      contact_email = "contact@example.org"
+    )
+  )
+  expect_identical(
+    as.list(first$tables[c("table_id", "file_name", "table_label", "description")]),
+    list(table_id = "t", file_name = "data/t.csv", table_label = "t", description = "About t")
+  )
+  only(first$dictionary, list(
+    dataset_id = "d", table_id = "t", column_name = "a", column_label = "A",
+    column_description = "About a", column_role = "identifier", value_type = "integer",
+    required = TRUE, unit_label = "fish", unit_iri = "https://example.org/unit",
+    term_iri = "https://example.org/term", term_type = "skos_concept",
+    property_iri = "https://example.org/property", entity_iri = "https://example.org/entity",
+    constraint_iri = "https://example.org/constraint",
+    statistical_modifier_iri = "https://example.org/modifier"
+  ))
+  real$licenses[[1]]$title <- NULL
+  real$contributors <- lapply(real$contributors, function(entry) entry[names(entry) != "title"])
+  real$resources[[1]]$schema$fields[[1]]$title <- NULL
+  real$resources[[1]]$schema$fields[[1]]$custom <- NULL
+  second <- read_descriptor(real)
+  expect_identical(
+    as.list(second$dataset[c("license", "creator", "contact_name")]),
+    list(
+      license = "https://example.org/license", creator = "Creator name",
+      contact_name = "Contact name"
+    )
+  )
+  expect_identical(
+    as.list(second$dictionary[c("column_label", "column_role")]),
+    list(column_label = "a", column_role = "measurement")
+  )
+  real$contributors <- real$contributors[2]
+  expect_identical(read_descriptor(real)$dataset$creator, "Top creator")
 })
 
 test_that("no shape of datapackage.json turns the comparison into an R error", {
