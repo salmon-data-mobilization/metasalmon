@@ -1,7 +1,7 @@
 id: B-522
 kind: defect
 title: 'A damaged character in a rejected row of the reviewed-selections ledger turns off the term check of the whole ledger in metasalmon'
-state: claimed
+state: review
 claimable: false
 repo: metasalmon
 venue: claude-code
@@ -10,4 +10,5 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmon/pull/338. Brett merges it (class 5), after metasalmonpy pull request 141.
 retires_when: 'IN METASALMON, a byte that is not UTF-8 in the iri of a row whose decision is not an acceptance changes nothing: verify_sdp_semantic_iris() runs, and strict validation still refuses an invented smn or gcdfo term in an accepted row. A test fails without the change. An unreadable iri in an accepted row is still an error or a warning, as now. B-520 holds two other forms of the ledger and is not changed here. THE OTHER HALF: B-523.'
