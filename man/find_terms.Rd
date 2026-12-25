@@ -132,6 +132,13 @@ preferences, then ranked by relevance. When \code{"smn"} is included in
 as a deterministic DFO-specific source before external sources. External fallback
 sources are skipped when SMN or GCDFO returns a good label match. Network calls are
 best-effort and return an empty tibble on failure.
+
+\strong{Retired terms.} A term that smn or gcdfo has deprecated (\code{owl:deprecated})
+is ranked below every current term, whatever its label. Its \code{definition}
+begins with \verb{RETIRED TERM:} and gives the term that its vocabulary points to,
+if it points to one. Its \code{score} is 100 lower than its match alone would
+give, so it is normally negative. The other sources are searched and ranked as
+they answer.
 }
 \examples{
 \dontrun{

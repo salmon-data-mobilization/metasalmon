@@ -976,7 +976,7 @@
         "ontology": "smn",
         "role": "entity",
         "match_type": "class",
-        "definition": "A grouping of salmon populations used for reporting and management.",
+        "definition": "A salmon group whose membership follows biological population structure.",
         "backend_score": 3.0
       },
       {

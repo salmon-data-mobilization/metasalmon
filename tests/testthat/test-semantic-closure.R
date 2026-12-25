@@ -1003,6 +1003,65 @@ test_that("a term found with a blank required field is incomplete, not a gap", {
   expect_true(file.exists(closure$files[["vocabulary"]]))
 })
 
+test_that("the notice on a retired term is not written as its definition", {
+  path <- withr::local_tempdir()
+  make_eml_test_sdp(path)
+  closure_clear(path)
+
+  # What find_terms() returns for a retired term: the notice, then what the
+  # vocabulary says.
+  observed <- "https://w3id.org/smn/ObservedRateOrAbundance"
+  index <- closure_search_index()
+  index$definition[index$iri == observed] <- .ms_mark_retired_term(
+    index$definition[index$iri == observed], "true",
+    replaced_by = "https://w3id.org/smn/Observation"
+  )
+  expect_true(.ms_is_retired_term(index$definition[index$iri == observed]))
+
+  closure <- write_sdp_semantic_closure(
+    path,
+    evidence = closure_reviewed_evidence(),
+    search_fn = closure_search_stub(index = index),
+    quiet = TRUE
+  )
+
+  expect_identical(
+    closure$vocabulary$definition[closure$vocabulary$iri == observed],
+    "An empirically observed compound measurement variable."
+  )
+  expect_false(any(grepl(
+    "RETIRED TERM",
+    readLines(closure$files[["vocabulary"]], warn = FALSE),
+    fixed = TRUE
+  )))
+})
+
+test_that("a retired term with no definition is incomplete, as a current one is", {
+  path <- withr::local_tempdir()
+  make_eml_test_sdp(path)
+  closure_clear(path)
+
+  # The notice is the whole of the text that find_terms() returns here. It is
+  # this package's sentence, so the definition is still blank.
+  observed <- "https://w3id.org/smn/ObservedRateOrAbundance"
+  index <- closure_search_index()
+  index$definition[index$iri == observed] <- .ms_mark_retired_term("", "true")
+
+  expect_warning(
+    closure <- write_sdp_semantic_closure(
+      path,
+      evidence = closure_reviewed_evidence(),
+      search_fn = closure_search_stub(index = index),
+      quiet = TRUE
+    ),
+    "not an ontology gap"
+  )
+
+  expect_identical(closure$incomplete$iri, observed)
+  expect_identical(closure$incomplete$missing_fields, "definition")
+  expect_false(observed %in% closure$vocabulary$iri)
+})
+
 test_that("a linked closure output is refused and its target is left alone", {
   skip_on_os("windows")
   path <- withr::local_tempdir()
