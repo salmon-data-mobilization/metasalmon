@@ -1604,9 +1604,17 @@ test_that("a Date column with a dim and one value for each row is written as bef
   dim(one_column) <- c(2L, 1L)
   none <- as.Date(character())
   dim(none) <- 0L
+  # One value for each row with three dimensions, and a matrix with two
+  # columns and no rows, which has no value at all.
+  three_dims <- dates[1:2]
+  dim(three_dims) <- c(2L, 1L, 1L)
+  no_rows <- as.Date(character())
+  dim(no_rows) <- c(0L, 2L)
   expect_identical(.ms_unwritable_column(last), NA_character_)
   expect_identical(.ms_unwritable_column(one_column), NA_character_)
   expect_identical(.ms_unwritable_column(none), NA_character_)
+  expect_identical(.ms_unwritable_column(three_dims), NA_character_)
+  expect_identical(.ms_unwritable_column(no_rows), NA_character_)
 
   # The bytes are those that release 0.6.3 wrote. The writer makes text of a
   # Date before readr has the column, and readr stops only on what it is given.
@@ -1627,6 +1635,8 @@ test_that("a Date column with a dim and one value for each row is written as bef
   expect_identical(written(last), "group,last\na,2020-07-03\nb,2021-05-02\n")
   expect_identical(written(one_column), "group,last\na,2020-03-01\nb,2021-05-02\n")
   expect_identical(written(none), "group,last\n")
+  expect_identical(written(three_dims), "group,last\na,2020-03-01\nb,2021-05-02\n")
+  expect_identical(written(no_rows), "group,last\n")
   # The same from a tibble, and with the rewrite of a package that was read.
   suppressMessages(suppressWarnings(create_sdp(
     list(t = tibble::tibble(group = names(last), last = last)),
@@ -1638,7 +1648,8 @@ test_that("a Date column with a dim and one value for each row is written as bef
   expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
   expect_identical(readLines(file), c("group,last", "a,2020-03-01", "b,2021-05-02"))
 
-  # A Date matrix with two columns has two values for a row, and still stops.
+  # A Date matrix with two columns has two values for a row, and stops. In a
+  # data frame, 0.6.3 wrote its first column only and reported success.
   two_columns <- dates
   dim(two_columns) <- c(2L, 2L)
   package$resources$t$last <- two_columns
@@ -1646,6 +1657,9 @@ test_that("a Date column with a dim and one value for each row is written as bef
     suppressMessages(row_safety_rewrite(package, root)),
     "last: each row of it is a table, or a row of a matrix"
   )
+  # So does one with the same values in three dimensions.
+  dim(two_columns) <- c(2L, 1L, 2L)
+  expect_match(.ms_unwritable_column(two_columns), "each row of it is a table")
   # `as.vector()` is not the repair for a Date: it gives the numbers of the days.
   expect_identical(as.vector(last), c(18446, 18749))
   repaired <- last

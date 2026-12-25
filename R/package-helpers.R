@@ -598,7 +598,9 @@ write_salmon_datapackage <- function(
 .ms_unwritable_column <- function(x) {
   dims <- if (is.data.frame(x)) NULL else dim(x)
   one_column <- length(dims) == 2L && dims[[2L]] == 1L
-  if (inherits(x, "Date") && (length(dims) == 1L || one_column)) {
+  # One value for each row, whatever the number of dimensions: `c(n, 1, 1)`
+  # too, and a matrix with no rows, which has no value to write.
+  if (inherits(x, "Date") && !is.null(dims) && length(x) == NROW(x)) {
     return(NA_character_)
   }
   if (is.data.frame(x) || (length(dims) > 1L && !one_column)) {
