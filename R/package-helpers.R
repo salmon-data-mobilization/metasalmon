@@ -15,13 +15,15 @@
 #' disk is deleted or replaced, and a failure while installing the rendered files
 #' restores the previous package. An error partway through therefore leaves an
 #' existing package intact rather than destroyed. That includes `prune = TRUE`,
-#' which deletes the old files only when the new package is in place. Until then
-#' they are in a folder in the package whose name starts with `.sdp-prune-`, and
-#' they stay there if R itself is killed at that moment.
+#' which deletes the old files only when the new package is in place. If R itself
+#' is killed while it swaps the two, the old files are in the folder `old`, inside
+#' a folder of the package whose name starts with `.sdp-prune-`.
 #'
-#' macOS and Windows take `data/Sub` and `data/sub` for one folder. There the
-#' folder keeps the name that it has on disk, and `tables.csv` gets that name, with
-#' a message, so that the package can also be read on Linux.
+#' macOS and Windows take `data/Sub` and `data/sub` for one folder. There a folder
+#' under `data/` keeps the name that it has on disk, and `tables.csv` gets that
+#' name, with a message, so that the package can also be read on Linux. With
+#' `prune = TRUE` no old folder stays, so the first `file_name` with the folder
+#' gives its name.
 #'
 #' @param resources Named list of data frames/tibbles (one per resource)
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
@@ -200,14 +202,6 @@ write_salmon_datapackage <- function(
   # it writes one: never through a link that leads outside the package.
   .ms_assert_managed_path_contained(path, managed_paths)
 
-  # The folders as they are on disk (B-495). `prune = TRUE` leaves none of them.
-  given_names <- unname(resolved_file_names)
-  resolved_file_names <- .ms_spell_folders(path, resolved_file_names, on_disk = !isTRUE(prune))
-  spelled <- stats::setNames(resolved_file_names, given_names)
-  for (resource_name in names(resolved_file_names)) {
-    table_meta$file_name[table_meta$table_id == resource_name] <- resolved_file_names[[resource_name]]
-  }
-
   # Tables that this call lists and has no data for keep their files (B-492).
   keep <- character()
   kept_rows <- integer()
@@ -221,9 +215,6 @@ write_salmon_datapackage <- function(
       file <- .ms_named_paths(table_meta$file_name[row], table_ids[row])
       keep <- c(keep, file, listed[names(listed) == table_ids[row]])
       if (length(file) > 0 && .ms_is_file(file.path(path, file))) {
-        given <- table_meta$file_name[row]
-        table_meta$file_name[row] <- .ms_spell_folders(path, given)
-        spelled[[given]] <- table_meta$file_name[row]
         # Not where the call writes the data of another table to a file of both.
         shared <- .ms_other_owners(path, table_meta, row, previous_tables, file)$stay
         if (nzchar(table_ids[row]) && !any(shared %in% table_ids[has_data])) {
@@ -234,6 +225,20 @@ write_salmon_datapackage <- function(
       }
     }
   }
+
+  # The folders as they are on disk (B-495). `prune = TRUE` leaves none of them.
+  # First the tables with data, whose folders this call makes, then the others.
+  given_names <- resolved_file_names
+  named <- names(.ms_named_paths(table_meta$file_name, seq_len(nrow(table_meta))))
+  named <- setdiff(as.integer(named), which(has_data))
+  given <- c(given_names, as.character(table_meta$file_name[named]))
+  spelled <- .ms_spell_folders(path, given, on_disk = !isTRUE(prune))
+  resolved_file_names <- spelled[seq_along(given_names)]
+  for (resource_name in names(resolved_file_names)) {
+    table_meta$file_name[table_meta$table_id == resource_name] <- resolved_file_names[[resource_name]]
+  }
+  table_meta$file_name[named] <- utils::tail(spelled, length(named))
+  spelled <- stats::setNames(spelled, given)
 
   orphaned <- previous[
     file.exists(file.path(path, previous)) &
@@ -278,9 +283,9 @@ write_salmon_datapackage <- function(
       .ms_iso_date_columns(resource_df),
       na = .ms_csv_na_token()
     )
-    one_file <- .ms_one_spelling(file_name)
+    one_file <- .ms_one_spelling(given_names[[resource_name]])
     first <- first_at[match(resource_name, writable_resources)]
-    first_file <- .ms_one_spelling(resolved_file_names[[first]])
+    first_file <- .ms_one_spelling(given_names[[first]])
     first_bytes <- writes[[file.path(path, resolved_file_names[[first]])]]
     # Nothing is lost where the two hold the same data.
     if (!is.null(first_bytes) && !identical(first_bytes, bytes)) {
@@ -416,13 +421,17 @@ write_salmon_datapackage <- function(
   # The single destructive step: everything above this line is pure
   # computation over the caller's inputs, everything below it is filesystem
   # installation of already-final bytes.
-  .ms_commit_package_write(
+  installed <- .ms_commit_package_write(
     path,
     writes,
     managed_paths = managed_paths,
     keep = keep,
     prune = prune
   )
+  # A relative path from a folder that `prune` has deleted leads nowhere.
+  if (!dir.exists(path)) {
+    path <- installed
+  }
 
   # `.ms_commit_package_write()` names one that it could not remove.
   orphaned <- orphaned[!file.exists(file.path(path, orphaned))]
@@ -435,7 +444,7 @@ write_salmon_datapackage <- function(
   for (given in unique(names(spelled)[names(spelled) != spelled])) {
     cli::cli_alert_info(c(
       "This file system takes {.file {given}} and {.file {spelled[[given]]}} for one file, so {.file tables.csv} has {.file {spelled[[given]]}}, as the folder is spelled on disk. ",
-      "To use the other name, rename the folder and write the package again."
+      "To use another name, give it in the {.field file_name} of every table in the folder, and rename the folder if it is there already."
     ))
   }
 
@@ -501,17 +510,16 @@ write_salmon_datapackage <- function(
 # number. It is for the numbers a person added, such as a bounding box: the
 # default rounds them to four decimal places.
 .ms_datapackage_json_bytes <- function(datapackage) {
-  temporary <- tempfile(fileext = ".json")
-  on.exit(unlink(temporary), add = TRUE)
-  jsonlite::write_json(
-    datapackage,
-    temporary,
-    pretty = TRUE,
-    auto_unbox = TRUE,
-    null = "null",
-    digits = NA
-  )
-  readBin(temporary, what = "raw", n = file.info(temporary)$size)
+  .ms_rendered_bytes(function(con) {
+    jsonlite::write_json(
+      datapackage,
+      con,
+      pretty = TRUE,
+      auto_unbox = TRUE,
+      null = "null",
+      digits = NA
+    )
+  })
 }
 
 .ms_dir_entries <- function(path) {
@@ -965,8 +973,7 @@ write_salmon_datapackage <- function(
 
   if (isTRUE(prune)) {
     .ms_warn_pruning_recorded_decisions(path, writes)
-    .ms_replace_dir_entries(path, writes)
-    return(invisible(path))
+    return(.ms_replace_dir_entries(path, writes))
   }
 
   for (target_dir in unique(dirname(names(writes)))) {
@@ -1001,15 +1008,20 @@ write_salmon_datapackage <- function(
 .ms_replace_dir_entries <- function(path, writes) {
   entries <- function(folder) list.files(folder, all.files = TRUE, no.. = TRUE)
   move <- function(entry, from, to) {
-    # An entry that another program has deleted since is no failure.
-    if (!.ms_move_entry(entry, from, to) && entry %in% entries(from)) {
+    problem <- .ms_move_entry(entry, from, to)
+    # An old entry that another program has deleted since is no failure.
+    if (nzchar(problem) && (from != path || entry %in% entries(from))) {
       cli::cli_abort(c(
         "Could not move {.file {entry}}, so {.code prune = TRUE} deleted nothing.",
-        "i" = "Close the programs that use it, and make sure that you can change it."
+        "x" = "{problem}",
+        "i" = "Close the programs that use it and make sure that you can change it, or write the package to a new folder."
       ))
     }
   }
 
+  names(writes) <- substring(names(writes), nchar(file.path(path, "")) + 1L)
+  # The working folder of R can be in the package, and then it moves too.
+  path <- normalizePath(path, winslash = "/")
   before <- entries(path)
   work <- tempfile(".sdp-prune-", tmpdir = path)
   new <- file.path(work, "new")
@@ -1035,7 +1047,7 @@ write_salmon_datapackage <- function(
   }, add = TRUE)
 
   dir.create(old, recursive = TRUE, showWarnings = FALSE)
-  names(writes) <- file.path(new, substring(names(writes), nchar(file.path(path, "")) + 1L))
+  names(writes) <- file.path(new, names(writes))
   for (target_dir in unique(dirname(names(writes)))) {
     dir.create(target_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -1060,8 +1072,12 @@ write_salmon_datapackage <- function(
   invisible(path)
 }
 
+# Moves `entry`, and gives the reason where it cannot, or "".
 .ms_move_entry <- function(entry, from, to) {
-  suppressWarnings(file.rename(file.path(from, entry), file.path(to, entry)))
+  tryCatch(
+    if (file.rename(file.path(from, entry), file.path(to, entry))) "" else "Unknown reason.",
+    warning = conditionMessage
+  )
 }
 
 #' Infer Salmon Data Package artifacts from resource tables
@@ -4325,6 +4341,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       }
       parent <- paste(c(parts[seq_len(end - 1L)], ""), collapse = "/")
       there <- if (on_disk) list.files(file.path(path, parent), all.files = TRUE, no.. = TRUE)
+      # A name that is not text, such as one from an old ZIP file, is no match.
+      there <- there[validUTF8(enc2utf8(as.character(there)))]
       if (parts[[end]] %in% there) {
         next
       }

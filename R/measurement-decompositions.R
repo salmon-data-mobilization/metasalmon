@@ -533,7 +533,7 @@
     tmpdir = dirname(path)
   )
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(bytes, temporary)
+  .ms_write_bytes(bytes, temporary)
   if (!file.rename(temporary, path)) {
     .ms_sdp_decomposition_abort("Could not atomically write {.file {path}}.")
   }

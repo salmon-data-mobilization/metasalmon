@@ -858,7 +858,7 @@
     tmpdir = directory
   )
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(bytes, temporary)
+  .ms_write_bytes(bytes, temporary)
 
   if (file.exists(path) &&
       identical(.ms_knb_object_bytes(path), bytes)) {

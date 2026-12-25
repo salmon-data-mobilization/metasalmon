@@ -232,7 +232,7 @@ fetch_salmon_ontology <- function(
 
   temp_ttl <- tempfile(tmpdir = dirname(entry$body), fileext = ".ttl")
   on.exit(unlink(temp_ttl, force = TRUE), add = TRUE)
-  writeBin(content, temp_ttl)
+  .ms_write_bytes(content, temp_ttl)
   if (!file.rename(temp_ttl, entry$body)) {
     cli::cli_abort("Failed to update cached ontology file at {.path {entry$body}}.")
   }

@@ -84,13 +84,15 @@ The write is transactional: every output is fully rendered before anything on
 disk is deleted or replaced, and a failure while installing the rendered files
 restores the previous package. An error partway through therefore leaves an
 existing package intact rather than destroyed. That includes \code{prune = TRUE},
-which deletes the old files only when the new package is in place. Until then
-they are in a folder in the package whose name starts with \verb{.sdp-prune-}, and
-they stay there if R itself is killed at that moment.
+which deletes the old files only when the new package is in place. If R itself
+is killed while it swaps the two, the old files are in the folder \code{old}, inside
+a folder of the package whose name starts with \verb{.sdp-prune-}.
 
-macOS and Windows take \code{data/Sub} and \code{data/sub} for one folder. There the
-folder keeps the name that it has on disk, and \code{tables.csv} gets that name, with
-a message, so that the package can also be read on Linux.
+macOS and Windows take \code{data/Sub} and \code{data/sub} for one folder. There a folder
+under \verb{data/} keeps the name that it has on disk, and \code{tables.csv} gets that
+name, with a message, so that the package can also be read on Linux. With
+\code{prune = TRUE} no old folder stays, so the first \code{file_name} with the folder
+gives its name.
 }
 \examples{
 # Create a simple package
