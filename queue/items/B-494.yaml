@@ -1,7 +1,7 @@
 id: B-494
 kind: defect
 title: 'prune = TRUE deletes the package before it installs the new files, so any failure of the install leaves nothing'
-state: review
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code

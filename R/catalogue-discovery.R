@@ -100,7 +100,7 @@
   )
   temporary <- tempfile(".receipt-", tmpdir = dirname(path))
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(charToRaw(paste0(enc2utf8(json), "\n")), temporary)
+  .ms_write_bytes(charToRaw(paste0(enc2utf8(json), "\n")), temporary)
   if (!file.rename(temporary, path)) {
     stop("Could not finalize catalogue receipt", call. = FALSE)
   }
@@ -285,7 +285,7 @@ capture_catalogue_query <- function(query, out, catalogue = "knb",
         stop("fetch must return bounded raw bytes", call. = FALSE)
       }
       name <- sprintf("page-%04d.json", length(pages))
-      writeBin(raw_page, file.path(out, name))
+      .ms_write_bytes(raw_page, file.path(out, name))
       parsed <- jsonlite::fromJSON(rawToChar(raw_page), simplifyVector = FALSE)
       if (!is.list(parsed) || !is.list(parsed$response)) {
         stop("Malformed catalogue response or unexpected paging", call. = FALSE)

@@ -216,7 +216,7 @@
     tmpdir = dirname(path)
   )
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(bytes, temporary)
+  .ms_write_bytes(bytes, temporary)
   if (!file.rename(temporary, path)) {
     .ms_sdp_reproducibility_abort(
       "Could not atomically write reproducibility manifest {.file {path}}."
