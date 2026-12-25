@@ -2369,8 +2369,8 @@ classes to `smn:MethodScheme` concepts (IRIs unchanged, instance-typed
 **Half of the remaining code work rode S8 and half did not — check before
 assuming this closed.** S8 shipped as 0.3.0 with the method-placement breaking
 change, but **the metasalmon crosswalk retarget did not land with it**:
-`R/nuseds-method-crosswalk.R` still emits `gcdfo:` CURIEs on every row (45
-occurrences, zero `smn:`), so gcdfo remains the de facto method source exactly
+`R/nuseds-method-crosswalk.R` still emitted `gcdfo:` CURIEs on every row (45
+occurrences and zero `smn:` when this was written on 2026-08-13), so gcdfo remains the de facto method source exactly
 as the entry below describes. That is the open half, and it now belongs to no
 stream — S8 is closed. The history below is kept because the reasoning was
 seductive and worth not repeating. Originally downgraded after review. The original entry claimed the
@@ -2424,8 +2424,8 @@ What is actually true, and still worth a decision:
   both.
 - SMN's procedure hierarchy is **thin** (two `sosa:Procedure` subclasses) while
   gcdfo holds the domain content, so the class-based route finds almost nothing.
-- metasalmon's NuSEDS crosswalks point at the gcdfo terms (23/25 enumeration,
-  22/27 estimate), making gcdfo the de facto source without that having been
+- metasalmon's NuSEDS crosswalks pointed at the gcdfo terms (23/25 enumeration,
+  22/27 estimate, on 2026-08-13), making gcdfo the de facto source without that having been
   decided.
 
 Separately: the rule's prose says `methods.csv` "records SOSA Procedure
@@ -9329,6 +9329,18 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 **B-518, from the same review,** measured there on smn-data-pkg `77f889a`, and again 2026-12-25 with both packages. It changes final terms in files that the specification ships, so its pull request is Brett's to merge. The branch `fix/qudt-http-units` holds only the unit addresses.
 
 **smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
+
+### B-538 to B-550 — what the review of the package writer found on 2026-12-25
+
+Fable 5.2 reviewed the writer of metasalmon after pull requests #316 and #320, with about 2,700 generated cases, and a second agent reproduced each finding on metasalmon `620dbe27`. metasalmonpy was measured the same day at `d6d751d`. The rules for stopping and keeping files that #316 and #320 added had one fault, the false reason in a message of B-542. Release 0.6.3 has every other fault here except B-548.
+
+- **B-538 and B-539.** In `metadata/tables.csv`, a row that was copied and still has the `table_id` of the first one makes two rows with one id. The reader then returns one table, with the rows of the second file, and the rewrite puts them in the first file and removes the second. The rows of the first file are gone, and the only message says that the second file is not declared any more. Validation refuses such a package, but `README-review.txt` says to rewrite before validating.
+- **B-540 and B-541.** In a file with one column, a row with no value is an empty line, and readr and pandas both skip it. metasalmonpy writes `""` for such a row and reads its own files right. It loses the rows of a file that metasalmon wrote.
+- **B-542.** `table_meta$table_id == resource_name` is `NA` for the blank row, so the first match is that row and its missing `file_name`. No data is lost: it goes to `data/<table_id>.csv`. Where a file of the user has that name, the writer stops, and says that the `file_name` is blank or outside `data/`, which is not true.
+- **B-543 and B-544.** With a Windows-1252 accent in `column_label`, metasalmon writes the byte into `datapackage.json` and says "Created Salmon Data Package". With the accent in `tables.csv` or `dataset.csv` it stops with "input string 1 is invalid UTF-8". metasalmonpy stops in every case, with a codec error that names no file.
+- **B-545.** `jsonlite::fromJSON()` gives a list column for a nested array. `readr::write_csv()` writes it as empty cells, and default validation passes the package.
+- **B-546 and B-547.** Two detections at .250 and .750 of one second are written as the same time. That the fraction is not written is a decision, which `R/platform-time.R` records. That nobody is told is not.
+- **B-548 to B-550.** One missing test, one empty folder, and one difference in letter case, which the final check of B-503 found.
 
 ### B-519 and B-522 to B-537 — what the reviews of the merged R code found on 2026-12-25
 
