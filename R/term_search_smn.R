@@ -135,7 +135,10 @@
 # the `#` that the reader splits a document at. Each text is replaced by its
 # number in quotes, so that the reader splits at the punctuation of Turtle only,
 # and `.smn_literal_values()` puts the text back. An address comes before a
-# comment in the pattern, because an address may hold a `#`. The quantifiers are
+# comment in the pattern, because an address may hold a `#`. So may a name, as
+# `smn:Run\#2`, and a name may hold an apostrophe, as `smn:O\'Neil`. There a
+# backslash comes first, and it stays as it is written with its character, so
+# that the character starts no comment and no text. The quantifiers are
 # possessive, so that a long text does not use up the stack of the regex engine.
 #
 # The search works with bytes, because with character positions its time grows
@@ -151,6 +154,9 @@
       "|'[^'\\\\\\n]*+(?:\\\\.[^'\\\\\\n]*+)*+'",
       # An address holds no control character, no space and none of <>"{}|^`.
       '|<[^\\x00-\\x20<>"{}|^`]*+>',
+      # A backslash outside a text and an address, with the character after it.
+      # `.` is one byte here, so the other bytes of that character come too.
+      "|\\\\.[\\x80-\\xBF]*+",
       "|#[^\\n]*+"
     ),
     text,
@@ -161,13 +167,13 @@
   Encoding(pieces) <- "UTF-8"
   is_long <- startsWith(pieces, '"""') | startsWith(pieces, "'''")
   is_text <- startsWith(pieces, '"') | startsWith(pieces, "'")
-  is_address <- startsWith(pieces, "<")
+  is_kept <- startsWith(pieces, "<") | startsWith(pieces, "\\")
   quotes <- ifelse(is_long[is_text], 3L, 1L)
   texts <- substring(pieces[is_text], quotes + 1L, nchar(pieces[is_text]) - quotes)
   # Only the white space of Turtle is folded: a no-break space stays.
   texts <- trimws(gsub("[ \t\r\n]+", " ", .smn_unescape(texts), perl = TRUE), whitespace = " ")
 
-  pieces[!is_text & !is_address] <- ""
+  pieces[!is_text & !is_kept] <- ""
   pieces[is_text] <- sprintf('"%d"', seq_along(texts) - 1L)
   regmatches(text, found) <- list(pieces)
   Encoding(text) <- "UTF-8"

@@ -145,4 +145,22 @@ for (ctype in c("UTF-8", "C")) {
       c("https://w3id.org/smn/Other", "https://example.org/c")
     )
   })
+
+  test_that(paste0("a backslash in a name stays, with the character after it", in_locale), {
+    local_quoted_text_locale(ctype)
+    # In a name `\#` is the character `#` and starts no comment.
+    expect_identical(
+      .smn_set_texts_aside("smn:A rdfs:seeAlso smn:Run\\#2 ; rdfs:label \"A label\" . # A comment."),
+      list(text = "smn:A rdfs:seeAlso smn:Run\\#2 ; rdfs:label \"0\" . ", texts = "A label")
+    )
+    # And `\'` is an apostrophe and starts no text.
+    expect_identical(
+      .smn_set_texts_aside("smn:A rdfs:seeAlso smn:O\\'Neil ; rdfs:label 'A label' ."),
+      list(text = "smn:A rdfs:seeAlso smn:O\\'Neil ; rdfs:label \"0\" .", texts = "A label")
+    )
+    # The character after the backslash is whole, also if it has two bytes.
+    aside <- .smn_set_texts_aside("smn:A\\\u00e9 rdfs:label \"\u00e0\" .")
+    expect_identical(aside, list(text = "smn:A\\\u00e9 rdfs:label \"0\" .", texts = "\u00e0"))
+    expect_identical(Encoding(aside$text), "UTF-8")
+  })
 }
