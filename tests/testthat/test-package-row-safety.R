@@ -595,12 +595,21 @@ test_that("a column name that is not UTF-8 is named by its place (B-543)", {
   # readr stops by itself where it has to repair such a name, as for these two.
   for (header in list(c(charToRaw("id,"), name), c(name, charToRaw(","), name))) {
     writeBin(c(header, charToRaw("\n1,2\n")), file)
-    expect_error(
+    # The second header gave three warnings of base R before the stop, such as
+    # `input string 1 is invalid`. The named stop comes alone.
+    said <- capture_warnings(expect_error(
       .ms_read_metadata_csv(file),
       "The name of column [12] is \"num<e9>ro\"",
       class = "metasalmon_invalid_utf8"
-    )
+    ))
+    expect_length(said, 0L)
   }
+  # A lenient read is left to readr, as before: it stops on the second header.
+  error <- expect_error(
+    suppressWarnings(.ms_read_metadata_csv(file, valid_utf8 = FALSE)),
+    "invalid UTF-8"
+  )
+  expect_false(inherits(error, "metasalmon_invalid_utf8"))
   # A file that is UTF-8 is read as before, with its accents.
   writeBin(charToRaw(enc2utf8("id,num\u00e9ro\n1,Rivi\u00e8re\n")), file)
   expect_identical(.ms_read_metadata_csv(file)[["num\u00e9ro"]], "Rivi\u00e8re")

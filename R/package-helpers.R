@@ -3691,15 +3691,14 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       ...
     )
   }
-  rows <- tryCatch(read(), error = function(error) error)
-  if (inherits(rows, "error")) {
-    # readr cannot repair a column name that is not valid UTF-8, and stops with
-    # `input string 1 is invalid UTF-8`. Say which file and column first.
-    if (isTRUE(valid_utf8)) {
-      .ms_abort_invalid_utf8_file(read(name_repair = "minimal"), path)
-    }
-    stop(rows)
+  if (isTRUE(valid_utf8)) {
+    # The column names first, as the file has them and with no row. readr cannot
+    # repair a name that is not valid UTF-8, such as one that is there twice: it
+    # stops with `input string 1 is invalid UTF-8`, after three warnings of base
+    # R. Say which file and column before that.
+    .ms_abort_invalid_utf8_file(read(name_repair = "minimal", n_max = 0), path)
   }
+  rows <- read()
   if (isTRUE(valid_utf8)) {
     .ms_abort_invalid_utf8_file(rows, path)
   }
