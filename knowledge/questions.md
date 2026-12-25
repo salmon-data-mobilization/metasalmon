@@ -277,7 +277,116 @@ violation whether or not the difference is about to be deleted, and until the
 removal ships these ones reach users.
 **Owner:** [S7](sequences/s7-architecture.md), with the queue item `Q-54`.
 
-### Q61 — What does `smn:Run` denote: run timing, or the returning group of fish?
+### Q65 — D-2: how does Brett's ~5 h/week split between S14 and tern, and which calendar wins a contested week?
+**Unblocks:** tern's stage 0 (its `PLAN.md` §14 lists D-2 as blocking) and an
+honest S14 budget. Both programmes currently book the same hours: the Foundry
+plan's §8.1 plans about 4.8 h/week of Brett through late January 2027, and
+tern's `PLAN.md` §11 derives about 1.4 h/week for its stage 0 and up to
+0.7 h/week later, against one ~5 h/week supply. `tern`
+(`Symecology-Institute/tern`, formerly `era-claude`) is the requirements-driving
+consumer the [roadmap](roadmap.md) records as a typed edge on 2026-09-25, not a
+member, so this hub owns only the S14 side of the answer.
+**Recommendation:** tern's `PLAN.md` §11: at most 2 h/week for tern, and its
+stage 3–4 dates (the tree freeze and the prospective forecast) win a contested
+week; D-2 is re-ruled if tern's derived figure exceeds 2 h/week. Whichever way
+it goes, the ruling names the Foundry line that shrinks from October 2026 to
+January 2027, or delays tern's stage 0 to the Foundry's Stage A gate.
+**Owner:** the [S14 card](sequences/s14-salmon-science-foundry.md), which
+records the split once ruled, with the queue item `Q-65`; the ruling's other
+half lives in tern's `PLAN.md`.
+*(Noted 2026-09-25, in review of the pull request that filed this entry:
+tern's own record has moved past the recommendation above. Its
+`docs/DECISIONS.md` §B, row B-11, and `PLAN.md` §14 — seen in tern's working
+tree that day, not yet committed on top of `fe914ab` — record D-2 as ruled in
+chat: "Moot. Brett does what he can", the Foundry-split machinery removed from
+its §11, and "the hub question in ECOSYSTEM.md M-04 is not needed". If that
+record stands once committed, this entry retires as moot: no split is booked
+on either side and the S14 card records nothing beyond that. It stays open
+here until Brett says so, because a ruling seen only in another repository's
+uncommitted file is not yet one this index can cite.)*
+
+### Q66 — D-1/D-8 coupling: tern's institute affiliation engages R2, so the PSC-derived Fraser packs need a ruling
+**Unblocks:** whether tern's first science case may use the Salmon Prize
+Fraser packs at all (five-stock extracts of the PSC Fraser sockeye
+spawner–recruit data set plus DFO fill-ins), and the affiliation and
+competing-interests wording tern needs before its R1 is public.
+The Foundry plan's R2 makes non-public PSC and partner systems "never" for the
+institute's Foundry, and R11 removed PSC work from the plan entirely. An
+institute-affiliated tern inherits R2 in full, so D-1 (the data) and D-8 (the
+affiliation) are one decision. The options, from tern's `PLAN.md` §9.1: **(a)**
+amend R2 to admit PSC-published public data under tern's information barrier;
+**(b)** admit the organizers' packs only, as public competition data, with the
+scoring source ruled at the same time; **(c)** neither, and Bristol Bay becomes
+the primary system. An institute affiliation leaves (b) or (c); "independent
+researcher" leaves (a) open.
+**Recommendation:** tern's own: (b), with the information barrier, decided in
+writing before tern's first registry build. The ruling itself is recorded in
+tern's `PLAN.md`; this hub records only that R2 was engaged and how, so that
+the S14 card and R2 stay consistent.
+**Owner:** the [S14 card](sequences/s14-salmon-science-foundry.md) for the R2
+consequence, with the queue item `Q-66`.
+*(Noted 2026-09-25, in review of the pull request that filed this entry:
+tern's `docs/DECISIONS.md` §B, row B-10, and `PLAN.md` §14 — seen in tern's
+working tree that day, not yet committed on top of `fe914ab` — record D-1 as
+ruled in chat: **(a)**, the organizers' packs and the PSC Fraser sockeye
+spawner–recruit public release admissible, the information barrier and the
+competing-interests statement kept, Bristol Bay still the transfer test, and
+"the former coupling to D-8 is dissolved: Brett is allowed to use PSC public
+data whatever the affiliation". If that record stands once committed, what
+this entry still owes the hub is one sentence: whether R2 needs any amendment
+for PSC *public* releases or was never engaged by them. It stays open here
+until Brett says so, for the reason Q65's note gives.)*
+
+## Notes on framing
+
+Q3's backlog item was reframed during the 2026-08-21 recon from "two defensible
+readings" to "the evidence favours permitting the keys". The reframing is
+evidence-backed (each claim was independently verified) and the item still says
+the call is Brett's — but the frame moved, and you should know that before
+reading it. **Q3 was then answered on 2026-08-24 in the direction the reframed
+evidence pointed.** This note stays where it is rather than moving to the
+answered entry: it records that the frame moved *before* the ruling, which is
+exactly the thing a reader of the ruling alone cannot see.
+
+## Answered
+
+### Q75 — Five smaller decisions that came with the ten answers of Q74 — ANSWERED 2026-12-24 (Brett)
+
+**Ruling:** yes to each recommendation. Brett said "yes to all your recommendations for decisions" in chat on 2026-12-24, and asked for the merge of metasalmon pull request 321.
+
+- **DFO ontology:** open the pull request that moves the DFO ontology to smn 0.0.5, and move `gcdfo:FisheriesReferencePointLower` from `smn:LimitReferencePoint` to `smn:ReferencePoint` in it. A limit reference point now marks serious harm, and a lower fishery reference point does not always do that. This is gcdfo pull request 100.
+- **smn pull requests:** agents may open pull requests in `salmon-domain-ontology` without asking first, and Brett merges them. Its `AGENTS.md` holds the rule.
+- **The term list of B-461:** all six choices in the text of pull request 321. The list follows the main branch of the DFO ontology, every metasalmon release rebuilds the list, another spelling of a real term is refused, a term that was only ever on a main branch counts as retired and gives a warning, metasalmonpy uses the same messages, and `B-502` is filed for a snapshot that also holds each term's type and broader terms.
+- **Match strength of ten age terms:** `skos:closeMatch` for the seven age classes, because the DFO label says "year class" and smn says that its values do not identify one. `skos:exactMatch` for age basis, age dimension and age notation. smn pull request 53 and gcdfo pull request 101 carry the two halves.
+- **GitHub settings:** a merge into the default branch of metasalmon, metasalmonpy or salmon-domain-ontology needs passing checks and an up-to-date branch. Administrators keep an exception, because agents push queue state straight to `main`. The rulesets are active since 2026-12-24, and `B-196` holds what is left.
+
+### Q48 — How do smn and the DFO ontology say which species or family was observed? — ANSWERED 2026-12-24 (Brett)
+
+**Ruling:** link to the species record in an outside list, and create no species entries in smn. Brett said "yes to all your recommendations for decisions" in chat on 2026-12-24. The recommendation was decision 8 of [the ten recommended answers](https://github.com/salmon-data-mobilization/salmon-knowledge-commons/blob/43387f8/docs/b238-recommended-answers.md).
+
+- smn's own terms use a WoRMS record, plus the scientific name as text. This is his ruling of 2026-08-24 on Q6-1 and Q6-2, which `B-404` records: "you can use dwc:scientificName literal and a WoRMS ID. No minting species concepts or classes, but literal species annotations are definitely allowed."
+- Data sets may use any named list, such as WoRMS or NCBI. A published table matches the numbers of the two.
+- `smn:observedTaxonFamily` and `smn:observedTaxonSpecies` both stay, and each points to the taxon and not to an instance of it.
+- The six smn species entries that the [2026-09-14 briefing](plans/2026-09-14-taxonomic-assignment-briefing.md) recommended are not created, so the species half of Q8 stands.
+
+**Would change it:** repeated trouble when WoRMS and NCBI data are joined with the table, or a second agency that must state the species of a population or a release group.
+
+**Owners:** `B-232` for the two definitions, `B-108` for the `smn:NCBITaxon_8018` class, and `B-505` for the table.
+
+### Q61 — What does `smn:Run` denote: run timing, or the returning group of fish? — ANSWERED 2026-12-24 (Brett)
+
+**Ruling:** option (a), run timing. Brett said "yes to all your recommendations for decisions" in chat on 2026-12-24. The recommendation was decision 9 of [the ten recommended answers](https://github.com/salmon-data-mobilization/salmon-knowledge-commons/blob/43387f8/docs/b238-recommended-answers.md).
+
+- The label becomes "Run timing". The IRI does not change.
+- The persistent group of fish, such as a spring run (sense (b2) below), is recorded in the commons as an open gap. No second term is minted now. This differs from the revised recommendation at the end of this entry, which asked for the second term too.
+- The scope note of smn pull request 27, "Run timing is modelled separately as the OWL class smn:Run", has lapsed. That pull request was not merged.
+
+**Would change it:** a PSC or RMIS definition that makes the release run codes named groups of fish. The second term is then created at the same time.
+
+**Owners:** `B-237` for the definition and the label, and `B-239` for the commons card and the gap.
+
+*The question as it stood:*
+
 **Unblocks:** `smn:Run`'s definition, which `B-237` owns and cannot write
 without a ruling. On 2026-09-23 Brett found that the published site shows `Run` with no
 definition.
@@ -360,13 +469,17 @@ already has a home through `smn:RunContext` and run size.
 **Owner:** [S9](sequences/s9-ontology-alignment.md), with the queue item `Q-61`,
 which holds its retirement condition and names who owns each option's
 consequences.
-*(`Q55` to `Q60` are answered and sit under **Answered** below, so this is the
-next open number, not a gap.)*
+### Q64 — What do three smn terms mean, and how are life stages and composed wording settled? — ANSWERED 2026-09-25 and 2026-12-24 (Brett)
 
-*(`Q62` and `Q63` were answered on 2026-09-25 and sit under **Answered** below,
-so `Q64` is the next open number, not a gap.)*
+**Ruling of 2026-12-24 on (c), (d) and (e):** Brett said "yes to all your recommendations for decisions" in chat on 2026-12-24. The recommendations were decisions 1, 3 and 4 of [the ten recommended answers](https://github.com/salmon-data-mobilization/salmon-knowledge-commons/blob/43387f8/docs/b238-recommended-answers.md).
 
-### Q64 — What do three smn terms mean, and how are life stages and composed wording settled? — PARTLY ANSWERED 2026-09-25 (Brett)
+- **(c)** `smn:Characteristic` and `smn:characteristicFor` are deprecated and not deleted. The classes under `smn:Characteristic` move directly under `sosa:ObservableProperty`.
+- **(d)** Life-stage values are SKOS concepts. `smn:alevin` keeps its address and becomes one, and `smn:SalmonLifeStage` stays the property that is observed.
+- **(e)** The composed wording in the document is approved.
+
+Parts (a) and (b) were ruled on 2026-09-25 and do not change.
+
+*The question as it stood:*
 
 **The questions,** from the first batch of commons definition cards for the
 terms B-232 must define:
@@ -410,67 +523,24 @@ inside (c)-(e): it chooses no ontology term and does not change what
 `smn:MethodScheme` membership boundary, because Q74 asks separately whether
 gcdfo enumeration concepts outside that scheme are valid `smn:basedOn` values.
 
-### Q65 — D-2: how does Brett's ~5 h/week split between S14 and tern, and which calendar wins a contested week?
-**Unblocks:** tern's stage 0 (its `PLAN.md` §14 lists D-2 as blocking) and an
-honest S14 budget. Both programmes currently book the same hours: the Foundry
-plan's §8.1 plans about 4.8 h/week of Brett through late January 2027, and
-tern's `PLAN.md` §11 derives about 1.4 h/week for its stage 0 and up to
-0.7 h/week later, against one ~5 h/week supply. `tern`
-(`Symecology-Institute/tern`, formerly `era-claude`) is the requirements-driving
-consumer the [roadmap](roadmap.md) records as a typed edge on 2026-09-25, not a
-member, so this hub owns only the S14 side of the answer.
-**Recommendation:** tern's `PLAN.md` §11: at most 2 h/week for tern, and its
-stage 3–4 dates (the tree freeze and the prospective forecast) win a contested
-week; D-2 is re-ruled if tern's derived figure exceeds 2 h/week. Whichever way
-it goes, the ruling names the Foundry line that shrinks from October 2026 to
-January 2027, or delays tern's stage 0 to the Foundry's Stage A gate.
-**Owner:** the [S14 card](sequences/s14-salmon-science-foundry.md), which
-records the split once ruled, with the queue item `Q-65`; the ruling's other
-half lives in tern's `PLAN.md`.
-*(Noted 2026-09-25, in review of the pull request that filed this entry:
-tern's own record has moved past the recommendation above. Its
-`docs/DECISIONS.md` §B, row B-11, and `PLAN.md` §14 — seen in tern's working
-tree that day, not yet committed on top of `fe914ab` — record D-2 as ruled in
-chat: "Moot. Brett does what he can", the Foundry-split machinery removed from
-its §11, and "the hub question in ECOSYSTEM.md M-04 is not needed". If that
-record stands once committed, this entry retires as moot: no split is booked
-on either side and the S14 card records nothing beyond that. It stays open
-here until Brett says so, because a ruling seen only in another repository's
-uncommitted file is not yet one this index can cite.)*
+### Q74 — Which remaining B-232 meanings and representation choices should the commons cards carry? — ANSWERED 2026-12-24 (Brett)
 
-### Q66 — D-1/D-8 coupling: tern's institute affiliation engages R2, so the PSC-derived Fraser packs need a ruling
-**Unblocks:** whether tern's first science case may use the Salmon Prize
-Fraser packs at all (five-stock extracts of the PSC Fraser sockeye
-spawner–recruit data set plus DFO fill-ins), and the affiliation and
-competing-interests wording tern needs before its R1 is public.
-The Foundry plan's R2 makes non-public PSC and partner systems "never" for the
-institute's Foundry, and R11 removed PSC work from the plan entirely. An
-institute-affiliated tern inherits R2 in full, so D-1 (the data) and D-8 (the
-affiliation) are one decision. The options, from tern's `PLAN.md` §9.1: **(a)**
-amend R2 to admit PSC-published public data under tern's information barrier;
-**(b)** admit the organizers' packs only, as public competition data, with the
-scoring source ruled at the same time; **(c)** neither, and Bristol Bay becomes
-the primary system. An institute affiliation leaves (b) or (c); "independent
-researcher" leaves (a) open.
-**Recommendation:** tern's own: (b), with the information barrier, decided in
-writing before tern's first registry build. The ruling itself is recorded in
-tern's `PLAN.md`; this hub records only that R2 was engaged and how, so that
-the S14 card and R2 stay consistent.
-**Owner:** the [S14 card](sequences/s14-salmon-science-foundry.md) for the R2
-consequence, with the queue item `Q-66`.
-*(Noted 2026-09-25, in review of the pull request that filed this entry:
-tern's `docs/DECISIONS.md` §B, row B-10, and `PLAN.md` §14 — seen in tern's
-working tree that day, not yet committed on top of `fe914ab` — record D-1 as
-ruled in chat: **(a)**, the organizers' packs and the PSC Fraser sockeye
-spawner–recruit public release admissible, the information barrier and the
-competing-interests statement kept, Bristol Bay still the transfer test, and
-"the former coupling to D-8 is dissolved: Brett is allowed to use PSC public
-data whatever the affiliation". If that record stands once committed, what
-this entry still owes the hub is one sentence: whether R2 needs any amendment
-for PSC *public* releases or was never engaged by them. It stays open here
-until Brett says so, for the reason Q65's note gives.)*
+**Ruling:** all ten recommended answers. Brett said "yes to all your recommendations for decisions" in chat on 2026-12-24. [The document](https://github.com/salmon-data-mobilization/salmon-knowledge-commons/blob/43387f8/docs/b238-recommended-answers.md) has the exact wording of each definition, the evidence, and what would change each answer. In short:
 
-### Q74 — Which remaining B-232 meanings and representation choices should the commons cards carry?
+1. **Eight unused terms are deprecated, none deleted:** `smn:Characteristic`, `smn:characteristicFor`, `smn:basedOn`, `smn:SalmonStockUnit`, `smn:ForkLengthMeasurementMethod`, `smn:NCBITaxon_8018`, `smn:orbitalLength` and `smn:fusiform`.
+2. **Fish length:** the act, the method and the condition of the fish are three separate things. Field and laboratory name only the place.
+3. **Measurement:** an observation whose result is a quantity, including a count. An individual measurement is about any single thing, an aggregated one is about a group, and a model measurement starts where a model is fitted.
+4. **Values such as alevin and seining are SKOS concepts** at the same addresses. Fishing type means the gear or technique, and any event may have an event type.
+5. **Body form** covers size, shape and structure and not weight. Fish length is a length of the whole body. Fish weight covers one fish or several weighed together.
+6. **A place or a management unit may be the thing measured.** A habitat unit is one surveyed part of a stream channel.
+7. **The wide reading of individual and group:** one salmon from the fertilized egg onward, living or dead; and any set of salmon treated as one subject, a sample and a count of zero or one included. "Salmon" means the nine species codes of the PSC coded-wire-tag format.
+8. **Species:** see Q48.
+9. **Run:** see Q61.
+10. **Methods:** a group summary may name a method from any agency's list, not only from `smn:MethodScheme`.
+
+**Owners:** `B-232` for the definitions, `B-108` and `B-501` for the deprecated terms, `B-428` for the method check, `B-238` for the commons cards, `B-504` for the two new shared lists, and `B-506` for the new wording of `smn:Measurement`.
+
+*The question as it stood:*
 
 **Evidence:** the [B-238 decision packet at commons commit
 2a8fc11](https://github.com/salmon-data-mobilization/salmon-knowledge-commons/blob/2a8fc11/docs/b238-definition-decisions.md)
@@ -518,19 +588,6 @@ the commons cards and B-232 the ontology definitions only if they remain
 open until the relevant rulings and updates are complete; any selected
 ontology or vocabulary migration outside their scope needs a named owner.
 The exact retirement condition is in `queue/items/Q-74.yaml`.
-
-## Notes on framing
-
-Q3's backlog item was reframed during the 2026-08-21 recon from "two defensible
-readings" to "the evidence favours permitting the keys". The reframing is
-evidence-backed (each claim was independently verified) and the item still says
-the call is Brett's — but the frame moved, and you should know that before
-reading it. **Q3 was then answered on 2026-08-24 in the direction the reframed
-evidence pointed.** This note stays where it is rather than moving to the
-answered entry: it records that the frame moved *before* the ruling, which is
-exactly the thing a reader of the ruling alone cannot see.
-
-## Answered
 
 ### Q9 — For a spawner count, is `property_iri` `smn:Abundance` or `gcdfo:SpawnerAbundance`? — ANSWERED 2026-12-23 (Brett)
 
