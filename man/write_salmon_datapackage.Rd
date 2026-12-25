@@ -91,8 +91,8 @@ a folder of the package whose name starts with \verb{.sdp-prune-}.
 macOS and Windows take \code{data/Sub} and \code{data/sub} for one folder. There a folder
 under \verb{data/} keeps the name that it has on disk, and \code{tables.csv} gets that
 name, with a message, so that the package can also be read on Linux. With
-\code{prune = TRUE} no old folder stays, so the first \code{file_name} with the folder
-gives its name.
+\code{prune = TRUE} no old folder stays, so the first table in \code{resources} with the
+folder gives its name.
 }
 \examples{
 # Create a simple package

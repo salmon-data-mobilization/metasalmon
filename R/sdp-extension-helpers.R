@@ -286,8 +286,15 @@
 # `na = ""` is the SDP metadata convention; the package writer's data
 # resources pass `.ms_csv_na_token()` instead (see the round-trip rationale at
 # its call site in `write_salmon_datapackage()`).
+#
+# With one thread, because `readr::write_csv()` is not safe with more. A thread
+# that converts text marked as latin1 uses the memory of R at the same time as
+# the others, and rows get the text of other rows without an error.
+# *Retires when:* `vroom::vroom_write()` converts text before it starts threads.
 .ms_sdp_extension_csv_bytes <- function(rows, na = "") {
-  .ms_rendered_bytes(function(con) readr::write_csv(rows, con, na = na))
+  .ms_rendered_bytes(function(con) {
+    readr::write_csv(rows, con, na = na, num_threads = 1)
+  })
 }
 
 # The bytes that `write` gives to a connection. In memory, and not through a

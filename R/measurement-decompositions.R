@@ -484,11 +484,6 @@
     )
 }
 
-.ms_sdp_decomposition_csv_bytes <- function(rows) {
-  text <- readr::format_csv(rows, na = "")
-  charToRaw(enc2utf8(text))
-}
-
 .ms_sdp_decomposition_package_version <- function() {
   tryCatch(
     as.character(utils::packageVersion("metasalmon")),
@@ -894,7 +889,7 @@ write_sdp_measurement_decompositions <- function(path,
 
   rows <- .ms_sdp_decomposition_normalize_rows(decompositions)
   .ms_sdp_decomposition_validate_dictionary(root, rows)
-  csv_bytes <- .ms_sdp_decomposition_csv_bytes(rows)
+  csv_bytes <- .ms_sdp_extension_csv_bytes(rows)
   manifest <- .ms_sdp_decomposition_manifest(csv_bytes, nrow(rows))
   manifest_bytes <- .ms_sdp_decomposition_json_bytes(manifest)
   paths <- .ms_sdp_decomposition_paths(root)

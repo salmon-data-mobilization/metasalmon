@@ -22,8 +22,8 @@
 #' macOS and Windows take `data/Sub` and `data/sub` for one folder. There a folder
 #' under `data/` keeps the name that it has on disk, and `tables.csv` gets that
 #' name, with a message, so that the package can also be read on Linux. With
-#' `prune = TRUE` no old folder stays, so the first `file_name` with the folder
-#' gives its name.
+#' `prune = TRUE` no old folder stays, so the first table in `resources` with the
+#' folder gives its name.
 #'
 #' @param resources Named list of data frames/tibbles (one per resource)
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
@@ -1035,7 +1035,7 @@ write_salmon_datapackage <- function(
       for (entry in entries(old)) .ms_move_entry(entry, old, path)
     }
     if (done || length(entries(old)) == 0) {
-      .ms_unlink(work, recursive = TRUE, force = TRUE)
+      .ms_delete_folder(work)
       if (dir.exists(work)) {
         cli::cli_warn("Could not delete the folder {.file {work}}. The package does not need it.")
       }
@@ -1046,13 +1046,17 @@ write_salmon_datapackage <- function(
     }
   }, add = TRUE)
 
-  dir.create(old, recursive = TRUE, showWarnings = FALSE)
   names(writes) <- file.path(new, names(writes))
-  for (target_dir in unique(dirname(names(writes)))) {
-    dir.create(target_dir, recursive = TRUE, showWarnings = FALSE)
-  }
   tryCatch(
-    .ms_sdp_extension_atomic_write_set(writes),
+    {
+      for (folder in unique(c(old, dirname(names(writes))))) {
+        tryCatch(
+          if (!dir.exists(folder)) dir.create(folder, recursive = TRUE),
+          warning = function(warning) cli::cli_abort("{conditionMessage(warning)}")
+        )
+      }
+      .ms_sdp_extension_atomic_write_set(writes)
+    },
     error = function(error) {
       cli::cli_abort(
         "The new files could not be written, so {.code prune = TRUE} deleted nothing.",
@@ -4292,9 +4296,25 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 
 # Delete these paths and no others. `unlink()` reads `[`, `*` and `?` as
 # wildcards, so `data/s[1].csv` would delete `data/s1.csv` (hub item B-490).
-.ms_unlink <- function(paths, ...) {
-  # `expand = FALSE` also turns off the expansion of `~`.
-  unlink(path.expand(paths), ..., expand = FALSE)
+.ms_unlink <- function(paths, recursive = FALSE, force = FALSE) {
+  # `force` only on Windows. Elsewhere a file needs no mode of its own to be
+  # deleted, and `force` gives mode 0777 to what a link points to, also outside
+  # the package. `expand = FALSE` also turns off the expansion of `~`.
+  force <- force && .Platform$OS.type == "windows"
+  unlink(path.expand(paths), recursive = recursive, force = force, expand = FALSE)
+}
+
+# Delete a folder with everything in it, read-only folders too.
+.ms_delete_folder <- function(folder) {
+  .ms_unlink(folder, recursive = TRUE, force = TRUE)
+  todo <- if (.Platform$OS.type == "windows") character() else folder[dir.exists(folder)]
+  while (length(todo) > 0) {
+    Sys.chmod(todo, "0700", use_umask = FALSE)
+    inside <- list.files(todo, all.files = TRUE, full.names = TRUE, no.. = TRUE)
+    # Not what a link points to, which can be outside the package.
+    todo <- inside[dir.exists(inside) & !nzchar(Sys.readlink(inside))]
+  }
+  .ms_unlink(folder, recursive = TRUE, force = TRUE)
 }
 
 # Whether two paths inside the package at `path` name one file. macOS and Windows
