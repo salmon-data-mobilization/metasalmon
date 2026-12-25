@@ -2120,6 +2120,143 @@ test_that("a package with only a descriptor is read by the whole names of its ke
     d
   }))
   expect_identical(other$license, NA_character_)
+
+  # THE OTHER KEYS OF THAT READ. A longer name stands for none of them. With
+  # `$` each of these was read as the real key.
+  rename <- function(entry, key, to) {
+    names(entry)[names(entry) == key] <- to
+    entry
+  }
+  read_of <- function(change) {
+    suppressMessages(read_salmon_datapackage(descriptor_only(change)))
+  }
+  in_table <- function(change) {
+    function(d) {
+      at <- which(vapply(
+        d$resources, function(resource) identical(resource[["name"]], "stock_recruit"),
+        logical(1)
+      ))
+      d$resources[[at]] <- change(d$resources[[at]])
+      d
+    }
+  }
+  # POSITIVE CONTROL: the descriptor as written gives all of them.
+  control <- read_of(identity)
+  expect_identical(control$dataset$dataset_id, "structure-test")
+  expect_false(is.na(control$dataset$title))
+  expect_identical(control$dataset$creator, "Example Salmon Program")
+  expect_identical(control$dataset$contact_name, "Data Unit")
+  expect_identical(control$tables$table_label, "Stock recruit")
+  expect_identical(nrow(control$dictionary), 7L)
+  expect_identical(control$dictionary$column_name[[1]], "stock_id")
+  expect_true(all(control$dictionary$required))
+
+  # The keys of the descriptor.
+  expect_identical(
+    read_of(function(d) rename(d, "licenses", "licensesX"))$dataset$license, NA_character_
+  )
+  expect_identical(
+    read_of(function(d) {
+      d$licenses <- list(list(nameNote = "MIT"))
+      d
+    })$dataset$license,
+    NA_character_
+  )
+  expect_identical(
+    read_of(function(d) rename(d, "title", "titleX"))$dataset$title, NA_character_
+  )
+  expect_identical(
+    read_of(function(d) rename(d, "description", "descriptionX"))$dataset$description,
+    NA_character_
+  )
+  expect_identical(
+    read_of(function(d) rename(rename(d, "id", "idX"), "name", "nameX"))$dataset$dataset_id,
+    NA_character_
+  )
+  no_people <- read_of(function(d) rename(d, "contributors", "contributorsX"))$dataset
+  expect_identical(no_people$creator, NA_character_)
+  expect_identical(no_people$contact_name, NA_character_)
+  no_role <- read_of(function(d) {
+    d$contributors <- lapply(d$contributors, function(entry) rename(entry, "role", "roleNote"))
+    d
+  })$dataset
+  expect_identical(no_role$creator, NA_character_)
+  expect_identical(no_role$contact_name, NA_character_)
+  no_tables <- read_of(function(d) rename(d, "resources", "resourcesX"))
+  expect_identical(nrow(no_tables$dataset), 1L)
+  expect_identical(nrow(no_tables$tables), 0L)
+  expect_identical(nrow(no_tables$dictionary), 0L)
+
+  # The keys inside `temporal`: `startDate` is not `start`.
+  dated <- read_of(function(d) {
+    c(d, list(temporal = list(startDate = "1990-01-01", endDate = "2020-12-31")))
+  })$dataset
+  expect_true(is.na(dated$temporal_start) && is.na(dated$temporal_end))
+  # A `temporal` that is text is not a JSON object. The read stops on it, as
+  # it did and as metasalmonpy does, and the message now names the key: it was
+  # R's own, "$ operator is invalid for atomic vectors".
+  stopped <- tryCatch(
+    read_of(function(d) c(d, list(temporal = "1990/2020"))),
+    error = function(cnd) cnd
+  )
+  expect_s3_class(stopped, "error")
+  expect_match(
+    cli::ansi_strip(conditionMessage(stopped)),
+    "datapackage.json.* has temporal that is not a JSON object"
+  )
+  expect_no_match(conditionMessage(stopped), "operator is invalid", fixed = TRUE)
+  # An array there has no `start` and no `end`, and gives no dates.
+  listed <- read_of(function(d) c(d, list(temporal = list("1990", "2020"))))$dataset
+  expect_identical(nrow(listed), 1L)
+  expect_true(is.na(listed$temporal_start) && is.na(listed$temporal_end))
+  expect_identical(listed$license, "CC-BY-4.0")
+
+  # The keys of a resource, of its schema and of a field.
+  expect_identical(
+    read_of(in_table(function(resource) rename(resource, "title", "titleNote")))$tables$table_label,
+    "stock_recruit"
+  )
+  expect_identical(
+    nrow(read_of(in_table(function(resource) rename(resource, "schema", "schemaCopy")))$dictionary),
+    0L
+  )
+  expect_identical(
+    nrow(read_of(in_table(function(resource) {
+      resource$schema <- rename(resource$schema, "fields", "fieldsNote")
+      resource
+    }))$dictionary),
+    0L
+  )
+  expect_identical(
+    read_of(in_table(function(resource) {
+      resource$schema$primaryKeyNote <- list("stock_id")
+      resource
+    }))$tables$primary_key,
+    NA_character_
+  )
+  # POSITIVE CONTROL: a real `primaryKey` is read.
+  expect_identical(
+    read_of(in_table(function(resource) {
+      resource$schema$primaryKey <- list("stock_id")
+      resource
+    }))$tables$primary_key,
+    "stock_id"
+  )
+  expect_identical(
+    read_of(in_table(function(resource) {
+      resource$schema$fields[[1]] <- rename(resource$schema$fields[[1]], "name", "nameNote")
+      resource
+    }))$dictionary$column_name[[1]],
+    NA_character_
+  )
+  expect_true(all(is.na(
+    read_of(in_table(function(resource) {
+      resource$schema$fields <- lapply(
+        resource$schema$fields, function(field) rename(field, "constraints", "constraintsNote")
+      )
+      resource
+    }))$dictionary$required
+  )))
 })
 
 test_that("no shape of datapackage.json turns the comparison into an R error", {
