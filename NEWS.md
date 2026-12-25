@@ -79,6 +79,8 @@ metasalmon (development version)
   - For the three example dictionaries, a data frame from either reader now gives the same `issues` and `missing_terms` as the path of the file. A frame can still differ where the reader changed a cell, such as a description of `2.50`, or where `read.csv()` gives a blank `value_type` or `column_role` as an empty text.
   - In `missing_terms`, a blank `column_name` now gives an empty `term_label`, and a blank `column_name` or `table_id` is an empty text in `notes`. Before, the path of a file gave `NA` as the `term_label` and the text `NA` in `notes`. metasalmonpy did not do this.
 
+* **`validate_salmon_datapackage()` checks the short names of an SSSOM mapping set** (hub item B-554). It compared only a full address in a mapping set with the list of `smn` and `gcdfo` terms, so `smn:NoSuchTerm` passed where `https://w3id.org/smn/NoSuchTerm` was refused. A short name (CURIE) is now read as the address that the `curie_map` of its set gives it: an invented term is a warning and an error under `require_iris = TRUE`, a retired term is a warning, and so is a `predicate_id` that SKOS does not have, such as `skos:totallySameMatch`. So a package that passed can now be refused under `require_iris = TRUE`: correct the short name that the message shows, or the address of the prefix in `curie_map` where the message names the prefix, and write the set again with `write_sdp_sssom(overwrite = TRUE)`. metasalmonpy has the same fault, recorded as hub item B-555.
+
 metasalmon 0.6.3
 ----------------
 
