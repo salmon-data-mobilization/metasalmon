@@ -1718,8 +1718,8 @@ test_that("a byte that is not UTF-8 in the IRI of a row that is left out does no
   good <- gold_standard_copy()
   ledger <- write_ledger(good, smn_term("returnYear"))
   # POSITIVE CONTROL: the byte is there, in the rejected row, and R does stop
-  # on it.
-  rows <- .ms_read_metadata_csv(ledger)
+  # on it. The ledger is read as the collector reads it.
+  rows <- .ms_read_metadata_csv(ledger, valid_utf8 = FALSE)
   expect_identical(validUTF8(rows$iri), c(FALSE, TRUE))
   expect_identical(rows$decision, c("rejected", "accepted"))
   expect_error(trimws(rows$iri), "invalid")
@@ -1786,7 +1786,8 @@ test_that("a byte that is not UTF-8 in the IRI of a row that counts is named by 
   )
   write_stray_byte(ledger, "retxrnYear", offset = 2L)
   # POSITIVE CONTROL: the byte is in the accepted row, the second of the file.
-  rows <- .ms_read_metadata_csv(ledger)
+  # The ledger is read as the collector reads it.
+  rows <- .ms_read_metadata_csv(ledger, valid_utf8 = FALSE)
   expect_identical(validUTF8(rows$iri), c(TRUE, FALSE))
   expect_identical(rows$decision, c("rejected", "accepted"))
   named <- paste0(
@@ -1826,30 +1827,23 @@ test_that("a byte that is not UTF-8 in the IRI of a row that counts is named by 
     )
   }
 
-  # `review_metadata()` asks the same collector about the IRI columns of each
-  # metadata CSV, and names the cell in the same way: the file, the row with
-  # the columns that identify it, and the column. It gave the collector a copy
-  # of the column under the name `value`, so the message said "row 5 field
-  # value": a column that the file does not have, and no `table_id` or
-  # `column_name`.
+  # `review_metadata()` does not come to the collector with such a cell. It
+  # reads each metadata CSV with the reader of a package, and that reader
+  # stops on text that is not UTF-8 (B-543). Its stop names the file, the
+  # column and the row.
   listed <- gold_standard_copy()
   dictionary <- file.path(listed, "metadata", "column_dictionary.csv")
   write_stray_byte(dictionary, "returnYear", offset = 2L)
   # POSITIVE CONTROL: the byte is in `term_iri` of the fifth row, and in no
   # other cell.
-  rows <- .ms_read_metadata_csv(dictionary)
+  rows <- .ms_read_metadata_csv(dictionary, valid_utf8 = FALSE)
   expect_identical(which(!validUTF8(rows$term_iri)), 5L)
   expect_identical(c(rows$table_id[[5]], rows$column_name[[5]]), c("escapement", "ANALYSIS_YR"))
   reviewed <- tryCatch(review_metadata(listed), error = function(cnd) cnd)
-  expect_s3_class(reviewed, "error")
-  expect_match(
-    flat(reviewed),
-    paste0(
-      "1 IRI cell holds text that is not UTF-8, so it cannot be read. ",
-      "x column_dictionary.csv row 5 (table_id=escapement, column_name=ANALYSIS_YR) field term_iri"
-    ),
-    fixed = TRUE
-  )
+  expect_s3_class(reviewed, "metasalmon_invalid_utf8")
+  expect_match(flat(reviewed), "column_dictionary.csv' has text that is not valid UTF-8", fixed = TRUE)
+  expect_match(flat(reviewed), "Column term_iri, row 5 below the header", fixed = TRUE)
+  expect_no_match(flat(reviewed), "IRI cell", fixed = TRUE)
 
   # The collector itself. Every such cell of the kept rows is named, by the row
   # of the file. A row that is left out is not, and neither is a kept cell with

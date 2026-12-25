@@ -375,19 +375,13 @@
 # same way (`.ms_semantic_iri_cells()`), so the two cannot disagree about which
 # IRI is refused. A retired term is not here: validation warns about one and
 # does not refuse it.
-#
-# The collector gets the frame and the column as they are, one column in each
-# call. It stops on an IRI cell whose text is not UTF-8, and its message names
-# the cell: with a copy of the column under another name, the message named a
-# column that the file does not have, and no `table_id` or `column_name` of
-# the row (hub item B-522).
 .ms_unlisted_term_notes <- function(frame, file_name, fields) {
   fields <- fields[grepl("_iri$", fields)]
   scalar <- .ms_sdp_scalar_iri_fields[[file_name]]
   lapply(stats::setNames(fields, fields), function(field) {
     cells <- .ms_semantic_iri_cells(
-      frame, field, file_name,
-      scalar_fields = intersect(field, scalar)
+      tibble::tibble(value = frame[[field]]), "value", file_name,
+      scalar_fields = if (field %in% scalar) "value" else character()
     )
     problems <- .ms_shared_term_problems(cells$iri)
     notes <- rep(NA_character_, nrow(frame))
