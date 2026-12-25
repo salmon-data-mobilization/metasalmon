@@ -1,6 +1,6 @@
 id: B-581
 kind: defect
-title: 'The smn reader of metasalmon reads three rare forms of Turtle wrongly, and an address with a semicolon stops it'
+title: 'The smn reader of metasalmon reads some rare forms of Turtle wrongly, and an address with a semicolon stops it'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P3
 blocked_by: [B-508, B-574]
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, the reader of the smn modules gives the same index as rdflib for a module with an address that holds a semicolon, a name with an escaped character such as smn:Run\#2 or smn:a\,b, and a prefix that is declared again with another address further down. The boundary before scheme in a label does not depend on the locale. Tests cover the four, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-582.'
+retires_when: 'IN METASALMON, the reader of the smn modules gives the same index as rdflib for a module with an address that holds a semicolon, a name with an escaped character such as smn:Run\#2 or smn:a\,b, a prefix that is declared again with another address further down, and a blank line or a comment on its own line inside a term. The boundary before scheme in a label does not depend on the locale. Tests cover each of these, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-582.'
