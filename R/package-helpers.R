@@ -2378,10 +2378,10 @@ read_salmon_datapackage <- function(path) {
 #' the version of the vocabulary that the list was built from. Another
 #' spelling of a real term is treated the same, such as `http://` for
 #' `https://`, another letter case, `gcdfo#ConservationUnit` for
-#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock`, and its message
-#' gives the exact IRI to write. A term that its vocabulary has deprecated or
-#' removed is a warning in both modes, because it was a term when the package
-#' was written.
+#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock` in a metadata CSV,
+#' and its message gives the exact IRI to write. A term that its vocabulary has
+#' deprecated or removed is a warning in both modes, because it was a term when
+#' the package was written.
 #'
 #' Where the `curie_map` of a mapping set gives a prefix another spelling of
 #' the address of a vocabulary's terms, such as `http://w3id.org/smn/`, or
