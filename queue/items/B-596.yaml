@@ -1,0 +1,13 @@
+id: B-596
+kind: defect
+title: 'A required check of metasalmon fails when GitHub answers with HTTP 503 for longer than about 15 seconds'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, an outage of GitHub does not make the required check of a pull request red for a reason that is not in the change. Brett chooses how, because each way relaxes a guard: the live tests run in a check that is not required, or they skip on a 5xx answer only and say so. A 404, a changed file and a wrong answer still fail. The comment in the workflow says what would retire the choice.'
