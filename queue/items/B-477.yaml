@@ -1,7 +1,7 @@
 id: B-477
 kind: defect
 title: 'R refuses a numeric procedure code such as 100000, because it prints the data value as 1e+05'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
