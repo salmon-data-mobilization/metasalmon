@@ -80,7 +80,7 @@ metasalmon (development version)
   - In `missing_terms`, a blank `column_name` now gives an empty `term_label`, and a blank `column_name` or `table_id` is an empty text in `notes`. Before, the path of a file gave `NA` as the `term_label` and the text `NA` in `notes`. metasalmonpy did not do this.
 
 * **`validate_semantics()` no longer proposes a parent for a new term** (hub item B-559). In `missing_terms`, each measurement column without a `term_iri` had `https://w3id.org/smn/TargetOrLimitRateOrAbundance` as its `suggested_parent_iri`, whatever the column measured, a water temperature included. A parent is a decision about meaning, and the owner of the ontology makes it. `suggested_parent_iri` is now blank in each row. The column keeps its place and its type, and `deduplicate_proposed_terms()` keeps the blank value.
-  - **What to do.** If you know the parent of a term, write it into `suggested_parent_iri` yourself. If you do not, leave it blank, and the curator decides. Check a list of proposed terms that you saved from an earlier result: each row has that one parent.
+  - **What to do.** If you know the parent of a term, write it into `suggested_parent_iri` yourself. If you do not, leave it blank, and the curator decides. A list of proposed terms that you saved from an earlier result still has that one parent in each row, so clear it there or write the right one.
   - `render_ontology_term_request()` does not change. It does not read the column, and each SMN or GCDFO request says "Curator decision required." for the parent.
   - The same change for metasalmonpy is hub item B-560.
 
