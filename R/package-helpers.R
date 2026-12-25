@@ -64,17 +64,22 @@
 #'   another dataset are left out with a warning. So is a `resources` entry you
 #'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory that this call does
-#'   not write is deleted, after the new package is in place. The function
-#'   stops, and changes no file, where `tables.csv` on disk lists a data file in
-#'   a row with no `table_id` and this call does not write that file at a
-#'   `file_name` that `table_meta` gives: [read_salmon_datapackage()] does not
-#'   read such a file, so its rows would be lost. A path that the writer
-#'   chooses, for a `file_name` that is blank or outside `data/`, is not one
-#'   that `table_meta` gives. A package in which `dataset.csv`, `tables.csv`
-#'   or `column_dictionary.csv` is missing is read from `datapackage.json`.
-#'   There the same is true for a resource with a `path` and no `name`, and
-#'   for such a row of a `tables.csv` that is still there. Requires
-#'   `overwrite = TRUE`.
+#'   not write is deleted, after the new package is in place. Requires
+#'   `overwrite = TRUE`. The function never deletes a data file that
+#'   [read_salmon_datapackage()] does not read, unless this call writes that
+#'   file itself. Such a file is one that `tables.csv` on disk lists in a row
+#'   with no `table_id`, and in no row with one. With `prune = FALSE` it stays
+#'   on disk, and a message names it where the new `tables.csv` does not list
+#'   it. With `prune = TRUE` the function stops, and changes no file. It also
+#'   stops where this call writes that file at a path that `table_meta` does
+#'   not give: the writer chooses the path for a `file_name` that is blank or
+#'   outside `data/`. For [create_sdp()], the name of a table gives the path
+#'   `data/<name>.csv`. A package in which `dataset.csv`, `tables.csv` or
+#'   `column_dictionary.csv` is missing is read from `datapackage.json`. There
+#'   such a file is one that a resource with a `path` and no `name` lists, or
+#'   that a `tables.csv` that is still there lists, and that no resource with
+#'   a `name` lists. `prune = TRUE` does not stop there for a row of
+#'   `tables.csv` that has a `table_id`, and deletes its file.
 #'
 #' @return Invisibly returns the path to the created package
 #'
