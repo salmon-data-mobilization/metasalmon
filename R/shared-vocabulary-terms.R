@@ -321,8 +321,11 @@
 # The vocabulary whose terms each address is another spelling of the place of,
 # or NA: for an address that is that place exactly, and for any other address.
 # `rest` is what a short name writes after the address. An address without the
-# separator is NA for a rest that begins with one, or with the `?` of a query,
-# which leaves the ontology (a KNOWN LIMIT of the tests).
+# separator is NA for a rest that begins with one, or with the `?` of a query:
+# a name that is written as a query is dropped with it, which leaves the
+# ontology. So `root:?NoSuchTerm` passes, as `https://w3id.org/smn/?NoSuchTerm`
+# does, which is one of the "KNOWN LIMITS" of
+# `tests/testthat/test-shared-vocabulary-terms.R`.
 .ms_shared_term_respelled_place <- function(address, rest, vocabularies = .ms_shared_term_list()) {
   address <- as.character(address)
   lowered <- .ms_ascii_lower(sub("[?][^#]*", "", .ms_percent_decode(address)))
