@@ -200,3 +200,95 @@ test_that("a table of data with no name is the table of no row (B-542)", {
     expect_identical(row_safety_bytes(root)[c("data/a.csv", "data/b.csv")], before)
   }
 })
+
+test_that("a table with one column keeps its rows with a missing value (B-540)", {
+  # Such a row is an empty line, and readr skips empty lines.
+  tables <- list(
+    text = data.frame(site = c("A", NA, "B", "", "C", NA)),
+    number = data.frame(count = c(1.5, NA, 3, NA)),
+    whole = data.frame(count = c(NA, 2L, NA)),
+    nothing = data.frame(note = c(NA, NA, NA)),
+    no_rows = data.frame(note = character())
+  )
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    tables, path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  data_bytes <- function() {
+    files <- row_safety_bytes(root)
+    files[startsWith(names(files), "data/")]
+  }
+  written <- data_bytes()
+  expect_identical(rawToChar(written[["data/text.csv"]]), "site\nA\n\nB\n\nC\n\n")
+  expect_identical(rawToChar(written[["data/nothing.csv"]]), "note\n\n\n\n")
+  expect_identical(rawToChar(written[["data/no_rows.csv"]]), "note\n")
+
+  package <- suppressMessages(read_salmon_datapackage(root))
+  expect_identical(
+    vapply(package$resources[names(tables)], nrow, integer(1)),
+    vapply(tables, nrow, integer(1))
+  )
+  # An empty string and a missing value are both an empty cell.
+  expect_identical(package$resources$text$site, c("A", NA, "B", NA, "C", NA))
+  expect_identical(package$resources$number$count, c(1.5, NA, 3, NA))
+  expect_identical(package$resources$whole$count, c(NA, 2, NA))
+  expect_true(all(is.na(package$resources$nothing$note)))
+
+  suppressMessages(row_safety_rewrite(package, root))
+  expect_identical(data_bytes(), written)
+  # The raw tokens that the EML export compares with these rows, row by row.
+  for (file in names(written)) {
+    path <- file.path(root, file)
+    expect_identical(
+      nrow(.ms_eml_read_raw_csv_tokens(path, "t")),
+      nrow(.ms_read_resource_csv(path, NULL)),
+      info = file
+    )
+  }
+})
+
+test_that("a file with one column that a person made has the same header and rows (B-540)", {
+  file <- withr::local_tempfile(fileext = ".csv")
+  read_bytes <- function(bytes) {
+    writeBin(if (is.character(bytes)) charToRaw(bytes) else bytes, file)
+    suppressWarnings(suppressMessages(.ms_read_resource_csv(file, NULL)))
+  }
+  column <- function(bytes, name = "site") {
+    table <- read_bytes(bytes)
+    expect_named(table, name)
+    table[[1]]
+  }
+  # A blank line above the header is no row, and the header stays the header.
+  expect_identical(column("\n\nsite\nA\n\nB\n"), c("A", NA, "B"))
+  expect_identical(column("  \nsite\nA\n"), "A")
+  # A value with the text of the header is a value.
+  expect_identical(column("site\nsite\n\nsite\n"), c("site", NA, "site"))
+  # A header in quotes, with a comma or a line break in it.
+  expect_identical(column("\"site, name\"\nA\n\nB\n", "site, name"), c("A", NA, "B"))
+  expect_identical(column("\"site\nname\"\nA\n\nB\n", "site\nname"), c("A", NA, "B"))
+  # A byte-order mark, and the line ends of Windows.
+  bom <- as.raw(c(0xEF, 0xBB, 0xBF))
+  expect_identical(column(c(bom, charToRaw("site\nA\n\nB\n"))), c("A", NA, "B"))
+  expect_identical(column("site\r\nA\r\n\r\nB\r\n\r\n"), c("A", NA, "B", NA))
+  # Spaces around a value are trimmed as before, and a line of spaces is a row.
+  expect_identical(column(" site \n A \n   \nB\n"), c("A", NA, "B"))
+  # A value in quotes that holds an empty line is one value.
+  expect_identical(column("site\n\"A\n\nA2\"\n\nB\n"), c("A\n\nA2", NA, "B"))
+  # An empty line at the end is a row: the writer writes it for a missing value.
+  expect_identical(column("site\nA\n"), "A")
+  expect_identical(column("site\nA\n\n"), c("A", NA))
+  expect_identical(column("site\nA\n\nB"), c("A", NA, "B"))
+  # A header only, and no file content at all.
+  expect_identical(column("site\n"), character())
+  expect_identical(column("site"), character())
+  expect_identical(dim(read_bytes("")), c(0L, 0L))
+
+  # A file with two or more columns is read as before.
+  two <- read_bytes("a,b\n1,2\n\n3,4\n\n")
+  expect_identical(two$a, c("1", "3"))
+  expect_s3_class(two, "spec_tbl_df")
+  # So is a file with one column and no empty line.
+  expect_s3_class(read_bytes("site\nA\nB\n"), "spec_tbl_df")
+  # A header that is blank has no place that the reader can know: as before.
+  expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", "B"))
+})

@@ -3490,12 +3490,16 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # re-read when something looks wrong. That keeps the original token available
 # for every fidelity check, and it is one pass over the file instead of two.
 .ms_read_resource_csv <- function(file_path, table_dict) {
-  raw <- readr::read_csv(
-    file_path,
-    col_types = list(.default = readr::col_character()),
-    na = .ms_csv_na_token(),
-    show_col_types = FALSE
-  )
+  read <- function(...) {
+    readr::read_csv(
+      file_path,
+      col_types = list(.default = readr::col_character()),
+      na = .ms_csv_na_token(),
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  raw <- .ms_one_column_rows(read(), read)
   header <- names(raw)
 
   declared_types <- list()
@@ -3534,6 +3538,44 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     attr(parsed, "ms_value_type_mismatches") <- mismatches
   }
   parsed
+}
+
+# The rows of a table with one column, with those that readr skips (B-540).
+#
+# A row with a missing value in such a table is an empty line, and readr skips
+# empty lines, so the row was lost when the package was read. `first` is the
+# usual read of the file. `read` reads it again with the same options and the
+# arguments given here, so that each line is a row and the header is one too.
+#
+# An empty line at the end of the file is a row as well: the writer writes
+# exactly that for a missing value in the last row, and no line at all for a
+# table with no rows. A file with two or more columns is not read again.
+.ms_one_column_rows <- function(first, read) {
+  if (ncol(first) != 1L) {
+    return(first)
+  }
+  again <- read(col_names = FALSE, skip_empty_rows = FALSE)
+  if (ncol(again) != 1L) {
+    return(first)
+  }
+  # What the first read skips: a line with nothing, or with spaces only.
+  blank <- function(x) is.na(x) | !nzchar(trimws(x))
+  values <- again[[1L]]
+  # The header is the first line that is not blank, whatever its text is: a
+  # value below it can have the same text, and a line above it is no row.
+  header_at <- which(!blank(values))[1L]
+  if (is.na(header_at)) {
+    return(first)
+  }
+  rows <- values[-seq_len(header_at)]
+  # Both reads must agree on every value that is not blank. They do not where
+  # the header itself is blank: then the place of the header is not known, and
+  # the first read stands.
+  kept <- first[[1L]]
+  if (!identical(rows[!blank(rows)], kept[!blank(kept)]) || length(rows) == length(kept)) {
+    return(first)
+  }
+  tibble::new_tibble(stats::setNames(list(rows), names(first)), nrow = length(rows))
 }
 
 .ms_datapackage_name <- function(dataset_id) {
