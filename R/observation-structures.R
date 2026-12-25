@@ -552,8 +552,11 @@
 #      the correctly rounded double of the text. If there is none next to it,
 #      the double that `as.numeric()` reads from the text. The reader accepts
 #      a text of more than 15 digits only when it is the shortest text that
-#      `as.numeric()` reads back (`.ms_numeric_tokens_lossy()`), so this is
-#      the text the data file held, and it is the text metasalmonpy gives.
+#      `as.numeric()` reads back (`.ms_numeric_tokens_lossy()`). So this is the
+#      text the data file held when the file held a text of 16 digits. A number
+#      can get 16 digits although the file held fewer: the file held it with
+#      an exponent, and readr read that text as a double beside the nearest
+#      one.
 #    - 17 digits: the double that rounds to them. No two doubles round to the
 #      same 17 significant digits.
 #    - 17 digits with zeros at the end (0.0057540000000000000): a double whose
@@ -561,7 +564,8 @@
 #      does not read that text as the nearest double. No other kind ends in a
 #      zero after the decimal point.
 #    - 1e16 and more: every such double is a whole number, and the token is
-#      its exact value (1e23 is 99999999999999991611392), as in metasalmonpy.
+#      its exact value (1e23 is 99999999999999991611392). metasalmonpy gives
+#      the same text below 1e28, and keeps 28 significant digits from there.
 #      Below 1e16 a token has at most 16 integer digits.
 #
 # -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
