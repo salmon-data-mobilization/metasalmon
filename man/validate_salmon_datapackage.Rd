@@ -76,7 +76,8 @@ CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
 the reviewed SSSOM mapping sets. A short name (CURIE) in a mapping set, such
 as \code{smn:Stock}, is compared too, although \code{\link[=verify_sdp_semantic_iris]{verify_sdp_semantic_iris()}} does
 not request it. Validation reads it as the address that the \code{curie_map} of
-its set gives it, and the message shows both.
+its set, or a built-in prefix of SSSOM, gives it, and the message shows
+both.
 
 An \code{smn} or \code{gcdfo} IRI that names no term in the list is a warning, and an
 error under \code{require_iris = TRUE}. The message names the cell, the IRI and
@@ -89,10 +90,12 @@ removed is a warning in both modes, because it was a term when the package
 was written.
 
 Where the \code{curie_map} of a mapping set gives a prefix another spelling of
-the address of a vocabulary's terms, such as \verb{http://w3id.org/smn/},
+the address of a vocabulary's terms, such as \verb{http://w3id.org/smn/}, or
+that address without its last character, such as \verb{https://w3id.org/smn},
 validation reports the prefix once, with the address to write, and not each
-short name. A \code{predicate_id} in the SKOS namespace that is not a property of
-SKOS, such as \code{skos:totallySameMatch}, is a warning in both modes.
+short name. That is a warning, and an error under \code{require_iris = TRUE}. A
+\code{predicate_id} in the SKOS namespace that is not a property of SKOS, such as
+\code{skos:totallySameMatch}, is a warning in both modes.
 
 The fields of the section above are the exception: a table's \code{method_iri},
 the \code{term_iri} of a code in a \code{sosa:usedProcedure} column, and a
