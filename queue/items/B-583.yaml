@@ -1,7 +1,7 @@
 id: B-583
 kind: defect
 title: 'metasalmon refuses a package that it wrote itself when a number column holds a number that readr writes with 17 digits, such as 1.4748'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code

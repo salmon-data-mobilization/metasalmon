@@ -1,0 +1,13 @@
+id: B-593
+kind: defect
+title: 'metasalmonpy refuses the last whole numbers below a power of ten, such as 9999999999999998, although it holds them exactly'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-584]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a number column that holds 9999999999999998 or 9.999999999999998e15 passes validate_salmon_datapackage(), and read_salmon_datapackage() gives the number back. 9007199254740993 is still refused. A test covers the three texts, and fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-592.'
