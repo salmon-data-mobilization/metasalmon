@@ -823,7 +823,7 @@ test_that("a typed number is rendered as its token, not in scientific notation",
     rep(vapply(values, .ms_format_number_token, character(1)), 3L)
   )
   # It does not follow the session's number options.
-  withr::local_options(OutDec = ",", scipen = -10)
+  withr::local_options(OutDec = ",", scipen = -9)
   expect_identical(typed(c(100000, 0.5)), c("100000", "0.5"))
   # What is not a number is rendered as before.
   expect_identical(typed(c("1e+05", NA)), c("1e+05", NA))
