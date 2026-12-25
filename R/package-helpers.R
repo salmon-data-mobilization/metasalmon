@@ -336,6 +336,19 @@ write_salmon_datapackage <- function(
   table_meta$file_name[named] <- utils::tail(spelled, length(named))
   spelled <- stats::setNames(spelled, given)
 
+  # A file that was not read stays on disk, unless this call writes it (B-542).
+  # `unlisted` is those that no row of the new `tables.csv` lists.
+  unlisted <- character()
+  if (!isTRUE(prune)) {
+    unread <- unlist(unname(.ms_unread_files(path)))
+    unread <- unname(.ms_each_file_once(path, unread))
+    unread <- unread[is.na(.ms_match_file(path, unread, resolved_file_names))]
+    keep <- c(keep, unread)
+    rows <- .ms_named_paths(table_meta$file_name[!has_data], read_at = path)
+    rows <- .ms_listed_file(path, rows, previous_tables)
+    unlisted <- unread[is.na(.ms_match_file(path, unread, rows))]
+  }
+
   orphaned <- previous[
     file.exists(file.path(path, previous)) &
       is.na(.ms_match_file(path, previous, resolved_file_names))
@@ -548,6 +561,14 @@ write_salmon_datapackage <- function(
     cli::cli_alert_info(
       "Removed data resource{?s} no longer declared in {.file tables.csv}: {.file {orphaned}}"
     )
+  }
+
+  if (length(unlisted) > 0) {
+    cli::cli_alert_info(c(
+      "{length(unlisted)} data file{?s} stay{?s/} on disk, and the new {.file tables.csv} does not list {?it/them}: {.file {unlisted}}. ",
+      "{.fn read_salmon_datapackage} does not read {?this file/these files}, so this call did not have {?its/their} rows. ",
+      "To read {?it/such a file}, add a row with a {.field table_id} and this {.field file_name} to {.file tables.csv}, then read the package again."
+    ))
   }
 
   for (given in unique(names(spelled)[names(spelled) != spelled])) {
@@ -1237,7 +1258,8 @@ write_salmon_datapackage <- function(
 # The data files of the package at `path` that `read_salmon_datapackage()` does
 # not read, for each file that lists them: `datapackage.json` first, where the
 # reader takes it, then `tables.csv`. A caller cannot know of such a file, so
-# `prune = TRUE` stops before it deletes one that has no id (B-542).
+# a rewrite never deletes it (B-542): `prune = TRUE` stops, and `prune = FALSE`
+# leaves the file on disk and says so.
 #
 # Where the package is read from its metadata CSVs, a row of `tables.csv` with
 # no `table_id` lists such a file. Where it is read from `datapackage.json`, a
@@ -1269,6 +1291,11 @@ write_salmon_datapackage <- function(
   lapply(unread, function(files) files[is.na(.ms_match_file(path, files, read))])
 }
 
+# `files` without those that name a file that an earlier one names.
+.ms_each_file_once <- function(path, files) {
+  files[.ms_match_file(path, files, files) == seq_along(files)]
+}
+
 # `prune = TRUE` deletes each file that the call does not write, so it stops
 # for a file of `.ms_unread_files()` that has no id. One with an id, in a
 # `tables.csv` that was not read, does not stop it: that option deletes what
@@ -1282,12 +1309,6 @@ write_salmon_datapackage <- function(
 # The message names one source and its files: the one that the reader takes,
 # then the other. The repair is in that source, and a second stop names what
 # is left in the other one.
-#
-# Not for `prune = FALSE`: there a row that the reader returned stays in
-# `table_meta`, and the file stays with it. Where `table_meta` does not have
-# the row, the writer removes the file as one that `tables.csv` no longer
-# lists. That is so for a `tables.csv` that was not read, and it is left as
-# it is here.
 .ms_abort_pruning_unread_files <- function(path, written, chosen = character()) {
   unread <- .ms_unread_files(path)
   from_descriptor <- "datapackage.json" %in% names(unread)
