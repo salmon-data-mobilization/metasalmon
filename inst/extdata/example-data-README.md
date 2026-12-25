@@ -189,5 +189,5 @@ real IRIs pass every offline check; an unfinished IRI belongs behind the
 Neither the tiny sample's dictionary nor the gold standard carries
 `smn:NaturalOrigin`: NuSEDS counts natural spawners apart from artificial
 spawners such as hatchery broodstock, so *natural* there describes where the
-fish spawn, not where they were born. The tiny sample's dictionary did carry it
-up to release 0.6.3 (hub item B-530).
+fish spawn, not where they were born. The tiny sample's dictionary carried it
+until December 2026 (hub item B-530).
