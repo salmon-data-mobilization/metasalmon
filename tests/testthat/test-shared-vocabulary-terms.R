@@ -976,11 +976,21 @@ test_that("an invented smn or gcdfo term that a mapping set writes as a short na
       c("skos:exactMatch", "Not", "smn:NoSuchNegated"),
       c("skos:exactMatch", "", "sssom:NoTermFound"),
       # A prefix name may have a dot. The reader takes it, and it is judged.
-      c("skos:closeMatch", "", "smn.v1:NoSuchDotted")
+      c("skos:closeMatch", "", "smn.v1:NoSuchDotted"),
+      # KNOWN LIMITS of a mapping set, pinned so that a change to either is a
+      # decision. SSSOM reads both as an address and not as a short name
+      # (`.ms_sssom_is_unambiguous_uri()`): a value with `://`, and a value
+      # whose prefix is named urn, mailto, doi, tag or data, also where the set
+      # declares that prefix as the place of the smn terms. Neither is
+      # expanded, so the list is not asked.
+      c("skos:closeMatch", "", "smn://NoSuchLimit"),
+      c("skos:closeMatch", "", "data:NoSuchLimit"),
+      c("skos:closeMatch", "", "doi:NoSuchLimit")
     ),
     curie_map = c(
       smn = "https://w3id.org/smn/", gcdfo = "https://w3id.org/gcdfo/salmon#",
-      term = "https://w3id.org/smn/", smn.v1 = "https://w3id.org/smn/"
+      term = "https://w3id.org/smn/", smn.v1 = "https://w3id.org/smn/",
+      data = "https://w3id.org/smn/", doi = "https://w3id.org/smn/"
     )
   )
   expected <- c(
@@ -1007,7 +1017,9 @@ test_that("an invented smn or gcdfo term that a mapping set writes as a short na
   for (message in expected) {
     expect_match(refused$error, message, fixed = TRUE)
   }
-  expect_no_match(refused$error, "Stock|SpawnerAbundance|returnYear|NoSuchNegated|NoTermFound")
+  expect_no_match(
+    refused$error, "Stock|SpawnerAbundance|returnYear|NoSuchNegated|NoTermFound|NoSuchLimit"
+  )
 
   warned <- validation_outcome(pkg, require_iris = FALSE)
   expect_null(warned$error)
