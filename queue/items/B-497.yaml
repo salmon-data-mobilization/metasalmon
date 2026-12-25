@@ -1,8 +1,8 @@
 id: B-497
 kind: defect
 title: 'No CI job runs metasalmon''s tests on macOS, so a fault that needs a file system that ignores case passes every check'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
