@@ -1,7 +1,7 @@
 id: B-527
 kind: defect
 title: 'Four help texts of metasalmon say something that validation or the search does not do'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code

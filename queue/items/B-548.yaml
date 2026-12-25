@@ -1,7 +1,7 @@
 id: B-548
 kind: defect
 title: 'No test of metasalmon writes a package to a path that starts with a tilde'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-526
 kind: defect
 title: 'metasalmon refuses a valid package whose datapackage.json has a key of its own that starts with the name of a compared one, such as temporalCoverage'
-state: ready
+state: claimed
 claimable: false
 repo: metasalmon
 venue: claude-code

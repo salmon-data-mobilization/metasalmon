@@ -1,7 +1,7 @@
 id: B-239
 kind: defect
 title: 'The commons card for smn:Run records the ruling of Q-61, and the group of fish that people also call a run as an open gap'
-state: review
+state: done
 claimable: true
 repo: salmon-knowledge-commons
 venue: claude-science
@@ -10,4 +10,5 @@ severity: P2
 blocked_by: [Q-61]
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: merged as commit 3ffd21e of https://github.com/salmon-data-mobilization/salmon-knowledge-commons/pull/82.
 retires_when: 'concepts/run.md on the commons main branch records the meaning that Brett ruled under Q61 on 2026-12-24 (run timing), with the reasons, and the definition wording that B-237 writes into smn, marked as reused, adapted or composed. The persistent group of fish, such as a spring run, is an open gap in the commons gap register that says what a term would have to say. The card''s citation ledger passes the ledger check, and the validator reports no errors.'

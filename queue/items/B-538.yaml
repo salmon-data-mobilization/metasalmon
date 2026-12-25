@@ -1,7 +1,7 @@
 id: B-538
 kind: defect
 title: 'Reading and rewriting a package with one table_id in two rows of tables.csv replaces the rows of one data file with the rows of the other in metasalmon'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
