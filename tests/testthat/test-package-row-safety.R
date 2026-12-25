@@ -98,48 +98,161 @@ test_that("ids that differ only by a space are one id to the writer (B-538)", {
   )
 })
 
-test_that("rows with one table_id and one file are named as copies, with no loss of data (B-538)", {
+test_that("the writer says what rows with one table_id are to each other (B-538)", {
   root <- row_safety_package()
   package <- suppressMessages(read_salmon_datapackage(root))
+  # A file at the root too: `a.csv` and `data/a.csv` are two files.
+  writeLines(c("n", "9"), file.path(root, "a.csv"))
   before <- row_safety_bytes(root)
-  stopped <- function(file_names) {
-    package$tables <- package$tables[c(1, 1, 2), ]
-    package$tables$file_name[1:2] <- file_names
+  stopped <- function(file_names, change = identity) {
+    package$tables <- package$tables[c(rep(1, length(file_names)), 2), ]
+    package$tables$file_name[seq_along(file_names)] <- file_names
+    package$tables <- change(package$tables)
     error <- expect_error(
       suppressMessages(row_safety_rewrite(package, root)),
-      "2 rows with the table_id \"a\""
+      paste(length(file_names), "rows with the table_id \"a\"")
     )
+    expect_match(conditionMessage(error), "No file was changed.", fixed = TRUE)
     expect_identical(row_safety_bytes(root), before)
     conditionMessage(error)
   }
-  # A row that was copied and not changed: no data would be lost, so the message
-  # does not say so. It names the file once, and says to delete a row.
-  for (file_names in list(c("data/a.csv", "data/a.csv"), c("data/a.csv", "a.csv"))) {
+
+  # (a) Two files: the data of one of them would be lost.
+  said <- stopped(c("data/a.csv", "data/other.csv"))
+  expect_match(said, "so the data of one row would be lost")
+  expect_match(said, "these rows: 'data/a.csv' and 'data/other.csv'.", fixed = TRUE)
+  expect_match(said, "Give each row its own table_id")
+  # Two names that the writer would put at one place in `data/` are two files
+  # all the same, and here both are on disk. They are never called copies.
+  for (other in c("a.csv", "exports/a.csv")) {
+    said <- stopped(c("data/a.csv", other))
+    expect_match(said, "so the data of one row would be lost", info = other)
+    expect_match(said, paste0("these rows: 'data/a.csv' and '", other, "'."), fixed = TRUE, info = other)
+    expect_no_match(said, "copies", info = other)
+    expect_no_match(said, "delete the rest", info = other)
+    expect_match(said, "Give each row its own table_id", info = other)
+  }
+  # Three rows, two files: each file is named once.
+  said <- stopped(c("data/a.csv", "./data/a.csv", "data/other.csv"))
+  expect_match(said, "these rows: 'data/a.csv' and 'data/other.csv'.", fixed = TRUE)
+  expect_match(said, "would be lost")
+
+  # (b) One file, and rows that are equal in every other column: copies. No
+  # data would be lost, so the message does not say so. Two spellings of one
+  # path are one file.
+  for (file_names in list(
+    c("data/a.csv", "data/a.csv"), c("data/a.csv", "./data/a.csv"),
+    c("data/a.csv", "data//a.csv", "data/a.csv")
+  )) {
     said <- stopped(file_names)
     expect_no_match(said, "would be lost")
-    expect_match(said, "All of these rows have the file_name 'data/a.csv', so they are copies of one row.", fixed = TRUE)
+    expect_match(
+      said,
+      "These rows all name one file, 'data/a.csv', and they are equal in every other column, so they are copies of one row.",
+      fixed = TRUE
+    )
     expect_no_match(said, "'data/a.csv' and")
     expect_match(said, "Keep one of these rows, and delete the rest.", fixed = TRUE)
     expect_no_match(said, "Give each row its own table_id")
-    expect_match(said, "No file was changed.", fixed = TRUE)
+    expect_no_match(said, "0.6.3", fixed = TRUE)
   }
-  # Two files: one of them would be lost.
-  said <- stopped(c("data/a.csv", "data/other.csv"))
-  expect_match(said, "so the data of one row would be lost")
-  expect_match(said, "'data/a.csv' and 'data/other.csv'", fixed = TRUE)
-  expect_match(said, "Give each row its own table_id")
+  # A missing value and an empty text are one empty cell in the file.
+  said <- stopped(c("data/a.csv", "data/a.csv"), function(rows) {
+    rows$primary_key[1:2] <- c(NA, "")
+    rows
+  })
+  expect_match(said, "copies of one row")
+
+  # (c) One file, and rows that differ: two tables, and no row to delete.
+  said <- stopped(c("data/a.csv", "data/a.csv"), function(rows) {
+    rows$table_label[2] <- "Sites"
+    rows$description[2] <- "One row for each site."
+    rows
+  })
+  expect_no_match(said, "would be lost")
+  expect_match(
+    said,
+    "These rows all name one file, 'data/a.csv', and they differ in table_label and description, so they are not copies of one row.",
+    fixed = TRUE
+  )
+  expect_match(said, "metasalmon 0.6.3 and the releases before it left a package like this after they lost a data file", fixed = TRUE)
+  expect_match(said, "Compare the package with a backup before you delete a row.", fixed = TRUE)
+  expect_match(said, "keep one row for 'data/a.csv', and give each other table a table_id and a file_name of its own", fixed = TRUE)
+  expect_no_match(said, "delete the rest")
+  expect_no_match(said, "Keep one of these rows")
+
   # One file and a row with none: no file can be lost, and the rows are no copies.
   said <- stopped(c("data/a.csv", NA))
   expect_no_match(said, "would be lost")
   expect_no_match(said, "copies")
+  expect_no_match(said, "0.6.3", fixed = TRUE)
   expect_match(said, "'data/a.csv' and '(no file_name)'", fixed = TRUE)
+  expect_match(said, "Give each row its own table_id")
+})
 
-  # Three rows, two files: each file is named once.
-  package$tables <- package$tables[c(1, 1, 1, 2), ]
-  package$tables$file_name[1:3] <- c("data/a.csv", "data/a.csv", "data/other.csv")
-  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "3 rows")
-  expect_match(conditionMessage(error), "these rows: 'data/a.csv' and 'data/other.csv'.", fixed = TRUE)
-  expect_match(conditionMessage(error), "would be lost")
+test_that("one rule says what rows with one table_id are to each other (B-538)", {
+  rows <- data.frame(
+    table_id = c("a", "a "), file_name = c("data/a.csv", "./data/a.csv"),
+    table_label = c("A", "A"), description = c(NA, "")
+  )
+  kind <- function(files, rows) .ms_rows_of_one_id(rows, files)
+  # The id and the file_name are not compared: the caller has done that.
+  expect_identical(kind(c("x", "x"), rows), list(kind = "copies", columns = character()))
+  expect_identical(kind(c("x", "y"), rows)$kind, "files")
+  expect_identical(kind(c("x", "y", NA), rows[c(1, 1, 2), ])$kind, "files")
+  expect_identical(kind(c("x", NA), rows)$kind, "unnamed")
+  expect_identical(kind(c(NA_character_, NA), rows)$kind, "unnamed")
+  rows$table_label[2] <- "B"
+  rows$description[2] <- "text"
+  expect_identical(
+    kind(c("x", "x"), rows),
+    list(kind = "differ", columns = c("table_label", "description"))
+  )
+  # Two files come first: rows that differ and name two files are no puzzle.
+  expect_identical(kind(c("x", "y"), rows)$kind, "files")
+})
+
+test_that("a package that release 0.6.3 left after it lost a data file is not told to delete a row (B-538)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(catch = data.frame(n = 1:2), sites = data.frame(site = c("A", "B"))),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  # What 0.6.3 left of the rows `catch,data/catch.csv` and `catch,data/sites.csv`:
+  # both rows name the file of the first table, that file has the rows of the
+  # second one, and the file of the second one is gone.
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id <- "catch"
+    rows$file_name <- "data/catch.csv"
+    rows$table_label <- c("Catch", "Sites")
+    rows
+  })
+  file.rename(file.path(root, "data", "sites.csv"), file.path(root, "data", "catch.csv"))
+  before <- row_safety_bytes(root)
+  expect_identical(list.files(file.path(root, "data")), "catch.csv")
+
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 1L)
+  expect_match(said, "2 rows with the table_id \"catch\"")
+  expect_match(said, "holds the rows of 'data/catch.csv'.", fixed = TRUE)
+  expect_match(said, "All of these rows name that file, and they differ in table_label", fixed = TRUE)
+  expect_match(said, "so they are not copies of one row", fixed = TRUE)
+  expect_match(said, "metasalmon 0.6.3 and the releases before it left a package like this after they lost a data file", fixed = TRUE)
+  expect_match(said, "Compare the package with a backup before you delete a row.", fixed = TRUE)
+  expect_match(said, "keep one row for 'data/catch.csv' in 'metadata/tables.csv', give each other table a table_id and a file_name of its own", fixed = TRUE)
+  expect_no_match(said, "delete the rest")
+  expect_named(package$resources, "catch")
+
+  error <- expect_error(
+    suppressMessages(row_safety_rewrite(package, root)),
+    "2 rows with the table_id \"catch\""
+  )
+  expect_match(conditionMessage(error), "These rows all name one file, 'data/catch.csv', and they differ in table_label", fixed = TRUE)
+  expect_match(conditionMessage(error), "after they lost a data file", fixed = TRUE)
+  expect_match(conditionMessage(error), "Compare the package with a backup before you delete a row.", fixed = TRUE)
+  expect_no_match(conditionMessage(error), "delete the rest")
+  expect_no_match(conditionMessage(error), "would be lost")
+  expect_identical(row_safety_bytes(root), before)
 })
 
 test_that("each repeated id of tables.csv gets its own warning (B-538)", {
@@ -185,32 +298,79 @@ test_that("a repeated id that the call has no data for is written as before (B-5
 
 test_that("the reader says what a repeated id holds in each case (B-538)", {
   root <- row_safety_package()
-  warned <- function(file_names) {
+  # A file at the root too: `a.csv` and `data/a.csv` are two files.
+  writeLines(c("n", "9"), file.path(root, "a.csv"))
+  tables <- file.path(root, "metadata", "tables.csv")
+  two_tables <- readBin(tables, "raw", 1e6)
+  warned <- function(file_names, copy = TRUE) {
+    writeBin(two_tables, tables)
     row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      # A row that was copied, or the rows of two tables.
+      rows <- if (copy) rows[rep(1, length(file_names)), ] else rows
       rows$table_id <- "a"
       rows$file_name <- file_names
       rows
     })
-    capture_warnings(suppressMessages(read_salmon_datapackage(root)))
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_named(package$resources, "a")
+    list(said = grep("rows with the table_id", said, value = TRUE), all = said, n = package$resources$a$n)
   }
-  # The same file twice: nothing is left out.
-  said <- warned(c("data/a.csv", "data/a.csv"))
-  expect_length(said, 1L)
-  expect_match(said, "holds the rows of 'data/a.csv'\\.")
+
+  # (b) One file, and rows that are equal in every other column: copies. Two
+  # spellings of one path are one file, as they are to the writer.
+  for (file_names in list(
+    c("data/a.csv", "data/a.csv"), c("./data/a.csv", "data/a.csv"),
+    c("data/a.csv", "data//a.csv", "data/a.csv")
+  )) {
+    read <- warned(file_names)
+    expect_length(read$all, 1L)
+    said <- read$said
+    expect_match(said, "holds the rows of 'data/a.csv'.", fixed = TRUE)
+    expect_no_match(said, "not those of")
+    expect_match(
+      said,
+      "All of these rows name that file, and they are equal in every other column, so they are copies of one row. Keep one of them in 'metadata/tables.csv', and delete the rest.",
+      fixed = TRUE
+    )
+    expect_no_match(said, "Give each row its own table_id")
+    expect_no_match(said, "0.6.3", fixed = TRUE)
+  }
+
+  # (c) One file, and rows that differ.
+  said <- warned(c("data/a.csv", "./data/a.csv"), copy = FALSE)$said
   expect_no_match(said, "not those of")
-  expect_match(said, "they are copies of one row. Keep one of them in 'metadata/tables.csv', and delete the rest.", fixed = TRUE)
-  expect_no_match(said, "Give each row its own table_id")
-  # One row with no file.
-  said <- warned(c("data/b.csv", NA))
+  expect_match(said, "All of these rows name that file, and they differ in table_label", fixed = TRUE)
+  expect_match(said, "so they are not copies of one row", fixed = TRUE)
+  expect_match(said, "Compare the package with a backup before you delete a row.", fixed = TRUE)
+  expect_no_match(said, "delete the rest")
+
+  # (a) Two files that are both there, with names that the writer would put at
+  # one place: the rows of one are left out, and the rows are no copies.
+  read <- warned(c("data/a.csv", "a.csv"))
+  expect_equal(read$n, 9)
+  expect_length(read$all, 1L)
+  expect_match(read$said, "holds the rows of 'a.csv', and not those of 'data/a.csv'.", fixed = TRUE)
+  expect_no_match(read$said, "copies")
+  expect_match(read$said, "Give each row its own table_id")
+  # Three rows, two files: the file that is left out is named once.
+  said <- warned(c("data/a.csv", "./data/a.csv", "data/b.csv"))$said
+  expect_match(said, "holds the rows of 'data/b.csv', and not those of 'data/a.csv'.", fixed = TRUE)
+
+  # One row with no file, and one whose file is not there.
+  said <- warned(c("data/b.csv", NA))$said
   expect_match(said, "holds the rows of 'data/b.csv'\\.")
   expect_no_match(said, "copies")
+  expect_no_match(said, "0.6.3", fixed = TRUE)
   expect_match(said, "Give each row its own table_id")
+  read <- warned(c("data/b.csv", "data/none.csv"))
+  expect_length(read$all, 2L)
+  expect_match(read$all[[1]], "not found, skipping")
+  expect_match(read$said, "holds the rows of 'data/b.csv'\\.")
+  expect_no_match(read$said, "copies")
+  expect_match(read$said, "Give each row its own table_id")
+
   # A package with one row for each id says nothing.
-  row_safety_edit(root, "metadata/tables.csv", function(rows) {
-    rows$table_id <- c("a", "b")
-    rows$file_name <- c("data/a.csv", "data/b.csv")
-    rows
-  })
+  writeBin(two_tables, tables)
   expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
 })
 

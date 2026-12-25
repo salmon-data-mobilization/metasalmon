@@ -178,33 +178,46 @@ write_salmon_datapackage <- function(
   repeated <- written_ids %in% written_ids[duplicated(written_ids)]
   repeated <- unique(written_ids[repeated & table_meta$table_id %in% writable_resources])
   if (length(repeated) > 0) {
-    twice <- table_meta$file_name[written_ids == repeated[[1]]]
+    rows <- which(written_ids == repeated[[1]])
+    twice <- table_meta$file_name[rows]
     named <- !is.na(twice) & nzchar(trimws(twice))
-    # The files as the loop below resolves them, so that `a.csv` and
-    # `data/a.csv` are one file. A name that it refuses stands for itself.
-    files <- unique(vapply(twice[named], function(file) {
+    # The file that each row names, as the row gives it: one spelling for one
+    # path, and not the place in `data/` that the loop below gives to it. A file
+    # at `a.csv` and one at `data/a.csv` are two files, and both can be there. A
+    # name that is refused stands for itself.
+    files <- rep(NA_character_, length(rows))
+    files[named] <- vapply(twice[named], function(file) {
       tryCatch(
-        .ms_one_spelling(.ms_force_data_subdir(.ms_normalize_resource_file_name(file))),
+        .ms_one_spelling(.ms_normalize_resource_file_name(file)),
         error = function(error) file
       )
-    }, character(1)))
-    # Rows that all name one file are copies of one row, and their data is
-    # safe: only rows with two files or more can lose one.
-    copies <- all(named) && length(files) == 1L
+    }, character(1))
+    found <- .ms_rows_of_one_id(table_meta[rows, , drop = FALSE], files)
+    one_file <- found$kind %in% c("copies", "differ")
+    # Each file once, as its first row spells it.
     twice[!named] <- "(no file_name)"
+    twice <- twice[!duplicated(ifelse(named, files, twice))]
+    differ <- found$columns
     cli::cli_abort(c(
       paste0(
-        "{.arg table_meta} has {length(twice)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file",
-        if (length(files) > 1L) ", so the data of one row would be lost.",
-        if (length(files) <= 1L) "."
+        "{.arg table_meta} has {length(rows)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file",
+        if (found$kind == "files") ", so the data of one row would be lost.",
+        if (found$kind != "files") "."
       ),
-      "i" = if (copies) {
-        "All of these rows have the {.field file_name} {.file {twice[[1]]}}, so they are copies of one row."
+      "i" = if (found$kind == "copies") {
+        "These rows all name one file, {.file {twice[[1]]}}, and they are equal in every other column, so they are copies of one row."
+      } else if (found$kind == "differ") {
+        "These rows all name one file, {.file {twice[[1]]}}, and they differ in {.field {differ}}, so they are not copies of one row."
       } else {
-        "The {.field file_name} of these rows: {.file {unique(twice)}}."
+        "The {.field file_name} of these rows: {.file {twice}}."
       },
-      "i" = if (copies) {
+      "!" = if (found$kind == "differ") {
+        "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      },
+      "i" = if (found$kind == "copies") {
         "Keep one of these rows, and delete the rest. Where the rows come from {.file metadata/tables.csv}, delete them there, then read the package again."
+      } else if (found$kind == "differ") {
+        "Then keep one row for {.file {twice[[1]]}}, and give each other table a {.field table_id} and a {.field file_name} of its own. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again."
       } else {
         "Give each row its own {.field table_id}. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again."
       },
@@ -2285,8 +2298,10 @@ read_salmon_datapackage <- function(path) {
   }
 
   resources <- list()
-  # The file that each row of the table metadata gave to its resource.
+  # The file that each row of the table metadata gave to its resource: as the
+  # row names it, and as the one file on disk that the name leads to.
   read_from <- rep(NA_character_, nrow(table_meta))
+  read_file <- read_from
   # The files of the rows that have no id.
   no_id <- character()
   tables_source <- if (has_canonical) "metadata/tables.csv" else "datapackage.json"
@@ -2324,6 +2339,7 @@ read_salmon_datapackage <- function(path) {
       table_dict <- dictionary[which(dictionary$table_id == resource_name), , drop = FALSE]
       resources[[resource_name]] <- .ms_read_resource_csv(file_path, table_dict)
       read_from[i] <- file_name
+      read_file[i] <- normalizePath(file_path, winslash = "/", mustWork = FALSE)
     }
   }
   if (length(no_id) > 0) {
@@ -2332,8 +2348,7 @@ read_salmon_datapackage <- function(path) {
       "i" = "Give each of these rows a {.field table_id} in {.file {tables_source}}, then read the package again."
     ))
   }
-  # `[[`: a `tables.csv` with no rows and no columns has no ids, and `$` warns.
-  .ms_warn_repeated_table_ids(table_meta[["table_id"]], read_from, source = tables_source)
+  .ms_warn_repeated_table_ids(table_meta, read_from, read_file, source = tables_source)
 
   result <- list(
     dataset = dataset_meta,
@@ -2350,16 +2365,23 @@ read_salmon_datapackage <- function(path) {
 # `resources` has one table per id, so of two rows with one `table_id` the file
 # of the later row replaces that of the earlier one (B-538). The return value
 # stays as it was, and this says which rows it does not hold.
-.ms_warn_repeated_table_ids <- function(table_ids, read_from, source) {
-  table_ids <- as.character(table_ids)
+#
+# `read_from` is the `file_name` of each row whose file was read, and
+# `read_file` is that file as it is on disk, so that `./data/a.csv` and
+# `data/a.csv` are one file here, as they are to the writer.
+.ms_warn_repeated_table_ids <- function(table_meta, read_from, read_file, source) {
+  # `[[`: a `tables.csv` with no rows and no columns has no ids, and `$` warns.
+  table_ids <- as.character(table_meta[["table_id"]])
   repeated <- unique(table_ids[duplicated(table_ids) & !is.na(table_ids)])
   for (id in repeated) {
     rows <- which(table_ids == id)
-    files <- read_from[rows][!is.na(read_from[rows])]
-    held <- utils::tail(files, 1L)
-    left_out <- setdiff(files, held)
-    # Rows that all gave one file are copies of one row.
-    copies <- length(files) == length(rows) && length(left_out) == 0L
+    was_read <- !is.na(read_file[rows])
+    held <- utils::tail(read_from[rows][was_read], 1L)
+    other <- was_read & !read_file[rows] %in% utils::tail(read_file[rows][was_read], 1L)
+    # Each file that is left out once, as its first row names it.
+    left_out <- read_from[rows][other][!duplicated(read_file[rows][other])]
+    found <- .ms_rows_of_one_id(table_meta[rows, , drop = FALSE], read_file[rows])
+    differ <- found$columns
     cli::cli_warn(c(
       "{.file {source}} has {length(rows)} rows with the {.field table_id} {.val {id}}, and {.field resources} has one table for each id.",
       "!" = if (length(left_out) > 0) {
@@ -2369,14 +2391,59 @@ read_salmon_datapackage <- function(path) {
       } else {
         "No file of these rows was read."
       },
-      "i" = if (copies) {
-        "All of these rows name that file, so they are copies of one row. Keep one of them in {.file {source}}, and delete the rest."
+      "i" = if (found$kind == "copies") {
+        "All of these rows name that file, and they are equal in every other column, so they are copies of one row. Keep one of them in {.file {source}}, and delete the rest."
+      } else if (found$kind == "differ") {
+        "All of these rows name that file, and they differ in {.field {differ}}, so they are not copies of one row."
       } else {
         "Give each row its own {.field table_id} in {.file {source}}, then read the package again."
+      },
+      "!" = if (found$kind == "differ") {
+        "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      },
+      "i" = if (found$kind == "differ") {
+        "Then keep one row for {.file {held}} in {.file {source}}, give each other table a {.field table_id} and a {.field file_name} of its own, and read the package again."
       }
     ))
   }
   invisible(repeated)
+}
+
+# What the rows of the table metadata with one `table_id` are to each other
+# (B-538). The writer and the reader ask this one rule, so that they do not
+# give opposite advice for one package. `rows` is those rows, and `files` is
+# the file that each of them names, in one spelling for one file, or NA where
+# a row names none.
+#
+#   "files":   the rows name two files or more. One table has one file, so the
+#              data of a row is left out, or would be lost.
+#   "unnamed": the rows name one file at most, and a row names none.
+#   "copies":  the rows name one file, and are equal in every other column.
+#              One of them can go.
+#   "differ":  the rows name one file, and differ in `columns`. So they are the
+#              rows of two tables. Release 0.6.3 left exactly this after it
+#              lost a data file: it wrote the rows of the later table to the
+#              file of the earlier one, gave that file to both rows, and
+#              removed the other file. A row is not to be deleted on that.
+#
+# The `table_id` is not compared, because the caller has put the rows together
+# by it, and nor is the `file_name`, because `files` stands for it.
+.ms_rows_of_one_id <- function(rows, files) {
+  named <- !is.na(files)
+  if (length(unique(files[named])) > 1L) {
+    return(list(kind = "files", columns = character()))
+  }
+  if (!all(named)) {
+    return(list(kind = "unnamed", columns = character()))
+  }
+  others <- setdiff(names(rows), c("table_id", "file_name"))
+  differ <- vapply(others, function(column) {
+    # A missing value and an empty text are one empty cell in `tables.csv`.
+    cells <- as.character(rows[[column]])
+    cells[is.na(cells)] <- ""
+    length(unique(cells)) > 1L
+  }, logical(1))
+  list(kind = if (any(differ)) "differ" else "copies", columns = others[differ])
 }
 
 .ms_collect_review_iri_issues <- function(df, source_name) {
