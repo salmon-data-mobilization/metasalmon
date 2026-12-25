@@ -1,0 +1,13 @@
+id: B-499
+kind: defect
+title: 'smn-sci-plgn''s skills pin metasalmon and metasalmonpy v0.6.3, which release 0.6.4 replaces'
+state: icebox
+claimable: false
+repo: smn-sci-plgn
+venue: claude-code
+stream: S6
+severity: P2
+blocked_by: [B-462, B-494, B-495, B-496]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-SCI-PLGN, after v0.6.4 is tagged in both packages: every metasalmon@ and metasalmonpy@ pin and every prose version in skills/ names v0.6.4. The change carries B-473 and B-500, which own the text about the rule checks and the term list. The eval packets under evals/sdp-semantic-review/ match that release''s conformance fixtures. The plugin''s scaffold validation and evals pass, and it releases under its own policy. B-442 still owns the 0.7.0 move.'

@@ -9361,6 +9361,14 @@ metasalmonpy 0.6.3 has a different symptom. With the same sources, "catch" gives
 
 Beside it: `set_sdp_column(required = 1)` writes `1` in `column_dictionary.csv`, and the next read takes that for "not required" without a message. Found by the review of the metasalmonpy half of B-48.
 
+### B-496 to B-499 — the work that Brett approved after B-484 to B-493, and the pins that release 0.6.4 makes stale
+
+**Recorded 2026-12-24.** Brett answered four questions in chat with "yes to all four": B-494, B-495, a permanent macOS run in both repositories, and release 0.6.4 of both packages.
+
+- **B-496** is the metasalmonpy half of B-494 and B-495. The measurements under those two were made in both packages.
+- **B-497 and B-498.** Every CI job of both packages runs on Linux, whose file system respects case. B-484 and B-488, each a P1 loss of data on macOS, passed all of them. The fixes were run on macOS once, by hand, from a temporary branch. Their tests use the answer of a stand-in on Linux, which says nothing about a real disk.
+- **B-499.** Measured on smn-sci-plgn `ddd2928` (its `v0.2.1`): its skills name 0.6.3 31 times, among them five `metasalmonpy@v0.6.3` pins and three `metasalmon@v0.6.3` pins. Release 0.6.4 replaces that version, and it stops the losses of data of B-484 to B-496.
+
 ### B-488 to B-495 — more ways a write loses data, found by the review of B-484 to B-487
 
 **Measured 2026-12-24** on metasalmon `4d679da2` and metasalmonpy `851d382`, with a package of two small tables, `a` and `b`, on Linux. All are older than the fixes of B-484 to B-487.
