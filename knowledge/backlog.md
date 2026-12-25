@@ -9330,6 +9330,21 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 
 **smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
 
+### B-519 and B-522 to B-537 — what the reviews of the merged R code found on 2026-12-25
+
+Fable 5.2 reviewed the R code of pull requests #310, #311, #312, #316 and #321 after they were merged, and a second agent reproduced each finding on metasalmon `74398024`. "New" means that release 0.6.3 does not have the fault.
+
+- **B-522 and B-523, new.** A ledger with one rejected row whose `iri` holds the byte `E9` and one accepted row with an invented smn term passes strict validation, with only a warning that the ledger was not compared. `.ms_semantic_iri_cells()` trims every row and not only the rows it keeps. metasalmonpy passes the same package.
+- **B-524 and B-525, new in validation.** With an answer of only an `owl:Ontology` header, both packages stop with "the gcdfo vocabulary was read and does not declare it" for `gcdfo:AerialSurveyCount`, in both modes, and keep the empty graph for the session. smn has published such a file: `docs/releases/0.0.0/smn.owl`. In a search, metasalmon reports success with no rows, as 0.6.3 did. metasalmonpy refuses an empty index there.
+- **B-526, new.** `descriptor$temporal` in R answers for any one key that starts with `temporal`. A package with no temporal dates and the key `"temporalCoverage": {"start": "1990", "end": "2020"}` is refused, and the rewrite that the message asks for keeps the key.
+- **B-527 and B-528.** The FAQ example with three tables passes no codes. Release 0.6.3 accepted the package that it writes, and validation now refuses it, which is right. A change of `contact_email` is reported as a difference in the column `contact`, which does not exist.
+- **B-529, old.** For a label with an accent, text marked latin1 gives another row order and another hash than the same text marked UTF-8. In the C locale the label is written as `<e9>t<e9>`, and validation passes. A file, and text from readr, is safe.
+- **B-530 to B-532.** `NATURAL_SPAWNERS_TOTAL` is described as "Estimated total natural-origin spawners" and has the constraint `smn:NaturalOrigin`. NuSEDS counts natural spawners apart from artificial spawners such as broodstock, so the word says where the fish spawn. The decision for the newer example is in `data-raw/fraser_coho_gold_standard.R`. Each change removes a final term, so its pull request is Brett's to merge.
+- **B-533 to B-537.** Small faults. The grain check took 7 s at 10,000 rows and 22 s at 20,000 rows on a busy computer. The searches for "method" and "statistical modifier" lead with `smn:MethodDocumentation`, `smn:MethodScheme` and `smn:StatisticalModifierScheme`. In metasalmonpy only the second search does.
+- **B-519** is not from these reviews. The conformance set of S-01 has one good package, with another licence.
+
+Two findings have no item. The bare error for a `file_name` that names a folder is recorded in `tests/testthat/test-sdp-rule-dispatch.R` as intended. The bare error for a numeric column of a mapping set is B-474.
+
 ### B-463 — the metasalmonpy half of the rule dispatch
 
 **Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.

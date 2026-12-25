@@ -1,0 +1,13 @@
+id: B-528
+kind: defect
+title: 'Two texts of metasalmonpy say something that validation does not do'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the docstring of review_metadata() names the two cases that it does not list, which are the term_iri of a code in a sosa:usedProcedure column, and a method outside smn and gcdfo, and the message about a contributor names columns that dataset.csv has. CHANGELOG.md has an entry for the message. THE OTHER HALF: B-527.'
