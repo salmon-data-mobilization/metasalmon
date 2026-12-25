@@ -9330,6 +9330,14 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 
 **smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
 
+### B-572 to B-574 — what the reviews of B-508 and B-553 left on 2026-12-25
+
+Both repairs stay inside their own item, so these three wait here. The session of this entry ran each one on metasalmon `e980a5e6` and metasalmonpy `fdd1cae`.
+
+- **B-572.** `validate_dictionary()` of metasalmon says "Invalid value_type in rows 1: . " for an empty text, and passes `NA`, also under `require_iris = TRUE`. The path of a CSV file gives `NA` and `read.csv()` gives an empty text, so one file has two results. metasalmonpy reads both as absent since B-124, and gives the reason in a comment in `dictionary.py`. The validation of a package still reports a blank cell there. The message was also written to end with the valid values, and `cli_abort()` never shows them, because they are its second argument.
+- **B-573.** With `column_name` 1, 2 and so on, pandas reads the column as integers and `validate_semantics()` stops with "Can only use .str accessor with string values, not integer". A `column_description` of numbers comes back as a number.
+- **B-574.** `prefixes[[prefix]]` stops with "subscript out of bounds" for an unknown name, and the line after it expects `NULL`. The search then reads the file at the root of smn, so the effect is small, and no smn module has such a name today.
+
 ### B-566 and B-568 to B-571 — what the reviews of three repair groups found on 2026-12-25
 
 Fable 5.2 reviewed the repairs of B-475, B-522 and B-538 and the other items in their groups. These findings are older than the repairs, or are the other half of one. The session of this entry ran B-568, B-569 and B-571 on metasalmon `3424a654` and metasalmonpy `fdd1cae`, measured B-570 on the B-475 branch at `468ad0f7`, and read the code for the others.
