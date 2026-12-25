@@ -1183,7 +1183,7 @@ test_that("a byte that is not UTF-8 in the IRI of a row that counts is named by 
   # package for the form of this file (`.ms_shared_term_findings()` says why).
   for (require_iris in c(FALSE, TRUE)) {
     outcome <- validation_outcome(pkg, require_iris = require_iris)
-    expect_null(outcome$error, info = require_iris)
+    expect_null(outcome$error, info = paste("require_iris =", require_iris))
     expect_length(outcome$warnings, 1L)
     expect_match(
       outcome$warnings,
@@ -1191,9 +1191,34 @@ test_that("a byte that is not UTF-8 in the IRI of a row that counts is named by 
         "The reviewed semantic selections were not checked against the smn and ",
         "gcdfo term lists: ", named
       ),
-      fixed = TRUE, info = require_iris
+      fixed = TRUE, info = paste("require_iris =", require_iris)
     )
   }
+
+  # `review_metadata()` asks the same collector about the IRI columns of each
+  # metadata CSV, and names the cell in the same way: the file, the row with
+  # the columns that identify it, and the column. It gave the collector a copy
+  # of the column under the name `value`, so the message said "row 5 field
+  # value": a column that the file does not have, and no `table_id` or
+  # `column_name`.
+  listed <- gold_standard_copy()
+  dictionary <- file.path(listed, "metadata", "column_dictionary.csv")
+  write_stray_byte(dictionary, "returnYear", offset = 2L)
+  # POSITIVE CONTROL: the byte is in `term_iri` of the fifth row, and in no
+  # other cell.
+  rows <- .ms_read_metadata_csv(dictionary)
+  expect_identical(which(!validUTF8(rows$term_iri)), 5L)
+  expect_identical(c(rows$table_id[[5]], rows$column_name[[5]]), c("escapement", "ANALYSIS_YR"))
+  reviewed <- tryCatch(review_metadata(listed), error = function(cnd) cnd)
+  expect_s3_class(reviewed, "error")
+  expect_match(
+    flat(reviewed),
+    paste0(
+      "1 IRI cell holds text that is not UTF-8, so it cannot be read. ",
+      "x column_dictionary.csv row 5 (table_id=escapement, column_name=ANALYSIS_YR) field term_iri"
+    ),
+    fixed = TRUE
+  )
 
   # The collector itself. Every such cell of the kept rows is named, by the row
   # of the file. A row that is left out is not, and neither is a kept cell with
