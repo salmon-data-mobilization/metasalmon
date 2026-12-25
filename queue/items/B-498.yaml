@@ -1,0 +1,13 @@
+id: B-498
+kind: defect
+title: 'No CI job runs metasalmonpy''s tests on macOS, so a fault that needs a file system that ignores case passes every check'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a CI job runs the tests of the package writer on macOS for every pull request, on a disk that ignores case, and fails if the disk respects case. The names of the jobs that the ruleset of the default branch requires do not change. THE METASALMON HALF IS B-497.'
