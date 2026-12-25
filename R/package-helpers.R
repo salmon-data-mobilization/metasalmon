@@ -2367,7 +2367,10 @@ read_salmon_datapackage <- function(path) {
 #' ships, and makes no request to do it. The IRIs are the ones
 #' [verify_sdp_semantic_iris()] requests: the `*_iri` fields of the metadata
 #' CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
-#' the reviewed SSSOM mapping sets.
+#' the reviewed SSSOM mapping sets. A short name (CURIE) in a mapping set, such
+#' as `smn:Stock`, is compared too, although [verify_sdp_semantic_iris()] does
+#' not request it. Validation reads it as the address that the `curie_map` of
+#' its set gives it, and the message shows both.
 #'
 #' An `smn` or `gcdfo` IRI that names no term in the list is a warning, and an
 #' error under `require_iris = TRUE`. The message names the cell, the IRI and
@@ -2378,6 +2381,12 @@ read_salmon_datapackage <- function(path) {
 #' gives the exact IRI to write. A term that its vocabulary has deprecated or
 #' removed is a warning in both modes, because it was a term when the package
 #' was written.
+#'
+#' Where the `curie_map` of a mapping set gives a prefix another spelling of
+#' the address of a vocabulary's terms, such as `http://w3id.org/smn/`,
+#' validation reports the prefix once, with the address to write, and not each
+#' short name. A `predicate_id` in the SKOS namespace that is not a property of
+#' SKOS, such as `skos:totallySameMatch`, is a warning in both modes.
 #'
 #' The fields of the section above are the exception: a table's `method_iri`,
 #' the `term_iri` of a code in a `sosa:usedProcedure` column, and a
@@ -2390,9 +2399,9 @@ read_salmon_datapackage <- function(path) {
 #' Not compared: the address of an ontology itself, of a version of it (three
 #' numbers, such as `https://w3id.org/smn/0.0.5`) or of a path below its
 #' namespace (such as `https://w3id.org/smn/modules/01-entity-systematics`),
-#' and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
-#' `metadata/semantic_vocabulary.csv` are not compared when they cannot be
-#' read, and a warning says so.
+#' and a row of an SSSOM mapping set with the `predicate_modifier` `Not`. The
+#' reviewed-selections ledger and `metadata/semantic_vocabulary.csv` are not
+#' compared when they cannot be read, and a warning says so.
 #'
 #' The list is a snapshot, and
 #' `system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")`

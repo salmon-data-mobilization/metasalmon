@@ -73,7 +73,10 @@ package with a list of the terms of the two vocabularies that metasalmon
 ships, and makes no request to do it. The IRIs are the ones
 \code{\link[=verify_sdp_semantic_iris]{verify_sdp_semantic_iris()}} requests: the \verb{*_iri} fields of the metadata
 CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
-the reviewed SSSOM mapping sets.
+the reviewed SSSOM mapping sets. A short name (CURIE) in a mapping set, such
+as \code{smn:Stock}, is compared too, although \code{\link[=verify_sdp_semantic_iris]{verify_sdp_semantic_iris()}} does
+not request it. Validation reads it as the address that the \code{curie_map} of
+its set gives it, and the message shows both.
 
 An \code{smn} or \code{gcdfo} IRI that names no term in the list is a warning, and an
 error under \code{require_iris = TRUE}. The message names the cell, the IRI and
@@ -84,6 +87,12 @@ spelling of a real term is treated the same, such as \verb{http://} for
 gives the exact IRI to write. A term that its vocabulary has deprecated or
 removed is a warning in both modes, because it was a term when the package
 was written.
+
+Where the \code{curie_map} of a mapping set gives a prefix another spelling of
+the address of a vocabulary's terms, such as \verb{http://w3id.org/smn/},
+validation reports the prefix once, with the address to write, and not each
+short name. A \code{predicate_id} in the SKOS namespace that is not a property of
+SKOS, such as \code{skos:totallySameMatch}, is a warning in both modes.
 
 The fields of the section above are the exception: a table's \code{method_iri},
 the \code{term_iri} of a code in a \code{sosa:usedProcedure} column, and a
@@ -96,9 +105,9 @@ list, that the term is retired, or the exact IRI to write.
 Not compared: the address of an ontology itself, of a version of it (three
 numbers, such as \verb{https://w3id.org/smn/0.0.5}) or of a path below its
 namespace (such as \verb{https://w3id.org/smn/modules/01-entity-systematics}),
-and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
-\code{metadata/semantic_vocabulary.csv} are not compared when they cannot be
-read, and a warning says so.
+and a row of an SSSOM mapping set with the \code{predicate_modifier} \code{Not}. The
+reviewed-selections ledger and \code{metadata/semantic_vocabulary.csv} are not
+compared when they cannot be read, and a warning says so.
 
 The list is a snapshot, and
 \code{system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")}
