@@ -9,23 +9,31 @@ exactly the sources and the SHA-256 values that the script pins. The R test
 `tests/testthat/test-shared-vocabulary-terms.R` checks the terms file against
 the manifest, so the three cannot drift apart without a red test.
 
+`TestLatest` tests `--latest` with no network and no rdflib: it replaces the
+download and the Turtle reader, and it uses the committed list.
+
 `TestTerms` reads a small graph and is skipped where rdflib is not installed.
 Run it with:
 
     uv run --with rdflib==7.1.4 --with pytest pytest scripts/tests/test_build_shared_vocabulary_terms.py
 
-Neither class rebuilds the list. `--check` does that, and it needs the sources.
+No class rebuilds the list. `--check` does that, and it needs the sources.
 
 Retires when: `scripts/build-shared-vocabulary-terms.py` is deleted.
 """
 
 from __future__ import annotations
 
+import contextlib
+import csv
 import hashlib
 import importlib.util
+import io
 import json
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "build-shared-vocabulary-terms.py"
@@ -78,6 +86,112 @@ class TestPins(unittest.TestCase):
                 self.assertIn(role, build.ROLES)
                 self.assertRegex(commit, r"^[0-9a-f]{40}$")
                 self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+
+class TestLatest(unittest.TestCase):
+    ABUNDANCE = "https://w3id.org/smn/Abundance"
+
+    def setUp(self):
+        self.text = (EXTDATA / build.TERMS_FILE).read_text(encoding="utf-8")
+        # What the main branches declare: each term that the committed list
+        # calls current, and one that the ontology itself has retired.
+        self.declared = {
+            row["iri"]: (row["label"], row["kind"], False)
+            for row in csv.DictReader(io.StringIO(self.text))
+            if row["retired"] == "FALSE"
+        }
+        self.declared["https://w3id.org/smn/GoneAndNotListed"] = ("Gone", "class", True)
+
+    def latest(self, text, reader=lambda *_: b""):
+        """The exit status and the messages of `--latest` for one list."""
+        read = []
+
+        def recording(repository, commit, path, clone):
+            read.append((commit, path))
+            return reader(repository, commit, path, clone)
+
+        def terms_of(_data, namespace, _path):
+            return {i: t for i, t in self.declared.items() if i.startswith(namespace)}, set()
+
+        errors = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / build.TERMS_FILE).write_text(text, encoding="utf-8")
+            with mock.patch.object(build, "EXTDATA", Path(folder)), \
+                    mock.patch.object(build, "read_source", recording), \
+                    mock.patch.object(build, "terms_of", terms_of), \
+                    contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(errors):
+                status = build.main(["--latest"])
+            self.assertEqual([f.name for f in Path(folder).iterdir()], [build.TERMS_FILE])
+        return status, errors.getvalue(), read
+
+    def test_the_committed_list_passes_and_the_main_branches_are_read(self):
+        status, errors, read = self.latest(self.text)
+        self.assertEqual((status, errors), (0, ""))
+        self.assertEqual({commit for commit, _path in read}, {"main"})
+        self.assertEqual(
+            [path for _commit, path in read],
+            ["docs/smn.ttl", "ontology/modules/alignment-research.ttl",
+             "docs/gcdfo.ttl", "ontology/modules/vocabulary-pfma-subareas.ttl"],
+        )
+
+    def test_a_current_term_that_the_list_lacks_is_an_error(self):
+        row = f"{self.ABUNDANCE},Abundance,class,FALSE\n"
+        self.assertEqual(self.text.count(row), 1)
+        status, errors, _read = self.latest(self.text.replace(row, ""))
+        self.assertEqual(status, 1)
+        self.assertIn(self.ABUNDANCE, errors)
+        self.assertEqual(errors.count("https://w3id.org/"), 1)
+        # The message says how to build the list again and who copies it.
+        for text in ("TO MOVE THE LIST TO A NEW RELEASE", build.TERMS_FILE,
+                     build.MANIFEST_FILE, "metasalmonpy"):
+            self.assertIn(text, errors)
+
+    def test_a_current_term_that_the_list_calls_retired_is_an_error(self):
+        row = f"{self.ABUNDANCE},Abundance,class,"
+        status, errors, _read = self.latest(self.text.replace(row + "FALSE", row + "TRUE"))
+        self.assertEqual(status, 1)
+        self.assertIn(self.ABUNDANCE, errors)
+
+    def test_a_term_that_the_ontology_has_retired_or_removed_is_an_error(self):
+        label, kind, _retired = self.declared[self.ABUNDANCE]
+        self.declared[self.ABUNDANCE] = (label, kind, True)
+        status, errors, _read = self.latest(self.text)
+        self.assertEqual(status, 1)
+        self.assertIn("retired or removed them:\n  " + self.ABUNDANCE, errors)
+        self.assertEqual(errors.count("https://w3id.org/"), 1)
+        del self.declared[self.ABUNDANCE]
+        self.assertEqual(self.latest(self.text)[:2], (status, errors))
+
+    def test_one_run_reports_new_and_retired_terms(self):
+        new = "https://w3id.org/smn/NewAndNotListed"
+        self.declared[new] = ("New", "class", False)
+        del self.declared[self.ABUNDANCE]
+        status, errors, _read = self.latest(self.text)
+        self.assertEqual(status, 1)
+        self.assertLess(errors.index(new), errors.index(self.ABUNDANCE))
+
+    def test_a_file_that_cannot_be_read_or_has_no_term_is_an_error(self):
+        def unreachable(*_):
+            raise OSError("HTTP Error 404: Not Found")
+
+        status, errors, _read = self.latest(self.text, unreachable)
+        self.assertEqual(status, 1)
+        self.assertIn("docs/smn.ttl", errors)
+        self.assertIn("404", errors)
+        self.declared = {}
+        status, errors, _read = self.latest(self.text)
+        self.assertEqual(status, 1)
+        self.assertIn("no term was found", errors)
+
+    def test_the_message_about_a_bad_term_says_which_branch_it_is_on(self):
+        def bad(*_):
+            raise build.BuildError("x: no skos:prefLabel and no rdfs:label")
+
+        with mock.patch.object(build, "terms_of", bad), \
+                mock.patch.object(build, "read_source", lambda *_: b""), \
+                self.assertRaisesRegex(build.BuildError, r"docs/smn\.ttl at main: x: no skos"):
+            build.latest_differences({})
 
 
 @unittest.skipIf(rdflib is None, "rdflib is not installed; see the module docstring")

@@ -1,0 +1,13 @@
+id: B-545
+kind: defect
+title: 'metasalmon writes a list column as empty cells and reports success'
+state: claimed
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() and create_sdp() stop before they write a file when a data frame has a list column, and name the table and the column. A test fails without the change, and NEWS.md has an entry. metasalmonpy writes the list as text. Its half is a refusal too, or a parity row that says why not.'

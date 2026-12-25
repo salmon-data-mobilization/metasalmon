@@ -1,0 +1,13 @@
+id: B-565
+kind: defect
+title: 'The evidence file that metasalmonpy writes for a package does not say which release of smn or gcdfo its definitions come from'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_sdp_semantic_closure() writes the version address and the SHA-256 from the ontology_release attribute of the search result into source_url and source_artifact_sha256, when they are there. No argument is added. The guide on publishing a package has one example that pins a release. A test fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-564.'

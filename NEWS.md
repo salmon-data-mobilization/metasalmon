@@ -81,6 +81,10 @@ metasalmon (development version)
 
 * A second test now keeps the examples to terms that exist. The test from B-461 reads the full smn and gcdfo addresses in the README, the vignettes, the code and the help pages. The new one also reads the short names, such as `gcdfo:SpawnerAbundance`, the shipped data files and the NuSEDS crosswalks.
 
+* `validate_semantics()` no longer stops on a dictionary that you read with `readr::read_csv()` or `read.csv()` when `constraint_iri` or `column_description` is blank in every row and each measurement column has a `term_iri` (hub item B-553). Those readers give such a column as logical, and the function stopped with ``Can't combine `..1` <logical> and `..2` <character>``. Two of the three example dictionaries of this package have no constraint, so it stopped for them. It also stopped when every `column_description` was a number.
+  - For the three example dictionaries, a data frame from either reader now gives the same `issues` and `missing_terms` as the path of the file. A frame can still differ where the reader changed a cell, such as a description of `2.50`, or where `read.csv()` gives a blank `value_type` or `column_role` as an empty text.
+  - In `missing_terms`, a blank `column_name` now gives an empty `term_label`, and a blank `column_name` or `table_id` is an empty text in `notes`. Before, the path of a file gave `NA` as the `term_label` and the text `NA` in `notes`. metasalmonpy did not do this.
+
 metasalmon 0.6.3
 ----------------
 

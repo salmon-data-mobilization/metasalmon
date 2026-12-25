@@ -1,0 +1,13 @@
+id: B-562
+kind: defect
+title: 'validate_semantics() of metasalmonpy checks the form of an smn or gcdfo address and not whether the term exists'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-507]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, validate_semantics() adds to its issues each smn or gcdfo address in the dictionary that is not in the shipped term list, and each retired one, with the messages of validate_salmon_datapackage(). A package validation gives each message once. The help says that existence is checked for smn and gcdfo only. A test plants an invented term, and fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-561.'
