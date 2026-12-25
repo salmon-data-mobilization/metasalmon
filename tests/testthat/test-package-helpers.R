@@ -3778,7 +3778,11 @@ test_that("declared-type fidelity is enforced from the raw token, uniformly", {
   }
 
   # Precision a double cannot hold, at any magnitude — not just past 2^53.
-  expect_identical(check(c("0.10000000000000001", "0.1"), "number"), "beyond exact numeric precision")
+  expect_identical(check(c("0.12345678901234567", "0.1"), "number"), "beyond exact numeric precision")
+  # This line had 0.10000000000000001 as the text to refuse. That is what a
+  # writer of 17 significant digits makes of 0.1: it is the same number, so
+  # nothing is lost, and it is now accepted (hub item B-583).
+  expect_true(is.na(check(c("0.10000000000000001", "0.1"), "number")))
   expect_identical(check("9007199254740993", "number"), "beyond exact numeric precision")
   expect_identical(check("9007199254740993", "integer"), "beyond exact numeric precision")
   expect_identical(check(c("1.5", "2"), "integer"), "not a whole number")
@@ -3943,8 +3947,13 @@ test_that("codes.csv values are fidelity-checked against their declared type", {
   # Only the data resource was checked. A code token carrying more precision
   # than its declared type can hold canonicalizes onto a different data value,
   # so the comparison succeeded while the actual data value was absent.
+  #
+  # The code was 0.10000000000000001 beside the data value 0.1. That is the
+  # same number written with 17 digits, and it is now accepted (hub item
+  # B-583). 0.12345678901234567 is read as the double 0.12345678901234566, and
+  # is no text of it.
   temp_dir <- withr::local_tempdir()
-  df <- data.frame(v = "0.1", stringsAsFactors = FALSE)
+  df <- data.frame(v = "0.12345678901234566", stringsAsFactors = FALSE)
   dict <- fill_measurement_components(
     infer_dictionary(df, dataset_id = "ct", table_id = "obs")
   )
@@ -3952,7 +3961,7 @@ test_that("codes.csv values are fidelity-checked against their declared type", {
   dict$column_role <- "categorical"
   codes <- tibble::tibble(
     dataset_id = "ct", table_id = "obs", column_name = "v",
-    code_value = "0.10000000000000001", code_label = "A",
+    code_value = "0.12345678901234567", code_label = "A",
     code_description = NA_character_
   )
 
@@ -3972,6 +3981,71 @@ test_that("codes.csv values are fidelity-checked against their declared type", {
   ))
 
   expect_error(validate_salmon_datapackage(temp_dir), "codes.csv value")
+})
+
+# Hub B-583. `readr::write_csv()` writes a few numbers with 17 significant
+# digits, and only the shortest text of a number was accepted.
+
+test_that("a package with a number that readr writes with 17 digits is valid", {
+  # readr writes 1.4748 as 1.4748000000000001 and 427.7988 as
+  # 427.79880000000003. So the package that `create_sdp()` wrote was refused,
+  # and the column was read back as text.
+  df <- data.frame(
+    site = c("a", "b"),
+    cpue = c(1.4748, 427.7988),
+    stringsAsFactors = FALSE
+  )
+  pkg <- suppressMessages(create_sdp(
+    list(catch = df),
+    path = file.path(withr::local_tempdir(), "pkg"),
+    dataset_id = "d",
+    seed_semantics = FALSE
+  ))
+  # The placeholders of a new package are a warning.
+  result <- suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(pkg, require_iris = FALSE)
+  ))
+  expect_identical(nrow(result$issues), 0L)
+  back <- suppressMessages(read_salmon_datapackage(pkg))$resources$catch
+  expect_identical(back$cpue, df$cpue)
+  expect_null(attr(back, "ms_value_type_mismatches"))
+
+  # The same from the texts, whatever readr writes.
+  file_path <- withr::local_tempfile(fileext = ".csv")
+  writeLines(c("cpue", "1.4748000000000001", "427.79880000000003"), file_path)
+  parsed <- .ms_read_resource_csv(
+    file_path,
+    tibble::tibble(column_name = "cpue", value_type = "number")
+  )
+  expect_identical(parsed$cpue, df$cpue)
+  expect_null(attr(parsed, "ms_value_type_mismatches"))
+})
+
+test_that("numbers that readr writes are read back as the same numbers", {
+  withr::local_seed(583)
+  count <- 20000L
+  numbers <- list(
+    # Coordinates and rates: 1 to 3 in 1,000 are written with 17 digits.
+    decimals = round(
+      runif(count, -1000, 1000),
+      sample(4:6, count, replace = TRUE)
+    ),
+    # readr reads 13 in 100 of these as another double than the one it wrote.
+    ratios = sample(10000L, count, replace = TRUE) /
+      sample(10000L, count, replace = TRUE)
+  )
+  for (kind in names(numbers)) {
+    file_path <- withr::local_tempfile(fileext = ".csv")
+    readr::write_csv(tibble::tibble(v = numbers[[kind]]), file_path)
+    expect_no_warning(
+      parsed <- .ms_read_resource_csv(
+        file_path,
+        tibble::tibble(column_name = "v", value_type = "number")
+      )
+    )
+    expect_null(attr(parsed, "ms_value_type_mismatches"), info = kind)
+    expect_identical(parsed$v, numbers[[kind]], info = kind)
+  }
 })
 
 test_that("a symlinked metadata path is rejected before it is read", {

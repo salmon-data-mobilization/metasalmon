@@ -1011,8 +1011,13 @@ write_salmon_datapackage <- function(
     problem <- .ms_move_entry(entry, from, to)
     # An old entry that another program has deleted since is no failure.
     if (nzchar(problem) && (from != path || entry %in% entries(from))) {
+      # A file name is bytes, and cli stops on text that is not valid in the
+      # session's encoding before it shows anything. Such a byte is shown as
+      # `<xx>`; the reason R gives names the same file, so it needs the same.
+      shown <- iconv(entry, "", "UTF-8", sub = "byte")
+      problem <- iconv(problem, "", "UTF-8", sub = "byte")
       cli::cli_abort(c(
-        "Could not move {.file {entry}}, so {.code prune = TRUE} deleted nothing.",
+        "Could not move {.file {shown}}, so {.code prune = TRUE} deleted nothing.",
         "x" = "{problem}",
         "i" = "Close the programs that use it and make sure that you can change it, or write the package to a new folder."
       ))
@@ -3351,8 +3356,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   present <- !is.na(tokens) & nzchar(trimws(tokens))
   parser <- switch(
     value_type,
-    integer  = readr::parse_double,
-    number   = readr::parse_double,
+    integer  = .ms_read_number_text,
+    number   = .ms_read_number_text,
     boolean  = readr::parse_logical,
     date     = readr::parse_date,
     datetime = readr::parse_datetime,
@@ -3370,9 +3375,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
 
   if (value_type %in% c("integer", "number")) {
-    # Decided by an actual round trip -- token versus the shortest rendering of
-    # the double it produced -- not by digit or exponent thresholds, which
-    # misclassify in both directions at the boundaries.
+    # Decided by an actual round trip -- token versus the texts of the double
+    # it produced -- not by digit or exponent thresholds, which misclassify in
+    # both directions at the boundaries.
     lossy <- .ms_numeric_tokens_lossy(tokens, tokens, present)
     if (any(lossy)) {
       return(list(reason = "beyond exact numeric precision", offenders = tokens[lossy]))

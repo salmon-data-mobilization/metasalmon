@@ -662,3 +662,473 @@ test_that("datetime normalization is invariant to lexical form and to typing", {
     "do not match their dictionary"
   )
 })
+
+# Hub B-477. A data column that the dictionary declares `integer` or `number`
+# arrives as doubles, and `as.character()` of the double 100000 is "1e+05".
+
+test_that("a sosa:usedProcedure column of numbers finds its codes in codes.csv", {
+  for (value_type in c("number", "integer")) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c("100000", "2019", "2019"),
+      registered = c("100000", "2019"),
+      value_type = value_type
+    )
+    # The column is what the fault needs: doubles, not text.
+    expect_identical(
+      suppressMessages(read_salmon_datapackage(root))$resources$stock_recruit$estimate_method,
+      c(100000, 2019, 2019),
+      info = value_type
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)), info = value_type)
+  }
+})
+
+test_that("an unregistered numeric procedure code is named as it is written", {
+  for (value_type in c("number", "integer")) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c("100000", "200000", "2019"),
+      registered = c("100000", "2019"),
+      value_type = value_type
+    )
+    refusal <- expect_error(
+      write_sdp_observation_structures(
+        root,
+        structure_test_rows(),
+        component_test_rows()
+      ),
+      "unregistered code",
+      info = value_type
+    )
+    message <- cli::ansi_strip(conditionMessage(refusal))
+    expect_match(message, "200000", fixed = TRUE, info = value_type)
+    expect_no_match(message, "e+05", fixed = TRUE, info = value_type)
+    # The registered codes are not reported.
+    expect_no_match(message, "100000", fixed = TRUE, info = value_type)
+    expect_no_match(message, "2019", fixed = TRUE, info = value_type)
+  }
+})
+
+test_that("an integer observation component may hold 100000", {
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(data_path, show_col_types = FALSE)
+  data$return_year <- c(100000, 2023, 2024)
+  readr::write_csv(data, data_path, na = "")
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  recruits <- extract_sdp_observations(
+    root,
+    observation_structure_id = "recruits_by_age"
+  )[[1]]
+  expect_setequal(recruits$return_year, c(100000L, 2023L, 2024L))
+})
+
+test_that("a number component is compared and extracted as the double it holds", {
+  # 0.1 + 0.2 is not 0.3. Rendered to 15 significant digits they were one
+  # value, so two measures at one grain passed as invariant, and extraction
+  # returned 0.3 for both.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(
+    data_path,
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  data$total_spawners <- c("0.30000000000000004", "0.3", "120")
+  readr::write_csv(data, data_path, na = "")
+  expect_error(
+    write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ),
+    "dimension grain.*not invariant"
+  )
+
+  data$total_spawners <- c("0.30000000000000004", "0.30000000000000004", "120")
+  readr::write_csv(data, data_path, na = "")
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  spawners <- extract_sdp_observations(
+    root,
+    observation_structure_id = "total_spawners_by_brood"
+  )[[1]]
+  expect_identical(spawners$total_spawners, c(0.1 + 0.2, 120))
+})
+
+test_that("a number with decimals is extracted under a decimal comma", {
+  # `format()` follows `options(OutDec = ",")` unless it is told the decimal
+  # mark, and "40,5" is no number: extraction would give `NA` for each number
+  # that is not whole, with no message.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(
+    data_path,
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  data$total_spawners <- c("100.5", "100.5", "120.75")
+  data$recruits <- c("40.5", "55.25", "60")
+  readr::write_csv(data, data_path, na = "")
+  write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  )
+  default <- .ms_sdp_observation_normalize_typed_values(
+    c(40.5, 0.1 + 0.2, 100000, 1e-7),
+    "number",
+    "value"
+  )
+
+  # The option is set after the files are written. Under it
+  # `vroom::vroom_write()` warns "NAs introduced by coercion" for every file:
+  # it makes a text of its number of buffer lines and reads it back. The order
+  # is free when vroom 1.7.1 has a successor that does not.
+  withr::local_options(OutDec = ",")
+  expect_no_warning(valid <- validate_sdp_observation_structures(root))
+  expect_true(valid)
+  expect_no_warning(observations <- extract_sdp_observations(root))
+  expect_identical(
+    observations[["stock_recruit::total_spawners_by_brood"]]$total_spawners,
+    c(100.5, 120.75)
+  )
+  expect_identical(
+    observations[["stock_recruit::recruits_by_age"]]$recruits,
+    c(40.5, 55.25, 60)
+  )
+  # The grain key of a number is the same text in every session.
+  expect_identical(
+    .ms_sdp_observation_normalize_typed_values(
+      c(40.5, 0.1 + 0.2, 100000, 1e-7),
+      "number",
+      "value"
+    ),
+    default
+  )
+})
+
+test_that("a typed number is rendered as its token, not in scientific notation", {
+  typed <- .ms_sdp_observation_typed_character
+  expect_identical(
+    typed(c(100000, 2019, NA, 200000, 1e15, 1e22, 0.00001, 1.5, -0)),
+    c(
+      "100000", "2019", NA, "200000", "1000000000000000",
+      "10000000000000000000000", "0.00001", "1.5", "0"
+    )
+  )
+  expect_identical(typed(c(0.1 + 0.2, 0.3)), c("0.30000000000000004", "0.3"))
+  expect_identical(typed(c(100000L, NA, 2019L)), c("100000", NA, "2019"))
+  expect_identical(typed(c(a = 100000, b = 2)), c("100000", "2"))
+  expect_identical(typed(numeric()), character())
+  expect_identical(typed(integer()), character())
+  expect_identical(typed(c(Inf, -Inf)), c("Inf", "-Inf"))
+  # For these values the token is the one `.ms_format_number_token()` gives.
+  values <- c(100000, 0.1 + 0.2, 123456.789, 2^53 + 2, 1e-7, -2.5e10)
+  expect_identical(
+    typed(rep(values, 3L)),
+    rep(vapply(values, .ms_format_number_token, character(1)), 3L)
+  )
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(typed(c(100000, 0.5)), c("100000", "0.5"))
+  # What is not a number is rendered as before.
+  expect_identical(typed(c("1e+05", NA)), c("1e+05", NA))
+  expect_identical(typed(factor(c("100000", "b"))), c("100000", "b"))
+  expect_identical(typed(c(TRUE, NA)), c("TRUE", NA))
+  expect_identical(typed(as.Date(c("2024-01-31", NA))), c("2024-01-31", NA))
+})
+
+test_that("a decimal procedure code is compared as codes.csv writes it", {
+  # Base R reads "0.005754" as the double one step above the one readr gives.
+  # The token was proved against base R, so the code was shown as
+  # 0.0057539999999999996 and reported as unregistered.
+  for (codes in list(c("0.005754", "0.611512"), c("36.595167", "0.00005"))) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = codes[c(1L, 2L, 2L)],
+      registered = codes,
+      value_type = "number"
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)))
+  }
+})
+
+test_that("a procedure code written with an exponent has its plain text", {
+  # readr writes 0.000993686068803072 as 9.93686068803072e-4. The plain text
+  # has more than 17 decimal places, and readr reads only the first 18 digit
+  # characters of a plain number. So the token could not be the text that
+  # readr reads back: the code was shown as 0.0009936860688030721 and reported
+  # as unregistered.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  structure_test_numeric_codes(
+    root,
+    observed = c("9.93686068803072e-04", "2", "2"),
+    registered = c("0.000993686068803072", "2"),
+    value_type = "number"
+  )
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  expect_true(isTRUE(validate_sdp_observation_structures(root)))
+})
+
+test_that("a number code of any length matches the same text in the data", {
+  # Hub B-579. readr read 94458879.69341129 as 94458879.69341128, and it uses
+  # only the first 18 digit characters of a plain number. So each of these
+  # codes was reported as unregistered beside the same text in the data. The
+  # first one was shown as 99999999999999991611392, which is every digit of
+  # the double, and which a data file cannot hold as a number.
+  codes <- c(
+    "100000000000000000000000", "94458879.69341129", "0.000000035102254482",
+    "0.000000000000000000000001", "90071992547409904"
+  )
+  for (code in codes) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c(code, "2", "2"),
+      registered = c(code, "2"),
+      value_type = "number"
+    )
+    # The column is what the fault needs: doubles, not text.
+    expect_type(
+      suppressMessages(read_salmon_datapackage(root))$resources$stock_recruit$estimate_method,
+      "double"
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)), info = code)
+  }
+})
+
+test_that("a number with more than 17 decimal places gets its shortest text", {
+  tokens <- .ms_sdp_observation_number_tokens
+  typed <- .ms_sdp_observation_typed_character
+  plain <- c(
+    "0.000000000000000001", "0.0000000000000000015", "0.000993686068803072"
+  )
+  # These are the texts metasalmonpy gives.
+  expect_identical(tokens(.ms_nearest_double(plain)), plain)
+  # The same numbers as the reader gives them from a data file, with an
+  # exponent and without one.
+  expect_identical(
+    typed(.ms_read_number_text(c("1e-18", "1.5e-18", "9.93686068803072e-04"))),
+    plain
+  )
+  expect_identical(typed(.ms_read_number_text(plain)), plain)
+  # The double beside such a number has 17 digits.
+  beside <- .ms_nearest_double("1.5e-18") + .ms_double_spacing(1.5e-18)
+  expect_identical(tokens(beside), "0.0000000000000000015000000000000001")
+})
+
+test_that("a number read from a plain text of up to 15 digits gets that text back", {
+  typed <- .ms_sdp_observation_typed_character
+  read <- .ms_read_number_text
+  texts <- c(
+    "0.005754", "0.611512", "36.595167", "14.800427", "820681.802463",
+    "0.00005", "0.00000000000012345", "100000", "999999999999999",
+    "1234567890123450", "-0.005754", "-2019", "0.000000035102254482",
+    "0.000000000000000000000001", "94458879.69341129"
+  )
+  expect_identical(typed(read(texts)), texts)
+
+  # Every value of six decimals. 256 of them failed when base R was the judge.
+  six <- sprintf("0.%06d", 1:999999)
+  six <- six[!endsWith(six, "0")]
+  expect_identical(typed(read(six)), six)
+
+  # Texts of 1 to 15 digits, from 30 decimal places up to 16 integer digits.
+  withr::local_seed(475)
+  count <- 20000L
+  digits <- sample(1:15, count, replace = TRUE)
+  figures <- vapply(digits, function(n) {
+    figure <- sample(0:9, n, replace = TRUE)
+    figure[c(1L, n)] <- sample(1:9, 2L, replace = TRUE)
+    paste(figure, collapse = "")
+  }, character(1))
+  # `places` decimal places: the point goes that far from the right end.
+  places <- vapply(digits, function(n) sample((n - 16L):30L, 1L), integer(1))
+  padded <- paste0(
+    strrep("0", pmax(places - digits + 1L, 0L)),
+    figures,
+    strrep("0", pmax(-places, 0L))
+  )
+  cut <- nchar(padded) - pmax(places, 0L)
+  random <- ifelse(
+    places > 0L,
+    paste0(substr(padded, 1L, cut), ".", substring(padded, cut + 1L)),
+    padded
+  )
+  expect_identical(typed(read(random)), random)
+  expect_gt(length(unique(random)), 18000L)
+})
+
+test_that("two numbers that differ never get one token", {
+  tokens <- .ms_sdp_observation_number_tokens
+  # The double `by` steps from a positive double, by its bit pattern.
+  step <- function(numbers, by) {
+    bytes <- matrix(
+      as.integer(writeBin(numbers, raw(), endian = "little")),
+      nrow = 8L
+    )
+    carry <- rep_len(by, ncol(bytes))
+    for (index in seq_len(8L)) {
+      sum <- bytes[index, ] + carry
+      carry <- floor(sum / 256)
+      bytes[index, ] <- sum - 256 * carry
+    }
+    readBin(
+      as.raw(as.vector(bytes)),
+      "double",
+      n = ncol(bytes),
+      endian = "little"
+    )
+  }
+  expect_identical(step(c(1, 2), c(1, -1)), c(1 + 2^-52, 2 - 2^-52))
+
+  withr::local_seed(477)
+  count <- 4000L
+  numbers <- c(
+    runif(count) * 10^sample(-20:25, count, TRUE),
+    runif(count) * 10^sample(-290:290, count, TRUE),
+    round(runif(count) * 10^sample(0:6, count, TRUE), 3),
+    sample(10000L, count, TRUE) / sample(10000L, count, TRUE),
+    signif(runif(count), 15) * 10^sample(10:30, count, TRUE),
+    10^(-30:30), 2^(-60:80), 9999999999999990 + 0:9, 1e16 + 2 * (0:20)
+  )
+  numbers <- unique(c(numbers, step(numbers, 1), step(numbers, -1)))
+  expect_gt(length(numbers), 50000L)
+  expect_no_warning(rendered <- tokens(numbers))
+  # Each text reads back as its number, so no two numbers have one text.
+  expect_identical(.ms_nearest_double(rendered), numbers)
+  # Plain notation, and the same text with a sign for the negative number.
+  expect_false(any(grepl("[^0-9.]", rendered)))
+  expect_identical(tokens(-numbers), paste0("-", rendered))
+  # A data file can hold each text as this number. Two limits of the reader
+  # are left out: an exponent beyond 290, and a number just below a power of
+  # ten, for which `log10()` rounds up to the next whole number. The reader
+  # refuses such a whole number from 2^53 (99999999999999984).
+  exponent <- .ms_numeric_token_exponent(rendered)
+  held <- abs(exponent) <= 290 & floor(log10(numbers)) == exponent
+  expect_gt(mean(held), 0.98)
+  expect_false(any(
+    .ms_numeric_tokens_lossy(rendered[held], rendered[held], rep(TRUE, sum(held)))
+  ))
+
+  # Below 1e16: the shortest text that reads back. 0.005754 is the double
+  # below the one that base R reads from that text with `long double`.
+  expect_identical(
+    tokens(c(
+      0.1 + 0.2, 0.3, 0x1.791819d2391d5p-8, 0x1.791819d2391d6p-8,
+      1234567890123456, 2^53 + 2
+    )),
+    c(
+      "0.30000000000000004", "0.3", "0.005754", "0.0057540000000000004",
+      "1234567890123456", "9007199254740994"
+    )
+  )
+  # From 1e16: the one text without an exponent that a data file can hold as
+  # this number. That is every digit where R writes the number that way, and
+  # the shortest digits with zeros where R writes an exponent.
+  expect_identical(
+    tokens(c(
+      1e16, 36093979142606304, 2^70, 1e22, 1e23, -1e23, 6.2041335250251e22
+    )),
+    c(
+      "10000000000000000", "36093979142606304", "1180591620717411303424",
+      "10000000000000000000000", "100000000000000000000000",
+      "-100000000000000000000000", "62041335250251000000000"
+    )
+  )
+  expect_identical(
+    tokens(c(NA, NaN, Inf, -Inf, 0, -0)),
+    c(NA, NA, "Inf", "-Inf", "0", "0")
+  )
+  expect_identical(tokens(numeric()), character())
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = 999)
+  expect_identical(tokens(numbers), rendered)
+})
+
+test_that("a number is written as plain decimal text at a number of digits", {
+  plain <- .ms_sdp_observation_plain_number
+  expect_identical(
+    plain(c(0.00005, 1e15, 123456.789, -2.5e-7, 0.1 + 0.2, 1e22), 15L),
+    c(
+      "0.00005", "1000000000000000", "123456.789", "-0.00000025", "0.3",
+      "10000000000000000000000"
+    )
+  )
+  expect_identical(plain(0.1 + 0.2, 17L), "0.30000000000000004")
+  expect_identical(plain(1234567890123456, 15L), "1234567890123460")
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(plain(c(100000, 0.5), 15L), c("100000", "0.5"))
+})
+
+test_that("typed numbers normalize under their declared type", {
+  normalize <- .ms_sdp_observation_normalize_typed_values
+  expect_identical(
+    normalize(c(100000, 2019, NA, -0), "integer", "code"),
+    c("100000", "2019", "", "0")
+  )
+  expect_identical(
+    normalize(c(100000L, NA), "integer", "code"),
+    c("100000", "")
+  )
+  # The same integer, typed or as text, is one grain key.
+  expect_identical(
+    normalize(100000, "integer", "code"),
+    normalize("0100000", "integer", "code")
+  )
+  expect_error(normalize(c(1, 2.5), "integer", "code"), "do not match their dictionary")
+  expect_error(normalize(c(1, Inf), "integer", "code"), "do not match their dictionary")
+  expect_error(normalize(c(1, Inf), "number", "code"), "do not match their dictionary")
+  # A typed number and its text are one key, and two doubles that differ are two.
+  expect_identical(
+    normalize(c(100000, 0.1), "number", "value"),
+    normalize(c("1e5", "0.10"), "number", "value")
+  )
+  near <- normalize(c(0.1 + 0.2, 0.3), "number", "value")
+  expect_false(near[[1]] == near[[2]])
+  expect_identical(normalize(c(100000, NA), "string", "code"), c("100000", ""))
+  expect_identical(normalize(numeric(), "number", "value"), character())
+  expect_identical(normalize(c(NA_real_, NA_real_), "number", "value"), c("", ""))
+  expect_identical(
+    .ms_sdp_observation_cast_typed_values(c(0.1 + 0.2, NA, 100000), "number", "value"),
+    c(0.1 + 0.2, NA, 100000)
+  )
+})

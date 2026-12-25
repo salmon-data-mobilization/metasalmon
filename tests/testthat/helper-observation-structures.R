@@ -194,3 +194,30 @@ datetime_component_rows <- function() {
     "measure", NA_character_, TRUE
   )
 }
+
+# Make the row-varying procedure column of the test package a column of
+# numbers: `observed` in the data, `registered` in codes.csv.
+structure_test_numeric_codes <- function(root, observed, registered, value_type) {
+  rewrite <- function(file, change) {
+    path <- file.path(root, file)
+    table <- readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    readr::write_csv(change(table), path, na = "")
+  }
+  rewrite("data/stock_recruit.csv", function(data) {
+    data$estimate_method <- observed
+    data
+  })
+  rewrite("metadata/column_dictionary.csv", function(dictionary) {
+    dictionary$value_type[dictionary$column_name == "estimate_method"] <-
+      value_type
+    dictionary
+  })
+  rewrite("metadata/codes.csv", function(codes) {
+    codes$code_value <- registered
+    codes
+  })
+  invisible(root)
+}
