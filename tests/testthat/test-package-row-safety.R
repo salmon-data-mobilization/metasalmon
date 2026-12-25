@@ -124,3 +124,79 @@ test_that("the reader says what a repeated id holds in each case (B-538)", {
   })
   expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
 })
+
+test_that("a row of tables.csv with no table_id does not move a data file (B-542)", {
+  # A row with only a dataset_id, such as a spreadsheet leaves above the others.
+  half_empty <- function(root, first = TRUE) {
+    path <- file.path(root, "metadata", "tables.csv")
+    lines <- readLines(path)
+    blank <- paste0("d", strrep(",", lengths(strsplit(lines[[1]], ",")) - 1L))
+    writeLines(if (first) c(lines[[1]], blank, lines[-1]) else c(lines, blank), path)
+  }
+  in_data <- function(root) sort(list.files(file.path(root, "data"), recursive = TRUE))
+  for (first in c(TRUE, FALSE)) {
+    root <- row_safety_package(c("data/sub/a.csv", "data/sub/b.csv"))
+    half_empty(root, first)
+    package <- suppressMessages(read_salmon_datapackage(root))
+    expect_named(package$resources, c("a", "b"))
+    # The match of an id with the blank one was NA, so table `a` had no path: it
+    # went to `data/a.csv`, and `data/sub/a.csv` was removed.
+    said <- capture_messages(row_safety_rewrite(package, root))
+    expect_false(any(grepl("Removed", said)), info = first)
+    expect_identical(in_data(root), c("sub/a.csv", "sub/b.csv"), info = first)
+    paths <- suppressMessages(read_salmon_datapackage(root))$tables$file_name
+    expect_setequal(paths, c(NA, "data/sub/a.csv", "data/sub/b.csv"))
+  }
+
+  # Nor does the writer stop for a file of the person that it would not touch.
+  root <- row_safety_package(c("data/sub/a.csv", "data/sub/b.csv"))
+  writeLines(c("my,own", "notes,here"), file.path(root, "data", "a.csv"))
+  half_empty(root)
+  package <- suppressMessages(read_salmon_datapackage(root))
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("my,own", "notes,here"))
+  expect_identical(in_data(root), c("a.csv", "sub/a.csv", "sub/b.csv"))
+})
+
+test_that("a file whose row has no table_id is not read, and stays (B-542)", {
+  root <- row_safety_package(c("data/sub/a.csv", "data/sub/b.csv"))
+  for (blank in 1:2) {
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows$table_id <- replace(c("a", "b"), blank, NA)
+      rows
+    })
+    file <- c("data/sub/a.csv", "data/sub/b.csv")[[blank]]
+    before <- row_safety_bytes(root)[c("data/sub/a.csv", "data/sub/b.csv")]
+    # It was a resource with the name NA, and the rewrite stopped with
+    # `subscript out of bounds`.
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_length(said, 1L)
+    expect_match(said, "1 row with a file_name and no table_id", info = blank)
+    expect_match(said, paste0("'", file, "' was not read"), info = blank)
+    expect_named(package$resources, c("a", "b")[-blank])
+    expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+    expect_identical(
+      row_safety_bytes(root)[c("data/sub/a.csv", "data/sub/b.csv")], before
+    )
+    # Validation still refuses the row, with its own message.
+    expect_error(
+      suppressWarnings(suppressMessages(validate_salmon_datapackage(root))),
+      "field table_id is required by the SDP schema and blank"
+    )
+  }
+})
+
+test_that("a table of data with no name is the table of no row (B-542)", {
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$tables$table_id[1] <- NA
+  before <- row_safety_bytes(root)[c("data/a.csv", "data/b.csv")]
+  for (name in list(NA_character_, " ")) {
+    package$resources <- stats::setNames(
+      list(data.frame(n = 9), data.frame(n = 2)), c(name, "b")
+    )
+    said <- capture_warnings(suppressMessages(row_safety_rewrite(package, root)))
+    expect_match(said, "1 table in `resources` has no name, skipping", all = FALSE)
+    expect_identical(row_safety_bytes(root)[c("data/a.csv", "data/b.csv")], before)
+  }
+})

@@ -135,8 +135,18 @@ write_salmon_datapackage <- function(
   # Resolve every resource file name BEFORE preparing the directory, so the set
   # of paths this call will write is exactly the set it is allowed to delete.
   # Resolving inside the write loop instead would let the two drift apart.
-  writable_resources <- intersect(names(resources), table_meta$table_id)
-  skipped_resources <- setdiff(names(resources), writable_resources)
+  # A name that is missing or blank is the id of no table, so a row of
+  # `table_meta` with no `table_id` does not take its data (B-542).
+  resource_names <- names(resources)
+  nameless <- is.na(resource_names) | !nzchar(trimws(resource_names))
+  if (any(nameless)) {
+    cli::cli_warn(c(
+      "{sum(nameless)} table{?s} in {.arg resources} {?has/have} no name, skipping",
+      "i" = "The name of a table in {.arg resources} is its {.field table_id}."
+    ))
+  }
+  writable_resources <- intersect(resource_names[!nameless], table_meta$table_id)
+  skipped_resources <- setdiff(resource_names[!nameless], writable_resources)
   for (resource_name in skipped_resources) {
     cli::cli_warn(
       "No table metadata found for resource {.val {resource_name}}, skipping"
@@ -164,7 +174,10 @@ write_salmon_datapackage <- function(
   # Whose path the caller did not give: `file_name` is blank or outside `data/`.
   path_not_given <- character()
   for (resource_name in writable_resources) {
-    given <- table_meta$file_name[table_meta$table_id == resource_name][1]
+    # `which()`, because a row with no `table_id` compares as NA and not as
+    # FALSE, and an NA first would stand for a table with no path (B-542).
+    rows <- which(table_meta$table_id == resource_name)
+    given <- table_meta$file_name[rows][1]
     if (is.na(given) || given == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
       path_not_given <- c(path_not_given, resource_name)
@@ -176,7 +189,7 @@ write_salmon_datapackage <- function(
     if (.ms_one_spelling(file_name) != .ms_one_spelling(normalized)) {
       path_not_given <- c(path_not_given, resource_name)
     }
-    table_meta$file_name[table_meta$table_id == resource_name] <- file_name
+    table_meta$file_name[rows] <- file_name
     resolved_file_names[[resource_name]] <- file_name
   }
 
@@ -250,7 +263,8 @@ write_salmon_datapackage <- function(
   spelled <- .ms_spell_folders(path, given, on_disk = !isTRUE(prune))
   resolved_file_names <- spelled[seq_along(given_names)]
   for (resource_name in names(resolved_file_names)) {
-    table_meta$file_name[table_meta$table_id == resource_name] <- resolved_file_names[[resource_name]]
+    rows <- which(table_meta$table_id == resource_name)
+    table_meta$file_name[rows] <- resolved_file_names[[resource_name]]
   }
   table_meta$file_name[named] <- utils::tail(spelled, length(named))
   spelled <- stats::setNames(spelled, given)
@@ -1990,11 +2004,20 @@ read_salmon_datapackage <- function(path) {
   resources <- list()
   # The file that each row of the table metadata gave to its resource.
   read_from <- rep(NA_character_, nrow(table_meta))
+  # The files of the rows that have no id.
+  no_id <- character()
+  tables_source <- if (has_canonical) "metadata/tables.csv" else "datapackage.json"
   if (nrow(table_meta) > 0) {
     for (i in seq_len(nrow(table_meta))) {
       resource_name <- table_meta$table_id[i]
       file_name <- table_meta$file_name[i]
       if (is.na(file_name) || file_name == "") {
+        next
+      }
+      # A resource has the id of its table as its name, so a row with no id
+      # gives none. It gave one with the name NA (B-542).
+      if (is.na(resource_name) || !nzchar(trimws(resource_name))) {
+        no_id <- c(no_id, file_name)
         next
       }
 
@@ -2004,15 +2027,19 @@ read_salmon_datapackage <- function(path) {
         next
       }
 
-      table_dict <- dictionary[dictionary$table_id == resource_name, , drop = FALSE]
+      # `which()`: a dictionary row with no `table_id` is a column of no table.
+      table_dict <- dictionary[which(dictionary$table_id == resource_name), , drop = FALSE]
       resources[[resource_name]] <- .ms_read_resource_csv(file_path, table_dict)
       read_from[i] <- file_name
     }
   }
-  .ms_warn_repeated_table_ids(
-    table_meta$table_id, read_from,
-    source = if (has_canonical) "metadata/tables.csv" else "datapackage.json"
-  )
+  if (length(no_id) > 0) {
+    cli::cli_warn(c(
+      "{.file {tables_source}} has {length(no_id)} row{?s} with a {.field file_name} and no {.field table_id}, so {.file {no_id}} {?was/were} not read.",
+      "i" = "Give each of these rows a {.field table_id} in {.file {tables_source}}, then read the package again."
+    ))
+  }
+  .ms_warn_repeated_table_ids(table_meta$table_id, read_from, source = tables_source)
 
   result <- list(
     dataset = dataset_meta,
