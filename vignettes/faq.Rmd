@@ -164,7 +164,7 @@ dict <- infer_dictionary(df, dataset_id = "my-data", table_id = "main")
 | Field | Scope | Example |
 |-------|-------|---------|
 | `dataset_id` | The overall dataset (may contain multiple tables) | `"fraser-coho-monitoring-2024"` |
-| `table_id` | A specific table within the dataset | `"escapement"`, `"age-composition"`, `"catch"` |
+| `table_id` | A specific table within the dataset | `"escapement"`, `"age_composition"`, `"catch"` |
 
 If you have a single table, use the same approach but with descriptive IDs:
 
@@ -180,20 +180,25 @@ If you have multiple related tables:
 
 ```{r, purl = FALSE}
 # Multi-table dataset
-dict_esc <- infer_dictionary(df_escapement,
+dict_escapement <- infer_dictionary(df_escapement,
   dataset_id = "fraser-coho-2024",
   table_id = "escapement"
 )
 
 dict_age <- infer_dictionary(df_age,
   dataset_id = "fraser-coho-2024",  # Same dataset_id
-  table_id = "age-composition"       # Different table_id
+  table_id = "age_composition"      # Different table_id
+)
+
+dict_catch <- infer_dictionary(df_catch,
+  dataset_id = "fraser-coho-2024",
+  table_id = "catch"
 )
 ```
 
 ### How do I add code lists for categorical columns?
 
-If you have columns with coded values (like `SPECIES = "CO"` for Coho), you can add a code list:
+A dictionary with a `categorical` column needs a code list. `validate_salmon_datapackage()` refuses a package that has such a column and no `metadata/codes.csv`. `infer_dictionary()` makes a column `categorical` when it is a factor, or text with only a few different values, such as `SPECIES = "CO"` for Coho. `create_sdp()` writes the code list for you. With `write_salmon_datapackage()`, you pass it as `codes`, as the example below shows.
 
 - In the default `create_sdp()` workflow, code-level semantic suggestions are seeded automatically only for factor and low-cardinality character source columns.
 - If you want broader code-level suggestion seeding, use `semantic_code_scope = "all"`.
@@ -215,14 +220,16 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict,
-  codes = codes,  # Add this parameter
+  codes = codes,  # Needed when dict has a categorical column
   path = "my-package"
 )
 ```
 
 ### Can I include multiple tables in one package?
 
-Yes! Just include multiple data frames in the `resources` list. `suggest_semantics()` can take that same named list of data frames when you want table-aware semantic review across a multi-table package:
+Yes! Just include multiple data frames in the `resources` list, and give the code lists of all tables in one `codes` tibble, as in the question above. `suggest_semantics()` can take that same named list of data frames when you want table-aware semantic review across a multi-table package.
+
+This example uses the three data frames and the three dictionaries of the question on `dataset_id` and `table_id` above. The name of each data frame in `resources` is its `table_id`. Here the escapement table has one categorical column, `SPECIES`, and the catch table has one, `GEAR`. Write one row in a code list for each value of each categorical column of your own dictionaries:
 
 ```{r, purl = FALSE}
 resources <- list(
@@ -231,11 +238,42 @@ resources <- list(
   catch = df_catch
 )
 
-# Create dictionaries for each table
+# The dictionaries of all tables
 dict_all <- dplyr::bind_rows(
   dict_escapement,
   dict_age,
   dict_catch
+)
+
+# The code lists of the categorical columns of all tables
+codes_escapement <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  table_id = "escapement",
+  column_name = "SPECIES",
+  code_value = c("CO", "CH"),
+  code_label = c("Coho Salmon", "Chinook Salmon")
+)
+codes_catch <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  table_id = "catch",
+  column_name = "GEAR",
+  code_value = c("GN", "SN"),
+  code_label = c("Gillnet", "Seine")
+)
+codes_all <- dplyr::bind_rows(
+  codes_escapement,
+  codes_catch
+)
+
+# Dataset metadata: one row for the whole package
+dataset_meta <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  title = "Fraser coho monitoring, 2024",
+  description = "Escapement, age composition and catch",
+  creator = "Your Name",
+  contact_name = "Your Name",
+  contact_email = "your.email@example.com",
+  license = "CC-BY-4.0"
 )
 
 # Create table metadata for each table
@@ -252,8 +290,11 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict_all,
+  codes = codes_all,
   path = "multi-table-package"
 )
+
+validate_salmon_datapackage(pkg_path)
 ```
 
 ---

@@ -33,12 +33,16 @@
 # WHERE THE CLAIM IS NOT YET TRUE, and each is a residual and not a choice: an
 # IRI the term list refuses in a file that no `set_sdp_*()` call writes (the
 # extension CSVs, an SSSOM mapping set, the reviewed-selections ledger); the
-# rules that read a published vocabulary for a method, a protocol or a
-# statistical modifier (hub item B-48), for its TYPE and for whether the
-# vocabulary still declares a term that the list holds as retired, which need
-# a network that this function does not use; a `datapackage.json` that
-# disagrees with the CSVs; and the undeclared `*_iri` column of hub item
-# B-185. The documentation of `review_metadata()` names them to the user.
+# rules that read a published vocabulary for a method, a protocol, a
+# statistical modifier or the term of a code in a `sosa:usedProcedure` column
+# (hub item B-48), for its TYPE and for whether the vocabulary still declares
+# a term that the list holds as retired, which need a network that this
+# function does not use; a method, or the term of such a code, in a vocabulary
+# that is neither smn nor gcdfo, which strict validation refuses as not
+# checked (a protocol or a statistical modifier from outside passes with a
+# warning); a `datapackage.json` that disagrees with the CSVs; and the
+# undeclared `*_iri` column of hub item B-185. The documentation of
+# `review_metadata()` names them to the user.
 #
 # THE CONTRACT IT IS JUDGED AGAINST: every row `review_metadata()` reports
 # prints a runnable `set_sdp_*()` call that fixes it, and when the last row is
@@ -371,13 +375,19 @@
 # same way (`.ms_semantic_iri_cells()`), so the two cannot disagree about which
 # IRI is refused. A retired term is not here: validation warns about one and
 # does not refuse it.
+#
+# The collector gets the frame and the column as they are, one column in each
+# call. It stops on an IRI cell whose text is not UTF-8, and its message names
+# the cell: with a copy of the column under another name, the message named a
+# column that the file does not have, and no `table_id` or `column_name` of
+# the row (hub item B-522).
 .ms_unlisted_term_notes <- function(frame, file_name, fields) {
   fields <- fields[grepl("_iri$", fields)]
   scalar <- .ms_sdp_scalar_iri_fields[[file_name]]
   lapply(stats::setNames(fields, fields), function(field) {
     cells <- .ms_semantic_iri_cells(
-      tibble::tibble(value = frame[[field]]), "value", file_name,
-      scalar_fields = if (field %in% scalar) "value" else character()
+      frame, field, file_name,
+      scalar_fields = intersect(field, scalar)
     )
     problems <- .ms_shared_term_problems(cells$iri)
     notes <- rep(NA_character_, nrow(frame))
@@ -560,11 +570,15 @@
 #'   decompositions, the observation components, `semantic_vocabulary.csv`, an
 #'   SSSOM mapping set and the reviewed-selections ledger) or in an `*_iri`
 #'   column the schema does not declare. No `set_sdp_*()` call writes those;
-#' * a `method_iri`, a `protocol_iri` or a `statistical_modifier_iri` that the
-#'   published vocabulary refuses: a term that is not of the type its field
-#'   needs, or a retired term that the vocabulary no longer declares. A
-#'   `set_sdp_*()` call corrects the field, but validation learns this from
-#'   the published vocabulary, and this function does not use a network;
+#' * a `method_iri`, a `protocol_iri`, a `statistical_modifier_iri` or the
+#'   `term_iri` of a code in a `sosa:usedProcedure` column that the published
+#'   vocabulary refuses: a term that is not of the type its field needs, or a
+#'   retired term that the vocabulary no longer declares. A `set_sdp_*()`
+#'   call corrects the field, but validation learns this from the published
+#'   vocabulary, and this function does not use a network;
+#' * a `method_iri`, or the `term_iri` of such a code, in a vocabulary that is
+#'   neither `smn` nor `gcdfo`. Validation cannot check that it is a
+#'   procedure, and strict validation refuses a method that it did not check;
 #' * a `datapackage.json` that no longer agrees with the CSVs.
 #'
 #' [validate_salmon_datapackage()] names each one.
@@ -946,20 +960,24 @@ print.ms_metadata_review <- function(x, ...) {
     return(.ms_descriptor_apply_dataset_meta(descriptor, frame[row, , drop = FALSE]))
   }
 
+  # `descriptor` is the parsed file, so its keys, and those of a resource, of a
+  # schema and of a field, are read by their whole names, with `[[` (hub item
+  # B-526; see `.ms_descriptor_is_data_table()`).
   table_id <- .ms_scalar_text(frame$table_id[[row]])
-  descriptor$resources <- lapply(descriptor$resources, function(resource) {
-    if (!identical(.ms_scalar_text(resource$name %||% ""), table_id)) {
+  descriptor$resources <- lapply(descriptor[["resources"]], function(resource) {
+    if (!identical(.ms_scalar_text(resource[["name"]] %||% ""), table_id)) {
       return(resource)
     }
     if (identical(file_name, "tables.csv")) {
       return(.ms_descriptor_apply_resource_meta(resource, frame[row, , drop = FALSE]))
     }
-    if (!is.list(resource$schema) || is.null(resource$schema$fields)) {
+    schema <- resource[["schema"]]
+    if (!is.list(schema) || is.null(schema[["fields"]])) {
       return(resource)
     }
     column_name <- .ms_scalar_text(frame$column_name[[row]])
-    resource$schema$fields <- lapply(resource$schema$fields, function(field) {
-      if (!identical(.ms_scalar_text(field$name %||% ""), column_name)) {
+    schema$fields <- lapply(schema[["fields"]], function(field) {
+      if (!identical(.ms_scalar_text(field[["name"]] %||% ""), column_name)) {
         return(field)
       }
       rebuilt <- .ms_descriptor_field_entry(frame[row, , drop = FALSE])
@@ -978,6 +996,7 @@ print.ms_metadata_review <- function(x, ...) {
       }
       field
     })
+    resource$schema <- schema
     resource
   })
   descriptor

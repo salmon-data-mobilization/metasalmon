@@ -50,17 +50,80 @@
   gcdfo = new.env(parent = emptyenv())
 )
 
+# Stops unless `doc`, parsed RDF/XML, is the document of `vocabulary` (hub item
+# B-524). An address can answer HTTP 200 with something else, and a document
+# that is read as the vocabulary and holds none of its terms says that every
+# term is absent: a real method was refused in both modes, and a search
+# reported success with no result. Three such answers are known:
+#
+#   only the ontology header   smn published its release 0.0.0 so
+#   a web page                 it can be well-formed XML, and it has no subject
+#   the other vocabulary       each restates terms of the other
+#
+# TWO RULES, each measured on every `gcdfo.owl` and `smn.owl` that the two
+# repositories hold (their main branches and all release files, 2026-12-25):
+#
+# 1. At least one subject other than an ontology header is in the namespace of
+#    the vocabulary. One subject is not enough to tell the vocabularies apart:
+#    smn has held one gcdfo subject since 0.0.3, and gcdfo holds about forty of
+#    smn's.
+# 2. When the document declares an ontology, one that it declares is in the
+#    namespace of the vocabulary. Every published file declares exactly one,
+#    its own. The share of subjects in each namespace would decide the same
+#    files today, and would refuse a real gcdfo release once gcdfo restates
+#    more smn terms than it keeps of its own.
+#
+# A document with no header at all passes the second rule: no header is no
+# evidence that the document is another ontology, and no published file is
+# without one.
+#
+# The search indexes (`.gcdfo_term_index()`, and the RDF/XML that
+# `.smn_term_index()` falls back to) and the validator's graph below all ask
+# this, so they cannot disagree about whether an answer is the vocabulary.
+# The messages go into a search diagnostic and a validation finding as text.
+.ms_require_vocabulary_document <- function(doc, vocabulary) {
+  ns <- .ms_rdfxml_ns()
+  pattern <- .ms_shared_vocabulary_sources()[[vocabulary]]$iri_pattern
+  about <- function(xpath) {
+    xml2::xml_attr(xml2::xml_find_all(doc, xpath, ns), "rdf:about", ns)
+  }
+  # A header is written as an `owl:Ontology` element, or as another element
+  # with that type. A subject can be spread over several elements, so a subject
+  # is a header when any element says so.
+  ontologies <- unique(about(paste0(
+    "/rdf:RDF/*[@rdf:about][self::owl:Ontology or ",
+    "rdf:type/@rdf:resource = 'http://www.w3.org/2002/07/owl#Ontology']"
+  )))
+  terms <- setdiff(about("/rdf:RDF/*[@rdf:about]"), ontologies)
+  if (!any(grepl(pattern, terms))) {
+    stop(sprintf(
+      "the document that answered declares no term of the %s vocabulary", vocabulary
+    ))
+  }
+  if (length(ontologies) > 0L && !any(grepl(pattern, ontologies))) {
+    stop(sprintf(
+      "the document that answered is another ontology (%s), and not the %s vocabulary",
+      paste(sort(ontologies, method = "radix"), collapse = ", "), vocabulary
+    ))
+  }
+  invisible(doc)
+}
+
 # The parts of one vocabulary the rules ask about, from RDF/XML in the shape
 # both ontologies publish: a flat list of subjects under `rdf:RDF`, every object
 # an `rdf:resource`. `.parse_salmon_rdfxml()` reads the same files for search
 # and cannot answer here: it joins broader and superclass parents, and drops a
-# type written as the element's own name.
-.ms_read_vocabulary_graph <- function(path) {
+# type written as the element's own name. With `vocabulary`, the document must
+# be that vocabulary's (`.ms_require_vocabulary_document()`).
+.ms_read_vocabulary_graph <- function(path, vocabulary = NULL) {
   doc <- xml2::read_xml(path)
   ns <- .ms_rdfxml_ns()
   subjects <- xml2::xml_find_all(doc, "/rdf:RDF/*[@rdf:about]", ns)
   if (length(subjects) == 0L) {
     stop("the document has no terms in it")
+  }
+  if (!is.null(vocabulary)) {
+    .ms_require_vocabulary_document(doc, vocabulary)
   }
   about <- xml2::xml_attr(subjects, "rdf:about", ns)
   element <- xml2::xml_find_chr(
@@ -94,10 +157,15 @@
 # connection and then sends nothing costs the whole timeout at up to three
 # addresses, on every validation, because only a success is cached. The larger
 # file is 42 kB compressed, so a slow link still has time for it.
+#
+# An answer that is not the vocabulary stops the read, as an address that does
+# not answer does. So nothing is cached, the next validation asks again, and
+# the IRI is reported as not checked and not as absent.
 .ms_vocabulary_graph <- function(vocabulary) {
   .ms_cached_term_index(.ms_vocabulary_graph_caches[[vocabulary]], FALSE, function() {
     .ms_read_vocabulary_graph(
-      .ms_fetch_vocabulary_rdfxml(vocabulary, timeout_seconds = 10)
+      .ms_fetch_vocabulary_rdfxml(vocabulary, timeout_seconds = 10),
+      vocabulary = vocabulary
     )
   })
 }

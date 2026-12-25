@@ -869,3 +869,203 @@ test_that("dry_run previews the undeclared-table stop instead of promising a mig
     "does not declare"
   )
 })
+
+# A key of datapackage.json is read by its whole name (hub item B-526) --------
+
+test_that("the readers of a legacy descriptor read a key by its whole name", {
+  # Hub item B-526. The two readers that the migration asks, for the method
+  # bindings and for the measurement columns, read the parsed file with `$`.
+  # `$` on a parsed JSON object also answers for the one longer name that
+  # starts with the text, so a key that a person added, such as
+  # `method_iriNote`, was read as the binding of the column.
+  method <- "https://ex.org/m/weir-count"
+  root <- withr::local_tempdir()
+  # One table "t" with one field, written as `datapackage.json`. Each argument
+  # after `field` is the name that the key gets in the file.
+  put <- function(field, resources = "resources", name = "name",
+                  schema = "schema", fields = "fields") {
+    resource <- stats::setNames(
+      list("t", stats::setNames(list(list(field)), fields)), c(name, schema)
+    )
+    writeBin(
+      .ms_sdp_extension_json_bytes(stats::setNames(list(list(resource)), resources)),
+      file.path(root, "datapackage.json")
+    )
+    root
+  }
+  longer <- list(
+    list(resources = "resourcesNote"), list(schema = "schemaNote"), list(fields = "fieldsNote")
+  )
+
+  # The measurement columns.
+  universe <- function(...) .ms_sdp_methods_measurement_universe(put(...))
+  measured <- tibble::tibble(table_id = "t", column_name = "a")
+  in_custom <- list(name = "a", custom = list("sdp:columnRole" = "measurement"))
+  # POSITIVE CONTROL: the role is read from both places where a file has it.
+  expect_identical(universe(in_custom), measured)
+  expect_identical(universe(list(name = "a", column_role = "measurement")), measured)
+  for (names_in_file in longer) {
+    expect_identical(
+      nrow(do.call(universe, c(list(in_custom), names_in_file))), 0L,
+      info = paste(names_in_file)
+    )
+  }
+  expect_identical(
+    nrow(universe(list(name = "a", customNote = list("sdp:columnRole" = "measurement")))), 0L
+  )
+  expect_identical(nrow(universe(list(name = "a", column_roleNote = "measurement"))), 0L)
+  # `nameNote` is not the name of the table or of the column.
+  expect_identical(universe(in_custom, name = "nameNote")$table_id, NA_character_)
+  expect_identical(
+    universe(list(nameNote = "a", column_role = "measurement"))$column_name, NA_character_
+  )
+
+  # The method bindings.
+  bindings <- function(...) .ms_sdp_methods_column_bindings(put(...))
+  bound <- tibble::tibble(
+    table_id = "t", column_name = "a", method_iri = method, source = "datapackage.json"
+  )
+  in_custom <- list(name = "a", custom = list("iAdopt:methodIri" = method))
+  # POSITIVE CONTROL: the binding is read from both places where a file has it.
+  expect_identical(bindings(in_custom), bound)
+  expect_identical(bindings(list(name = "a", method_iri = method)), bound)
+  for (names_in_file in longer) {
+    expect_identical(
+      nrow(do.call(bindings, c(list(in_custom), names_in_file))), 0L,
+      info = paste(names_in_file)
+    )
+  }
+  expect_identical(
+    nrow(bindings(list(name = "a", customNote = list("iAdopt:methodIri" = method)))), 0L
+  )
+  expect_identical(nrow(bindings(list(name = "a", method_iriNote = method))), 0L)
+  # A binding with no table or no column cannot be placed, and the reader
+  # stops on it. With `$` the note gave it one.
+  expect_error(
+    bindings(in_custom, name = "nameNote"),
+    "Method bindings without a table and column cannot be migrated"
+  )
+  expect_error(
+    bindings(list(nameNote = "a", method_iri = method)),
+    "Method bindings without a table and column cannot be migrated"
+  )
+})
+
+test_that("the migration leaves a key with a longer name as a person wrote it", {
+  # Hub item B-526. The migration rewrites `datapackage.json`, and it read the
+  # parsed file with `$`. A nested assignment reads before it writes:
+  # `field$custom[[x]] <- NULL` reads `field$custom`, which answered for a
+  # `customNote`, and wrote the note a second time, as `custom`.
+  method <- "https://ex.org/m/expanded-count"
+  legacy_package <- function(field_methods = NULL, env = parent.frame()) {
+    root <- withr::local_tempdir(.local_envir = env)
+    make_migration_test_sdp(root)
+    add_legacy_dictionary_methods(root, c(abundance = method, density = method))
+    add_legacy_registry(root)
+    add_legacy_descriptor_state(root, field_methods = field_methods)
+    root
+  }
+  descriptor_of <- function(root) {
+    jsonlite::read_json(file.path(root, "datapackage.json"), simplifyVector = FALSE)
+  }
+  # Change the file by hand, migrate, and give the file before and after.
+  migrated <- function(root, change = identity) {
+    before <- change(descriptor_of(root))
+    writeBin(.ms_sdp_extension_json_bytes(before), file.path(root, "datapackage.json"))
+    report <- suppressMessages(migrate_sdp_methods(root))
+    expect_identical(report$tables$method_iri, method)
+    list(before = before, after = descriptor_of(root))
+  }
+  rename <- function(entry, key, to) {
+    names(entry)[names(entry) == key] <- to
+    entry
+  }
+  in_table <- function(change) {
+    function(d) {
+      d$resources <- lapply(d$resources, function(resource) {
+        if (identical(resource[["name"]], "stock_recruit")) change(resource) else resource
+      })
+      d
+    }
+  }
+  table_of <- function(descriptor) {
+    purrr::keep(
+      descriptor[["resources"]], function(resource) identical(resource[["name"]], "stock_recruit")
+    )[[1]]
+  }
+
+  # POSITIVE CONTROL: the migration removes the entry of the registry, the key
+  # `methods` of `sdp.metadata` and the bindings of the fields.
+  control <- migrated(legacy_package(c(abundance = method, density = method)))
+  expect_length(control$after$resources, length(control$before$resources) - 1L)
+  expect_identical(
+    names(control$after$sdp$metadata), setdiff(names(control$before$sdp$metadata), "methods")
+  )
+  expect_true(any(grepl("iAdopt:methodIri", unlist(lapply(
+    table_of(control$before)$schema$fields, function(field) names(field[["custom"]])
+  )))))
+  expect_null(unlist(lapply(table_of(control$after)$schema$fields, function(field) field[["custom"]])))
+
+  # Two entries and three keys of each field that a person added. The file
+  # after the migration is the migrated file of the same package without them,
+  # with each of them where it was and as it was.
+  by_name <- list(nameNote = "sdp_methods", path = "docs/methods.pdf")
+  by_path <- list(name = "doc", pathNote = "metadata/methods.csv")
+  notes <- list(
+    customNote = list(unit = "fish"), method_iriNote = method, column_roleNote = "dimension"
+  )
+  noted <- migrated(legacy_package(), function(d) {
+    d <- in_table(function(resource) {
+      resource$schema$fields <- lapply(resource$schema$fields, function(field) c(field, notes))
+      resource
+    })(d)
+    d$resources <- c(d$resources, list(by_name, by_path))
+    d
+  })
+  plain <- migrated(legacy_package())
+  expect_identical(utils::tail(noted$after$resources, 2L), list(by_name, by_path))
+  for (field in table_of(noted$after)$schema$fields) {
+    expect_identical(field[names(notes)], notes, info = field[["name"]])
+  }
+  without_notes <- in_table(function(resource) {
+    resource$schema$fields <- lapply(
+      resource$schema$fields, function(field) field[setdiff(names(field), names(notes))]
+    )
+    resource
+  })(noted$after)
+  without_notes$resources <- utils::head(without_notes$resources, -2L)
+  expect_identical(without_notes, plain$after)
+
+  # `sdpNote` and no `sdp`, `resourcesNote` and no `resources`. The notes stay
+  # as they are. No `sdp` is made, and `resources` has no entry, as for a file
+  # that has neither key.
+  top <- migrated(legacy_package(), function(d) {
+    rename(rename(d, "sdp", "sdpNote"), "resources", "resourcesNote")
+  })
+  expect_identical(top$after[["sdpNote"]], top$before[["sdpNote"]])
+  expect_identical(top$after[["resourcesNote"]], top$before[["resourcesNote"]])
+  expect_null(top$after[["sdp"]])
+  expect_identical(top$after[["resources"]], list())
+  expect_identical(names(top$after), c(names(top$before), "resources"))
+
+  # `metadataNote` and no `metadata` in `sdp`, `schemaNote` and no `schema` in
+  # the table. Neither note is written a second time under the real name, and
+  # the note keeps its key `methods` and its bindings.
+  nested <- migrated(legacy_package(c(abundance = method, density = method)), function(d) {
+    d$sdp <- rename(d$sdp, "metadata", "metadataNote")
+    in_table(function(resource) rename(resource, "schema", "schemaNote"))(d)
+  })
+  expect_identical(names(nested$after$sdp), names(nested$before$sdp))
+  expect_identical(nested$after$sdp[["metadataNote"]], nested$before$sdp[["metadataNote"]])
+  expect_identical(nested$after$sdp$metadataNote$methods, "metadata/methods.csv")
+  expect_identical(table_of(nested$after), table_of(nested$before))
+
+  # `fieldsNote` and no `fields` in the schema.
+  no_fields <- migrated(legacy_package(c(abundance = method, density = method)), in_table(
+    function(resource) {
+      resource$schema <- rename(resource$schema, "fields", "fieldsNote")
+      resource
+    }
+  ))
+  expect_identical(table_of(no_fields$after), table_of(no_fields$before))
+})
