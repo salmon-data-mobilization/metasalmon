@@ -1,7 +1,7 @@
 id: B-495
 kind: defect
 title: 'On a file system that ignores case, a change of case in a folder name leaves the old folder name on disk, so the package breaks when it is copied to Linux'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
