@@ -1245,20 +1245,28 @@ write_salmon_datapackage <- function(
 # `tables.csv` that is still there, because that file is not read at all. With
 # neither source the reader stops, and `tables.csv` is asked as if it was read.
 #
+# A file that another row or resource lists in a way that the reader does read
+# is read: with an id, at the path that the reader opens.
+#
 # Each file is a path inside the package, and is on disk. Its name is the id of
 # its row, which is empty where the row or the resource has none.
 .ms_unread_files <- function(path) {
   on_disk <- function(files) files[.ms_is_file(file.path(path, files))]
   listed <- function(tables) on_disk(.ms_listed_file(path, tables, tables))
-  tables <- listed(.ms_previous_tables(path, as_read = TRUE))
+  tables <- .ms_previous_tables(path, as_read = TRUE)
   from_descriptor <- !.ms_has_metadata_csvs(path) &&
     .ms_is_file(file.path(path, "datapackage.json"))
   if (from_descriptor) {
-    resources <- listed(.ms_descriptor_tables(path, as_read = TRUE))
-    list("datapackage.json" = resources[names(resources) == ""], "tables.csv" = tables)
+    resources <- .ms_descriptor_tables(path, as_read = TRUE)
+    read <- on_disk(resources[names(resources) != ""])
+    resources <- listed(resources)
+    unread <- list("datapackage.json" = resources[names(resources) == ""], "tables.csv" = listed(tables))
   } else {
-    list("tables.csv" = tables[names(tables) == ""])
+    read <- on_disk(tables[names(tables) != ""])
+    tables <- listed(tables)
+    unread <- list("tables.csv" = tables[names(tables) == ""])
   }
+  lapply(unread, function(files) files[is.na(.ms_match_file(path, files, read))])
 }
 
 # `prune = TRUE` deletes each file that the call does not write, so it stops
