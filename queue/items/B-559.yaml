@@ -1,7 +1,7 @@
 id: B-559
 kind: defect
 title: 'validate_semantics() of metasalmon proposes the same smn parent for every column without a term'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
