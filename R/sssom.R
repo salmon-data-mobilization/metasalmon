@@ -382,6 +382,27 @@
   found
 }
 
+# Every slot of the metadata block is text, and the block is written back, so
+# a plain scalar has to come out of the reader as the characters its author
+# typed: `mapping_set_version: 1.10` is version "1.10", and read as a number it
+# was written back as 1.1 (hub B-475). These are the implicit types the `yaml`
+# package converts to something other than their source text, in 2.2.0
+# (DESCRIPTION's floor, read in its `r_parse.c`) and in 2.3.12 (measured). A
+# handler receives the source text, so the identity function keeps it. A map
+# key is a scalar too, so a prefix named `no` or `y` keeps its name.
+#
+# `null` is deliberately absent: `~`, `null` and an empty value stay "no
+# value", as before. `str`, the sexagesimal types and the timestamps are
+# absent because yaml already returns their text.
+# MAINTENANCE: add a type here when yaml starts to convert it; the reader test
+# "plain scalars in SSSOM metadata keep their source text" fails when it does.
+.ms_sssom_yaml_text_types <- c(
+  "int", "int#hex", "int#oct", "int#na",
+  "float#fix", "float#exp", "float#inf", "float#neginf", "float#nan", "float#na",
+  "bool#yes", "bool#no", "bool#na",
+  "str#na"
+)
+
 .ms_sssom_parse_metadata <- function(comment_lines, path) {
   yaml_lines <- sub("^# ?", "", comment_lines)
   yaml_text <- paste(yaml_lines, collapse = "\n")
@@ -390,11 +411,15 @@
       "Embedded SSSOM metadata in {.file {path}} is not valid YAML: explicit YAML tags are not supported."
     )
   }
+  text_handlers <- stats::setNames(
+    rep(list(identity), length(.ms_sssom_yaml_text_types)),
+    .ms_sssom_yaml_text_types
+  )
   metadata <- tryCatch(
     # Never evaluate `!expr`: this block is collaborator-authored and reached
     # by routine validation, and yaml's default follows `getOption("yaml.eval.expr")`
     # (Codex security review of #111).
-    yaml::yaml.load(yaml_text, eval.expr = FALSE),
+    yaml::yaml.load(yaml_text, eval.expr = FALSE, handlers = text_handlers),
     error = function(error) {
       .ms_sssom_abort(
         "Embedded SSSOM metadata in {.file {path}} is not valid YAML: {conditionMessage(error)}"
