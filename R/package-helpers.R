@@ -515,22 +515,36 @@ write_salmon_datapackage <- function(
 # the name of the type of its values, and a list with a class and no text form
 # of its own as R code, such as `c(1, 2)`. On a column that is a table or a
 # matrix, and on a record that has no text form, readr stops by itself, with
-# no name of the table or the column.
+# no name of the table or the column. It stops the same way on every column
+# that has a `dim`: a matrix with one column, and an array with one dimension,
+# such as a result of `table()` or `tapply()`, whatever its values are.
 #
 # A vector that R keeps in a list and that has a text form is written as before:
 # POSIXlt and `numeric_version` are such vectors.
+#
+# A column of a table with no rows has no cell that can be written wrong: the
+# file gets its header, and nothing is lost. So there only the columns that stop
+# readr are refused.
 .ms_unwritable_column <- function(x) {
   if (is.data.frame(x) || length(dim(x)) > 1L) {
     return("each row of it is a table, or a row of a matrix")
   }
+  if (!is.null(dim(x))) {
+    return("it is an array with one dimension, such as a result of table(). Make it a plain vector with as.vector()")
+  }
+  no_cells <- length(x) == 0L
   if (is.complex(x) || is.raw(x)) {
-    return("complex numbers and raw bytes are written as empty cells")
+    return(if (no_cells) NA_character_ else "complex numbers and raw bytes are written as empty cells")
   }
   if (!is.list(x)) {
     return(NA_character_)
   }
   if (!is.object(x) || inherits(x, "vctrs_list_of")) {
-    return("a list is written as empty cells, or as the name of the type of its values")
+    return(if (no_cells) {
+      NA_character_
+    } else {
+      "a list is written as empty cells, or as the name of the type of its values"
+    })
   }
   # readr writes what `as.character()` gives for a vector with a class.
   classes <- setdiff(class(x), c("AsIs", "list"))

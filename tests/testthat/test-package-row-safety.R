@@ -616,6 +616,11 @@ test_that("a column whose values cannot go to a CSV file stops the writer (B-545
     # readr stops on these by itself, and names neither the table nor the column.
     table = data.frame(x = 1:2),
     matrix = matrix(1:4, 2),
+    one_column_matrix = matrix(1:2, 2, 1),
+    # An array with one dimension: readr stops on each column that has a `dim`.
+    array = array(1:2),
+    counts = table(c("x", "y")),
+    sums = tapply(c(1, 2), c("x", "y"), sum),
     record = vctrs::new_rcrd(list(a = 1:2, b = c("x", "y")), class = "row_safety_record")
   )
   root <- row_safety_package()
@@ -659,6 +664,69 @@ test_that("a column whose values cannot go to a CSV file stops the writer (B-545
   error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "2 columns")
   expect_match(conditionMessage(error), "held: a list is written as empty cells")
   expect_match(conditionMessage(error), "bytes: complex numbers and raw bytes")
+  # An array with one dimension has a repair of its own.
+  package$resources$b <- with_column(refused$counts)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "1 column")
+  expect_match(
+    conditionMessage(error),
+    "held: it is an array with one dimension, such as a result of table(). Make it a plain vector with as.vector().",
+    fixed = TRUE
+  )
+  package$resources$b$held <- as.vector(package$resources$b$held)
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("id,held", "1,1", "2,1"))
+})
+
+test_that("a table with no rows is written as before, whatever its columns hold (B-545)", {
+  # No cell is written, so nothing is lost: the file has its header only.
+  no_rows <- function(column) {
+    table <- data.frame(id = integer())
+    table$held <- column
+    table
+  }
+  written <- list(
+    list = list(),
+    complex = complex(),
+    raw = raw(),
+    list_of = vctrs::list_of(.ptype = double()),
+    as_is = I(list())
+  )
+  for (kind in names(written)) {
+    expect_identical(.ms_unwritable_column(written[[kind]]), NA_character_, info = kind)
+  }
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = tibble::tibble(id = integer(), held = list())),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  file <- file.path(root, "data", "b.csv")
+  expect_identical(readLines(file), "id,held")
+  package <- suppressMessages(read_salmon_datapackage(root))
+  for (kind in names(written)) {
+    package$resources$b <- no_rows(written[[kind]])
+    expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+    expect_identical(readLines(file), "id,held", info = kind)
+  }
+  # With one row, the same list column stops the call.
+  package$resources$b <- tibble::tibble(id = 1L, held = list(1:2))
+  expect_error(suppressMessages(row_safety_rewrite(package, root)), "held: a list is written")
+
+  # readr stops by itself on these with no rows too, so they keep the named stop.
+  stopped <- list(
+    table = data.frame(x = integer()),
+    matrix = matrix(integer(), 0, 2),
+    array = array(integer(), 0),
+    record = vctrs::new_rcrd(list(a = integer()), class = "row_safety_record")
+  )
+  for (kind in names(stopped)) {
+    package$resources$b <- no_rows(stopped[[kind]])
+    expect_error(
+      suppressMessages(row_safety_rewrite(package, root)),
+      "Table \"b\" has 1 column that cannot be written to a CSV file: held",
+      info = kind
+    )
+  }
+  expect_identical(readLines(file), "id,held")
 })
 
 test_that("a column that R keeps in a list and that has a text form is written as before (B-545)", {
