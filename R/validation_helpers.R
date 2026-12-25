@@ -119,8 +119,10 @@ validate_semantics <- function(dict,
 
   # A dictionary frame keeps the column types of the caller, and they are not
   # always text. readr::read_csv() and utils::read.csv() give a column that is
-  # blank in every row as logical and a column of digits as a number, and
-  # dplyr::coalesce() refuses to combine either with "" (hub item B-553).
+  # blank in every row as logical and a column of digits as a number.
+  # dplyr::coalesce() refuses to combine a number with "". It refuses a logical
+  # column too when no measurement row is left to report, because it then gets
+  # logical(0) (hub item B-553).
   # utils::read.csv() also gives a blank cell of a text column as "", where the
   # path reader gives NA, which paste0() writes as the text "NA". So each field
   # that goes into the text below is rendered as text first, with a blank as

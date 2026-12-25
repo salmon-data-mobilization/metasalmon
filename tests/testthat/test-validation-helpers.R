@@ -155,9 +155,9 @@ test_that("validate_dictionary and validate_semantics accept dictionary CSV path
 
 test_that("validate_semantics gives a dictionary frame the result of its path", {
   # Hub item B-553. A reader gives a column that is blank in every row as
-  # logical, and dplyr::coalesce() then refused to combine it with "". Every
-  # dictionary that ships in inst/extdata is read here, found recursively, so a
-  # new one joins the test without an edit.
+  # logical, and dplyr::coalesce() then refused to combine it with "" when no
+  # row was left to report. Every dictionary that ships in inst/extdata is read
+  # here, found recursively, so a new one joins the test without an edit.
   extdata <- system.file("extdata", package = "metasalmon")
   dictionaries <- list.files(
     extdata,
