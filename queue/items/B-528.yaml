@@ -1,0 +1,13 @@
+id: B-528
+kind: defect
+title: 'metasalmonpy gives most smn terms no role when it reads smn from the file at its root, and two of its texts are wrong'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the docstring of review_metadata() names the two cases that it does not list, which are the term_iri of a code in a sosa:usedProcedure column, and a method outside smn and gcdfo, and the message about a contributor names columns that dataset.csv has. find_terms() reads the file at the root of smn, its fallback for the modules, with the reader of a pinned smn release, so each term has the roles there that the module reader gives it. A test covers smn:TotalLengthMeasurement for the role variable, and fails without the change. CHANGELOG.md has an entry for the message and for the roles. THE OTHER HALF: B-527.'

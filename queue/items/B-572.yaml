@@ -1,0 +1,13 @@
+id: B-572
+kind: defect
+title: 'validate_dictionary() of metasalmon refuses an empty text as a value_type or column_role, and accepts a missing value'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, validate_dictionary() reads an empty text in value_type or column_role, or one of only spaces, tabs and line ends, as a missing value, as metasalmonpy does. A frame from read.csv() then passes where the path of the same file does. A cell with another space character, such as U+3000, is still refused. The message about a wrong value lists the values that are valid. Tests cover the three, and fail without the change. NEWS.md has an entry.'

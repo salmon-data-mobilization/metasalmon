@@ -1,0 +1,13 @@
+id: B-560
+kind: defect
+title: 'validate_semantics() of metasalmonpy proposes the same smn parent for every column without a term'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, validate_semantics() leaves suggested_parent_iri blank for a measurement column without a term, and keeps the column. deduplicate_proposed_terms() and render_ontology_term_request() accept the blank value. A test fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-559.'

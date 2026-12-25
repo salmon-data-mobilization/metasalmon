@@ -1,0 +1,13 @@
+id: B-548
+kind: defect
+title: 'No test of metasalmon writes a package to a path that starts with a tilde'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a test writes a package of two tables to a path that starts with a tilde, with HOME set to a temporary folder, moves one table and drops the other, and expects that the old files are gone. It fails when path.expand() is removed from .ms_unlink().'

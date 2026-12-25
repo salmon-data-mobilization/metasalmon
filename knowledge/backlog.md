@@ -2369,10 +2369,10 @@ classes to `smn:MethodScheme` concepts (IRIs unchanged, instance-typed
 **Half of the remaining code work rode S8 and half did not — check before
 assuming this closed.** S8 shipped as 0.3.0 with the method-placement breaking
 change, but **the metasalmon crosswalk retarget did not land with it**:
-`R/nuseds-method-crosswalk.R` still emits `gcdfo:` CURIEs on every row (45
-occurrences, zero `smn:`), so gcdfo remains the de facto method source exactly
-as the entry below describes. That is the open half, and it now belongs to no
-stream — S8 is closed. The history below is kept because the reasoning was
+`R/nuseds-method-crosswalk.R` still emitted `gcdfo:` CURIEs on every row (45
+occurrences and zero `smn:` when this was written, on 2026-08-17), so gcdfo
+remains the de facto method source exactly as the entry below describes. That
+is the open half, and it now belongs to no stream — S8 is closed. The history below is kept because the reasoning was
 seductive and worth not repeating. Originally downgraded after review. The original entry claimed the
 mismatch made the SDP rule unsatisfiable and broke SOSA consumers. **Both claims
 were wrong**, and the correction is worth keeping because the reasoning was
@@ -2424,9 +2424,9 @@ What is actually true, and still worth a decision:
   both.
 - SMN's procedure hierarchy is **thin** (two `sosa:Procedure` subclasses) while
   gcdfo holds the domain content, so the class-based route finds almost nothing.
-- metasalmon's NuSEDS crosswalks point at the gcdfo terms (23/25 enumeration,
-  22/27 estimate), making gcdfo the de facto source without that having been
-  decided.
+- metasalmon's NuSEDS crosswalks pointed at the gcdfo terms on 2026-08-11 (23/25
+  enumeration, 22/27 estimate), making gcdfo the de facto source without that
+  having been decided.
 
 Separately: the rule's prose says `methods.csv` "records SOSA Procedure
 resources", and nothing checks it — but `methods_are_sosa_procedures` has **zero
@@ -9313,6 +9313,114 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 **B-508 and B-509, found in the same review.** Both readers split a Turtle block at each semicolon, also inside quoted text. Of the new definitions, `smn:FishLength` loses all but its comment, and `smn:observedTaxonFamily` and `smn:observedTaxonSpecies` lose the definition. The reader of `docs/smn.owl` returns all three in full. The limit is old, and nothing gets worse, because the three terms had no definition before.
 
 **B-520 and B-521, found by B-462.** Its reviewer compared both packages on more than 2,000 unusual packages. metasalmon passes an invented term in two forms of the ledger, and metasalmonpy passes a real term with a line break at the end of its cell. Measured against metasalmon `efc94cac`.
+
+### B-510 to B-518 — what the review of the ontologies of 2026-12-24 found in the packages and the specification
+
+The review tested both packages on 2026-12-24. Its list also holds the retired terms in the search (B-503, B-507), the `https` form of the QUDT unit addresses, and the shared test packages of S-01. Those are in work on the branches `fix/examples-retired-terms-qudt` and `fix/S-01-conformance-set`, so do not start them again.
+
+**B-510 and B-511, measured 2026-12-25** on metasalmon `74398024` and metasalmonpy `49ea8f3`, with smn `3efeb85`. `find_terms("fork length", role = "property", sources = c("smn", "gcdfo"))` gives `smn:forkLength` first in R, and then `smn:ForkLengthMeasurementFieldMethod`, with `property|constraint|method` as its role hints. In Python `smn:FishForkLengthMeasurementMethod` comes first, before `smn:forkLength`. The cause is the same in both: `.smn_role_flags()` and `_smn_role_flags()` give the property role to each term whose text has a word such as `length`, `weight` or `size`, also when the term is typed as a procedure. The branch for B-503 and B-507 changes the same two files, so these items wait for it.
+
+**B-512, measured 2026-12-25** at the same commits. Each file in `data/` of metasalmonpy that has a namesake in `inst/extdata/` is identical, except `sdp-bundle-manifest.json`, which each package writes for itself. Only the term list has a test for this (B-462). B-438 and B-439 change the NuSEDS tables next. The branch `fix/shared-tables-parity` of metasalmonpy holds this work.
+
+**B-513, measured 2026-12-25.** The term list is built from smn `d2bf2f1` and gcdfo `8dbc76e`. Since then both main branches have changed, but no term was added or retired, so the list is still right. Nothing would have reported a difference. No workflow has a schedule. The branch `fix/term-list-freshness` of metasalmon holds this work. The branch `wip/define-and-retire` of smn retires eight terms that the list calls current.
+
+**B-514 to B-517, the known gaps of the conformance set, read 2026-12-25** on the branches `fix/S-01-conformance-set` (smn-data-pkg `7f2cea7`, metasalmon `6894f0ec`, metasalmonpy `2a6d7e7`). The set has one good package and 28 broken ones. The two packages accept the same two broken ones, and the validator of the specification accepts five others. Each repository lists its own in a file or a test that fails when a gap closes. The items wait for S-01, because the set arrives with it. It has no good package with the licence `OGL-Canada-2.0` yet, and S-01 adds one.
+
+**B-518, from the same review,** measured there on smn-data-pkg `77f889a`, and again 2026-12-25 with both packages. It changes final terms in files that the specification ships, so its pull request is Brett's to merge. The branch `fix/qudt-http-units` holds only the unit addresses.
+
+**smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
+
+### B-583 and B-584 — a number that readr writes with 17 digits makes a package invalid, measured on 2026-12-25
+
+Found by the third review of B-475 and B-477, and older than that repair: commit `4979b0f7` added the check for release 0.2.0. The session of this entry ran it on metasalmon `ef8bf753` with readr 2.2.0 and vroom 1.7.1, and on metasalmonpy `fdd1cae`, the head of pull request #141.
+
+`readr::write_csv()` writes most numbers with the fewest digits that give the number back. For a few it falls back to 17 digits: 1.4748 becomes `1.4748000000000001`, and 427.7988 becomes `427.79880000000003`. Nothing is lost, because the 17 digits are the text of the same number. But the check of a number column accepts only the shortest text. So `validate_salmon_datapackage()` stops with "beyond exact numeric precision" on a package that `write_salmon_datapackage()` or `create_sdp()` has just written, and `read_salmon_datapackage()` gives the whole column as text. metasalmonpy has the same check, so it refuses the same package. Its own writer never writes the 17 digits.
+
+| Numbers in the column | Refused, for each 1,000 numbers |
+|---|---|
+| one to three decimals | 0 |
+| four decimals | 1.0 to 1.6 |
+| five or six decimals | 2.7 to 3.0 |
+| ratios of two whole numbers | 1.0 |
+
+One such number is enough to refuse the table. With latitudes of four decimals, 13 of 100 tables with 100 rows are refused, 80 of 100 with 1,000 rows, and every one with 5,000 rows. So a table with coordinates is the common case.
+
+**A second effect, in metasalmon only.** `readr::parse_double()` does not always give the number nearest to the text. After a write and a read, about 13 of 100 computed numbers (ratios and other numbers with 15 to 17 digits) differ from the original in the last digit or digits. Nothing says so. `as.numeric()` is closer and is still wrong for a few texts. `jsonlite::fromJSON()`, which the package imports, gave the same number as Python for each of 188,228 texts.
+
+**The repair.** The reader takes the number nearest to the text. The check then also accepts a text of 16 or 17 digits when the number, written with that many digits, gives the text back. A whole number from 2^53 without an exponent keeps the strict check, because it can be a tag number. This was tried on 320,000 numbers from 1e-280 to 1e280 in eight groups: each was read back exactly. None was refused, except whole numbers above 2^53 that readr writes without an exponent. That reader is also what B-579 needs, so this filing (2026-12-25) took B-477 out of its `blocked_by`. B-477, B-579 and B-583 go in one pull request of metasalmon, because each one changes how a number becomes text. B-584 gets its own in metasalmonpy.
+
+### B-575 to B-582 — what the second reviews of B-475, B-508 and B-538 found on 2026-12-25
+
+Fable 5.2 reviewed the repairs of three groups for a second time. These faults are older than the repairs. The session of this entry ran B-576, B-577, B-578 and B-580 itself, on metasalmon `7a19cd67` and on metasalmonpy `fdd1cae`, the head of pull request #141. For the others it takes the measurements of the reviews.
+
+- **B-575 and B-576.** A `code_value` column of numbers becomes text on its way into `metadata/codes.csv`, and that text is not the one that the data has. metasalmon writes `1e-4`, `5e-5` and `1e15`. metasalmonpy writes Python's own text for a decimal number: `2.0` for 2, `3000000.0` and `5e-05`, while the data file has `2`, `3000000` and `0.00005`. `write_sdp_observation_structures()` then stops with "unregistered code(s)" on a package that the tool wrote itself. A `code_value` column of text works in both.
+- **B-577 and B-578.** `apply_salmon_dictionary()` compares the text of a number with `code_value`. metasalmon has `1e+05` for 100000 and `1e-04` for 0.0001. metasalmonpy has `1.0` for 1 in a column of decimals, which pandas makes of whole numbers when one cell is blank. The value becomes missing, and a warning names it as not in the code list.
+- **B-579.** `readr::parse_double()` uses the first 18 digit characters of a plain number, and the check of the text uses `as.numeric()`. So metasalmon refuses `100000000000000000000000`, `62041335250251000000000`, `94458879.69341129` and `0.000000035102254482` as codes of a number column, and metasalmonpy accepts them.
+- **B-580.** With `escapement.csv` in `tables.csv` and the file at `data/escapement.csv`, metasalmon warns "not found, skipping" and gives the other tables only. `write_salmon_datapackage(prune = TRUE)` with that result deletes `data/escapement.csv`. metasalmonpy reads the file. The repair of B-542, not merged on 2026-12-25, stops `prune = TRUE` only for a row with no `table_id`.
+- **B-581 and B-582.** Random correct Turtle, compared with `rdflib`: the splitter cuts an address at a semicolon and a name at an escaped comma, the backslash stays in the address of a name, and with two declarations of one prefix metasalmon takes the first and metasalmonpy the last. In metasalmon, the cut address stops the reader (B-574 has the cause), and `find_terms()` then reads the file at the root of smn. The two packages also differ for a label that ends with a no-break space, and metasalmon differs with the locale for a letter outside ASCII before "scheme". Both packages end a term at a blank line, and at a comment on its own line, so the rest of the term is lost: a definition below such a line comes back empty. No smn module has any of these today, but a person who edits a module can add the last one at any time.
+
+### B-572 to B-574 — what the reviews of B-508 and B-553 left on 2026-12-25
+
+Both repairs stay inside their own item, so these three wait here. The session of this entry ran each one on metasalmon `e980a5e6` and metasalmonpy `fdd1cae`.
+
+- **B-572.** `validate_dictionary()` of metasalmon says "Invalid value_type in rows 1: . " for an empty text, and passes `NA`, also under `require_iris = TRUE`. The path of a CSV file gives `NA` and `read.csv()` gives an empty text, so one file has two results. metasalmonpy reads both as absent since B-124, and gives the reason in a comment in `dictionary.py`. The validation of a package still reports a blank cell there. The message was also written to end with the valid values, and `cli_abort()` never shows them, because they are its second argument.
+- **B-573.** With `column_name` 1, 2 and so on, pandas reads the column as integers and `validate_semantics()` stops with "Can only use .str accessor with string values, not integer". A `column_description` of numbers comes back as a number.
+- **B-574.** `prefixes[[prefix]]` stops with "subscript out of bounds" for an unknown name, and the line after it expects `NULL`. The search then reads the file at the root of smn, so the effect is small, and no smn module has such a name today.
+
+### B-566 and B-568 to B-571 — what the reviews of three repair groups found on 2026-12-25
+
+Fable 5.2 reviewed the repairs of B-475, B-522 and B-538 and the other items in their groups. These findings are older than the repairs, or are the other half of one. The session of this entry ran B-568, B-569 and B-571 on metasalmon `3424a654` and metasalmonpy `fdd1cae`, measured B-570 on the B-475 branch at `468ad0f7`, and read the code for the others.
+
+- **B-525 and B-528 are wider now.** The repair of B-524, still on its branch, also makes `find_terms()` of metasalmon refuse the file of the other vocabulary, and metasalmonpy still reads that file as the vocabulary. The repair of B-527, on the same branch, makes metasalmon read the file at the root of smn with the reader of a pinned release. `_smn_term_index()` of metasalmonpy reads it with the reader of gcdfo, which finds most roles in statements that only gcdfo makes, so a search for the variable "total length measurement" finds nothing there. This happens only when the modules of smn do not answer.
+- **B-566.** A search reads eleven modules of smn. When one address answers HTTP 200 with a web page and the others are correct, `.smn_term_index()` in `R/term_search.R` keeps every index that is not empty, so the index is short, the search reports a success and the index stays for the session. With such an answer for module 02, `smn:TotalLengthMeasurement` is not found. When all eleven answer with a page, the index is empty and the search reads the root file. metasalmonpy does not have the fault: `parse_smn_ttl_modules()` refuses a module with no `@prefix` line and the search then reads the root file, so metasalmon is the side that moves. A module with no smn term is not a sign of the fault, because modules 08 and 09 have none on purpose.
+- **B-568 and B-569.** `write_salmon_datapackage()` writes a package whose dictionary has a `categorical` column when `codes` is missing, with no warning. `validate_salmon_datapackage()` then refuses the package under `codes_required_for_categorical_columns`, which is right (B-48). A warning is enough, because a caller can add the codes later.
+- **B-570.** `write_sdp_observation_structures()` took 5.8 seconds for 4,000 rows and 28.7 seconds for 16,000 on a computer with a high load. `.ms_check_measure_grain()` makes one JSON text for each row and then compares the key of each grain with the keys of all rows, so the time grows faster than the table. In the review, a table of 100,000 rows did not finish in 12 minutes. metasalmonpy groups the rows in one pass.
+- **B-571.** With `options(digits.secs = 3)`, a time is written as `2024-05-01T10:20:30.250Z`, and without the option as `2024-05-01T10:20:30Z`, because readr reads the option. One data frame then has two files and two checksums. The condition keeps the bytes of today without the option.
+
+### B-551 to B-565 — what the review of B-530 and the audit against the field guide found on 2026-12-25
+
+The audit read both packages against the best practices of the ontology field guide. One agent found each gap and a second one tried to refute it. The session of this entry read the code for B-551, B-553, B-554, B-556, B-557 and B-559 and ran B-553.
+
+- **B-551 and B-552.** `suggest_semantics()` turns the word "natural" in a column text into a search for "natural origin" (`R/semantic-suggestions.R`, `semantics.py`), and two tests of metasalmon expect it. NuSEDS natural spawners are fish that spawn in the river, whatever their origin. After B-530 the blank constraint of `NATURAL_SPAWNERS_TOTAL` becomes a target, and the live search offers `smn:NaturalOrigin` for it.
+- **B-553.** `validate_semantics(readr::read_csv(path))` stops with "Can't combine `..1` <logical> and `..2` <character>" when `constraint_iri` is blank in every row, because the reader makes that column logical (`dplyr::coalesce()` in `R/validation_helpers.R`). It does so on both Fraser coho dictionaries, and on the small sample as soon as B-530 blanks its one constraint, so B-530 waits for it. The path of the same file passes.
+- **B-554 and B-555.** In a copy of the Fraser coho package with an SSSOM mapping, `https://w3id.org/smn/InventedTermXyz` is refused, and `smn:AlsoNoSuch`, a retired term by its short name and the predicate `skos:totallySameMatch` pass with no message. `.ms_sdp_sssom_iri_cells()` keeps full addresses only, on purpose for `verify_sdp_semantic_iris()`.
+- **B-556.** No workflow runs `build-shared-vocabulary-terms.py --check`. A pull request can add an invented term to the list and change the checksum, and every test stays green. B-513 compares the list weekly, after the merge.
+- **B-557 and B-558.** The success message is "Salmon Data Package validation passed", whether every address was looked up or none.
+- **B-559 and B-560.** `validate_semantics()` gives every measurement column without a term the parent `smn:TargetOrLimitRateOrAbundance`. A parent is a decision about meaning, and the owner of the ontology makes it.
+- **B-561 and B-562.** `validate_semantics()` accepts `https://w3id.org/smn/NoSuchTerm`, because it reads the spelling of an address only.
+- **B-563.** Each parity test skips itself when it does not find metasalmon, and `parity` is a required check.
+- **B-564 and B-565.** `metadata/semantic_vocabulary.csv` holds labels and definitions, and not the version that they come from. The search result has it in its `ontology_release` attribute.
+
+B-471 and B-472 now also ask that the variable search finds the three year terms of smn. Four things of the same audit are not items, because each needs a decision of Brett first: whether a package must say which year a year column holds (brood, catch or return), the expected first answers of a fixed set of search questions on the real vocabulary, whether an SSSOM set without an author is a warning, and whether a published package must use a release of the ontologies. An invented QUDT unit also passes, and the line of B-557 will name it as not looked up.
+
+**The shipped term list is out of date since 2026-12-25.** gcdfo pull request 102 retired `AgeBasis`, `AgeDimension`, `AgeNotation` and `BiologicalBenchmarkAndIndicatorScheme`, and the list calls them current, so validation gives no warning for them. No real term is refused. Under Q75 each release builds the list again, so release 0.6.4 closes this.
+
+### B-538 to B-550 — what the review of the package writer found on 2026-12-25
+
+Fable 5.2 reviewed the writer of metasalmon after pull requests #316 and #320, with about 2,700 generated cases, and a second agent reproduced each finding on metasalmon `620dbe27`. metasalmonpy was measured the same day at `d6d751d`. The rules for stopping and keeping files that #316 and #320 added had one fault, the false reason in a message of B-542. Release 0.6.3 has every other fault here except B-548.
+
+- **B-538 and B-539.** In `metadata/tables.csv`, a row that was copied and still has the `table_id` of the first one makes two rows with one id. The reader then returns one table, with the rows of the second file, and the rewrite puts them in the first file and removes the second. The rows of the first file are gone, and the only message says that the second file is not declared any more. Validation refuses such a package, but `README-review.txt` says to rewrite before validating.
+- **B-540 and B-541.** In a file with one column, a row with no value is an empty line, and readr and pandas both skip it. metasalmonpy writes `""` for such a row and reads its own files right. It loses the rows of a file that metasalmon wrote.
+- **B-542.** `table_meta$table_id == resource_name` is `NA` for the blank row, so the first match is that row and its missing `file_name`. No data is lost: it goes to `data/<table_id>.csv`. Where a file of the user has that name, the writer stops, and says that the `file_name` is blank or outside `data/`, which is not true.
+- **B-543 and B-544.** With a Windows-1252 accent in `column_label`, metasalmon writes the byte into `datapackage.json` and says "Created Salmon Data Package". With the accent in `tables.csv` or `dataset.csv` it stops with "input string 1 is invalid UTF-8". metasalmonpy stops in every case, with a codec error that names no file.
+- **B-545.** `jsonlite::fromJSON()` gives a list column for a nested array. `readr::write_csv()` writes it as empty cells, and default validation passes the package.
+- **B-546 and B-547.** Two detections at .250 and .750 of one second are written as the same time. That the fraction is not written is a decision, which `R/platform-time.R` records. That nobody is told is not.
+- **B-548 to B-550.** One missing test, one empty folder, and one difference in letter case, which the final check of B-503 found.
+
+### B-519 and B-522 to B-537 — what the reviews of the merged R code found on 2026-12-25
+
+Fable 5.2 reviewed the R code of pull requests #310, #311, #312, #316 and #321 after they were merged, and a second agent reproduced each finding on metasalmon `74398024`. "New" means that release 0.6.3 does not have the fault.
+
+- **B-522 and B-523, new.** A ledger with one rejected row whose `iri` holds the byte `E9` and one accepted row with an invented smn term passes strict validation, with only a warning that the ledger was not compared. `.ms_semantic_iri_cells()` trims every row and not only the rows it keeps. metasalmonpy passes the same package.
+- **B-524 and B-525, new in validation.** With an answer of only an `owl:Ontology` header, both packages stop with "the gcdfo vocabulary was read and does not declare it" for `gcdfo:AerialSurveyCount`, in both modes, and keep the empty graph for the session. smn has published such a file: `docs/releases/0.0.0/smn.owl`. In a search, metasalmon reports success with no rows, as 0.6.3 did. metasalmonpy refuses an empty index there.
+- **B-526, new.** `descriptor$temporal` in R answers for any one key that starts with `temporal`. A package with no temporal dates and the key `"temporalCoverage": {"start": "1990", "end": "2020"}` is refused, and the rewrite that the message asks for keeps the key.
+- **B-527 and B-528.** The FAQ example with three tables passes no codes. Release 0.6.3 accepted the package that it writes, and validation now refuses it, which is right. A change of `contact_email` is reported as a difference in the column `contact`, which does not exist.
+- **B-529, old.** For a label with an accent, text marked latin1 gives another row order and another hash than the same text marked UTF-8. In the C locale the label is written as `<e9>t<e9>`, and validation passes. A file, and text from readr, is safe.
+- **B-530 to B-532.** `NATURAL_SPAWNERS_TOTAL` is described as "Estimated total natural-origin spawners" and has the constraint `smn:NaturalOrigin`. NuSEDS counts natural spawners apart from artificial spawners such as broodstock, so the word says where the fish spawn. The decision for the newer example is in `data-raw/fraser_coho_gold_standard.R`. Each change removes a final term, so its pull request is Brett's to merge.
+- **B-533 to B-537.** Small faults. The grain check took 7 s at 10,000 rows and 22 s at 20,000 rows on a busy computer. The searches for "method" and "statistical modifier" lead with `smn:MethodDocumentation`, `smn:MethodScheme` and `smn:StatisticalModifierScheme`. In metasalmonpy only the second search does.
+- **B-519** is not from these reviews. The conformance set of S-01 has one good package, with another licence.
+
+Two findings have no item. The bare error for a `file_name` that names a folder is recorded in `tests/testthat/test-sdp-rule-dispatch.R` as intended. The bare error for a numeric column of a mapping set is B-474.
 
 ### B-463 — the metasalmonpy half of the rule dispatch
 

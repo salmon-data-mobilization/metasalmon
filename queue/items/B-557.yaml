@@ -1,0 +1,13 @@
+id: B-557
+kind: defect
+title: 'The strict validation of metasalmon does not say how many term addresses it looked up'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the result of validate_salmon_datapackage() says how many measurement columns the package has, how many addresses were found in the smn and gcdfo lists, and how many were not looked up, with their sites. It warns when the package has addresses and none was looked up, and it does not warn about a package with no measurement column. No return attribute is renamed or removed. A test covers the three numbers and the warning. NEWS.md has an entry. THE OTHER HALF: B-558.'

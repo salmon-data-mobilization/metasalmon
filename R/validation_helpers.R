@@ -117,16 +117,31 @@ validate_semantics <- function(dict,
     }
   }
 
+  # A dictionary frame keeps the column types of the caller, and they are not
+  # always text. readr::read_csv() and utils::read.csv() give a column that is
+  # blank in every row as logical and a column of digits as a number.
+  # dplyr::coalesce() refuses to combine a number with "". It refuses a logical
+  # column too when no measurement row is left to report, because it then gets
+  # logical(0) (hub item B-553).
+  # utils::read.csv() also gives a blank cell of a text column as "", where the
+  # path reader gives NA, which paste0() writes as the text "NA". So each field
+  # that goes into the text below is rendered as text first, with a blank as
+  # "", so a blank cell gives the same text for a frame and for the path of
+  # the same file. The rows can still differ where the reader changed a cell
+  # before this function saw it: a description of 2.50 arrives as the number
+  # 2.5.
+  as_text <- function(x) dplyr::coalesce(as.character(x), "")
+
   missing_terms <- dict %>%
     dplyr::filter(.data$column_role == "measurement",
                   is.na(.data$term_iri) | .data$term_iri == "") %>%
-    dplyr::mutate(term_label = tools::toTitleCase(gsub("_", " ", .data$column_name)),
-                  term_definition = dplyr::coalesce(.data$column_description, ""),
+    dplyr::mutate(term_label = tools::toTitleCase(gsub("_", " ", as_text(.data$column_name))),
+                  term_definition = as_text(.data$column_description),
                   term_type = "skos_concept",
                   suggested_parent_iri = "https://w3id.org/smn/TargetOrLimitRateOrAbundance",
-                  notes = paste0("Derived from ", .data$column_name,
-                                 " in ", .data$table_id,
-                                 " (constraints: ", dplyr::coalesce(.data$constraint_iri, ""), ")")) %>%
+                  notes = paste0("Derived from ", as_text(.data$column_name),
+                                 " in ", as_text(.data$table_id),
+                                 " (constraints: ", as_text(.data$constraint_iri), ")")) %>%
     dplyr::select(term_label, term_definition, term_type, suggested_parent_iri, notes)
 
   list(

@@ -1,0 +1,13 @@
+id: B-575
+kind: defect
+title: 'write_salmon_datapackage() of metasalmon writes a numeric code_value with an exponent, and write_sdp_observation_structures() then refuses the code'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-477]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() writes a numeric code_value into metadata/codes.csv as a plain number with no exponent, the same text that the reader gives the number in the data (B-477). A package whose number column has the procedure codes 0.0001 and 1e15, written with a numeric code_value, passes write_sdp_observation_structures(). Tests cover both, and fail without the change. NEWS.md has an entry.'
