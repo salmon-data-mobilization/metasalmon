@@ -385,8 +385,9 @@
 # validators expect instead; character input is untouched, so genuinely
 # malformed text still fails its pattern.
 #
-# This helper is retired when `value_type` stops having temporal members, or
-# when the validators stop comparing typed columns against lexical patterns.
+# This helper is retired when `value_type` stops having temporal and numeric
+# members, or when the validators stop comparing typed columns against lexical
+# patterns and against the text in `metadata/codes.csv`.
 .ms_sdp_observation_typed_character <- function(values) {
   # Year rendered by R/platform-time.R rather than strftime: glibc leaves `%Y`
   # unpadded, and the lexical patterns these strings are matched against below
@@ -401,6 +402,30 @@
     text <- .ms_iso_date(values)
     text[is.na(values)] <- NA_character_
     return(text)
+  }
+  # A number is rendered as the token `metadata/codes.csv` holds.
+  # `as.character()` of the double 100000 is "1e+05", so a `sosa:usedProcedure`
+  # column of numbers had its code 100000 reported as unregistered, and an
+  # `integer` component holding 100000 failed the integer pattern (hub B-477).
+  # The token is the shortest text that reads back as the same double, so two
+  # doubles that differ never share one, as they did at the 15 significant
+  # digits `as.character()` keeps.
+  #
+  # `integer64` keeps `as.character()`: only bit64's own method knows what its
+  # bits mean, and `as.numeric()` would round it past 2^53.
+  if (is.numeric(values) && !inherits(values, "integer64")) {
+    # `.ms_format_number_token()` takes one value, so render each distinct
+    # value once. `as.numeric()` first, because that function compares doubles
+    # with `identical()` and an integer vector would never match.
+    numbers <- as.numeric(values)
+    distinct <- unique(numbers)
+    tokens <- vapply(
+      distinct,
+      .ms_format_number_token,
+      character(1),
+      USE.NAMES = FALSE
+    )
+    return(tokens[match(numbers, distinct)])
   }
   as.character(values)
 }
@@ -433,16 +458,30 @@
 
 .ms_sdp_observation_normalize_typed_values <- function(values, value_type,
                                                        column_name) {
-  text <- .ms_sdp_observation_typed_character(values)
-  blank <- .ms_sdp_extension_is_blank(text)
-  normalized <- text
-  normalized[blank] <- ""
+  value_type <- tolower(trimws(as.character(value_type[[1]])))
+  # A numeric column under a numeric type is already parsed, so its doubles are
+  # compared as they are, which is what metasalmonpy does. Text in between
+  # would cost one rendering and one parse for each distinct value of a measure
+  # column, to arrive at the same doubles.
+  numbers <- NULL
+  if (value_type %in% c("integer", "number") && is.numeric(values) &&
+      !inherits(values, "integer64")) {
+    numbers <- as.numeric(values)
+    # NaN is missing too, as it already is to `.ms_sdp_extension_is_blank()`,
+    # which the callers apply to the column to find the observed rows.
+    blank <- is.na(numbers)
+    normalized <- rep("", length(numbers))
+  } else {
+    text <- .ms_sdp_observation_typed_character(values)
+    blank <- .ms_sdp_extension_is_blank(text)
+    normalized <- text
+    normalized[blank] <- ""
+  }
   present <- which(!blank)
   if (length(present) == 0L) {
     return(normalized)
   }
 
-  value_type <- tolower(trimws(as.character(value_type[[1]])))
   fail_type <- function() {
     .ms_sdp_extension_abort(c(
       "Observation component values do not match their dictionary {.field value_type}.",
@@ -450,8 +489,13 @@
     ))
   }
   if (identical(value_type, "integer")) {
-    valid <- grepl("^[+-]?[0-9]+$", text[present])
-    parsed <- suppressWarnings(as.numeric(text[present]))
+    if (is.null(numbers)) {
+      valid <- grepl("^[+-]?[0-9]+$", text[present])
+      parsed <- suppressWarnings(as.numeric(text[present]))
+    } else {
+      valid <- TRUE
+      parsed <- numbers[present]
+    }
     if (any(!valid) || any(!is.finite(parsed)) || any(parsed != floor(parsed))) {
       fail_type()
     }
@@ -462,7 +506,11 @@
       digits = 22
     )
   } else if (identical(value_type, "number")) {
-    parsed <- suppressWarnings(as.numeric(text[present]))
+    parsed <- if (is.null(numbers)) {
+      suppressWarnings(as.numeric(text[present]))
+    } else {
+      numbers[present]
+    }
     if (any(!is.finite(parsed))) {
       fail_type()
     }

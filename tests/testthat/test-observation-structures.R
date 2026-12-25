@@ -662,3 +662,206 @@ test_that("datetime normalization is invariant to lexical form and to typing", {
     "do not match their dictionary"
   )
 })
+
+# Hub B-477. A data column that the dictionary declares `integer` or `number`
+# arrives as doubles, and `as.character()` of the double 100000 is "1e+05".
+
+# Make the row-varying procedure column of the test package a column of
+# numbers: `observed` in the data, `registered` in codes.csv.
+structure_test_numeric_codes <- function(root, observed, registered, value_type) {
+  rewrite <- function(file, change) {
+    path <- file.path(root, file)
+    table <- readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    readr::write_csv(change(table), path, na = "")
+  }
+  rewrite("data/stock_recruit.csv", function(data) {
+    data$estimate_method <- observed
+    data
+  })
+  rewrite("metadata/column_dictionary.csv", function(dictionary) {
+    dictionary$value_type[dictionary$column_name == "estimate_method"] <-
+      value_type
+    dictionary
+  })
+  rewrite("metadata/codes.csv", function(codes) {
+    codes$code_value <- registered
+    codes
+  })
+  invisible(root)
+}
+
+test_that("a sosa:usedProcedure column of numbers finds its codes in codes.csv", {
+  for (value_type in c("number", "integer")) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c("100000", "2019", "2019"),
+      registered = c("100000", "2019"),
+      value_type = value_type
+    )
+    # The column is what the fault needs: doubles, not text.
+    expect_identical(
+      suppressMessages(read_salmon_datapackage(root))$resources$stock_recruit$estimate_method,
+      c(100000, 2019, 2019),
+      info = value_type
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)), info = value_type)
+  }
+})
+
+test_that("an unregistered numeric procedure code is named as it is written", {
+  for (value_type in c("number", "integer")) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c("100000", "200000", "2019"),
+      registered = c("100000", "2019"),
+      value_type = value_type
+    )
+    refusal <- expect_error(
+      write_sdp_observation_structures(
+        root,
+        structure_test_rows(),
+        component_test_rows()
+      ),
+      "unregistered code",
+      info = value_type
+    )
+    message <- cli::ansi_strip(conditionMessage(refusal))
+    expect_match(message, "200000", fixed = TRUE, info = value_type)
+    expect_no_match(message, "e+05", fixed = TRUE, info = value_type)
+    # The registered codes are not reported.
+    expect_no_match(message, "100000", fixed = TRUE, info = value_type)
+    expect_no_match(message, "2019", fixed = TRUE, info = value_type)
+  }
+})
+
+test_that("an integer observation component may hold 100000", {
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(data_path, show_col_types = FALSE)
+  data$return_year <- c(100000, 2023, 2024)
+  readr::write_csv(data, data_path, na = "")
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  recruits <- extract_sdp_observations(
+    root,
+    observation_structure_id = "recruits_by_age"
+  )[[1]]
+  expect_setequal(recruits$return_year, c(100000L, 2023L, 2024L))
+})
+
+test_that("a number component is compared and extracted as the double it holds", {
+  # 0.1 + 0.2 is not 0.3. Rendered to 15 significant digits they were one
+  # value, so two measures at one grain passed as invariant, and extraction
+  # returned 0.3 for both.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(
+    data_path,
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  data$total_spawners <- c("0.30000000000000004", "0.3", "120")
+  readr::write_csv(data, data_path, na = "")
+  expect_error(
+    write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ),
+    "dimension grain.*not invariant"
+  )
+
+  data$total_spawners <- c("0.30000000000000004", "0.30000000000000004", "120")
+  readr::write_csv(data, data_path, na = "")
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  spawners <- extract_sdp_observations(
+    root,
+    observation_structure_id = "total_spawners_by_brood"
+  )[[1]]
+  expect_identical(spawners$total_spawners, c(0.1 + 0.2, 120))
+})
+
+test_that("a typed number is rendered as its token, not in scientific notation", {
+  typed <- .ms_sdp_observation_typed_character
+  expect_identical(
+    typed(c(100000, 2019, NA, 200000, 1e15, 1e22, 0.00001, 1.5, -0)),
+    c(
+      "100000", "2019", NA, "200000", "1000000000000000",
+      "10000000000000000000000", "0.00001", "1.5", "0"
+    )
+  )
+  expect_identical(typed(c(0.1 + 0.2, 0.3)), c("0.30000000000000004", "0.3"))
+  expect_identical(typed(c(100000L, NA, 2019L)), c("100000", NA, "2019"))
+  expect_identical(typed(c(a = 100000, b = 2)), c("100000", "2"))
+  expect_identical(typed(numeric()), character())
+  expect_identical(typed(integer()), character())
+  expect_identical(typed(c(Inf, -Inf)), c("Inf", "-Inf"))
+  # One rendering: each token is `.ms_format_number_token()`'s.
+  values <- c(100000, 0.1 + 0.2, 123456.789, 2^53 + 2, 1e-7, -2.5e10)
+  expect_identical(
+    typed(rep(values, 3L)),
+    rep(vapply(values, .ms_format_number_token, character(1)), 3L)
+  )
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = -10)
+  expect_identical(typed(c(100000, 0.5)), c("100000", "0.5"))
+  # What is not a number is rendered as before.
+  expect_identical(typed(c("1e+05", NA)), c("1e+05", NA))
+  expect_identical(typed(factor(c("100000", "b"))), c("100000", "b"))
+  expect_identical(typed(c(TRUE, NA)), c("TRUE", NA))
+  expect_identical(typed(as.Date(c("2024-01-31", NA))), c("2024-01-31", NA))
+})
+
+test_that("typed numbers normalize under their declared type", {
+  normalize <- .ms_sdp_observation_normalize_typed_values
+  expect_identical(
+    normalize(c(100000, 2019, NA, -0), "integer", "code"),
+    c("100000", "2019", "", "0")
+  )
+  expect_identical(
+    normalize(c(100000L, NA), "integer", "code"),
+    c("100000", "")
+  )
+  # The same integer, typed or as text, is one grain key.
+  expect_identical(
+    normalize(100000, "integer", "code"),
+    normalize("0100000", "integer", "code")
+  )
+  expect_error(normalize(c(1, 2.5), "integer", "code"), "do not match their dictionary")
+  expect_error(normalize(c(1, Inf), "integer", "code"), "do not match their dictionary")
+  expect_error(normalize(c(1, Inf), "number", "code"), "do not match their dictionary")
+  # A typed number and its text are one key, and two doubles that differ are two.
+  expect_identical(
+    normalize(c(100000, 0.1), "number", "value"),
+    normalize(c("1e5", "0.10"), "number", "value")
+  )
+  near <- normalize(c(0.1 + 0.2, 0.3), "number", "value")
+  expect_false(near[[1]] == near[[2]])
+  expect_identical(normalize(c(100000, NA), "string", "code"), c("100000", ""))
+  expect_identical(normalize(numeric(), "number", "value"), character())
+  expect_identical(normalize(c(NA_real_, NA_real_), "number", "value"), c("", ""))
+  expect_identical(
+    .ms_sdp_observation_cast_typed_values(c(0.1 + 0.2, NA, 100000), "number", "value"),
+    c(0.1 + 0.2, NA, 100000)
+  )
+})
