@@ -189,6 +189,12 @@
 #' sources are skipped when SMN or GCDFO returns a good label match. Network calls are
 #' best-effort and return an empty tibble on failure.
 #'
+#' **Retired terms.** A term that smn or gcdfo has deprecated (`owl:deprecated`)
+#' is ranked below every current term, whatever its label. Its `definition`
+#' begins with `RETIRED TERM:` and names the term to use, where the vocabulary
+#' names one. Its `score` is 100 lower than its match alone would give, so it is
+#' normally negative. The other sources are searched and ranked as they answer.
+#'
 #' @param query Character search string (e.g., `"spawner count"`, `"temperature"`).
 #' @param role Optional I-ADOPT role hint for ranking and source selection. One of:
 #'   `"variable"` (compound term), `"property"` (characteristic),
@@ -1733,6 +1739,9 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 }
 
 .local_short_circuit_hit <- function(query, results) {
+  # A retired term is no answer, so it does not stop the search of the other
+  # sources.
+  results <- results[!.ms_is_retired_term(results$definition), , drop = FALSE]
   if (nrow(results) == 0) {
     return(FALSE)
   }
@@ -1865,6 +1874,55 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 # it with `iadoptProperty` (B-460 changes the last metric that does).
 .ms_never_a_property <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 
+# A term that smn or gcdfo has deprecated stays in the file that the readers
+# index, so a search still finds it. Three things follow, and all of them read
+# this one notice at the start of its definition:
+#
+#   * `.score_and_rank_terms()` ranks it below every current term, by a penalty
+#     that no other part of the score can reach;
+#   * `.local_short_circuit_hit()` does not take it for an answer;
+#   * `apply_semantic_suggestions()` never drafts it without a person's decision.
+#
+# THE NOTICE IS IN THE DEFINITION, and not in a column of its own, because a
+# candidate row passes through the review packet, `semantic_suggestions.csv` and
+# the review console, whose columns are contracts with metasalmonpy and with the
+# harness. Each of them already shows the definition to the person or the model
+# that chooses. The text a query is matched with (`search_text`) does not have
+# the notice, so a search for "retired" does not find these terms.
+#
+# `replaced_by` is what the vocabulary says replaces the term
+# (`dcterms:isReplacedBy`, or OBO's `IAO_0100001`). `see_also` is where smn
+# points when no term has the same meaning (its CONVENTIONS.md, section 9), and
+# only smn and gcdfo terms are read from it, because `rdfs:seeAlso` can also
+# name a web page.
+# Retires when: the two vocabularies stop publishing the terms they deprecate.
+.ms_retired_term_notice <- "RETIRED TERM:"
+.ms_retired_term_penalty <- 100
+
+.ms_mark_retired_term <- function(definition, deprecated,
+                                  replaced_by = character(),
+                                  see_also = character()) {
+  if (!any(tolower(trimws(deprecated)) %in% c("true", "1"))) {
+    return(definition)
+  }
+  replaced_by <- unique(replaced_by)
+  see_also <- unique(grep(
+    "^https?://w3id\\.org/(smn/|gcdfo/salmon#).", see_also, value = TRUE
+  ))
+  advice <- if (length(replaced_by) > 0) {
+    sprintf("use %s instead.", paste(replaced_by, collapse = " or "))
+  } else if (length(see_also) > 0) {
+    sprintf("no term has the same meaning; see %s.", paste(see_also, collapse = " and "))
+  } else {
+    "its vocabulary names no replacement."
+  }
+  trimws(paste(.ms_retired_term_notice, advice, definition))
+}
+
+.ms_is_retired_term <- function(definition) {
+  startsWith(dplyr::coalesce(as.character(definition), ""), .ms_retired_term_notice)
+}
+
 .parse_salmon_rdfxml <- function(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)") {
   ns <- .ms_rdfxml_ns()
   nodes <- xml2::xml_find_all(doc, "/*/*[@rdf:about][not(self::owl:Ontology)]", ns = ns)
@@ -1911,7 +1969,15 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
       iri = iri,
       label = label_fallback,
       alt_labels = paste(alt_labels, collapse = " | "),
-      definition = definition,
+      definition = .ms_mark_retired_term(
+        definition,
+        deprecated = .xml_text_values(node, "./owl:deprecated", ns),
+        replaced_by = c(
+          .xml_resource_values(node, "./dcterms:isReplacedBy", ns),
+          .xml_resource_values(node, "./obo:IAO_0100001", ns)
+        ),
+        see_also = .xml_resource_values(node, "./rdfs:seeAlso", ns)
+      ),
       resource_kind = xml2::xml_name(node),
       in_scheme = paste(in_scheme, collapse = " | "),
       parent_iris = paste(parents, collapse = " | "),
@@ -2850,6 +2916,14 @@ sources_for_role <- function(role) {
   # Optional embedding-based reranking (Phase 4)
   # Enabled via METASALMON_EMBEDDING_RERANK=1 environment variable
   df <- .apply_embedding_rerank(df, query)
+
+  # Last, so that nothing that is added to a score lifts a retired term over a
+  # current one.
+  if ("definition" %in% names(df)) {
+    df$score <- df$score - ifelse(
+      .ms_is_retired_term(df$definition), .ms_retired_term_penalty, 0
+    )
+  }
 
   # Add alignment_only flag for downstream filtering
   df$alignment_only <- vapply(df$iri, function(iri) {
