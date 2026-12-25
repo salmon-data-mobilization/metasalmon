@@ -299,6 +299,9 @@ write_salmon_datapackage <- function(
       "i" = "No file was changed."
     ))
   }
+  if (isTRUE(prune)) {
+    .ms_abort_pruning_unread_files(path, listed, resolved_file_names)
+  }
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
 
@@ -1104,6 +1107,31 @@ write_salmon_datapackage <- function(
 # intact.
 #
 # Prune: `.ms_replace_dir_entries()`, which has the same guarantee.
+
+# `prune = TRUE` deletes each file that the call does not write. The file of a
+# row of `tables.csv` with no `table_id` is one that `read_salmon_datapackage()`
+# did not read (B-542). So a rewrite of what was read has no data for it, and
+# would delete rows that the caller never had. `listed` is the files that
+# `tables.csv` on disk lists, by the id of the table, and `written` is the data
+# files of this call. A file that the call writes itself is not lost that way.
+#
+# Not for `prune = FALSE`: there the row stays in `table_meta`, and the file
+# stays with it.
+.ms_abort_pruning_unread_files <- function(path, listed, written) {
+  unread <- unique(unname(listed[names(listed) == ""]))
+  unread <- unread[.ms_is_file(file.path(path, unread))]
+  unread <- unread[is.na(.ms_match_file(path, unread, written))]
+  if (length(unread) == 0L) {
+    return(invisible(NULL))
+  }
+  cli::cli_abort(c(
+    "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}.",
+    "i" = "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows.",
+    "i" = "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again.",
+    "i" = "If you do not want the rows, delete the row from {.file tables.csv}, or delete the file.",
+    "i" = "No file was changed."
+  ))
+}
 
 # `prune = TRUE` deletes everything that this call does not write, and
 # `semantic_suggestions.csv` is not among the files a rewrite produces unless

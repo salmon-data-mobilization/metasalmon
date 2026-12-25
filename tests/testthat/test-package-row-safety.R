@@ -186,6 +186,56 @@ test_that("a file whose row has no table_id is not read, and stays (B-542)", {
   }
 })
 
+test_that("prune = TRUE stops before it deletes a file that was not read (B-542)", {
+  root <- row_safety_package()
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id[2] <- NA
+    rows
+  })
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, "a")
+  before <- row_safety_bytes(root)
+
+  # The rewrite of what was read reported success, and `data/b.csv` was gone.
+  error <- expect_error(
+    suppressMessages(row_safety_rewrite(package, root, prune = TRUE)),
+    "`prune = TRUE` would delete 1 data file that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'",
+    fixed = TRUE
+  )
+  expect_match(conditionMessage(error), "give the row a table_id in 'tables.csv', then read the package again")
+  expect_match(conditionMessage(error), "delete the row from 'tables.csv', or delete the file")
+  expect_match(conditionMessage(error), "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+  # `create_sdp()` writes with the same code.
+  expect_error(
+    suppressMessages(suppressWarnings(create_sdp(
+      list(a = data.frame(n = 1)),
+      path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE, prune = TRUE
+    ))),
+    "`prune = TRUE` would delete 1 data file",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+
+  # `prune = FALSE` is as before: the row and its file stay.
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]])
+
+  # A call that writes the file itself has its rows, so it is not stopped.
+  repaired <- package
+  repaired$tables$table_id[2] <- "b"
+  repaired$resources$b <- data.frame(n = 5)
+  in_place <- file.path(withr::local_tempdir(), "package")
+  file.copy(root, dirname(in_place), recursive = TRUE)
+  expect_no_error(suppressMessages(row_safety_rewrite(repaired, in_place, prune = TRUE)))
+  expect_identical(readLines(file.path(in_place, "data", "b.csv")), c("n", "5"))
+
+  # With the file deleted, as the message says, there is nothing to lose.
+  unlink(file.path(root, "data", "b.csv"))
+  expect_no_error(suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE))))
+  expect_identical(list.files(file.path(root, "data")), "a.csv")
+})
+
 test_that("a table of data with no name is the table of no row (B-542)", {
   root <- row_safety_package()
   package <- suppressMessages(read_salmon_datapackage(root))
