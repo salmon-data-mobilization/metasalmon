@@ -1,0 +1,13 @@
+id: B-428
+kind: defect
+title: 'The aggregate-measurement SHACL shape still permits only enumeration methods after Q64(b) ruled any group summary'
+state: icebox
+claimable: false
+repo: salmon-domain-ontology
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'smn:AggregatedMeasurementShape in ontology/shapes/method-shapes.ttl accepts a group summary based on a non-enumeration procedure already in smn:MethodScheme, such as mean length based on smn:FishLengthMeasurementMethod, while still rejecting invalid basedOn values under the existing scheme-membership constraint. The existing enumeration case stays valid. scripts/verify_method_shapes.py and the SHACL test path hold positive and negative fixtures that fail before and pass after the correction. The unconditional path through smn:EnumerationMethodValueShape and its enumeration-only message no longer assert that every aggregate is a count. The pull request describes each term IRI or constraint it changes and leaves a meaning-changing choice for Brett. NOT CLAIMABLE until the promotion and procedure-value judgement gates are explicitly met.'
