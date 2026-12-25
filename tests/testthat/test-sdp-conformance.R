@@ -15,7 +15,20 @@
 # validation refuses its package, so the entry goes in the same change that
 # closes the gap. A gap here that metasalmonpy does not have is a parity
 # deviation and needs its row in both registers.
-conformance_known_gaps <- list()
+#
+# No hub item asks for these two yet; S-01 is the nearest one. The review of
+# B-48 recorded the second (`.hub/workpads/B-48.md`).
+conformance_known_gaps <- list(
+  datapackage_consistent_with_csv_metadata__unit_label = paste(
+    "A field entry of datapackage.json is compared on the keys that",
+    "write_salmon_datapackage() writes, and it does not write unit_label or",
+    "column_role. Retires when a carried one must equal its dictionary cell."
+  ),
+  datapackage_consistent_with_csv_metadata__unknown_field_key = paste(
+    "A key of a field entry that is no column of the dictionary is ignored.",
+    "Retires when it is refused, as SPECIFICATION.md asks."
+  )
+)
 
 conformance_path <- function(name) {
   testthat::test_path("fixtures", "sdp-conformance", name)
@@ -169,10 +182,10 @@ test_that("a refused good package, another rule and a refusal without a rule are
 test_that("a known gap that has closed, or that is not a case, is reported", {
   conformance <- read_conformance_set()
   expect_identical(
-    conformance_problems(conformance, gaps = list(
+    conformance_problems(conformance, gaps = c(conformance_known_gaps, list(
       table_file_paths_exist = "a reason, and the item that retires it",
       no_such_case = "a reason, and the item that retires it"
-    )),
+    ))),
     c(
       "table_file_paths_exist: refused now, so remove its known gap",
       "no_such_case: a known gap, and not a case"
