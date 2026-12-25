@@ -581,11 +581,20 @@
       fail_type()
     }
     # Numeric equality, not source lexical form, determines grain/invariance.
+    # `decimal.mark` is given, so the text does not follow
+    # `getOption("OutDec")`: `.ms_sdp_observation_cast_typed_values()` reads
+    # this text back as a number, and "40,5" is not one.
     normalized[present] <- vapply(parsed, function(value) {
       if (identical(value, 0) || identical(value, -0)) {
         return("0")
       }
-      format(value, scientific = FALSE, trim = TRUE, digits = 17)
+      format(
+        value,
+        scientific = FALSE,
+        trim = TRUE,
+        digits = 17,
+        decimal.mark = "."
+      )
     }, character(1))
   } else if (identical(value_type, "boolean")) {
     parsed <- toupper(trimws(text[present]))

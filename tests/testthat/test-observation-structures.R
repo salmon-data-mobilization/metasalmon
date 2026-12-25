@@ -774,6 +774,58 @@ test_that("a number component is compared and extracted as the double it holds",
   expect_identical(spawners$total_spawners, c(0.1 + 0.2, 120))
 })
 
+test_that("a number with decimals is extracted under a decimal comma", {
+  # `format()` follows `options(OutDec = ",")` unless it is told the decimal
+  # mark, and "40,5" is no number: extraction would give `NA` for each number
+  # that is not whole, with no message.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  data_path <- file.path(root, "data", "stock_recruit.csv")
+  data <- readr::read_csv(
+    data_path,
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  data$total_spawners <- c("100.5", "100.5", "120.75")
+  data$recruits <- c("40.5", "55.25", "60")
+  readr::write_csv(data, data_path, na = "")
+  write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  )
+  default <- .ms_sdp_observation_normalize_typed_values(
+    c(40.5, 0.1 + 0.2, 100000, 1e-7),
+    "number",
+    "value"
+  )
+
+  # The option is set after the files are written. Under it
+  # `vroom::vroom_write()` warns "NAs introduced by coercion" for every file:
+  # it makes a text of its number of buffer lines and reads it back. The order
+  # is free when vroom 1.7.1 has a successor that does not.
+  withr::local_options(OutDec = ",")
+  expect_no_warning(valid <- validate_sdp_observation_structures(root))
+  expect_true(valid)
+  expect_no_warning(observations <- extract_sdp_observations(root))
+  expect_identical(
+    observations[["stock_recruit::total_spawners_by_brood"]]$total_spawners,
+    c(100.5, 120.75)
+  )
+  expect_identical(
+    observations[["stock_recruit::recruits_by_age"]]$recruits,
+    c(40.5, 55.25, 60)
+  )
+  # The grain key of a number is the same text in every session.
+  expect_identical(
+    .ms_sdp_observation_normalize_typed_values(
+      c(40.5, 0.1 + 0.2, 100000, 1e-7),
+      "number",
+      "value"
+    ),
+    default
+  )
+})
+
 test_that("a typed number is rendered as its token, not in scientific notation", {
   typed <- .ms_sdp_observation_typed_character
   expect_identical(
