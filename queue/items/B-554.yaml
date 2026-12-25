@@ -1,8 +1,8 @@
 id: B-554
 kind: defect
 title: 'An invented smn or gcdfo term passes the strict validation of metasalmon when an SSSOM mapping writes it as a short name'
-state: icebox
-claimable: false
+state: review
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
