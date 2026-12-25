@@ -1208,6 +1208,31 @@ test_that("prune = FALSE leaves a file that was not read on disk, and says so (B
   }
 })
 
+test_that("the prune stop does not say to change a datapackage.json that is not valid JSON (B-542)", {
+  root <- row_safety_package()
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id[2] <- NA
+    rows
+  })
+  unlink(file.path(root, "metadata", "column_dictionary.csv"))
+  writeLines("{ not json", file.path(root, "datapackage.json"))
+  expect_error(suppressMessages(read_salmon_datapackage(root)))
+  before <- row_safety_bytes(root)
+  said <- tryCatch(
+    suppressMessages(suppressWarnings(create_sdp(
+      list(a = data.frame(n = 1)),
+      path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE, prune = TRUE
+    ))),
+    error = conditionMessage
+  )
+  expect_match(said, "that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'", fixed = TRUE)
+  # A name in that file cannot be read, so the old advice did not work.
+  expect_no_match(said, "list the file in 'datapackage.json'", fixed = TRUE)
+  expect_match(said, "put the missing metadata CSV back, or repair 'datapackage.json', which is not valid JSON. Then read the package again.", fixed = TRUE)
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+})
+
 test_that("a tables.csv with no table_id or no file_name column stops the reader, and is named (B-542)", {
   for (column in c("table_id", "file_name")) {
     root <- row_safety_package()

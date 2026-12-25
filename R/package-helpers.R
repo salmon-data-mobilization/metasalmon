@@ -1324,6 +1324,15 @@ write_salmon_datapackage <- function(
   unread <- unread[[1L]]
   # The call deletes such a file, or writes another table to it.
   loss <- if (all(is.na(.ms_match_file(path, unread, chosen)))) "delete" else "delete or replace"
+  # A reader stops on a `datapackage.json` that is no JSON, so a name there
+  # helps only after its repair.
+  no_json <- from_descriptor && source == "tables.csv" && tryCatch(
+    {
+      jsonlite::read_json(file.path(path, "datapackage.json"))
+      FALSE
+    },
+    error = function(error) TRUE
+  )
   cli::cli_abort(c(
     if (source == "datapackage.json") {
       "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
@@ -1337,6 +1346,8 @@ write_salmon_datapackage <- function(
     },
     "i" = if (source == "datapackage.json") {
       "To keep the rows, give the resource a {.field name} in {.file datapackage.json}, then read the package again."
+    } else if (no_json) {
+      "To keep the rows, put the missing metadata CSV back, or repair {.file datapackage.json}, which is not valid JSON. Then read the package again."
     } else if (from_descriptor) {
       "To keep the rows, list the file in {.file datapackage.json} as a resource with a {.field name}, then read the package again."
     } else {
