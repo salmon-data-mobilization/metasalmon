@@ -949,17 +949,98 @@ test_that("a column whose values cannot go to a CSV file stops the writer (B-545
   error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "2 columns")
   expect_match(conditionMessage(error), "held: a list is written as empty cells")
   expect_match(conditionMessage(error), "bytes: complex numbers and raw bytes")
-  # An array with one dimension has a repair of its own.
-  package$resources$b <- with_column(refused$counts)
-  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "1 column")
-  expect_match(
-    conditionMessage(error),
-    "held: it is an array with one dimension, such as a result of table(). Make it a plain vector with as.vector().",
-    fixed = TRUE
+  # An array with one dimension and a matrix with one column have a repair of
+  # their own. It is not `as.vector()`, which makes numbers of a time.
+  times <- as.POSIXct(c("2020-03-01 10:00:00", "2021-05-02 11:00:00"), tz = "UTC")
+  levels <- factor(c("u", "v"))
+  with_dim <- function(x, dim) {
+    dim(x) <- dim
+    x
+  }
+  repaired <- list(
+    list(refused$counts, "an array with one dimension", c("1", "1")),
+    list(refused$sums, "an array with one dimension", c("1", "2")),
+    list(with_dim(times, 2L), "an array with one dimension", c("2020-03-01T10:00:00Z", "2021-05-02T11:00:00Z")),
+    list(with_dim(levels, 2L), "an array with one dimension", c("u", "v")),
+    list(with_dim(times, c(2L, 1L)), "a matrix with one column", c("2020-03-01T10:00:00Z", "2021-05-02T11:00:00Z")),
+    list(refused$one_column_matrix, "a matrix with one column", c("1", "2"))
   )
-  package$resources$b$held <- as.vector(package$resources$b$held)
+  for (case in repaired) {
+    package$resources$b <- with_column(case[[1]])
+    error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "1 column")
+    expect_match(conditionMessage(error), paste0("held: it is ", case[[2]]), fixed = TRUE)
+    expect_match(conditionMessage(error), "with dim(x) <- NULL, which keeps the class of the values.", fixed = TRUE)
+    expect_no_match(conditionMessage(error), "as.vector", fixed = TRUE)
+    dim(package$resources$b$held) <- NULL
+    expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+    expect_identical(
+      readLines(file.path(root, "data", "b.csv")),
+      c("id,held", paste0(1:2, ",", case[[3]]))
+    )
+  }
+  # A matrix with two columns has no such repair.
+  package$resources$b <- with_column(refused$matrix)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "1 column")
+  expect_no_match(conditionMessage(error), "dim(x)", fixed = TRUE)
+})
+
+test_that("a Date column with a dim and one value for each row is written as before (B-545)", {
+  dates <- as.Date(c("2020-03-01", "2021-05-02", "2020-07-03", "2021-01-04"))
+  # The last date of each group: a Date with one dimension.
+  last <- as.Date(tapply(dates, c("a", "b", "a", "b"), max))
+  expect_s3_class(last, "Date")
+  expect_identical(dim(last), 2L)
+  one_column <- dates[1:2]
+  dim(one_column) <- c(2L, 1L)
+  none <- as.Date(character())
+  dim(none) <- 0L
+  expect_identical(.ms_unwritable_column(last), NA_character_)
+  expect_identical(.ms_unwritable_column(one_column), NA_character_)
+  expect_identical(.ms_unwritable_column(none), NA_character_)
+
+  # The bytes are those that release 0.6.3 wrote. The writer makes text of a
+  # Date before readr has the column, and readr stops only on what it is given.
+  with_dates <- function(column) {
+    table <- data.frame(group = c("a", "b")[seq_along(column)])
+    table$last <- column
+    table
+  }
+  root <- file.path(withr::local_tempdir(), "package")
+  file <- file.path(root, "data", "t.csv")
+  written <- function(column) {
+    suppressMessages(suppressWarnings(create_sdp(
+      list(t = with_dates(column)),
+      path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE
+    )))
+    rawToChar(readBin(file, "raw", 1000))
+  }
+  expect_identical(written(last), "group,last\na,2020-07-03\nb,2021-05-02\n")
+  expect_identical(written(one_column), "group,last\na,2020-03-01\nb,2021-05-02\n")
+  expect_identical(written(none), "group,last\n")
+  # The same from a tibble, and with the rewrite of a package that was read.
+  suppressMessages(suppressWarnings(create_sdp(
+    list(t = tibble::tibble(group = names(last), last = last)),
+    path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE
+  )))
+  expect_identical(readLines(file), c("group,last", "a,2020-07-03", "b,2021-05-02"))
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$resources$t$last <- one_column
   expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
-  expect_identical(readLines(file.path(root, "data", "b.csv")), c("id,held", "1,1", "2,1"))
+  expect_identical(readLines(file), c("group,last", "a,2020-03-01", "b,2021-05-02"))
+
+  # A Date matrix with two columns has two values for a row, and still stops.
+  two_columns <- dates
+  dim(two_columns) <- c(2L, 2L)
+  package$resources$t$last <- two_columns
+  expect_error(
+    suppressMessages(row_safety_rewrite(package, root)),
+    "last: each row of it is a table, or a row of a matrix"
+  )
+  # `as.vector()` is not the repair for a Date: it gives the numbers of the days.
+  expect_identical(as.vector(last), c(18446, 18749))
+  repaired <- last
+  dim(repaired) <- NULL
+  expect_identical(repaired, as.Date(c("2020-07-03", "2021-05-02")))
 })
 
 test_that("a table with no rows is written as before, whatever its columns hold (B-545)", {

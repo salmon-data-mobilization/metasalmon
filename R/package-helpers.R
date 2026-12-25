@@ -543,8 +543,18 @@ write_salmon_datapackage <- function(
 # of its own as R code, such as `c(1, 2)`. On a column that is a table or a
 # matrix, and on a record that has no text form, readr stops by itself, with
 # no name of the table or the column. It stops the same way on every column
-# that has a `dim`: a matrix with one column, and an array with one dimension,
-# such as a result of `table()` or `tapply()`, whatever its values are.
+# that has a `dim` when it comes to readr: a matrix with one column, and an
+# array with one dimension, such as a result of `table()` or `tapply()`.
+#
+# A Date does not come to readr: `.ms_iso_date_columns()` makes it text first,
+# and that text has no `dim`. So a Date with a `dim` and one value for each row
+# is written as its ISO dates, as it was before this test was here. Such a
+# column is what `as.Date(tapply(dates, group, max))` gives.
+#
+# The repair for the others is `dim(x) <- NULL`, and not `as.vector()`, which
+# makes a number of a time and of a Date. Measured for a result of `table()`
+# and of `tapply()`, and for a POSIXct and a factor with a `dim`: each keeps
+# its class and its values, and is then written.
 #
 # A vector that R keeps in a list and that has a text form is written as before:
 # POSIXlt and `numeric_version` are such vectors.
@@ -553,11 +563,19 @@ write_salmon_datapackage <- function(
 # file gets its header, and nothing is lost. So there only the columns that stop
 # readr are refused.
 .ms_unwritable_column <- function(x) {
-  if (is.data.frame(x) || length(dim(x)) > 1L) {
+  dims <- if (is.data.frame(x)) NULL else dim(x)
+  one_column <- length(dims) == 2L && dims[[2L]] == 1L
+  if (inherits(x, "Date") && (length(dims) == 1L || one_column)) {
+    return(NA_character_)
+  }
+  if (is.data.frame(x) || (length(dims) > 1L && !one_column)) {
     return("each row of it is a table, or a row of a matrix")
   }
-  if (!is.null(dim(x))) {
-    return("it is an array with one dimension, such as a result of table(). Make it a plain vector with as.vector()")
+  if (one_column) {
+    return("it is a matrix with one column. Take its dimensions away with dim(x) <- NULL, which keeps the class of the values")
+  }
+  if (!is.null(dims)) {
+    return("it is an array with one dimension, such as a result of table() or tapply(). Take the dimension away with dim(x) <- NULL, which keeps the class of the values")
   }
   no_cells <- length(x) == 0L
   if (is.complex(x) || is.raw(x)) {
