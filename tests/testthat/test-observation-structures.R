@@ -855,36 +855,28 @@ test_that("a number with more than 17 decimal places gets its shortest text", {
   plain <- c(
     "0.000000000000000001", "0.0000000000000000015", "0.000993686068803072"
   )
-  # These are the texts metasalmonpy gives. readr reads none of them back: it
-  # gives 0, 0 and 0.00099368606880307.
-  expect_identical(tokens(c(1e-18, 1.5e-18, 9.93686068803072e-04)), plain)
-  expect_false(any(readr::parse_double(plain) == as.numeric(plain)))
-  # The same numbers as the reader gives them from a data file.
+  # These are the texts metasalmonpy gives.
+  expect_identical(tokens(.ms_nearest_double(plain)), plain)
+  # The same numbers as the reader gives them from a data file, with an
+  # exponent and without one.
   expect_identical(
-    typed(readr::parse_double(c("1e-18", "1.5e-18", "9.93686068803072e-04"))),
+    typed(.ms_read_number_text(c("1e-18", "1.5e-18", "9.93686068803072e-04"))),
     plain
   )
-  expect_identical(
-    tokens(c(-1.5e-18, 1e-20, 1.23456789012345e-05)),
-    c(
-      "-0.0000000000000000015", "0.00000000000000000001",
-      "0.0000123456789012345"
-    )
-  )
-  # The double beside such a number keeps its own 17 digits.
-  expect_identical(
-    tokens(c(1.5e-18, 1.5e-18 + .ms_double_spacing(1.5e-18))),
-    c("0.0000000000000000015", "0.0000000000000000015000000000000001")
-  )
+  expect_identical(typed(.ms_read_number_text(plain)), plain)
+  # The double beside such a number has 17 digits.
+  beside <- .ms_nearest_double("1.5e-18") + .ms_double_spacing(1.5e-18)
+  expect_identical(tokens(beside), "0.0000000000000000015000000000000001")
 })
 
-test_that("a number read from a text of up to 15 digits gets that text back", {
+test_that("a number read from a plain text of up to 15 digits gets that text back", {
   typed <- .ms_sdp_observation_typed_character
-  read <- function(text) readr::parse_double(text)
+  read <- .ms_read_number_text
   texts <- c(
     "0.005754", "0.611512", "36.595167", "14.800427", "820681.802463",
     "0.00005", "0.00000000000012345", "100000", "999999999999999",
-    "1234567890123450", "-0.005754", "-2019"
+    "1234567890123450", "-0.005754", "-2019", "0.000000035102254482",
+    "0.000000000000000000000001", "94458879.69341129"
   )
   expect_identical(typed(read(texts)), texts)
 
@@ -893,7 +885,7 @@ test_that("a number read from a text of up to 15 digits gets that text back", {
   six <- six[!endsWith(six, "0")]
   expect_identical(typed(read(six)), six)
 
-  # Texts of 1 to 15 digits, from 17 decimal places up to 16 integer digits.
+  # Texts of 1 to 15 digits, from 30 decimal places up to 16 integer digits.
   withr::local_seed(475)
   count <- 20000L
   digits <- sample(1:15, count, replace = TRUE)
@@ -903,7 +895,7 @@ test_that("a number read from a text of up to 15 digits gets that text back", {
     paste(figure, collapse = "")
   }, character(1))
   # `places` decimal places: the point goes that far from the right end.
-  places <- vapply(digits, function(n) sample((n - 16L):17L, 1L), integer(1))
+  places <- vapply(digits, function(n) sample((n - 16L):30L, 1L), integer(1))
   padded <- paste0(
     strrep("0", pmax(places - digits + 1L, 0L)),
     figures,
@@ -917,20 +909,6 @@ test_that("a number read from a text of up to 15 digits gets that text back", {
   )
   expect_identical(typed(read(random)), random)
   expect_gt(length(unique(random)), 18000L)
-
-  # A limit of readr, not a rule of this package: readr keeps the first 18
-  # digit characters of a plain number, leading zeros included (readr 2.2.0
-  # with vroom 1.7.1). So it reads a cell with more than 17 decimal places as
-  # the number of its first 18 digit characters, and the token is the text of
-  # the number that the reader returned. When readr reads every digit, the
-  # reader returns the number of the whole cell, and the token is the cell.
-  cell <- "0.000000035102254482"
-  first_18 <- "0.00000003510225448"
-  returned <- read(cell)
-  expect_identical(
-    typed(returned),
-    if (identical(returned, read(first_18))) first_18 else cell
-  )
 })
 
 test_that("two numbers that differ never get one token", {
@@ -958,63 +936,34 @@ test_that("two numbers that differ never get one token", {
 
   withr::local_seed(477)
   count <- 4000L
-  six <- sprintf("0.%06d", sample(999999L, count))
-  sixteen <- sprintf("%.16g", runif(count) * 10^sample(-6:15, count, TRUE))
-  # Up to 15 digits and more than 17 decimal places, written with an exponent:
-  # readr does not read the plain text of these numbers back.
-  small <- sprintf("%.15g", runif(count) * 10^sample(-300:-4, count, TRUE))
-  few <- sprintf(
-    "%.6g",
-    signif(runif(count), sample(1:6, count, TRUE)) *
-      10^sample(-40:-18, count, TRUE)
-  )
-  # The same kind as correctly rounded doubles, on every platform: a whole
-  # number of up to 15 digits and a power of ten up to 1e22 are exact, so the
-  # division rounds once.
-  whole <- floor(runif(count) * 10^sample(1:15, count, TRUE))
-  whole <- whole[whole %% 10 != 0]
-  places <- sample(18:22, length(whole), TRUE)
-  unread <- whole / c(1e18, 1e19, 1e20, 1e21, 1e22)[places - 17L]
-  figures <- sprintf("%.0f", whole)
-  unread_text <- paste0("0.", strrep("0", places - nchar(figures)), figures)
   numbers <- c(
-    # What each reader makes of the same text: they differ for some texts.
-    readr::parse_double(six), as.numeric(six),
-    readr::parse_double(sixteen), as.numeric(sixteen),
-    readr::parse_double(small), as.numeric(small),
-    readr::parse_double(few), as.numeric(few), unread,
     runif(count) * 10^sample(-20:25, count, TRUE),
-    runif(count) * 10^sample(-300:300, count, TRUE),
+    runif(count) * 10^sample(-290:290, count, TRUE),
     round(runif(count) * 10^sample(0:6, count, TRUE), 3),
+    sample(10000L, count, TRUE) / sample(10000L, count, TRUE),
     signif(runif(count), 15) * 10^sample(10:30, count, TRUE),
     10^(-30:30), 2^(-60:80), 9999999999999990 + 0:9, 1e16 + 2 * (0:20)
   )
-  numbers <- numbers[numbers > 1e-300 & numbers < 1e300]
-  numbers <- unique(c(
-    numbers, step(numbers, 1), step(numbers, -1),
-    step(numbers, 2), step(numbers, -2)
-  ))
-  expect_gt(length(numbers), 100000L)
+  numbers <- unique(c(numbers, step(numbers, 1), step(numbers, -1)))
+  expect_gt(length(numbers), 50000L)
   expect_no_warning(rendered <- tokens(numbers))
-  expect_false(anyNA(rendered))
-  expect_identical(anyDuplicated(rendered), 0L)
+  # Each text reads back as its number, so no two numbers have one text.
+  expect_identical(.ms_nearest_double(rendered), numbers)
   # Plain notation, and the same text with a sign for the negative number.
   expect_false(any(grepl("[^0-9.]", rendered)))
   expect_identical(tokens(-numbers), paste0("-", rendered))
-  # A number of up to 15 digits and more than 17 decimal places has its
-  # shortest text, although readr does not read that text back. Not every
-  # one: where `as.numeric()` uses `long double` it rounds twice, and reads
-  # about one text in 4000 as the double beside the nearest one. That double
-  # then has the text.
-  expect_false(any(readr::parse_double(unread_text) == unread))
-  expect_gt(mean(tokens(unread) == unread_text), 0.99)
 
-  # The double one step above the one readr reads from "0.005754". It is the
-  # one base R reads from that text where `as.numeric()` uses `long double`.
-  nearest <- readr::parse_double("0.005754")
+  # Below 1e16: the shortest text that reads back. 0.005754 is the double
+  # below the one that base R reads from that text with `long double`.
   expect_identical(
-    tokens(c(nearest, nearest + 2^-60)),
-    c("0.005754", "0.0057540000000000004")
+    tokens(c(
+      0.1 + 0.2, 0.3, 0x1.791819d2391d5p-8, 0x1.791819d2391d6p-8,
+      1234567890123456, 2^53 + 2
+    )),
+    c(
+      "0.30000000000000004", "0.3", "0.005754", "0.0057540000000000004",
+      "1234567890123456", "9007199254740994"
+    )
   )
   # 1e16 and more: the exact value of the double.
   expect_identical(
@@ -1030,70 +979,9 @@ test_that("two numbers that differ never get one token", {
     c(NA, NA, "Inf", "-Inf", "0", "0")
   )
   expect_identical(tokens(numeric()), character())
-})
-
-test_that("number tokens stay distinct when a reader is not exact", {
-  tokens <- .ms_sdp_observation_number_tokens
-  # Between 1 and 2 one step is 2^-52, and between 0.5 and 1 it is 2^-53.
-  off <- function(reader, steps, size) {
-    function(text) reader(text) + steps * size
-  }
-
-  # 15 digits or fewer. The reader of short texts gives the double above 0.5,
-  # so that double has the text "0.5", and 0.5 gets all its 17 digits.
-  short_high <- off(readr::parse_double, 1, 2^-53)
-  expect_identical(
-    tokens(c(0.5, 0.5 + 2^-53), read_short = short_high),
-    c("0.50000000000000000", "0.5")
-  )
-
-  # 16 digits. 1 + 9 * 2^-52 is the nearest double to 1.000000000000002, and
-  # its 17 digits are 1.0000000000000020.
-  nearest <- 1 + 9 * 2^-52
-  expect_identical(tokens(nearest), "1.000000000000002")
-  # A reader one step off: the double it gives sees the nearest double beside
-  # it and takes its own 17 digits.
-  expect_identical(
-    tokens(c(nearest, nearest + 2^-52), read_long = off(as.numeric, 1, 2^-52)),
-    c("1.000000000000002", "1.0000000000000022")
-  )
-  # A reader two steps off: the double it gives does not see the nearest
-  # double, so it keeps the text, and the nearest double gets 17 digits.
-  expect_identical(
-    tokens(c(nearest, nearest + 2^-51), read_long = off(as.numeric, 2, 2^-52)),
-    c("1.0000000000000020", "1.000000000000002")
-  )
-
-  # 15 digits or fewer that readr does not read back. 1.25e-17 has 19 decimal
-  # places, and its 17 digits are 1.2500000000000000e-17, so it is the nearest
-  # double to its text.
-  nearest <- 1.25e-17
-  size <- .ms_double_spacing(nearest)
-  text <- "0.0000000000000000125"
-  expect_false(readr::parse_double(text) == nearest)
-  expect_identical(tokens(nearest), text)
-  # A reader one step off: the double it gives sees the nearest double beside
-  # it and takes its own 17 digits.
-  expect_identical(
-    tokens(c(nearest, nearest + size), read_long = off(as.numeric, 1, size)),
-    c(text, "0.000000000000000012500000000000001")
-  )
-  # A reader two steps off: the double it gives does not see the nearest
-  # double, so it keeps the text, and the nearest double gets 17 digits.
-  expect_identical(
-    tokens(
-      c(nearest, nearest + 2 * size),
-      read_long = off(as.numeric, 2, size)
-    ),
-    c("0.000000000000000012500000000000000", text)
-  )
-  # The reader of short texts gives a double that has the text as its own 15
-  # digits: that double keeps the text, as for every other short text.
-  short_far <- function(text) rep(nearest + 3 * size, length(text))
-  expect_identical(
-    tokens(c(nearest, nearest + 3 * size), read_short = short_far),
-    c("0.000000000000000012500000000000000", text)
-  )
+  # It does not follow the session's number options.
+  withr::local_options(OutDec = ",", scipen = 999)
+  expect_identical(tokens(numbers), rendered)
 })
 
 test_that("a number is written as plain decimal text at a number of digits", {
@@ -1107,10 +995,6 @@ test_that("a number is written as plain decimal text at a number of digits", {
   )
   expect_identical(plain(0.1 + 0.2, 17L), "0.30000000000000004")
   expect_identical(plain(1234567890123456, 15L), "1234567890123460")
-  expect_identical(
-    plain(c(0.5, 2^-15, 100), 17L, keep_zeros = TRUE),
-    c("0.50000000000000000", "0.000030517578125000000", "100.00000000000000")
-  )
   # It does not follow the session's number options.
   withr::local_options(OutDec = ",", scipen = -9)
   expect_identical(plain(c(100000, 0.5), 15L), c("100000", "0.5"))

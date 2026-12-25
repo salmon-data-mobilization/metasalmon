@@ -429,16 +429,9 @@
 # `scipen`. "%g" drops trailing zeros and writes an exponent for a number below
 # 0.0001 or with more integer digits than `digits`; the exponent is taken away
 # here by moving the decimal point in the text, so no arithmetic touches the
-# digits. `keep_zeros = TRUE` ("%#g") keeps the trailing zeros: every one of
-# the `digits` digits is then written.
-#
-# One function makes every text that `.ms_sdp_observation_number_tokens()`
-# compares, so there two of these texts are equal exactly when they are the
-# same decimal number.
-.ms_sdp_observation_plain_number <- function(numbers, digits,
-                                             keep_zeros = FALSE) {
-  flag <- if (isTRUE(keep_zeros)) "#" else ""
-  text <- sprintf(paste0("%", flag, ".", digits, "g"), numbers)
+# digits.
+.ms_sdp_observation_plain_number <- function(numbers, digits) {
+  text <- sprintf(paste0("%.", digits, "g"), numbers)
   scientific <- grepl("e", text, fixed = TRUE)
   if (!any(scientific)) {
     return(text)
@@ -457,248 +450,43 @@
   text
 }
 
-# The reader of rule 1 in `.ms_sdp_observation_number_tokens()`: the call that
-# `.ms_convert_declared_tokens()` makes for a number column. The locale is
-# given, so a session default with another decimal mark changes nothing.
-.ms_sdp_observation_read_double <- function(text) {
-  readr::parse_double(text, locale = readr::locale())
-}
-
-# The doubles next to `numbers`, as a matrix with one row for each number.
-#
-# `log2()` can round up to the next whole number just below a power of two, and
-# then `.ms_double_spacing()` is twice the real step. The half steps cover that
-# case and the smaller step below a power of two. A candidate that is not a
-# double rounds to `numbers` or to a neighbour, so the four columns always hold
-# both neighbours and never a double further away than two steps.
-.ms_sdp_observation_number_neighbours <- function(numbers) {
-  step <- .ms_double_spacing(numbers)
-  cbind(numbers - step, numbers - step / 2, numbers + step / 2, numbers + step)
-}
-
-# Which doubles get their text of 15 digits or fewer although `read_short` read
-# that text as another double.
-#
-# `owner` is what `read_long` reads from the text of its own 15 digits, and
-# `gave` is what `read_short` reads from that text. The answer is `TRUE` when
-# both of these hold:
-# - `gave` does not have the text as its own 15 digits. `read_short` then did
-#   not read all the digits: two texts of 15 digits are at least four doubles
-#   apart, so a reader that is a step off still gives a double with the same
-#   15 digits. If `gave` has the text, it keeps it by rule 1.
-# - No double next to `owner` rounds to the text at 17 digits. Such a double is
-#   the correctly rounded double of the text, and `read_long` was one step
-#   off. It asks this function about `owner` too, and takes zeros at the end
-#   when `owner` does not see it.
-#
-# `read_long` reads one double from a text, so no second double can pass.
-#
-# The numbers are compared as "%e" texts, which have one digit before the
-# decimal point and all the others after it: two of them are equal exactly
-# when the rounded numbers are equal, and two zeros make 15 digits a text of
-# 17. The plain texts would say the same, but each one is as long as the
-# number is small.
-#
-# Retire this function when readr reads every digit of a plain number: `gave`
-# then has the text as its own 15 digits, and rule 1 decides.
-.ms_sdp_observation_owns_unread_text <- function(owner, gave) {
-  fifteen <- sprintf("%.14e", owner)
-  keeps <- !is.na(gave) & sprintf("%.14e", gave) == fifteen
-  beside <- .ms_sdp_observation_number_neighbours(owner)
-  # A half step from `owner` can round back to `owner`, which is not beside
-  # itself.
-  other <- beside != owner
-  beside[] <- sprintf("%.16e", as.vector(beside))
-  nearer <- rowSums(
-    other & beside == sub("e", "00e", fifteen, fixed = TRUE)
-  ) > 0
-  !keeps & !nearer
-}
-
 # One text for each number, to compare a typed data column with the text in
 # `metadata/codes.csv`, and to show the number in a message.
 #
-# Two rules decide the text.
+# Below 1e16 it is the shortest plain decimal that reads back as this double:
+# 15 significant digits, else 16, else 17. `.ms_nearest_double()` is the
+# reader, as it is for the data file, and it reads one double from a text. So
+# the token is the text that the data file held when that was the shortest
+# one, and two doubles that differ never get one token. Ordinary data costs
+# one rendering and one read.
 #
-# 1. It is the text the data file held. `read_salmon_datapackage()` reads a
-#    number column with `readr::parse_double()`, and takes a text of at most 15
-#    significant digits below 1e16 without a further check. So the text of 15
-#    significant digits is the token when the same reader reads it back as the
-#    same double. Base R's `as.numeric()` is the wrong judge here: it reads
-#    "0.005754" as the double one step above the one readr gives, so the code
-#    0.005754 was shown as 0.0057539999999999996 and reported as unregistered.
-#
-#    readr keeps only the first 18 digit characters of a plain number, leading
-#    zeros included. So it reads a text with more than 17 decimal places as
-#    another number, and this has two effects:
-#    - A data file that holds such a text gives another number, and the token
-#      is the text of that number.
-#    - A data file that holds the number with an exponent (0.000993686068803072
-#      as "9.93686068803072e-4", which is how readr writes it) gives the right
-#      number, but readr does not read its plain text back, so the test above
-#      cannot pass. `.ms_sdp_observation_owns_unread_text()` gives the text to
-#      the double that `as.numeric()` reads from it. This number had the
-#      16 digits 0.0009936860688030721 before, and its code was reported as
-#      unregistered.
-# 2. Two doubles that differ never get one token. Each kind of text has one
-#    owner, and the kinds cannot be confused:
-#    - 15 digits or fewer: the double that readr reads from the text, when
-#      the text is the 15 digits of that double. If it is not, readr did not
-#      read all the digits, and the text goes to the double whose rounding to
-#      17 digits is this text. If there is none next to it, the double that
-#      `as.numeric()` reads from the text
-#      (`.ms_sdp_observation_owns_unread_text()`).
-#    - 16 digits: the double whose rounding to 17 digits is this text, which is
-#      the correctly rounded double of the text. If there is none next to it,
-#      the double that `as.numeric()` reads from the text. The reader accepts
-#      a text of more than 15 digits only when it is the shortest text that
-#      `as.numeric()` reads back (`.ms_numeric_tokens_lossy()`). So this is the
-#      text the data file held when the file held a text of 16 digits. A number
-#      can get 16 digits although the file held fewer: the file held it with
-#      an exponent, and readr read that text as a double beside the nearest
-#      one.
-#    - 17 digits: the double that rounds to them. No two doubles round to the
-#      same 17 significant digits.
-#    - 17 digits with zeros at the end (0.0057540000000000000): a double whose
-#      shorter text belongs to another double, because readr or `as.numeric()`
-#      does not read that text as the nearest double. No other kind ends in a
-#      zero after the decimal point.
-#    - 1e16 and more: every such double is a whole number, and the token is
-#      its exact value (1e23 is 99999999999999991611392). metasalmonpy gives
-#      the same text below 1e28, and keeps 28 significant digits from there.
-#      Below 1e16 a token has at most 16 integer digits.
+# From 1e16 every double is a whole number, and the token is its exact value
+# (1e23 is 99999999999999991611392). metasalmonpy gives the same text below
+# 1e28, and keeps 28 significant digits from there.
 #
 # -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
 #
-# `read_short` and `read_long` are the two readers of rule 2. They are
-# arguments so that a test can give a reader that is wrong, and show that the
-# tokens stay distinct: on a platform without `long double`, `as.numeric()`
-# can be more than one step from the nearest double.
-#
 # `.ms_format_number_token()` stays the renderer of every other comparison,
 # where both sides go through it. It is not used here, because it asks
-# `as.numeric()` at 15 digits too and returns its last text unchecked.
-.ms_sdp_observation_number_tokens <- function(
-    numbers,
-    read_short = .ms_sdp_observation_read_double,
-    read_long = as.numeric) {
-  plain <- .ms_sdp_observation_plain_number
+# `as.numeric()` whether a text reads back, and returns its last text
+# unchecked.
+.ms_sdp_observation_number_tokens <- function(numbers) {
   tokens <- rep(NA_character_, length(numbers))
   known <- !is.na(numbers)
   tokens[known & numbers == Inf] <- "Inf"
   tokens[known & numbers == -Inf] <- "-Inf"
   tokens[known & numbers == 0] <- "0"
   finite <- is.finite(numbers) & numbers != 0
-  whole <- finite & abs(numbers) >= 1e16
-  tokens[whole] <- sprintf("%.0f", numbers[whole])
-  rows <- which(finite & !whole)
-  if (length(rows) == 0L) {
-    return(tokens)
-  }
-
-  # Rule 1, in one vectorised pass: ordinary data stops here. Every text is a
-  # plain decimal, so the reader has nothing to warn about; a warning would be
-  # noise from inside a validator all the same.
-  value <- numbers[rows]
-  short <- plain(value, 15L)
-  read_back <- suppressWarnings(read_short(short))
-  token <- short
-  rest <- which(is.na(read_back) | read_back != value)
-  if (length(rest) == 0L) {
-    tokens[rows] <- token
-    return(tokens)
-  }
-
-  # The numbers that need more than 15 digits, or whose 15 digits the reader
-  # reads as another double.
-  value <- value[rest]
-  short <- short[rest]
-  read_back <- read_back[rest]
-  sixteen <- plain(value, 16L)
-  seventeen <- plain(value, 17L)
-  base_read <- suppressWarnings(read_long(sixteen))
-  # Equal texts are equal numbers, so these two say how many digits the
-  # nearest decimal of 16 and of 17 digits really has.
-  has_sixteen <- sixteen != short
-  exact <- seventeen == sixteen
-
-  # Default: the 17 digits, which no other double shares.
-  long <- seventeen
-
-  # 15 digits or fewer, and `read_short` did not read all of them. The text
-  # goes to the double that `read_long` reads from it. Without a 16th digit
-  # `sixteen` is `short`, and `base_read` is already that double.
-  short_read <- base_read
-  more <- which(has_sixteen)
-  short_read[more] <- suppressWarnings(read_long(short[more]))
-  unread <- rep(FALSE, length(value))
-  rounded <- which(!is.na(short_read) & short_read == value)
-  if (length(rounded) > 0L) {
-    unread[rounded] <- .ms_sdp_observation_owns_unread_text(
-      value[rounded],
-      read_back[rounded]
-    )
-    long[unread] <- short[unread]
-  }
-
-  # 16 digits, and `read_long` reads them back as this double. The text goes
-  # to this double unless a neighbour rounds to it at 17 digits: that
-  # neighbour is the nearest double, and `read_long` was one step off.
-  verified <- which(!unread & has_sixteen & !exact & !is.na(base_read) &
-                      base_read == value)
-  if (length(verified) > 0L) {
-    beside <- .ms_sdp_observation_number_neighbours(value[verified])
-    beside[] <- plain(as.vector(beside), 17L)
-    owned <- rowSums(beside == sixteen[verified]) > 0
-    long[verified[!owned]] <- sixteen[verified[!owned]]
-  }
-
-  # The nearest decimal has 16 digits or fewer, so this double is the
-  # correctly rounded double of that text. It keeps the text unless the
-  # reader of that kind of text gives the text to another double, which then
-  # owns it by the rules above. This double then gets all 17 digits.
-  nearest <- which(exact & !unread)
-  if (length(nearest) > 0L) {
-    other <- ifelse(
-      has_sixteen[nearest],
-      base_read[nearest],
-      read_back[nearest]
-    )
-    taken <- rep(FALSE, length(nearest))
-    check <- which(is.finite(other) & other != value[nearest])
-    if (length(check) > 0L) {
-      at <- nearest[check]
-      rival <- other[check]
-      wants <- ifelse(
-        has_sixteen[at],
-        plain(rival, 16L) == sixteen[at],
-        plain(rival, 15L) == short[at]
-      )
-      # A 16 digit rival gives way when it sees this double beside it (the
-      # block above). It keeps the text only when it does not see it.
-      seen <- rowSums(
-        .ms_sdp_observation_number_neighbours(rival) == value[at]
-      ) > 0
-      taken[check] <- wants & !(has_sixteen[at] & seen)
+  large <- finite & abs(numbers) >= 1e16
+  tokens[large] <- sprintf("%.0f", numbers[large])
+  rows <- which(finite & !large)
+  for (digits in 15:17) {
+    if (length(rows) == 0L) {
+      break
     }
-    # A text of 15 digits or fewer has a second rival: the double that
-    # `read_long` reads from it, which has the text when `read_short` did not
-    # read all the digits and it does not see this double beside it.
-    check <- which(!has_sixteen[nearest] & !taken &
-                     is.finite(base_read[nearest]) &
-                     base_read[nearest] != value[nearest])
-    if (length(check) > 0L) {
-      at <- nearest[check]
-      rival <- base_read[at]
-      taken[check] <- plain(rival, 15L) == short[at] &
-        .ms_sdp_observation_owns_unread_text(rival, read_back[at])
-    }
-    padded <- nearest[taken]
-    long[padded] <- plain(value[padded], 17L, keep_zeros = TRUE)
+    tokens[rows] <- .ms_sdp_observation_plain_number(numbers[rows], digits)
+    rows <- rows[.ms_nearest_double(tokens[rows]) != numbers[rows]]
   }
-
-  token[rest] <- long
-  tokens[rows] <- token
   tokens
 }
 
@@ -763,7 +551,7 @@
   if (identical(value_type, "integer")) {
     if (is.null(numbers)) {
       valid <- grepl("^[+-]?[0-9]+$", text[present])
-      parsed <- suppressWarnings(as.numeric(text[present]))
+      parsed <- .ms_read_number_text(text[present], as.numeric)
     } else {
       valid <- TRUE
       parsed <- numbers[present]
@@ -779,7 +567,7 @@
     )
   } else if (identical(value_type, "number")) {
     parsed <- if (is.null(numbers)) {
-      suppressWarnings(as.numeric(text[present]))
+      .ms_read_number_text(text[present], as.numeric)
     } else {
       numbers[present]
     }
@@ -844,7 +632,7 @@
   blank <- normalized == ""
   value_type <- tolower(trimws(as.character(value_type[[1]])))
   if (identical(value_type, "integer")) {
-    parsed <- suppressWarnings(as.numeric(normalized))
+    parsed <- .ms_read_number_text(normalized, as.numeric)
     parsed[blank] <- NA_real_
     if (all(
       is.na(parsed) |
@@ -855,7 +643,7 @@
     return(parsed)
   }
   if (identical(value_type, "number")) {
-    parsed <- suppressWarnings(as.numeric(normalized))
+    parsed <- .ms_read_number_text(normalized, as.numeric)
     parsed[blank] <- NA_real_
     return(parsed)
   }
