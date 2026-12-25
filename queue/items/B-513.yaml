@@ -1,7 +1,7 @@
 id: B-513
 kind: defect
 title: 'Nothing reports that the shipped term list is older than the published smn and gcdfo'
-state: review
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -10,5 +10,5 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmon/pull/328. The one Codex review waits for new Codex credits.
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmon/pull/328, merged.
 retires_when: 'IN METASALMON, scripts/build-shared-vocabulary-terms.py has an option that reads the main branch of both ontologies, and exits with an error when a term there is not in the list or is newly retired. A weekly workflow runs it, and no pull request does. A test shows that it fails when the row of smn:Abundance is removed from a copy of the list, and passes on a list that is current. The message says how to build the list again, and that metasalmonpy must copy both files.'

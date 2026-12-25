@@ -1,0 +1,14 @@
+id: B-526
+kind: defect
+title: 'metasalmon refuses a valid package whose datapackage.json has a key of its own that starts with the name of a compared one, such as temporalCoverage'
+state: review
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmon/pull/338. Brett merges it (class 5), after metasalmonpy pull request 141.
+retires_when: 'IN METASALMON, the comparison of datapackage.json with the metadata CSVs reads each key by its whole name. A package without temporal dates whose datapackage.json has the key temporalCoverage passes strict validation, and a test for it fails without the change. No $ on parsed JSON is left in R/sdp-rule-checks.R where a longer name could answer. metasalmonpy reads whole names already.'

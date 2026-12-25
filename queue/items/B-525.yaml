@@ -1,0 +1,13 @@
+id: B-525
+kind: defect
+title: 'metasalmonpy reads a vocabulary file that declares no term as the vocabulary, so it refuses a valid method'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, _read_vocabulary_graph() or its caller refuses a file with no term of the vocabulary in it, so validation says that the method was not checked, a warning, and an error under require_iris=True, and caches nothing. Tests cover a file with only the ontology header and the file of the other vocabulary, and fail without the change. find_terms() refuses an index with no term already. It also refuses the file of the other vocabulary, which it reads as the vocabulary today, and a test covers that too. CHANGELOG.md has an entry. THE OTHER HALF: B-524.'

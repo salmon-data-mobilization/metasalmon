@@ -1,0 +1,13 @@
+id: B-554
+kind: defect
+title: 'An invented smn or gcdfo term passes the strict validation of metasalmon when an SSSOM mapping writes it as a short name'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, strict validation looks up a short name such as smn:NoSuchTerm in an SSSOM mapping as the address that the curie_map of the set gives it. An invented smn or gcdfo term is refused, a retired one is a warning, and the message shows the short name. A skos: predicate that SKOS does not have is a warning. The mapping file does not change, and verify_sdp_semantic_iris() still reads full addresses only. A test plants each case, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-555.'

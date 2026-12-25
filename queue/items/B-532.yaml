@@ -1,0 +1,13 @@
+id: B-532
+kind: defect
+title: 'The minimal example of the specification calls natural spawners natural-origin fish'
+state: ready
+claimable: false
+repo: smn-data-pkg
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-DATA-PKG, the column NATURAL_SPAWNERS_TOTAL of examples/minimal-example has no smn:NaturalOrigin in metadata/column_dictionary.csv or in datapackage.json, and its description says that natural spawners are fish that spawn in the river, whatever their origin. The example still passes scripts/validate_package.py. CHANGELOG.md has an entry. THE OTHER PARTS: B-530 and B-531.'

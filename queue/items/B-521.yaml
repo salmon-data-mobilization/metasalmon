@@ -1,7 +1,7 @@
 id: B-521
 kind: defect
 title: 'metasalmonpy accepts an IRI that ends in a line break inside its quotes, and metasalmon refuses it'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -10,4 +10,5 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmonpy/pull/141.
 retires_when: 'IN METASALMONPY, strict validation refuses a semantic IRI whose quoted cell ends in a line break, as metasalmon does, and the message shows that the cell holds a line break. A test fails without the change. CHANGELOG.md has an entry.'

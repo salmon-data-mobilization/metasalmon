@@ -1,0 +1,13 @@
+id: B-529
+kind: defect
+title: 'metasalmon writes different SSSOM bytes for one text when a mapping set built in memory is marked latin1, and damages it in the C locale'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_sssom() writes the same bytes and the same hash for one mapping set built in memory, whether its text is marked UTF-8, marked latin1 or unmarked UTF-8, in a UTF-8 locale and in the C locale, or it refuses the set with a message that names the column. Tests cover a cell and a metadata value, and fail without the change. NEWS.md has an entry. metasalmonpy is not affected: a Python str has no encoding mark. B-474 holds the columns that are not text.'
