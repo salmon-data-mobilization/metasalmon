@@ -975,11 +975,13 @@ test_that("a code term that both refuse is one issue, named by its row in codes.
   invented <- smn_term("NoSuchMethod")
   codes$term_iri[codes$code_value == "expanded_count"] <- invented
   # A code of a column that nothing binds as a procedure, first in the file.
+  # Its term is a real one that is not a procedure: the B-48 rule is for the
+  # codes of the procedure columns only, and must not judge this one.
   other <- codes[1L, , drop = FALSE]
   other$column_name <- "stock_id"
   other$code_value <- other$code_label <- "fraser"
   other$code_description <- "Fraser stock"
-  other$term_iri <- NA_character_
+  other$term_iri <- smn_term("Stock")
   readr::write_csv(dplyr::bind_rows(other, codes), codes_path, na = "")
   written <- .ms_read_metadata_csv(codes_path)
   expect_identical(which(written$term_iri %in% invented), 3L)
@@ -997,6 +999,8 @@ test_that("a code term that both refuse is one issue, named by its row in codes.
     fixed = TRUE
   )
   expect_identical(lengths(gregexpr(invented, refused$error, fixed = TRUE)), 1L)
+  # The code of `stock_id` is not reported.
+  expect_no_match(refused$error, "code_value=fraser", fixed = TRUE)
 })
 
 # --------------------------------------------------------------------------
