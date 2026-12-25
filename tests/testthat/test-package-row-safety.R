@@ -284,6 +284,34 @@ test_that("prune = TRUE stops before it deletes a file that was not read (B-542)
   expect_identical(list.files(file.path(root, "data")), "a.csv")
 })
 
+test_that("a tables.csv with no table_id or no file_name column stops the reader, and is named (B-542)", {
+  for (column in c("table_id", "file_name")) {
+    root <- row_safety_package()
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows[[column]] <- NULL
+      rows
+    })
+    # It stopped with `missing value where TRUE/FALSE needed`, after a warning
+    # of the tibble package.
+    said <- capture_warnings(error <- expect_error(
+      suppressMessages(read_salmon_datapackage(root)),
+      paste0("'metadata/tables.csv' has no ", column, " column, so the tables of the package cannot be read"),
+      fixed = TRUE
+    ))
+    expect_length(said, 0L)
+    expect_match(conditionMessage(error), "Add what is missing to 'metadata/tables.csv'", fixed = TRUE)
+    expect_error(
+      suppressWarnings(suppressMessages(validate_salmon_datapackage(root))),
+      paste0("has no ", column, " column")
+    )
+  }
+  # A file with no rows and no columns lists no table, and is read as before.
+  root <- row_safety_package()
+  writeLines(character(), file.path(root, "metadata", "tables.csv"))
+  package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+  expect_length(package$resources, 0L)
+})
+
 test_that("a table of data with no name is the table of no row (B-542)", {
   root <- row_safety_package()
   package <- suppressMessages(read_salmon_datapackage(root))

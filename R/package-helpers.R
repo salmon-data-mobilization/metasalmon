@@ -2268,6 +2268,16 @@ read_salmon_datapackage <- function(path) {
   # The files of the rows that have no id.
   no_id <- character()
   tables_source <- if (has_canonical) "metadata/tables.csv" else "datapackage.json"
+  # The loop finds each table by these two columns. Without one of them it
+  # stopped with a bare R error, such as `missing value where TRUE/FALSE needed`.
+  missing_columns <- setdiff(c("table_id", "file_name"), names(table_meta))
+  if (nrow(table_meta) > 0 && length(missing_columns) > 0) {
+    cli::cli_abort(c(
+      "{.file {tables_source}} has no {.field {missing_columns}} column{?s}, so the tables of the package cannot be read.",
+      "i" = "Each row of the file needs the {.field table_id} of its table and the {.field file_name} of its data file.",
+      "i" = "Add what is missing to {.file {tables_source}}, then read the package again."
+    ))
+  }
   if (nrow(table_meta) > 0) {
     for (i in seq_len(nrow(table_meta))) {
       resource_name <- table_meta$table_id[i]
@@ -2300,7 +2310,8 @@ read_salmon_datapackage <- function(path) {
       "i" = "Give each of these rows a {.field table_id} in {.file {tables_source}}, then read the package again."
     ))
   }
-  .ms_warn_repeated_table_ids(table_meta$table_id, read_from, source = tables_source)
+  # `[[`: a `tables.csv` with no rows and no columns has no ids, and `$` warns.
+  .ms_warn_repeated_table_ids(table_meta[["table_id"]], read_from, source = tables_source)
 
   result <- list(
     dataset = dataset_meta,
