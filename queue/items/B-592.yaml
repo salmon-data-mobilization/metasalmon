@@ -1,0 +1,13 @@
+id: B-592
+kind: defect
+title: 'The number check of metasalmon accepts 1d400 as 1e307, refuses 9999999999999998, and can name a value with a text that is not in the file'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-583]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, in a number column: a text with d or f as the exponent mark is refused, as metasalmonpy refuses it; the last whole numbers below a power of ten, such as 9999999999999998, are accepted, because R holds them exactly; and the message on an unlisted code shows the text that the data file has, such as 0.0057540000000000004. 9007199254740993 is still refused. Tests cover the three, and fail without the change. NEWS.md has an entry. B-593 is the same limit for whole numbers in metasalmonpy.'

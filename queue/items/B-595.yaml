@@ -1,0 +1,13 @@
+id: B-595
+kind: defect
+title: 'read_sssom_mapping_set() of metasalmon reads a metadata value that starts with << before a letter such as é as <<'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-475]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_sssom_mapping_set() gives the value <<étude in the metadata of a mapping set as it is written, as metasalmonpy does, and write_sdp_sssom() writes it so that it is read back. If only a new release of the yaml package can do this, the call stops and names the slot. A test covers the value in a slot and in a list, and fails without the change. NEWS.md has an entry, and row 10 of the parity register does not name the value any more.'
