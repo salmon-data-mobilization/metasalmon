@@ -218,6 +218,10 @@ write_salmon_datapackage <- function(
       },
       "!" = if (found$kind == "differ") {
         "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      } else if (found$kind == "copies") {
+        # Equal rows are left by that loss too, where the copied row had only
+        # another `file_name`. Nothing in the package tells the two apart.
+        "{.pkg metasalmon} 0.6.3 or an earlier release can leave equal rows like these after it lost a data file, so compare the package with a backup before you delete a row."
       },
       "i" = if (found$kind == "copies") {
         "Keep one of these rows, and delete the rest. Where the rows come from {.file metadata/tables.csv}, delete them there, then read the package again."
@@ -2496,7 +2500,7 @@ read_salmon_datapackage <- function(path) {
         "No file of these rows was read."
       },
       "i" = if (found$kind == "copies") {
-        "All of these rows name that file, and they are equal in every other column, so they are copies of one row. Keep one of them in {.file {source}}, and delete the rest."
+        "All of these rows name that file, and they are equal in every other column, so they are copies of one row."
       } else if (found$kind == "differ") {
         "All of these rows name that file, and they differ in {.field {differ}}, so they are not copies of one row."
       } else {
@@ -2504,9 +2508,14 @@ read_salmon_datapackage <- function(path) {
       },
       "!" = if (found$kind == "differ") {
         "{.pkg metasalmon} 0.6.3 and the releases before it left a package like this after they lost a data file: two tables had one id, and the file of one of them is gone. Compare the package with a backup before you delete a row."
+      } else if (found$kind == "copies") {
+        # The same sentence as the writer has, before the advice to delete.
+        "{.pkg metasalmon} 0.6.3 or an earlier release can leave equal rows like these after it lost a data file, so compare the package with a backup before you delete a row."
       },
       "i" = if (found$kind == "differ") {
         "Then keep one row for {.file {held}} in {.file {source}}, give each other table a {.field table_id} and a {.field file_name} of its own, and read the package again."
+      } else if (found$kind == "copies") {
+        "Keep one of them in {.file {source}}, and delete the rest."
       }
     ))
   }
@@ -2523,7 +2532,9 @@ read_salmon_datapackage <- function(path) {
 #              data of a row is left out, or would be lost.
 #   "unnamed": the rows name one file at most, and a row names none.
 #   "copies":  the rows name one file, and are equal in every other column.
-#              One of them can go.
+#              One of them can go. Release 0.6.3 left this too after it lost
+#              a data file, where the copied row had only another `file_name`,
+#              so the text for it names a backup as well.
 #   "differ":  the rows name one file, and differ in `columns`. So they are the
 #              rows of two tables. Release 0.6.3 left exactly this after it
 #              lost a data file: it wrote the rows of the later table to the

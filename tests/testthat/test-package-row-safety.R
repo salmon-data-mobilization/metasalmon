@@ -42,6 +42,10 @@ row_safety_bytes <- function(root) {
   stats::setNames(lapply(file.path(root, files), readBin, "raw", 1e6), files)
 }
 
+# What the reader and the writer say of rows that are copies, before they say
+# to delete a row: 0.6.3 left equal rows too after it lost a data file.
+row_safety_backup_first <- "metasalmon 0.6.3 or an earlier release can leave equal rows like these after it lost a data file, so compare the package with a backup before you delete a row."
+
 test_that("two rows of tables.csv with one table_id do not lose a file (B-538)", {
   root <- row_safety_package()
   # A copied row whose id was not changed.
@@ -152,9 +156,11 @@ test_that("the writer says what rows with one table_id are to each other (B-538)
       fixed = TRUE
     )
     expect_no_match(said, "'data/a.csv' and")
-    expect_match(said, "Keep one of these rows, and delete the rest.", fixed = TRUE)
+    # A backup first, because 0.6.3 left equal rows too after it lost a file.
+    expect_match(said, row_safety_backup_first, fixed = TRUE)
+    expect_match(said, "before you delete a row\\.\n.*Keep one of these rows, and delete the rest\\.")
     expect_no_match(said, "Give each row its own table_id")
-    expect_no_match(said, "0.6.3", fixed = TRUE)
+    expect_no_match(said, "left a package like this", fixed = TRUE)
   }
   # A missing value and an empty text are one empty cell in the file.
   said <- stopped(c("data/a.csv", "data/a.csv"), function(rows) {
@@ -255,6 +261,42 @@ test_that("a package that release 0.6.3 left after it lost a data file is not to
   expect_identical(row_safety_bytes(root), before)
 })
 
+test_that("equal rows that release 0.6.3 left after it lost a data file are not deleted without a backup (B-538)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(catch = data.frame(n = 1:2), sites = data.frame(site = c("A", "B"))),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  # A copied row with only another `file_name`: `catch,data/catch.csv` and
+  # `catch,data/sites.csv`. This is what a read and a rewrite with 0.6.3 left
+  # of it: two equal rows, the rows of `sites` in the file of `catch`, and no
+  # `data/sites.csv`. A package with a copied row and no loss looks the same.
+  row_safety_edit(root, "metadata/tables.csv", function(rows) rows[c(1, 1), ])
+  file.rename(file.path(root, "data", "sites.csv"), file.path(root, "data", "catch.csv"))
+  before <- row_safety_bytes(root)
+  expect_identical(list.files(file.path(root, "data")), "catch.csv")
+
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 1L)
+  expect_match(said, "2 rows with the table_id \"catch\"")
+  expect_match(said, "so they are copies of one row", fixed = TRUE)
+  expect_match(said, row_safety_backup_first, fixed = TRUE)
+  expect_equal(package$resources$catch$site, c("A", "B"))
+
+  said <- tryCatch(
+    {
+      suppressMessages(row_safety_rewrite(package, root))
+      "no stop"
+    },
+    error = conditionMessage
+  )
+  expect_match(said, "2 rows with the table_id \"catch\"")
+  expect_match(said, "so they are copies of one row", fixed = TRUE)
+  # One wording in the reader and in the writer.
+  expect_match(said, row_safety_backup_first, fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+})
+
 test_that("each repeated id of tables.csv gets its own warning (B-538)", {
   root <- file.path(withr::local_tempdir(), "package")
   suppressMessages(suppressWarnings(create_sdp(
@@ -329,11 +371,14 @@ test_that("the reader says what a repeated id holds in each case (B-538)", {
     expect_no_match(said, "not those of")
     expect_match(
       said,
-      "All of these rows name that file, and they are equal in every other column, so they are copies of one row. Keep one of them in 'metadata/tables.csv', and delete the rest.",
+      "All of these rows name that file, and they are equal in every other column, so they are copies of one row.",
       fixed = TRUE
     )
+    # A backup first, because 0.6.3 left equal rows too after it lost a file.
+    expect_match(said, row_safety_backup_first, fixed = TRUE)
+    expect_match(said, "before you delete a row\\.\n.*Keep one of them in 'metadata/tables\\.csv', and delete the rest\\.")
     expect_no_match(said, "Give each row its own table_id")
-    expect_no_match(said, "0.6.3", fixed = TRUE)
+    expect_no_match(said, "left a package like this", fixed = TRUE)
   }
 
   # (c) One file, and rows that differ.
