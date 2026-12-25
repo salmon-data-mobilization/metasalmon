@@ -4154,7 +4154,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
 
   probe <- tempfile(".sdp-same-file-", tmpdir = path)
-  on.exit(unlink(probe, recursive = TRUE, force = TRUE), add = TRUE)
+  on.exit(.ms_unlink(probe, recursive = TRUE, force = TRUE), add = TRUE)
   tried <- file.path(probe, first)
   dir.create(dirname(tried), recursive = TRUE, showWarnings = FALSE)
   if (!suppressWarnings(file.create(tried))) {

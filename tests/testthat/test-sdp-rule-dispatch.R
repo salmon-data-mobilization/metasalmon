@@ -644,7 +644,8 @@ test_that("two paths are one file where the file system says so (B-484)", {
 
 test_that("a file system that ignores case does not lose a table (B-484)", {
   # As macOS and Windows are by default. Elsewhere the answer of the file system
-  # is replaced, and the two spellings stay two files.
+  # is replaced, and the two spellings stay two files. That stand-in retires when a
+  # CI job runs this test on a file system that ignores case.
   directory <- withr::local_tempdir()
   real <- ignores_case(directory)
   if (!real) {
@@ -784,14 +785,15 @@ test_that("a table read from outside data/ does not replace the person's file (B
 })
 
 test_that("an old file that cannot be removed is named, and not called removed", {
-  skip_on_os("windows")
   root <- file.path(withr::local_tempdir(), "package")
   rewrite <- two_table_package(root)
   rewrite(c("data/old/a.csv", "data/b.csv"))
-  old <- file.path(root, "data", "old")
-  Sys.chmod(old, "0555")
-  withr::defer(Sys.chmod(old, "0755"))
-  skip_if(file.access(old, 2L) == 0L, "this user can write to every folder")
+  # In place of a folder that this user cannot change, which Windows and an
+  # administrator do not have.
+  delete <- .ms_unlink
+  testthat::local_mocked_bindings(
+    .ms_unlink = function(paths, ...) delete(paths[!endsWith(paths, "data/old/a.csv")], ...)
+  )
 
   expect_warning(
     said <- rewrite(c("data/a.csv", "data/b.csv")), "could not be removed: .*data/old/a\\.csv"
