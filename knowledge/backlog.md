@@ -9298,6 +9298,10 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 
 **Measured 2026-12-23.** `https://w3id.org/smn/ThisTermDoesNotExist` and `https://w3id.org/gcdfo/salmon#ThisTermDoesNotExist` both answer HTTP 200, because each site serves the whole ontology for any name. `verify_sdp_semantic_iris()` in metasalmon, and its metasalmonpy counterpart, accept any status from 200 to 299 (`R/semantic-iri-verification.R`, `semantic_iri_verification.py`), so the check cannot tell a real term from an invented one. metasalmon's own `README.md` shows `https://w3id.org/smn/SpawnerAbundance`, which does not exist.
 
+### B-500 — `metasalmon-skill` does not say that strict validation refuses a term that does not exist
+
+**Read 2026-12-24** in smn-sci-plgn `main` (`ddd2928`). `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-461 makes metasalmon also refuse an smn or gcdfo IRI that is not in the term list that the package ships, and an IRI that spells a real term in another way. The skill's adapter runs metasalmonpy, which does the same only after B-462, so the text can change only for a release of both. B-473 is about the same entry, but it waits for B-48 and B-463 and names only the rule checks. No example in the plugin needs a correction: of the 19 full smn and gcdfo IRIs in its skills, evals and docs, only `smn:SpawnerAbundance` and `smn:UnspawnedEggAdjustment` are not in the list, and `evals/sdp-semantic-review/role-boundaries/cases-v1.json` names both under `proposal_only_iris`, the terms that its replay does not allow as candidates.
+
 ### B-463 — the metasalmonpy half of the rule dispatch
 
 **Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.

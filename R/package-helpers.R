@@ -2075,10 +2075,11 @@ read_salmon_datapackage <- function(path) {
 #' error under `require_iris = TRUE`. The message names the cell, the IRI and
 #' the version of the vocabulary that the list was built from. Another
 #' spelling of a real term is treated the same, such as `http://` for
-#' `https://`, another letter case, `gcdfo#Stock` for `gcdfo/salmon#Stock` or
-#' the CURIE `smn:Stock`, and its message gives the exact IRI to write. A term
-#' that its vocabulary has deprecated or removed is a warning in both modes,
-#' because it was a term when the package was written.
+#' `https://`, another letter case, `gcdfo#ConservationUnit` for
+#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock`, and its message
+#' gives the exact IRI to write. A term that its vocabulary has deprecated or
+#' removed is a warning in both modes, because it was a term when the package
+#' was written.
 #'
 #' The fields of the section above are the exception: a table's `method_iri`,
 #' the `term_iri` of a code in a `sosa:usedProcedure` column, and a

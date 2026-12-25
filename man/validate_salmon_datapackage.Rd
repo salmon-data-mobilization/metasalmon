@@ -79,10 +79,11 @@ An \code{smn} or \code{gcdfo} IRI that names no term in the list is a warning, a
 error under \code{require_iris = TRUE}. The message names the cell, the IRI and
 the version of the vocabulary that the list was built from. Another
 spelling of a real term is treated the same, such as \verb{http://} for
-\verb{https://}, another letter case, \code{gcdfo#Stock} for \code{gcdfo/salmon#Stock} or
-the CURIE \code{smn:Stock}, and its message gives the exact IRI to write. A term
-that its vocabulary has deprecated or removed is a warning in both modes,
-because it was a term when the package was written.
+\verb{https://}, another letter case, \code{gcdfo#ConservationUnit} for
+\code{gcdfo/salmon#ConservationUnit} or the CURIE \code{smn:Stock}, and its message
+gives the exact IRI to write. A term that its vocabulary has deprecated or
+removed is a warning in both modes, because it was a term when the package
+was written.
 
 The fields of the section above are the exception: a table's \code{method_iri},
 the \code{term_iri} of a code in a \code{sosa:usedProcedure} column, and a

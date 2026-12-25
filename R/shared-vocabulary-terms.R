@@ -114,7 +114,7 @@
   smn = paste0("(", .ms_shared_term_site, "smn[/#]+|^smn:)"),
   # gcdfo's terms are below `gcdfo/salmon`. A fragment on `gcdfo` itself, with
   # `salmon` left out, is a term position too: https://w3id.org/gcdfo answers
-  # 200, so no request refuses `gcdfo#Stock`. A path below `gcdfo` that is not
+  # 200, so no request refuses `gcdfo#NoSuchTerm`. A path below `gcdfo` that is not
   # `salmon` is not one. It may be another ontology of gcdfo's, and
   # https://w3id.org/gcdfo/<name> answered 404 on 2026-12-24.
   gcdfo = paste0("(", .ms_shared_term_site, "gcdfo(/+salmon[/#]+|/*#[/#]*)|^gcdfo:)")
