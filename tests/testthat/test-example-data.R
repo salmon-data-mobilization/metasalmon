@@ -66,6 +66,38 @@ test_that("bundled demos separate abundance semantics from the counting unit", {
   )
 })
 
+test_that("a bundled dictionary does not call natural spawners natural-origin fish", {
+  # NuSEDS natural spawners are fish that spawn in the river, whatever their
+  # origin, so neither the constraint nor the description may narrow the
+  # column to natural-origin fish.
+  spawner_columns <- c(
+    "column_dictionary.csv" = "NATURAL_SPAWNERS_TOTAL",
+    "nuseds-fraser-coho-2023-2024-column_dictionary.csv" = "NATURAL_ADULT_SPAWNERS"
+  )
+
+  for (dict_file in names(spawner_columns)) {
+    dict <- readr::read_csv(
+      example_extdata_path(dict_file),
+      show_col_types = FALSE
+    )
+    spawners <- dplyr::filter(
+      dict,
+      .data$column_name == spawner_columns[[dict_file]]
+    )
+
+    expect_equal(nrow(spawners), 1L, info = dict_file)
+    expect_true(is.na(spawners$constraint_iri[[1]]), info = dict_file)
+    expect_false(
+      grepl(
+        "natural[- ]origin",
+        spawners$column_description[[1]],
+        ignore.case = TRUE
+      ),
+      info = dict_file
+    )
+  }
+})
+
 test_that("infer_dictionary treats key fuller Fraser coho fields as measurement/temporal", {
   fuller_path <- example_extdata_path("nuseds-fraser-coho-2023-2024.csv")
   fraser_coho_fuller <- readr::read_csv(fuller_path, show_col_types = FALSE)
