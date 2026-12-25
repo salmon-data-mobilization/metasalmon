@@ -1,8 +1,8 @@
 id: B-475
 kind: defect
 title: 'R changes an unquoted SSSOM version: 1.10 is written back as 1.1, and 2026.10 as 2026.1, without a warning'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
