@@ -918,9 +918,19 @@ test_that("a number read from a text of up to 15 digits gets that text back", {
   expect_identical(typed(read(random)), random)
   expect_gt(length(unique(random)), 18000L)
 
-  # readr keeps the first 18 digit characters of a number, so a text with more
-  # decimal places is read as another number, and the token is that number.
-  expect_identical(typed(read("0.000000035102254482")), "0.00000003510225448")
+  # A limit of readr, not a rule of this package: readr keeps the first 18
+  # digit characters of a plain number, leading zeros included (readr 2.2.0
+  # with vroom 1.7.1). So it reads a cell with more than 17 decimal places as
+  # the number of its first 18 digit characters, and the token is the text of
+  # the number that the reader returned. When readr reads every digit, the
+  # reader returns the number of the whole cell, and the token is the cell.
+  cell <- "0.000000035102254482"
+  first_18 <- "0.00000003510225448"
+  returned <- read(cell)
+  expect_identical(
+    typed(returned),
+    if (identical(returned, read(first_18))) first_18 else cell
+  )
 })
 
 test_that("two numbers that differ never get one token", {
