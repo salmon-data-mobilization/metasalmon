@@ -67,7 +67,7 @@ another dataset are left out with a warning. So is a \code{resources} entry you
 added that is not a table, because the SDP profile accepts only
 tables there. If \code{TRUE}, every entry in the directory that this call does
 not write is deleted, after the new package is in place. Requires
-\code{overwrite = TRUE}. The function never deletes a data file that
+\code{overwrite = TRUE}. The function does not delete a data file that
 \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} does not read, unless this call writes that
 file itself. Such a file is one that \code{tables.csv} on disk lists in a row
 with no \code{table_id}, and in no row with one. With \code{prune = FALSE} it stays
@@ -80,8 +80,8 @@ outside \verb{data/}. For \code{\link[=create_sdp]{create_sdp()}}, the name of a
 \code{column_dictionary.csv} is missing is read from \code{datapackage.json}. There
 such a file is one that a resource with a \code{path} and no \code{name} lists, or
 that a \code{tables.csv} that is still there lists, and that no resource with
-a \code{name} lists. \code{prune = TRUE} does not stop there for a row of
-\code{tables.csv} that has a \code{table_id}, and deletes its file.}
+a \code{name} lists. The one exception: \code{prune = TRUE} does not stop there
+for a row of \code{tables.csv} that has a \code{table_id}, and deletes its file.}
 }
 \value{
 Invisibly returns the path to the created package

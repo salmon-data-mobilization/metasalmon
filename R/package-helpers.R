@@ -65,7 +65,7 @@
 #'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory that this call does
 #'   not write is deleted, after the new package is in place. Requires
-#'   `overwrite = TRUE`. The function never deletes a data file that
+#'   `overwrite = TRUE`. The function does not delete a data file that
 #'   [read_salmon_datapackage()] does not read, unless this call writes that
 #'   file itself. Such a file is one that `tables.csv` on disk lists in a row
 #'   with no `table_id`, and in no row with one. With `prune = FALSE` it stays
@@ -78,8 +78,8 @@
 #'   `column_dictionary.csv` is missing is read from `datapackage.json`. There
 #'   such a file is one that a resource with a `path` and no `name` lists, or
 #'   that a `tables.csv` that is still there lists, and that no resource with
-#'   a `name` lists. `prune = TRUE` does not stop there for a row of
-#'   `tables.csv` that has a `table_id`, and deletes its file.
+#'   a `name` lists. The one exception: `prune = TRUE` does not stop there
+#'   for a row of `tables.csv` that has a `table_id`, and deletes its file.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -1263,8 +1263,8 @@ write_salmon_datapackage <- function(
 # The data files of the package at `path` that `read_salmon_datapackage()` does
 # not read, for each file that lists them: `datapackage.json` first, where the
 # reader takes it, then `tables.csv`. A caller cannot know of such a file, so
-# a rewrite never deletes it (B-542): `prune = TRUE` stops, and `prune = FALSE`
-# leaves the file on disk and says so.
+# a rewrite does not delete it (B-542): `prune = TRUE` stops for one that has
+# no id, and `prune = FALSE` leaves each of them on disk and says so.
 #
 # Where the package is read from its metadata CSVs, a row of `tables.csv` with
 # no `table_id` lists such a file. Where it is read from `datapackage.json`, a
