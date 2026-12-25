@@ -1,0 +1,13 @@
+id: B-567
+kind: defect
+title: 'find_terms() of metasalmonpy keeps a short smn index when one smn module answers with a web page'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a module of smn that answers and gives no term is a module that did not answer, so find_terms() reads the file at the root of smn, or reports smn as a source with an error, and keeps no index. A test gives a web page for one module of eleven, and fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-566.'
