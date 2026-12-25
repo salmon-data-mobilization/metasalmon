@@ -1543,7 +1543,12 @@ test_that("plain scalars in SSSOM metadata keep their source text", {
     "yes", "No", "on", "OFF", "y", "n", "true", "False",
     "12345678901234567890", "1,000", "1_000", "a_b",
     "1:30", "1:30.5", "2026-07-31", "2026-07-31T10:00:00Z",
-    "2026-07-31 10:00:00"
+    "2026-07-31 10:00:00",
+    # yaml decides the type from the start of a plain scalar when a character
+    # outside ASCII follows: these were FALSE, TRUE, Inf and "no value" twice.
+    "No\u00ebl Dupont", "On\u00e9sime", ".inf\u00e9", "~\u00e9tude", "null\u00e9",
+    # yaml's merge key, which came back as "_yaml.merge_".
+    "<<"
   )
   source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
   for (value in values) {
@@ -1551,6 +1556,16 @@ test_that("plain scalars in SSSOM metadata keep their source text", {
     metadata <- NULL
     expect_no_warning(metadata <- read_sssom_mapping_set(source)$metadata)
     expect_identical(metadata$mapping_set_version, value, info = value)
+    # The same value as an item of a list.
+    sssom_test_write_raw(source, sssom_test_text(extra_metadata = c(
+      "# creator_label:", paste0("#   - ", value), "#   - plain"
+    )))
+    expect_no_warning(metadata <- read_sssom_mapping_set(source)$metadata)
+    expect_identical(
+      metadata$creator_label,
+      paste0(value, "|plain"),
+      info = value
+    )
   }
   # A quoted value is unchanged, and "no value" is still no value.
   sssom_test_write_raw(source, sssom_test_text(mapping_set_version = "\"1.10\""))
@@ -1558,14 +1573,97 @@ test_that("plain scalars in SSSOM metadata keep their source text", {
     read_sssom_mapping_set(source)$metadata$mapping_set_version,
     "1.10"
   )
-  for (value in c("~", "null", "")) {
+  for (value in c("~", "null", "Null", "NULL", "")) {
     sssom_test_write_raw(source, sssom_test_text(mapping_set_version = value))
     expect_error(
       read_sssom_mapping_set(source),
       "must contain one non-empty value",
       info = value
     )
+    # A list whose only item is "no value" is an empty value too. It stopped
+    # with R's "missing value where TRUE/FALSE needed".
+    sssom_test_write_raw(source, sssom_test_text(extra_metadata = c(
+      "# creator_label:", paste0("#   - ", value)
+    )))
+    expect_error(
+      read_sssom_mapping_set(source),
+      "creator_label.*must contain one non-empty value",
+      info = value
+    )
+    # Beside other items it is left out, as before.
+    sssom_test_write_raw(source, sssom_test_text(extra_metadata = c(
+      "# creator_label:", paste0("#   - ", value), "#   - plain"
+    )))
+    expect_identical(
+      read_sssom_mapping_set(source)$metadata$creator_label,
+      "plain",
+      info = value
+    )
   }
+  # In quotes each of them is text.
+  sssom_test_write_raw(source, sssom_test_text(extra_metadata = c(
+    "# mapping_set_title: \"~\"",
+    "# creator_label: ['null', \"<<\", \"\"]"
+  )))
+  metadata <- read_sssom_mapping_set(source)$metadata
+  expect_identical(metadata$mapping_set_title, "~")
+  expect_identical(metadata$creator_label, "null|<<|")
+})
+
+test_that("a value that yaml reads by its first characters is written back as text", {
+  text <- sssom_test_text(extra_metadata = c(
+    "# mapping_set_title: No\u00ebl Dupont",
+    "# creator_label:",
+    "#   - On\u00e9sime",
+    "#   - ~\u00e9tude",
+    "#   - <<"
+  ))
+  written <- sssom_test_written_text(text)
+  reread <- read_sssom_mapping_set(written$path)$metadata
+  expect_identical(reread$mapping_set_title, "No\u00ebl Dupont")
+  expect_identical(reread$creator_label, "On\u00e9sime|~\u00e9tude|<<")
+  expect_true(isTRUE(validate_sdp_sssom(written$sdp)))
+})
+
+test_that("a curie_map prefix named null keeps its name", {
+  # yaml read the key `null` as "no value": the prefix had an empty name, the
+  # read stopped with "curie_map must not be empty", and R warned about the
+  # empty name.
+  prefixes <- c("null", "Null", "NULL")
+  rows <- paste(
+    paste0(prefixes, ":Thing"), "A thing", "skos:exactMatch",
+    "gcdfo:FixedSiteCensusManual", "Fixed Site Census (Manual)",
+    "semapv:ManualMappingCuration",
+    sep = "\t"
+  )
+  text <- sssom_test_text(
+    rows = rows,
+    extra_prefixes = sprintf("#   %s: https://example.org/%s/", prefixes, prefixes)
+  )
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, text)
+  curie_map <- NULL
+  expect_no_warning(
+    curie_map <- read_sssom_mapping_set(source)$metadata$curie_map
+  )
+  expect_true(all(prefixes %in% names(curie_map)))
+  expect_identical(curie_map[["null"]], "https://example.org/null/")
+
+  written <- sssom_test_written_text(text)
+  lines <- sssom_test_metadata_lines(written$text)
+  expect_true("#  \"null\": https://example.org/null/" %in% lines)
+  expect_identical(
+    names(read_sssom_mapping_set(written$path)$metadata$curie_map),
+    c("NULL", "Null", "gcdfo", "null")
+  )
+
+  # "No value" for the map, or for one prefix, is still an absent entry.
+  sssom_test_write_raw(source, sssom_test_text(
+    extra_prefixes = c("#   unused: ~", "#   empty:")
+  ))
+  curie_map <- read_sssom_mapping_set(source)$metadata$curie_map
+  expect_false(any(c("unused", "empty") %in% names(curie_map)))
+  expect_true("gcdfo" %in% names(curie_map))
 })
 
 test_that("canonical SSSOM/TSV quotes a mapping cell only when it must", {

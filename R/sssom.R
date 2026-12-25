@@ -391,9 +391,12 @@
 # handler receives the source text, so the identity function keeps it. A map
 # key is a scalar too, so a prefix named `no` or `y` keeps its name.
 #
-# `null` is deliberately absent: `~`, `null` and an empty value stay "no
-# value", as before. `str`, the sexagesimal types and the timestamps are
-# absent because yaml already returns their text.
+# yaml decides the type from the start of a plain scalar when a character
+# outside ASCII follows, so `No\u00ebl Dupont` is a `bool#no` and came back as
+# FALSE. The handler receives the whole text, so such a value is kept too.
+#
+# `null` has its own handler, `.ms_sssom_yaml_null()`. `str`, the sexagesimal
+# types and the timestamps are absent because yaml already returns their text.
 # MAINTENANCE: add a type here when yaml starts to convert it; the reader test
 # "plain scalars in SSSOM metadata keep their source text" fails when it does.
 .ms_sssom_yaml_text_types <- c(
@@ -402,6 +405,47 @@
   "bool#yes", "bool#no", "bool#na",
   "str#na"
 )
+
+# The handler for yaml's `null` type. `~`, `null`, `Null`, `NULL` and an empty
+# value are "no value", as before. They are marked and not returned as `NULL`,
+# because a map key goes through this handler too: yaml takes the text of a
+# marked key as its name, so a prefix named `null` keeps its name, where
+# `NULL` gave an empty name and an R warning. Any other text that yaml calls
+# null is a `null` word with a character outside ASCII after it
+# (`~\u00e9tude`, `null\u00e9`), and is the text its author typed.
+.ms_sssom_yaml_null <- function(text) {
+  if (text %in% c("~", "null", "Null", "NULL", "")) {
+    return(structure(text, class = "ms_sssom_yaml_null"))
+  }
+  text
+}
+
+# The text values of one metadata slot, as a character vector: one value for a
+# scalar, one for each item of a list, none for "no value".
+#
+# The `seq` handler in `.ms_sssom_parse_metadata()` keeps a list as an R list,
+# so each item still has the class of its type here. Two types need it:
+# - "no value" (`.ms_sssom_yaml_null()`) is dropped, also as an item of a list.
+# - yaml reads the plain scalar `<<` as its merge key, returns the text
+#   "_yaml.merge_" for it, and accepts no handler for that type. It is turned
+#   back into `<<`. yaml gives the same answer for `<<` with a character
+#   outside ASCII after it, so that character is lost; such a value needs
+#   quotes.
+.ms_sssom_yaml_slot_values <- function(value) {
+  rapply(
+    list(value),
+    function(item) {
+      if (inherits(item, "ms_sssom_yaml_null")) {
+        return(NULL)
+      }
+      if (inherits(item, "_yaml.merge_")) {
+        return("<<")
+      }
+      as.character(item)
+    },
+    how = "unlist"
+  )
+}
 
 .ms_sssom_parse_metadata <- function(comment_lines, path) {
   yaml_lines <- sub("^# ?", "", comment_lines)
@@ -415,11 +459,18 @@
     rep(list(identity), length(.ms_sssom_yaml_text_types)),
     .ms_sssom_yaml_text_types
   )
+  # `seq = identity` stops yaml from turning a list of scalars into one
+  # character vector, which would drop the class of each item
+  # (`.ms_sssom_yaml_slot_values()` reads it).
+  handlers <- c(
+    text_handlers,
+    list(null = .ms_sssom_yaml_null, seq = identity)
+  )
   metadata <- tryCatch(
     # Never evaluate `!expr`: this block is collaborator-authored and reached
     # by routine validation, and yaml's default follows `getOption("yaml.eval.expr")`
     # (Codex security review of #111).
-    yaml::yaml.load(yaml_text, eval.expr = FALSE, handlers = text_handlers),
+    yaml::yaml.load(yaml_text, eval.expr = FALSE, handlers = handlers),
     error = function(error) {
       .ms_sssom_abort(
         "Embedded SSSOM metadata in {.file {path}} is not valid YAML: {conditionMessage(error)}"
@@ -447,25 +498,30 @@
   }
 
   for (name in setdiff(names(metadata), "curie_map")) {
-    value <- metadata[[name]]
-    if (length(value) > 1L) {
-      # Multivalued SSSOM/TSV metadata uses the same vertical-bar encoding as
-      # propagated multivalued cells.
-      value <- paste(as.character(unlist(value, use.names = FALSE)), collapse = "|")
-    }
+    values <- .ms_sssom_yaml_slot_values(metadata[[name]])
+    # Multivalued SSSOM/TSV metadata uses the same vertical-bar encoding as
+    # propagated multivalued cells. A slot with no value at all, such as a
+    # list whose only item is `~`, is refused as an empty value.
+    value <- if (length(values) > 0L) paste(values, collapse = "|")
     metadata[[name]] <- .ms_sssom_scalar(value, name)
   }
 
   # A canonical writer leaves out every built-in and every unused prefix, so a
   # set that uses only built-in prefixes is written with no curie_map at all.
   # The slot is optional in the SSSOM model; an absent one is an empty map.
-  if (is.null(metadata$curie_map)) {
+  # "No value" for the whole map is an absent map, and "no value" for one
+  # prefix is an absent prefix, as before `.ms_sssom_yaml_null()` marked them.
+  no_value <- function(value) inherits(value, "ms_sssom_yaml_null")
+  if (is.null(metadata$curie_map) || no_value(metadata$curie_map)) {
     metadata["curie_map"] <- list(stats::setNames(list(), character()))
     return(metadata)
   }
   curie_map <- metadata$curie_map
   if (!is.list(curie_map) && !is.atomic(curie_map)) {
     .ms_sssom_abort("SSSOM metadata {.field curie_map} must be a prefix mapping.")
+  }
+  if (is.list(curie_map)) {
+    curie_map <- curie_map[!vapply(curie_map, no_value, logical(1))]
   }
   curie_map <- unlist(curie_map, use.names = TRUE)
   if (length(curie_map) == 0L || is.null(names(curie_map)) ||
