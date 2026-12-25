@@ -9330,6 +9330,24 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 
 **smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
 
+### B-551 to B-565 — what the review of B-530 and the audit against the field guide found on 2026-12-25
+
+The audit read both packages against the best practices of the ontology field guide. One agent found each gap and a second one tried to refute it. The session of this entry read the code for B-551, B-553, B-554, B-556, B-557 and B-559 and ran B-553.
+
+- **B-551 and B-552.** `suggest_semantics()` turns the word "natural" in a column text into a search for "natural origin" (`R/semantic-suggestions.R`, `semantics.py`), and two tests of metasalmon expect it. NuSEDS natural spawners are fish that spawn in the river, whatever their origin. After B-530 the blank constraint of `NATURAL_SPAWNERS_TOTAL` becomes a target, and the live search offers `smn:NaturalOrigin` for it.
+- **B-553.** `validate_semantics(readr::read_csv(path))` stops with "Can't combine `..1` <logical> and `..2` <character>" when `constraint_iri` is blank in every row, because the reader makes that column logical (`dplyr::coalesce()` in `R/validation_helpers.R`). It does so on both Fraser coho dictionaries, and on the small sample as soon as B-530 blanks its one constraint, so B-530 waits for it. The path of the same file passes.
+- **B-554 and B-555.** In a copy of the Fraser coho package with an SSSOM mapping, `https://w3id.org/smn/InventedTermXyz` is refused, and `smn:AlsoNoSuch`, a retired term by its short name and the predicate `skos:totallySameMatch` pass with no message. `.ms_sdp_sssom_iri_cells()` keeps full addresses only, on purpose for `verify_sdp_semantic_iris()`.
+- **B-556.** No workflow runs `build-shared-vocabulary-terms.py --check`. A pull request can add an invented term to the list and change the checksum, and every test stays green. B-513 compares the list weekly, after the merge.
+- **B-557 and B-558.** The success message is "Salmon Data Package validation passed", whether every address was looked up or none.
+- **B-559 and B-560.** `validate_semantics()` gives every measurement column without a term the parent `smn:TargetOrLimitRateOrAbundance`. A parent is a decision about meaning, and the owner of the ontology makes it.
+- **B-561 and B-562.** `validate_semantics()` accepts `https://w3id.org/smn/NoSuchTerm`, because it reads the spelling of an address only.
+- **B-563.** Each parity test skips itself when it does not find metasalmon, and `parity` is a required check.
+- **B-564 and B-565.** `metadata/semantic_vocabulary.csv` holds labels and definitions, and not the version that they come from. The search result has it in its `ontology_release` attribute.
+
+B-471 and B-472 now also ask that the variable search finds the three year terms of smn. Four things of the same audit are not items, because each needs a decision of Brett first: whether a package must say which year a year column holds (brood, catch or return), the expected first answers of a fixed set of search questions on the real vocabulary, whether an SSSOM set without an author is a warning, and whether a published package must use a release of the ontologies. An invented QUDT unit also passes, and the line of B-557 will name it as not looked up.
+
+**The shipped term list is out of date since 2026-12-25.** gcdfo pull request 102 retired `AgeBasis`, `AgeDimension`, `AgeNotation` and `BiologicalBenchmarkAndIndicatorScheme`, and the list calls them current, so validation gives no warning for them. No real term is refused. Under Q75 each release builds the list again, so release 0.6.4 closes this.
+
 ### B-538 to B-550 — what the review of the package writer found on 2026-12-25
 
 Fable 5.2 reviewed the writer of metasalmon after pull requests #316 and #320, with about 2,700 generated cases, and a second agent reproduced each finding on metasalmon `620dbe27`. metasalmonpy was measured the same day at `d6d751d`. The rules for stopping and keeping files that #316 and #320 added had one fault, the false reason in a message of B-542. Release 0.6.3 has every other fault here except B-548.
