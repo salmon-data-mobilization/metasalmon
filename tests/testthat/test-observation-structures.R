@@ -849,6 +849,39 @@ test_that("a procedure code written with an exponent has its plain text", {
   expect_true(isTRUE(validate_sdp_observation_structures(root)))
 })
 
+test_that("a number code of any length matches the same text in the data", {
+  # Hub B-579. readr read 94458879.69341129 as 94458879.69341128, and it uses
+  # only the first 18 digit characters of a plain number. So each of these
+  # codes was reported as unregistered beside the same text in the data. The
+  # first one was shown as 99999999999999991611392, which is every digit of
+  # the double, and which a data file cannot hold as a number.
+  codes <- c(
+    "100000000000000000000000", "94458879.69341129", "0.000000035102254482",
+    "0.000000000000000000000001", "90071992547409904"
+  )
+  for (code in codes) {
+    root <- withr::local_tempdir()
+    make_structure_test_sdp(root)
+    structure_test_numeric_codes(
+      root,
+      observed = c(code, "2", "2"),
+      registered = c(code, "2"),
+      value_type = "number"
+    )
+    # The column is what the fault needs: doubles, not text.
+    expect_type(
+      suppressMessages(read_salmon_datapackage(root))$resources$stock_recruit$estimate_method,
+      "double"
+    )
+    expect_no_error(write_sdp_observation_structures(
+      root,
+      structure_test_rows(),
+      component_test_rows()
+    ))
+    expect_true(isTRUE(validate_sdp_observation_structures(root)), info = code)
+  }
+})
+
 test_that("a number with more than 17 decimal places gets its shortest text", {
   tokens <- .ms_sdp_observation_number_tokens
   typed <- .ms_sdp_observation_typed_character
@@ -952,6 +985,16 @@ test_that("two numbers that differ never get one token", {
   # Plain notation, and the same text with a sign for the negative number.
   expect_false(any(grepl("[^0-9.]", rendered)))
   expect_identical(tokens(-numbers), paste0("-", rendered))
+  # A data file can hold each text as this number. Two limits of the reader
+  # are left out: an exponent beyond 290, and a number just below a power of
+  # ten, for which `log10()` rounds up to the next whole number. The reader
+  # refuses such a whole number from 2^53 (99999999999999984).
+  exponent <- .ms_numeric_token_exponent(rendered)
+  held <- abs(exponent) <= 290 & floor(log10(numbers)) == exponent
+  expect_gt(mean(held), 0.98)
+  expect_false(any(
+    .ms_numeric_tokens_lossy(rendered[held], rendered[held], rep(TRUE, sum(held)))
+  ))
 
   # Below 1e16: the shortest text that reads back. 0.005754 is the double
   # below the one that base R reads from that text with `long double`.
@@ -965,13 +1008,17 @@ test_that("two numbers that differ never get one token", {
       "1234567890123456", "9007199254740994"
     )
   )
-  # 1e16 and more: the exact value of the double.
+  # From 1e16: the one text without an exponent that a data file can hold as
+  # this number. That is every digit where R writes the number that way, and
+  # the shortest digits with zeros where R writes an exponent.
   expect_identical(
-    tokens(c(1e16, 36093979142606304, 2^70, 1e22, 1e23, -1e23)),
+    tokens(c(
+      1e16, 36093979142606304, 2^70, 1e22, 1e23, -1e23, 6.2041335250251e22
+    )),
     c(
       "10000000000000000", "36093979142606304", "1180591620717411303424",
-      "10000000000000000000000", "99999999999999991611392",
-      "-99999999999999991611392"
+      "10000000000000000000000", "100000000000000000000000",
+      "-100000000000000000000000", "62041335250251000000000"
     )
   )
   expect_identical(

@@ -460,9 +460,13 @@
 # one, and two doubles that differ never get one token. Ordinary data costs
 # one rendering and one read.
 #
-# From 1e16 every double is a whole number, and the token is its exact value
-# (1e23 is 99999999999999991611392). metasalmonpy gives the same text below
-# 1e28, and keeps 28 significant digits from there.
+# From 1e16 it is the one text without an exponent that the reader accepts for
+# a whole number that large: the plain form of `.ms_shortest_round_trip()`
+# (`.ms_numeric_tokens_lossy()`). That is every digit where R writes the
+# number that way (2^70 is 1180591620717411303424), and the shortest digits
+# with zeros where R writes an exponent (1e23 is 100000000000000000000000, and
+# not 99999999999999991611392, which a data file cannot hold as a number).
+# metasalmonpy gives every digit, up to 28.
 #
 # -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
 #
@@ -478,7 +482,9 @@
   tokens[known & numbers == 0] <- "0"
   finite <- is.finite(numbers) & numbers != 0
   large <- finite & abs(numbers) >= 1e16
-  tokens[large] <- sprintf("%.0f", numbers[large])
+  tokens[large] <- .ms_normalize_decimal_token(
+    .ms_shortest_round_trip(numbers[large])
+  )
   rows <- which(finite & !large)
   for (digits in 15:17) {
     if (length(rows) == 0L) {
