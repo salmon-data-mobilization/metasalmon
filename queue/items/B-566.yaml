@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, a module of smn that answers and gives no term is a module that did not answer, so find_terms() reads the file at the root of smn, or reports smn as a source with an error, and keeps no index. A test gives a web page for one module of eleven, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-567.'
+retires_when: 'IN METASALMON, an smn module whose text has no @prefix line is not Turtle, so find_terms() drops the modules and reads the file at the root of smn, as metasalmonpy does already (test_non_turtle_module_raises_instead_of_silently_dropping). A Turtle module that gives no smn term, such as 08 and 09, is still a correct module. A test covers both, with a web page for one module of eleven, and fails without the change. NEWS.md has an entry.'

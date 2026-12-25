@@ -1,6 +1,6 @@
 id: B-570
 kind: defect
-title: 'The check of an observation structure takes about two milliseconds for each data row, so 100,000 rows take minutes'
+title: 'The check of an observation structure compares each grain with all rows, so a large table takes minutes'
 state: icebox
 claimable: false
 repo: metasalmon
