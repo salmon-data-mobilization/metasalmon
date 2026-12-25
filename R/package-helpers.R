@@ -1011,8 +1011,13 @@ write_salmon_datapackage <- function(
     problem <- .ms_move_entry(entry, from, to)
     # An old entry that another program has deleted since is no failure.
     if (nzchar(problem) && (from != path || entry %in% entries(from))) {
+      # A file name is bytes, and cli stops on text that is not valid in the
+      # session's encoding before it shows anything. Such a byte is shown as
+      # `<xx>`; the reason R gives names the same file, so it needs the same.
+      shown <- iconv(entry, "", "UTF-8", sub = "byte")
+      problem <- iconv(problem, "", "UTF-8", sub = "byte")
       cli::cli_abort(c(
-        "Could not move {.file {entry}}, so {.code prune = TRUE} deleted nothing.",
+        "Could not move {.file {shown}}, so {.code prune = TRUE} deleted nothing.",
         "x" = "{problem}",
         "i" = "Close the programs that use it and make sure that you can change it, or write the package to a new folder."
       ))
