@@ -42,7 +42,9 @@
 #' @param prune Logical; if `FALSE` (default), only files this writer owns are
 #'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
 #'   `tables.csv` (including any a previous write declared and this one does
-#'   not), `datapackage.json`, and the ownership sentinel. Everything else is
+#'   not), `datapackage.json`, and the ownership sentinel. A table that
+#'   `table_meta` lists and `resources` has no data for keeps its own file, and
+#'   the writer stops where its `file_name` is another one. Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
 #'   `metadata/semantic/`, EML and EDH XML, `eml-mapping.yml`, review notes, and
 #'   `publication/` artifacts. The new `datapackage.json` still declares the
@@ -135,13 +137,24 @@ write_salmon_datapackage <- function(
     )
   }
 
+  # A factor cannot take a path that is not one of its levels.
+  table_meta$file_name <- as.character(table_meta$file_name)
   resolved_file_names <- character()
+  # Whose path the caller did not give: `file_name` is blank or outside `data/`.
+  path_not_given <- character()
   for (resource_name in writable_resources) {
-    file_name <- table_meta$file_name[table_meta$table_id == resource_name][1]
-    if (is.na(file_name) || file_name == "") {
+    given <- table_meta$file_name[table_meta$table_id == resource_name][1]
+    if (is.na(given) || given == "") {
       file_name <- file.path("data", paste0(resource_name, ".", format))
+      path_not_given <- c(path_not_given, resource_name)
+    } else {
+      file_name <- given
     }
-    file_name <- .ms_force_data_subdir(.ms_normalize_resource_file_name(file_name))
+    normalized <- .ms_normalize_resource_file_name(file_name)
+    file_name <- .ms_force_data_subdir(normalized)
+    if (.ms_one_spelling(file_name) != .ms_one_spelling(normalized)) {
+      path_not_given <- c(path_not_given, resource_name)
+    }
     table_meta$file_name[table_meta$table_id == resource_name] <- file_name
     resolved_file_names[[resource_name]] <- file_name
   }
@@ -165,11 +178,10 @@ write_salmon_datapackage <- function(
     )
   )
   managed_paths <- .ms_package_managed_paths(path, data_file_names = resolved_file_names)
-  previous <- unique(.ms_previous_declared_data_paths(path))
-  orphaned <- previous[
-    !.ms_one_spelling(previous) %in% .ms_one_spelling(resolved_file_names)
-  ]
-  orphaned <- orphaned[file.exists(file.path(path, orphaned))]
+  previous_tables <- .ms_previous_tables(path)
+  previous <- unique(unname(previous_tables))
+  # The files that `tables.csv` lists, by the id of the table.
+  listed <- .ms_listed_file(path, previous_tables, previous_tables)
 
   # Non-destructive preflight only. Nothing on disk is deleted or replaced
   # until every input-dependent computation below has succeeded: the old
@@ -180,18 +192,59 @@ write_salmon_datapackage <- function(
   # happens in one place, `.ms_commit_package_write()`, at the end.
   .ms_check_package_write_dir(path, overwrite = overwrite, prune = prune)
 
+  # Before a data file is read below, as `.ms_commit_package_write()` does before
+  # it writes one: never through a link that leads outside the package.
+  .ms_assert_managed_path_contained(path, managed_paths)
+
+  # Tables that this call lists and has no data for keep their files (B-492).
+  keep <- character()
+  kept_rows <- integer()
+  table_ids <- .ms_ids_as_written(table_meta$table_id)
+  has_data <- table_meta$table_id %in% writable_resources
+  # New tables with no data and no file.
+  empty_rows <- integer()
+  if (!isTRUE(prune)) {
+    for (row in which(!has_data)) {
+      table_meta$file_name[row] <- .ms_kept_file(path, table_meta, row, previous_tables)
+      file <- .ms_named_paths(table_meta$file_name[row], table_ids[row])
+      keep <- c(keep, file, listed[names(listed) == table_ids[row]])
+      if (length(file) > 0 && .ms_is_file(file.path(path, file))) {
+        # Not where the call writes the data of another table to a file of both.
+        shared <- .ms_other_owners(path, table_meta, row, previous_tables, file)$stay
+        if (nzchar(table_ids[row]) && !any(shared %in% table_ids[has_data])) {
+          kept_rows <- c(kept_rows, row)
+        }
+      } else if (!table_ids[row] %in% c("", names(listed))) {
+        empty_rows <- c(empty_rows, row)
+      }
+    }
+  }
+
+  orphaned <- previous[
+    file.exists(file.path(path, previous)) &
+      is.na(.ms_match_file(path, previous, resolved_file_names))
+  ]
+  # A new id for a table, with no data and another path, looks like one table that
+  # is gone and one that is new. The rows would be deleted.
+  gone <- listed[!names(listed) %in% c("", table_ids) & .ms_is_file(file.path(path, listed))]
+  gone <- gone[is.na(.ms_match_file(path, gone, c(resolved_file_names, keep)))]
+  if (length(empty_rows) > 0 && length(gone) > 0) {
+    cli::cli_abort(c(
+      "This call has no data and no file for the new table {.val {table_ids[empty_rows[[1]]]}}, and it would delete {.file {gone[[1]]}}, the file of table {.val {names(gone)[[1]]}}, which {.arg table_meta} no longer lists.",
+      "i" = "If this is one table with a new id, give {.file {gone[[1]]}} as its {.field file_name}, or give its data with the new id.",
+      "i" = "If not, take table {.val {table_ids[empty_rows[[1]]]}} out of {.arg table_meta} until you have its data.",
+      "i" = "No file was changed."
+    ))
+  }
+  # The first table that is written to the file of each.
+  first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
+
   # Render resources to bytes and build the derived datapackage descriptor.
-  # `writes` is keyed by absolute target path, and `written_by` by the file a
-  # path names, so `data//sites.csv` and `data/sites.csv` are one.
+  # `writes` is keyed by absolute target path.
   writes <- list()
-  written_by <- list()
   resource_list <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
-
-    table_info <- table_meta %>%
-      dplyr::filter(.data$table_id == resource_name)
-
     file_name <- resolved_file_names[[resource_name]]
 
     file_path <- file.path(path, file_name)
@@ -206,28 +259,65 @@ write_salmon_datapackage <- function(
     # package's own reader parses as NA. Date only; readr's POSIXct output is
     # already correct and coercing it would change bytes. See
     # `.ms_iso_date_columns()`.
-    writes[[file_path]] <- .ms_sdp_extension_csv_bytes(
+    bytes <- .ms_sdp_extension_csv_bytes(
       .ms_iso_date_columns(resource_df),
       na = .ms_csv_na_token()
     )
     one_file <- .ms_one_spelling(file_name)
-    first <- written_by[[one_file]]
-    if (is.null(first)) {
-      written_by[[one_file]] <- list(table = resource_name, bytes = writes[[file_path]])
-    } else if (!identical(first$bytes, writes[[file_path]])) {
-      # Nothing is lost where the two hold the same data.
+    first <- first_at[match(resource_name, writable_resources)]
+    first_file <- .ms_one_spelling(resolved_file_names[[first]])
+    first_bytes <- writes[[file.path(path, resolved_file_names[[first]])]]
+    # Nothing is lost where the two hold the same data.
+    if (!is.null(first_bytes) && !identical(first_bytes, bytes)) {
       cli::cli_abort(c(
-        "Tables {.val {first$table}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "Tables {.val {writable_resources[[first]]}} and {.val {resource_name}} would both be written to {.file {one_file}}, so the data of one would be lost.",
+        "i" = if (first_file != one_file) {
+          "This file system takes {.file {first_file}} and {.file {one_file}} for one file, or the writer could not test that in {.path {path}}."
+        },
         "i" = "The writer puts a {.field file_name} outside {.file data/} into {.file data/} without its folder.",
         "i" = "Give each table its own {.field file_name} under {.file data/}, such as {.file data/2019/sites.csv}.",
         "i" = "No file was changed."
       ))
     }
+    owner <- .ms_match_file(path, one_file, keep)
+    table_id <- table_ids[match(resource_name, table_meta$table_id)]
+    if (!is.na(owner) && .ms_would_replace(file_path, bytes) &&
+        is.na(.ms_match_file(path, one_file, listed[names(listed) == table_id]))) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {names(keep)[[owner]]}}, which this call lists and has no data for.",
+        "i" = "Give table {.val {resource_name}} another {.field file_name} under {.file data/}, or give the data of table {.val {names(keep)[[owner]]}} too, with a path of its own.",
+        "i" = "No file was changed."
+      ))
+    }
+    # A file that the person put there is not this package's to replace, unless
+    # the caller names it, or asks with `prune = TRUE` to delete what is there.
+    if (resource_name %in% path_not_given && !isTRUE(prune) &&
+        .ms_would_replace(file_path, bytes) &&
+        is.na(.ms_match_file(path, one_file, listed))) {
+      cli::cli_abort(c(
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file there. The {.file tables.csv} on disk does not list that file, or cannot be read.",
+        "i" = "The writer chose this path, because the {.field file_name} of the table is blank or outside {.file data/}.",
+        "i" = "Give the table a {.field file_name} under {.file data/} that is free, or move the other file.",
+        "i" = "No file was changed."
+      ))
+    }
 
+    writes[[file_path]] <- bytes
+  }
+
+  # A table that keeps its file is described too.
+  written_rows <- match(writable_resources, table_meta$table_id)
+  for (row in c(written_rows, kept_rows)) {
+    resource_name <- if (row %in% kept_rows) table_ids[row] else as.character(table_meta$table_id[row])
+    table_info <- table_meta[row, ]
+
+    # Without the spaces that a reader trims from the ids, so that this write and
+    # a rewrite of the package list the same columns.
     table_dict <- dict %>%
       dplyr::filter(
-        .data$dataset_id == .env$target_dataset_id,
-        .data$table_id == resource_name
+        trimws(.data$dataset_id) == trimws(.env$target_dataset_id),
+        trimws(.data$table_id) == trimws(.env$resource_name) |
+          .ms_ids_as_written(.data$table_id) == trimws(.env$resource_name)
       )
 
     fields <- purrr::map(
@@ -237,7 +327,7 @@ write_salmon_datapackage <- function(
 
     resource_entry <- list(
       name = resource_name,
-      path = file_name,
+      path = table_info$file_name,
       profile = "tabular-data-resource",
       schema = list(fields = fields)
     )
@@ -315,12 +405,21 @@ write_salmon_datapackage <- function(
     path,
     writes,
     managed_paths = managed_paths,
+    keep = keep,
     prune = prune
   )
 
+  # `.ms_commit_package_write()` names one that it could not remove.
+  orphaned <- orphaned[!file.exists(file.path(path, orphaned))]
   if (!isTRUE(prune) && length(orphaned) > 0) {
     cli::cli_alert_info(
       "Removed data resource{?s} no longer declared in {.file tables.csv}: {.file {orphaned}}"
+    )
+  }
+
+  for (row in kept_rows) {
+    cli::cli_alert_info(
+      "This call has no data for table {.val {table_ids[row]}}, so {.file {table_meta$file_name[row]}} stays as before."
     )
   }
 
@@ -556,6 +655,11 @@ write_salmon_datapackage <- function(
 # would carry. Degrades to nothing if the previous tables.csv is absent or
 # unreadable — a corrupt file must never widen the deletion set.
 .ms_previous_declared_data_paths <- function(path) {
+  unname(.ms_previous_tables(path))
+}
+
+# The same paths, each with the id of its table as its name.
+.ms_previous_tables <- function(path) {
   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
   if (length(tables_path) != 1L || is.na(tables_path) || !file.exists(tables_path)) {
     return(character())
@@ -567,24 +671,108 @@ write_salmon_datapackage <- function(
       if (!"file_name" %in% names(previous)) {
         return(character())
       }
-      names <- trimws(as.character(previous$file_name))
-      names <- names[!is.na(names) & nzchar(names)]
-      if (length(names) == 0L) {
-        return(character())
-      }
       # Normalize (which rejects `..` and absolute paths) but do NOT force into
       # `data/`: a previous write may legitimately have declared `exports/x.csv`.
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
-      vapply(
-        names,
-        function(n) .ms_normalize_resource_file_name(n),
-        character(1),
-        USE.NAMES = FALSE
-      )
+      ids <- previous[["table_id"]] %||% rep("", nrow(previous))
+      .ms_named_paths(previous$file_name, .ms_ids_as_written(ids))
     },
     error = function(e) character()
   )
+}
+
+# The ids as a reader of their CSV gives them. R spells the number 100000 as
+# `1e+05`, and the file has `100000`. A missing id is an empty cell.
+.ms_ids_as_written <- function(ids) {
+  written <- trimws(as.character(ids))
+  if (is.numeric(ids) && !all(is.na(ids))) {
+    bytes <- .ms_sdp_extension_csv_bytes(tibble::tibble(id = ids[!is.na(ids)]))
+    written[!is.na(ids)] <- strsplit(rawToChar(bytes), "\n", fixed = TRUE)[[1]][-1]
+  }
+  written[is.na(written)] <- ""
+  written
+}
+
+.ms_is_file <- function(files) {
+  file.exists(files) & !dir.exists(files)
+}
+
+# Where the files of listed paths are, with `on_disk` as the paths in `tables.csv`
+# on disk. metasalmonpy also reads `sites.csv` from `data/sites.csv`, so a path with
+# no file stands for the one there, unless `tables.csv` lists that one itself.
+.ms_listed_file <- function(path, file_names, on_disk) {
+  in_data <- file_names
+  in_data[] <- file.path("data", file_names)
+  moved <- !.ms_is_file(file.path(path, file_names)) &
+    is.na(.ms_match_file(path, in_data, on_disk))
+  file_names[moved] <- in_data[moved]
+  file_names
+}
+
+# The ids of the other tables of `table_meta` that have `file` in `tables.csv` on
+# disk: those that `stay` there in this call, and those that `left` it.
+.ms_other_owners <- function(path, table_meta, row, on_disk, file) {
+  table_ids <- .ms_ids_as_written(table_meta$table_id)
+  listed <- .ms_listed_file(path, on_disk, on_disk)
+  owners <- names(listed)[!is.na(.ms_match_file(path, listed, file))]
+  others <- which(table_ids %in% setdiff(owners, table_ids[row]))
+  stays <- vapply(others, function(other) {
+    now <- .ms_listed_file(path, .ms_named_paths(table_meta$file_name[other]), on_disk)
+    length(now) == 0 || !is.na(.ms_match_file(path, now, file))
+  }, logical(1))
+  list(stay = table_ids[others[stays]], left = table_ids[others[!stays]])
+}
+
+# The `file_name` of a table that `table_meta` lists and the call has no data for.
+# The writer has nothing to put at another path, and the file there can hold the
+# rows of another table. So it stops where the path is not that of the table's own
+# file, which is one that no other table has too.
+.ms_kept_file <- function(path, table_meta, row, on_disk) {
+  given <- table_meta$file_name[row]
+  table_id <- .ms_ids_as_written(table_meta$table_id)[row]
+  others <- function(file) .ms_other_owners(path, table_meta, row, on_disk, file)
+  listed <- .ms_listed_file(path, on_disk, on_disk)
+  here <- unname(listed[names(listed) == table_id & .ms_is_file(file.path(path, listed))])
+  own <- here[vapply(here, function(file) length(others(file)$stay) == 0, logical(1))]
+  if (is.na(given) || !nzchar(trimws(given))) {
+    return(if (length(here) > 0) .ms_one_spelling(c(own, here)[[1]]) else given)
+  }
+  file <- .ms_listed_file(path, .ms_named_paths(given), on_disk)
+  if (length(own) > 0 && (length(file) == 0 || all(is.na(.ms_match_file(path, own, file))))) {
+    cli::cli_abort(c(
+      "This call has no data for table {.val {table_id}}, so its {.field file_name} cannot change from {.file {own[[1]]}} to {.file {given}}.",
+      "i" = "Give the data of the table too, or leave its {.field file_name} as it is.",
+      "i" = "No file was changed."
+    ))
+  }
+  if (length(file) == 0 || !.ms_is_file(file.path(path, file))) {
+    return(given)
+  }
+  if (length(own) == 0 && length(others(file)$stay) == 0 && length(others(file)$left) > 0) {
+    cli::cli_abort(c(
+      "This call has no data for table {.val {table_id}}, and its {.field file_name}, {.file {file}}, has the data of table {.val {others(file)$left[[1]]}}.",
+      "i" = "Give the data of table {.val {table_id}} too, or another {.field file_name}, or take it out of {.arg table_meta}.",
+      "i" = "No file was changed."
+    ))
+  }
+  # As `tables.csv` on disk spells it: no file gets another name here.
+  .ms_one_spelling(c(here[!is.na(.ms_match_file(path, here, file))], unname(file))[[1]])
+}
+
+# `file_names` in one form, named by `table_ids`, without those that are blank or
+# refused. One that is refused says nothing about the others.
+.ms_named_paths <- function(file_names, table_ids = NULL) {
+  paths <- vapply(
+    as.character(file_names),
+    function(n) {
+      tryCatch(.ms_normalize_resource_file_name(n), error = function(e) NA_character_)
+    },
+    character(1),
+    USE.NAMES = FALSE
+  )
+  names(paths) <- table_ids
+  paths[!is.na(paths)]
 }
 
 .ms_is_metasalmon_package_dir <- function(path) {
@@ -753,6 +941,7 @@ write_salmon_datapackage <- function(
 .ms_commit_package_write <- function(path,
                                      writes,
                                      managed_paths = character(),
+                                     keep = character(),
                                      prune = FALSE) {
   # Containment before anything destructive: refuse to delete or replace
   # through a symbolic link. The same guard the pre-#96 unlink ran, now also
@@ -762,7 +951,7 @@ write_salmon_datapackage <- function(
 
   if (isTRUE(prune)) {
     .ms_warn_pruning_recorded_decisions(path, writes)
-    unlink(.ms_dir_entries(path), recursive = TRUE, force = TRUE)
+    .ms_unlink(.ms_dir_entries(path), recursive = TRUE, force = TRUE)
   }
 
   for (target_dir in unique(dirname(names(writes)))) {
@@ -772,15 +961,20 @@ write_salmon_datapackage <- function(
   .ms_sdp_extension_atomic_write_set(writes)
 
   if (!isTRUE(prune)) {
-    # By the file a path names: a table that was at `data//a.csv` and is now
-    # written to `data/a.csv` is not stale.
-    stale <- managed_paths[
-      !.ms_one_spelling(managed_paths) %in% .ms_one_spelling(names(writes))
-    ]
-    stale <- stale[file.exists(stale)]
+    # By the file a path names, and not by its text: a table that was at
+    # `data//a.csv` and is now written to `data/a.csv` is not stale.
+    inside <- function(file) substring(file, nchar(path) + 2L)
+    stale <- managed_paths[file.exists(managed_paths)]
+    stale <- stale[is.na(.ms_match_file(path, inside(stale), c(inside(names(writes)), keep)))]
     # No `recursive =`: if a managed path ever resolves to a directory, unlink()
     # is a no-op rather than a recursive wipe.
-    unlink(stale, force = TRUE)
+    .ms_unlink(stale, force = TRUE)
+    left <- stale[file.exists(stale) & !dir.exists(stale)]
+    if (length(left) > 0) {
+      cli::cli_warn(
+        "The package is written, but {cli::qty(left)}{?this old file/these old files} could not be removed: {.file {inside(left)}}."
+      )
+    }
   }
 
   invisible(path)
@@ -1459,8 +1653,8 @@ create_sdp <- function(
   # generic writer's managed-path inventory deliberately does not know about it.
   #
   # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
-  # are unchanged (backlog #111). The removal branch stays a plain `unlink()`:
-  # deleting a file is already atomic, and the atomic write set has no delete.
+  # are unchanged (backlog #111). The removal branch only deletes: that is
+  # already atomic for one file, and the atomic write set has no delete.
   suggestions_path <- file.path(pkg_path, "semantic_suggestions.csv")
   if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
     .ms_sdp_extension_atomic_write(
@@ -1468,7 +1662,7 @@ create_sdp <- function(
       suggestions_path
     )
   } else if (file.exists(suggestions_path)) {
-    unlink(suggestions_path, force = TRUE)
+    .ms_unlink(suggestions_path, force = TRUE)
   }
 
   if (isTRUE(include_edh_xml)) {
@@ -3983,6 +4177,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (grepl("(^|/)\\.\\.(/|$)", normalized)) {
     cli::cli_abort("{.field file_name} must not contain '..' path segments.")
   }
+  if (grepl("(^|/)\\.?$", normalized)) {
+    cli::cli_abort("{.field file_name} must name a file, and {.val {normalized}} names a folder.")
+  }
 
   normalized
 }
@@ -3991,6 +4188,63 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # it, and `tables.csv` keeps the spelling that it was given.
 .ms_one_spelling <- function(file_name) {
   sub("^(\\./)+", "", gsub("/(\\./|/)+", "/", file_name))
+}
+
+# Delete these paths and no others. `unlink()` reads `[`, `*` and `?` as
+# wildcards, so `data/s[1].csv` would delete `data/s1.csv` (hub item B-490).
+.ms_unlink <- function(paths, ...) {
+  # `expand = FALSE` also turns off the expansion of `~`.
+  unlink(path.expand(paths), ..., expand = FALSE)
+}
+
+# Whether two paths inside the package at `path` name one file. macOS and Windows
+# ignore case by default, so `data/A.csv` is `data/a.csv` there, and macOS also
+# ignores how an accent is stored. Only the file system knows, so two paths that
+# differ in nothing else are tried in a temporary folder. If that fails, the
+# answer is TRUE, so that nothing is lost on a guess. `exists` is for tests.
+.ms_same_file <- function(path, first, second, exists = file.exists) {
+  first <- .ms_one_spelling(first)
+  second <- .ms_one_spelling(second)
+  if (identical(first, second)) {
+    return(TRUE)
+  }
+  if (!identical(.ms_folded_path(first), .ms_folded_path(second))) {
+    return(FALSE)
+  }
+
+  probe <- tempfile(".sdp-same-file-", tmpdir = path)
+  on.exit(.ms_unlink(probe, recursive = TRUE, force = TRUE), add = TRUE)
+  tried <- file.path(probe, first)
+  dir.create(dirname(tried), recursive = TRUE, showWarnings = FALSE)
+  if (!suppressWarnings(file.create(tried))) {
+    return(TRUE)
+  }
+  exists(file.path(probe, second))
+}
+
+.ms_folded_path <- function(file) {
+  stringi::stri_trans_casefold(stringi::stri_trans_nfc(.ms_one_spelling(file)))
+}
+
+# `match()` for paths inside the package at `path`, by the file that each names.
+.ms_match_file <- function(path, files, others) {
+  folded <- .ms_folded_path(files)
+  others_folded <- .ms_folded_path(others)
+  vapply(seq_along(files), function(i) {
+    for (j in which(others_folded == folded[[i]])) {
+      if (.ms_same_file(path, others[[j]], files[[i]])) {
+        return(j)
+      }
+    }
+    NA_integer_
+  }, 1L)
+}
+
+.ms_would_replace <- function(file, bytes) {
+  file.exists(file) && !dir.exists(file) && !(
+    file.size(file) == length(bytes) &&
+      identical(readBin(file, "raw", length(bytes)), bytes)
+  )
 }
 
 .ms_force_data_subdir <- function(file_name) {
