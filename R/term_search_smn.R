@@ -102,9 +102,13 @@
   named <- c(t = "\t", b = "\b", n = "\n", r = "\r", f = "\f")
   regmatches(texts, escapes) <- lapply(regmatches(texts, escapes), function(found) {
     is_code <- nchar(found) > 2L
-    code <- intToUtf8(strtoi(substring(found[is_code], 3L), 16L), multiple = TRUE)
-    # A number that is not a character, such as half of a surrogate pair, stays as written.
-    found[is_code] <- ifelse(is.na(code), found[is_code], code)
+    number <- strtoi(substring(found[is_code], 3L), 16L)
+    # A number that is no character that a text can hold stays as it is written:
+    # zero, half of a surrogate pair, a number above the last character, and
+    # U+FFFE and U+FFFF, which stop `tolower()`. `strtoi()` gives NA above 2^31.
+    is_character <- !is.na(number) & number > 0L & number <= 0x10FFFFL &
+      !(number >= 0xD800L & number <= 0xDFFFL) & !number %in% c(0xFFFEL, 0xFFFFL)
+    found[is_code][is_character] <- intToUtf8(number[is_character], multiple = TRUE)
     name <- substring(found[!is_code], 2L)
     found[!is_code] <- ifelse(name %in% names(named), named[name], name)
     found
@@ -120,28 +124,40 @@
 # and `.smn_literal_values()` puts the text back. An address comes before a
 # comment in the pattern, because an address may hold a `#`. The quantifiers are
 # possessive, so that a long text does not use up the stack of the regex engine.
+#
+# The search works with bytes, because with character positions its time grows
+# with the square of the size of a module that holds a non-ASCII character.
+# Each delimiter is ASCII, so no match starts or ends inside a character, and
+# the pieces and the text are marked as UTF-8 again.
 .smn_set_texts_aside <- function(text) {
   found <- gregexpr(
     paste0(
       '(?s)"""[^"\\\\]*+(?:(?:\\\\.|"(?!""))[^"\\\\]*+)*+"""',
+      "|'''[^'\\\\]*+(?:(?:\\\\.|'(?!''))[^'\\\\]*+)*+'''",
       '|"[^"\\\\\\n]*+(?:\\\\.[^"\\\\\\n]*+)*+"',
-      "|<[^<>\\s]*+>",
+      "|'[^'\\\\\\n]*+(?:\\\\.[^'\\\\\\n]*+)*+'",
+      # An address holds no control character, no space and none of <>"{}|^`.
+      '|<[^\\x00-\\x20<>"{}|^`]*+>',
       "|#[^\\n]*+"
     ),
     text,
-    perl = TRUE
+    perl = TRUE,
+    useBytes = TRUE
   )
   pieces <- regmatches(text, found)[[1]]
-  is_long <- startsWith(pieces, '"""')
-  is_text <- startsWith(pieces, '"')
+  Encoding(pieces) <- "UTF-8"
+  is_long <- startsWith(pieces, '"""') | startsWith(pieces, "'''")
+  is_text <- startsWith(pieces, '"') | startsWith(pieces, "'")
   is_address <- startsWith(pieces, "<")
   quotes <- ifelse(is_long[is_text], 3L, 1L)
   texts <- substring(pieces[is_text], quotes + 1L, nchar(pieces[is_text]) - quotes)
-  texts <- trimws(gsub("(*UCP)\\s+", " ", .smn_unescape(texts), perl = TRUE))
+  # Only the white space of Turtle is folded: a no-break space stays.
+  texts <- trimws(gsub("[ \t\r\n]+", " ", .smn_unescape(texts), perl = TRUE), whitespace = " ")
 
   pieces[!is_text & !is_address] <- ""
   pieces[is_text] <- sprintf('"%d"', seq_along(texts) - 1L)
   regmatches(text, found) <- list(pieces)
+  Encoding(text) <- "UTF-8"
   list(text = text, texts = texts)
 }
 
