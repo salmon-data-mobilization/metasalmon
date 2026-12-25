@@ -61,6 +61,16 @@
     # collection, and the accepted rows of that ledger were not compared with
     # the term lists (hub item B-522).
     filled <- which(keep & !is.na(values))
+    # A kept row with such a byte still stops the collection: an IRI that
+    # cannot be read is not compared with anything. The stop names the cell.
+    # R's own message, "input string 1 is invalid UTF-8", counts in the kept
+    # rows and not in the rows of the file. `enc2utf8()` makes this the test
+    # that `trimws()` applies: text that is marked as Latin-1 is translated
+    # and not refused.
+    not_utf8 <- filled[!validUTF8(enc2utf8(values[filled]))]
+    if (length(not_utf8) > 0L) {
+      .ms_stop_semantic_iri_not_utf8(rows, not_utf8, field, source, id_fields)
+    }
     filled <- filled[nzchar(trimws(values[filled]))]
     parts <- if (is.null(separator) || field %in% scalar_fields) {
       as.list(values[filled])
@@ -80,6 +90,29 @@
   }
   cells$named <- rep(list(named), nrow(cells))
   cells
+}
+
+# Stop on IRI cells whose text is not UTF-8. Each cell is named as the other
+# validation messages name one: the file, the row of the file with the columns
+# that identify it, and the field. A column that identifies the row can hold
+# such a byte too, and then the row is named by its number alone. The text is
+# the user's, so it is escaped for cli.
+.ms_stop_semantic_iri_not_utf8 <- function(rows, at, field, source, id_fields) {
+  places <- vapply(at, function(row) {
+    place <- tryCatch(
+      .ms_validation_row_context(rows, row, id_fields),
+      error = function(cnd) NA_character_
+    )
+    if (is.na(place) || !validUTF8(place)) {
+      place <- sprintf("row %s", row)
+    }
+    sprintf("%s %s field %s", source, place, field)
+  }, character(1))
+  cli::cli_abort(c(
+    "{length(places)} IRI cell{?s} hold{?s/} text that is not UTF-8, so {?it/they} cannot be read.",
+    .ms_cli_bullets(places, "x"),
+    "i" = "Save the file as UTF-8, or correct the text of the cell."
+  ))
 }
 
 # The IRIs of one CSV file, or no rows when the package does not have the file.

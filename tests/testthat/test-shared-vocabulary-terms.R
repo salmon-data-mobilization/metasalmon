@@ -1138,6 +1138,105 @@ test_that("a byte that is not UTF-8 in the IRI of a row that is left out does no
   expect_identical(cells$row, c(2L, 4L))
 })
 
+test_that("a byte that is not UTF-8 in the IRI of a row that counts is named by the row of the file", {
+  # Hub item B-522. Such a byte in an ACCEPTED row still stops the collection.
+  # The message was R's own, "input string 1 is invalid UTF-8": it had no file
+  # and no column, and after the change above its number counted in the
+  # accepted rows, so it was 1 for the second row of the file.
+  pkg <- gold_standard_copy()
+  ledger <- file.path(pkg, "reviewed_semantic_selections.csv")
+  writeLines(
+    c(
+      "table_id,column_name,iri,decision",
+      paste0("escapement,WATERBODY,", smn_term("refuse"), ",rejected"),
+      paste0("escapement,SPECIES,", smn_term("retxrnYear"), ",accepted")
+    ),
+    ledger
+  )
+  write_stray_byte(ledger, "retxrnYear", offset = 2L)
+  # POSITIVE CONTROL: the byte is in the accepted row, the second of the file.
+  rows <- .ms_read_metadata_csv(ledger)
+  expect_identical(validUTF8(rows$iri), c(TRUE, FALSE))
+  expect_identical(rows$decision, c("rejected", "accepted"))
+  named <- paste0(
+    "1 IRI cell holds text that is not UTF-8, so it cannot be read. ",
+    "x reviewed_semantic_selections.csv row 2 (table_id=escapement, column_name=SPECIES) field iri"
+  )
+  flat <- function(cnd) gsub("[[:space:]]+", " ", cli::ansi_strip(conditionMessage(cnd)))
+
+  # The dereference report still stops, and is not written.
+  report <- file.path(withr::local_tempdir(), "dereference.csv")
+  stopped <- tryCatch(
+    verify_sdp_semantic_iris(
+      pkg, report_path = report,
+      requester = function(iri) list(status = 200L, final_url = iri),
+      sleep_fn = function(seconds) NULL
+    ),
+    error = function(cnd) cnd
+  )
+  expect_s3_class(stopped, "error")
+  expect_match(flat(stopped), named, fixed = TRUE)
+  expect_no_match(flat(stopped), "input string", fixed = TRUE)
+  expect_false(file.exists(report))
+
+  # Validation still gives its warning, in both modes, and does not refuse the
+  # package for the form of this file (`.ms_shared_term_findings()` says why).
+  for (require_iris in c(FALSE, TRUE)) {
+    outcome <- validation_outcome(pkg, require_iris = require_iris)
+    expect_null(outcome$error, info = require_iris)
+    expect_length(outcome$warnings, 1L)
+    expect_match(
+      outcome$warnings,
+      paste0(
+        "The reviewed semantic selections were not checked against the smn and ",
+        "gcdfo term lists: ", named
+      ),
+      fixed = TRUE, info = require_iris
+    )
+  }
+
+  # The collector itself. Every such cell of the kept rows is named, by the row
+  # of the file. A row that is left out is not, and neither is a kept cell with
+  # no value.
+  stray <- rawToChar(as.raw(c(0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f, 0x2f, 0x78, 0x2f, 0xc9)))
+  Encoding(stray) <- "UTF-8"
+  frame <- tibble::tibble(
+    table_id = c("a", "b{c", "d", "e", "f"),
+    iri = c(stray, stray, "https://example.org/a", NA, stray)
+  )
+  collect <- function(keep, rows = frame) {
+    .ms_semantic_iri_cells(
+      rows, "iri", "ledger.csv", separator = NULL, id_fields = "table_id", keep = keep
+    )
+  }
+  several <- tryCatch(collect(c(FALSE, TRUE, TRUE, TRUE, TRUE)), error = function(cnd) cnd)
+  expect_s3_class(several, "error")
+  # The brace of the user's text is printed, and is not read as cli code.
+  expect_match(
+    flat(several),
+    paste0(
+      "2 IRI cells hold text that is not UTF-8, so they cannot be read. ",
+      "x ledger.csv row 2 (table_id=b{c) field iri ",
+      "x ledger.csv row 5 (table_id=f) field iri"
+    ),
+    fixed = TRUE
+  )
+  expect_no_match(flat(several), "row 1", fixed = TRUE)
+  # Where the column that identifies the row has such a byte too, the row is
+  # named by its number alone.
+  frame$table_id[[5]] <- stray
+  alone <- tryCatch(collect(c(FALSE, FALSE, TRUE, TRUE, TRUE)), error = function(cnd) cnd)
+  expect_match(flat(alone), "x ledger.csv row 5 field iri", fixed = TRUE)
+  # Text that is marked as Latin-1 is not such a byte: R translates it, and the
+  # collection did not stop on it before.
+  latin1 <- "https://example.org/caf\xe9"
+  Encoding(latin1) <- "latin1"
+  expect_identical(
+    collect(TRUE, tibble::tibble(table_id = "a", iri = latin1))$iri,
+    "https://example.org/caf\u00e9"
+  )
+})
+
 test_that("a row is named only where a finding reports its cell", {
   # The collectors return each IRI with a function that names its row, and do
   # not call it. A package with nothing wrong pays for no name, and neither
@@ -1194,8 +1293,12 @@ test_that("a vocabulary evidence file that cannot be read is reported as not che
   set_sdp_column(pkg, "WATERBODY", table = "escapement", term_iri = smn_term("NoSuchTerm"), quiet = TRUE)
   refused <- validation_outcome(pkg, require_iris = TRUE)
   expect_match(refused$error, "field term_iri: https://w3id.org/smn/NoSuchTerm is not in the list", fixed = TRUE)
-  # The dereference report keeps its own behaviour for the same file: it stops.
-  expect_error(.ms_selected_sdp_semantic_iris(pkg), "invalid")
+  # The dereference report keeps its own behaviour for the same file: it
+  # stops, and names the cell.
+  expect_error(
+    .ms_selected_sdp_semantic_iris(pkg),
+    "metadata/semantic_vocabulary.csv row 1 field iri", fixed = TRUE
+  )
 })
 
 # --------------------------------------------------------------------------
