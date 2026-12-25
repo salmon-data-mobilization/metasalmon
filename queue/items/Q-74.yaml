@@ -1,7 +1,7 @@
 id: Q-74
 kind: question
 title: 'Which remaining B-232 concept meanings and representation choices should the commons cards carry'
-state: needs_brett
+state: done
 claimable: false
 repo: metasalmon
 venue: claude-science

@@ -1,7 +1,7 @@
 id: B-428
 kind: defect
-title: 'The aggregate-measurement SHACL shape still permits only enumeration methods after Q64(b) ruled any group summary'
-state: icebox
+title: 'The check of an aggregated measurement accepts only smn''s own counting methods, although a group summary may use any agency''s method'
+state: review
 claimable: false
 repo: salmon-domain-ontology
 venue: claude-code
@@ -10,4 +10,4 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/questions.md
-retires_when: 'smn:AggregatedMeasurementShape in ontology/shapes/method-shapes.ttl accepts a group summary based on a non-enumeration procedure already in smn:MethodScheme, such as mean length based on smn:FishLengthMeasurementMethod, while still rejecting invalid basedOn values under the existing scheme-membership constraint. The existing enumeration case stays valid. scripts/verify_method_shapes.py and the SHACL test path hold positive and negative fixtures that fail before and pass after the correction. The unconditional path through smn:EnumerationMethodValueShape and its enumeration-only message no longer assert that every aggregate is a count. The pull request describes each term IRI or constraint it changes and leaves a meaning-changing choice for Brett. NOT CLAIMABLE until the promotion and procedure-value judgement gates are explicitly met.'
+retires_when: 'smn:AggregatedMeasurementShape in ontology/shapes/method-shapes.ttl accepts a value that is a sosa:Procedure, or that reaches one through skos:broader, in any agency''s list (Brett, 2026-12-24, Q74 decision 10). It reads sosa:usedProcedure, and still reads smn:basedOn for old data. The message no longer says that every aggregate is a count. scripts/verify_method_shapes.py holds cases that pass (an smn counting method, a length method, a DFO method with the DFO file loaded) and cases that fail (a value that is not a method, a method list, a missing method).'

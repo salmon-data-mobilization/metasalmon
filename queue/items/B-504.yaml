@@ -1,0 +1,13 @@
+id: B-504
+kind: defect
+title: 'smn has no shared list of salmon life stages and no shared list of fishing gear, so alevin and seining stand alone'
+state: icebox
+claimable: false
+repo: salmon-domain-ontology
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'smn has one concept scheme for salmon life stages and one for fishing gear or technique, each taken from a published list, with a reason for every value of that list that is left out (CONVENTIONS section 8b; Q74 decision 4). smn:alevin and smn:seiningEvent are in them. The candidate sources are the PSC release stages with DFO''s life-cycle page, and the FAO gear classification. No maturity class based on years at sea, such as jack, is in the stage list. The pull request passed the shared-term review, and Brett merged it.'

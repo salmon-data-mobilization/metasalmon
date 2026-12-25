@@ -1,7 +1,7 @@
 id: Q-64
 kind: question
 title: 'What smn:Characteristic and smn:alevin become, and which first-batch composed definitions need revised wording'
-state: needs_brett
+state: done
 claimable: false
 repo: metasalmon
 venue: claude-science

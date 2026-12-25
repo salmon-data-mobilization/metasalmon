@@ -9302,6 +9302,12 @@ They go in one pull request because each needs smn 0.0.4 as the pin, and each re
 
 **Read 2026-12-24** in smn-sci-plgn `main` (`ddd2928`). `skills/metasalmon-skill/SKILL.md` says that `require_iris: true` "fails on any remaining `REVIEW:` IRI or placeholder metadata". That is right for 0.6.3, which the skill pins. B-461 makes metasalmon also refuse an smn or gcdfo IRI that is not in the term list that the package ships, and an IRI that spells a real term in another way. The skill's adapter runs metasalmonpy, which does the same only after B-462, so the text can change only for a release of both. B-473 is about the same entry, but it waits for B-48 and B-463 and names only the rule checks. No example in the plugin needs a correction: of the 19 full smn and gcdfo IRIs in its skills, evals and docs, only `smn:SpawnerAbundance` and `smn:UnspawnedEggAdjustment` are not in the list, and `evals/sdp-semantic-review/role-boundaries/cases-v1.json` names both under `proposal_only_iris`, the terms that its replay does not allow as candidates.
 
+### B-501 to B-507 — the work that the rulings of 2026-12-24 leave
+
+[Q48, Q61, Q64, Q74 and Q75](questions.md) hold the rulings. B-501 is the retirement of seven smn terms, beside B-108 for the eighth. B-502 is the snapshot from choice 6 of pull request 321. B-504 and B-505 are the two shared lists and the species table. B-506 is the new definition of `smn:Measurement`, which had no commons card when Brett accepted it.
+
+**B-503 and B-507, read 2026-12-24** on metasalmon `0285bb38` and metasalmonpy `60c2fe0`. No file in `R/` and no module of metasalmonpy reads `owl:deprecated`, so a term that its ontology retires stays in the results of `find_terms()`. The DFO ontology has such terms today. smn has none in release 0.0.5, and gets eight when the pull request of B-232 merges, among them `smn:Characteristic` and `smn:SalmonStockUnit`. Validation gives only a warning for a retired term (B-461), so nothing stops the draft later.
+
 ### B-463 — the metasalmonpy half of the rule dispatch
 
 **Measured 2026-12-23** on metasalmonpy `5f11c6d`, with the 14 violating packages from metasalmon's `tests/testthat/test-sdp-rule-dispatch.R`. `validate_salmon_datapackage()` there passes the same seven that metasalmon passed before B-48: the three rules with no check, and the four checked in part that #48 above lists. No rule id is dispatched. The other half is B-48.

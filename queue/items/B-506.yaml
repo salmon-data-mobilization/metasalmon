@@ -1,0 +1,13 @@
+id: B-506
+kind: defect
+title: 'The definition of smn:Measurement fits every observation, so it does not say what a measurement is'
+state: icebox
+claimable: false
+repo: salmon-domain-ontology
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-238]
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'smn:Measurement carries the definition that Brett accepted on 2026-12-24 (Q74 decision 3): "An observation that determines or estimates a quantity value, including a count, for one characteristic of one entity, such as the fork length of a fish or the abundance of a population." It cites, by commit, the commons card that establishes it. The DFO ontology''s copy changes in a DFO pull request after the next smn release, so that the two files do not give different definitions for longer than that.'
