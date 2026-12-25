@@ -3876,7 +3876,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       ...
     )
   }
-  raw <- .ms_one_column_rows(read(), read)
+  raw <- .ms_one_column_rows(read(), read, file_path)
   header <- names(raw)
 
   declared_types <- list()
@@ -3926,9 +3926,10 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 #
 # An empty line at the end of the file is a row as well: the writer writes
 # exactly that for a missing value in the last row, and no line at all for a
-# table with no rows. A file with two or more columns is not read again.
-.ms_one_column_rows <- function(first, read) {
-  if (ncol(first) != 1L) {
+# table with no rows. A file with two or more columns is not read again, and
+# nor is a file with one column that has no empty line.
+.ms_one_column_rows <- function(first, read, file) {
+  if (ncol(first) != 1L || .ms_one_line_per_row(file, nrow(first))) {
     return(first)
   }
   again <- read(col_names = FALSE, skip_empty_rows = FALSE)
@@ -3953,6 +3954,25 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(first)
   }
   tibble::new_tibble(stats::setNames(list(rows), names(first)), nrow = length(rows))
+}
+
+# Whether the file at `file` has a header and `rows` rows on one line each, so
+# that it has no empty line and the second read of `.ms_one_column_rows()` would
+# give the rows of the first. That read is the slower of the two: a file of a
+# million rows took 0.9 to 1.5 s with it and 0.2 to 0.4 s without, and this test
+# 0.05 s (measured 2026-12-25, readr 2.2.0, on a computer under load).
+#
+# TRUE only where the bytes leave no doubt: the file ends with a line feed, it
+# has `rows + 1` line feeds, and each carriage return is before a line feed. A
+# row takes one line or more, so with as many lines as the header and the rows,
+# no line is left to be empty. A value in quotes with a line break in it gives
+# more lines than rows, and a file with carriage returns only gives none: both
+# are read again.
+.ms_one_line_per_row <- function(file, rows) {
+  bytes <- readBin(file, "raw", file.size(file))
+  length(bytes) > 0L && bytes[[length(bytes)]] == as.raw(0x0a) &&
+    length(grepRaw("\n", bytes, fixed = TRUE, all = TRUE)) == rows + 1L &&
+    length(grepRaw("\r[^\n]", bytes)) == 0L
 }
 
 # Whether each text is missing, empty or white space only. It looks at the

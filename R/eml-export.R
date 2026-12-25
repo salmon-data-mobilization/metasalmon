@@ -1896,7 +1896,7 @@
   }
   # The same rows as `.ms_read_resource_csv()` gives, which this is compared
   # with: an empty line is a row in a table with one column (B-540).
-  .ms_one_column_rows(raw, read)
+  .ms_one_column_rows(raw, read, path)
 }
 
 .ms_eml_validate_raw_table <- function(raw, parsed, table_id) {

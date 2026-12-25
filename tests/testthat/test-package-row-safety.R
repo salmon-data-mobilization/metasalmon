@@ -419,6 +419,46 @@ test_that("a file with one column that a person made has the same header and row
   expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", "B"))
 })
 
+test_that("a file with one column and no empty line is read once (B-540)", {
+  file <- withr::local_tempfile(fileext = ".csv")
+  one_line_per_row <- function(text, rows) {
+    writeBin(charToRaw(text), file)
+    .ms_one_line_per_row(file, rows)
+  }
+  # A header and two rows, on one line each.
+  expect_true(one_line_per_row("site\nA\nB\n", 2L))
+  expect_true(one_line_per_row("site\r\nA\r\nB\r\n", 2L))
+  expect_true(one_line_per_row("site\n", 0L))
+  # An empty line, which the first read skips.
+  expect_false(one_line_per_row("site\nA\n\nB\n", 2L))
+  expect_false(one_line_per_row("\nsite\nA\nB\n", 2L))
+  expect_false(one_line_per_row("site\nA\nB\n\n", 2L))
+  # In doubt, the file is read again: no line end at the end, carriage returns
+  # only or with no line feed after one, a line break in quotes, and no bytes.
+  expect_false(one_line_per_row("site\nA\n\nB", 2L))
+  expect_false(one_line_per_row("site\rA\rB\r", 2L))
+  expect_false(one_line_per_row("site\nA\rB\n\n", 2L))
+  expect_false(one_line_per_row("site\n\"A\nA2\"\n", 1L))
+  expect_false(one_line_per_row("", 0L))
+
+  # The second read is not made where it cannot change the rows, and is made
+  # where it can.
+  reads <- 0L
+  read <- function(...) {
+    reads <<- reads + 1L
+    readr::read_csv(
+      file, col_types = readr::cols(.default = readr::col_character()), na = "",
+      show_col_types = FALSE, ...
+    )
+  }
+  writeBin(charToRaw("site\nA\nB\n"), file)
+  expect_identical(.ms_one_column_rows(read(), read, file)[[1]], c("A", "B"))
+  expect_identical(reads, 1L)
+  writeBin(charToRaw("site\nA\n\nB\n"), file)
+  expect_identical(.ms_one_column_rows(read(), read, file)[[1]], c("A", NA, "B"))
+  expect_identical(reads, 3L)
+})
+
 test_that("a data file with one column and a byte that is not UTF-8 is read and written as before (B-540)", {
   # `Rivi<e8>re`, as Excel saves it with the file type "CSV (Comma delimited)".
   # The second read of a file with one column stopped on the byte with
