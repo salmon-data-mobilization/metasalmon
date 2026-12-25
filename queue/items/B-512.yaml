@@ -1,6 +1,6 @@
 id: B-512
 kind: defect
-title: 'No test compares the shared tables of metasalmonpy with the ones of metasalmon'
+title: 'No test compares the shared tables of metasalmonpy with the ones of metasalmon, apart from the term list'
 state: icebox
 claimable: false
 repo: metasalmonpy

@@ -9326,9 +9326,9 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 
 **B-514 to B-517, the known gaps of the conformance set, read 2026-12-25** on the branches `fix/S-01-conformance-set` (smn-data-pkg `7f2cea7`, metasalmon `6894f0ec`, metasalmonpy `2a6d7e7`). The set has one good package and 28 broken ones. The two packages accept the same two broken ones, and the validator of the specification accepts five others. Each repository lists its own in a file or a test that fails when a gap closes. The items wait for S-01, because the set arrives with it. It has no good package with the licence `OGL-Canada-2.0` yet, and S-01 adds one.
 
-**B-518, from the same review,** measured there on smn-data-pkg `77f889a`. It changes final terms in files that the specification ships, so its pull request is Brett's to merge. The branch `fix/qudt-http-units` holds only the unit addresses.
+**B-518, from the same review,** measured there on smn-data-pkg `77f889a`, and again 2026-12-25 with both packages. It changes final terms in files that the specification ships, so its pull request is Brett's to merge. The branch `fix/qudt-http-units` holds only the unit addresses.
 
-**smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. It installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
+**smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
 
 ### B-463 — the metasalmonpy half of the rule dispatch
 
