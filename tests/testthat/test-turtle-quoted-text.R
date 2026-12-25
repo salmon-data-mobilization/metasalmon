@@ -158,7 +158,7 @@ for (ctype in c("UTF-8", "C")) {
     seconds <- function(document) {
       min(replicate(3, system.time(.smn_set_texts_aside(document))[["elapsed"]]))
     }
-    # One text of 200 kB with an escape in each 12 characters.
+    # One text of 200 kB with an escape in each 11 characters.
     one_long_text <- function(letter) {
       paste0("smn:A rdfs:comment \"", strrep(paste0("abcdefg", letter, "\\n "), 16000L), "\" .")
     }

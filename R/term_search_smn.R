@@ -155,7 +155,8 @@
       # An address holds no control character, no space and none of <>"{}|^`.
       '|<[^\\x00-\\x20<>"{}|^`]*+>',
       # A backslash outside a text and an address, with the character after it.
-      # `.` is one byte here, so the other bytes of that character come too.
+      # `.` is one byte here, so the other bytes of that character come too. No
+      # result depends on them: they only keep the piece a valid string.
       "|\\\\.[\\x80-\\xBF]*+",
       "|#[^\\n]*+"
     ),

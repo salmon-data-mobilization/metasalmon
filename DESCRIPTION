@@ -41,7 +41,7 @@ Suggests:
     knitr,
     rmarkdown,
     frictionless,
-    withr,
+    withr (>= 2.5.0),
     pdftools,
     readxl,
     openxlsx,
