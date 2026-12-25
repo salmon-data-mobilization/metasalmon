@@ -9330,6 +9330,25 @@ The review tested both packages on 2026-12-24. Its list also holds the retired t
 
 **smn-data-graph also moves with release 0.6.4.** It is not a member of the hub, so it has no item. Read 2026-12-25 on its `main` (`b854285`), it installs metasalmonpy 0.6.1 by commit, in `pyproject.toml`, `uv.lock`, `.github/workflows/cohort.yml` and `docs/cohort.md`. After the tag, a pull request there moves the commit. If B-439 is in the release, the same pull request deletes the four rows that `crosswalks()` in `pipelines/psf-nuseds-cleaned.py` adds by hand (`Net`, `Fence Count`, `Aerial Survey` and `NO SURVEY`), keeps `MISSING`, and builds the graph again.
 
+### B-583 and B-584 — a number that readr writes with 17 digits makes a package invalid, measured on 2026-12-25
+
+Found by the third review of B-475 and B-477, and older than that repair: commit `4979b0f7` added the check for release 0.2.0. The session of this entry ran it on metasalmon `ef8bf753` with readr 2.2.0 and vroom 1.7.1, and on metasalmonpy `fdd1cae`, the head of pull request #141.
+
+`readr::write_csv()` writes most numbers with the fewest digits that give the number back. For a few it falls back to 17 digits: 1.4748 becomes `1.4748000000000001`, and 427.7988 becomes `427.79880000000003`. Nothing is lost, because the 17 digits are the text of the same number. But the check of a number column accepts only the shortest text. So `validate_salmon_datapackage()` stops with "beyond exact numeric precision" on a package that `write_salmon_datapackage()` or `create_sdp()` has just written, and `read_salmon_datapackage()` gives the whole column as text. metasalmonpy has the same check, so it refuses the same package. Its own writer never writes the 17 digits.
+
+| Numbers in the column | Refused, for each 1,000 numbers |
+|---|---|
+| one to three decimals | 0 |
+| four decimals | 1.0 to 1.6 |
+| five or six decimals | 2.7 to 3.0 |
+| ratios of two whole numbers | 1.0 |
+
+One such number is enough to refuse the table. With latitudes of four decimals, 13 of 100 tables with 100 rows are refused, 80 of 100 with 1,000 rows, and every one with 5,000 rows. So a table with coordinates is the common case.
+
+**A second effect, in metasalmon only.** `readr::parse_double()` does not always give the number nearest to the text. After a write and a read, about 13 of 100 computed numbers (ratios and other numbers with 15 to 17 digits) differ from the original in the last digit or digits. Nothing says so. `as.numeric()` is closer and is still wrong for a few texts. `jsonlite::fromJSON()`, which the package imports, gave the same number as Python for each of 188,228 texts.
+
+**The repair.** The reader takes the number nearest to the text. The check then also accepts a text of 16 or 17 digits when the number, written with that many digits, gives the text back. A whole number from 2^53 without an exponent keeps the strict check, because it can be a tag number. This was tried on 320,000 numbers from 1e-280 to 1e280 in eight groups: each was read back exactly. None was refused, except whole numbers above 2^53 that readr writes without an exponent. That reader is also what B-579 needs, so B-579 no longer waits for B-477, and the three go in one pull request.
+
 ### B-575 to B-582 — what the second reviews of B-475, B-508 and B-538 found on 2026-12-25
 
 Fable 5.2 reviewed the repairs of three groups for a second time. These faults are older than the repairs. The session of this entry ran B-576, B-577, B-578 and B-580 itself, on metasalmon `7a19cd67` and on metasalmonpy `fdd1cae`, the head of pull request #141. For the others it takes the measurements of the reviews.
