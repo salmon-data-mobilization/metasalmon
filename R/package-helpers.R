@@ -684,14 +684,14 @@ write_salmon_datapackage <- function(
     }
     # The fraction that the file gets is taken from the text, with no parse of
     # the time: readr writes the year 999 with three digits, and such a time
-    # does not parse back. The text has a point only before a fraction.
+    # does not parse back. The text has a point only before a fraction. The
+    # pattern takes every text, so `digits` is a point with digits after it or
+    # nothing, and a text with no such part counts as a time with no fraction.
     text <- .ms_readr_instant_character(col[has_fraction])
-    digits <- sub("^[^.]*(\\.[0-9]+)?Z?$", "\\1", text)
-    written <- suppressWarnings(as.numeric(digits))
-    written[!nzchar(digits)] <- 0
+    digits <- sub("^[^.]*(\\.[0-9]+)?.*$", "\\1", text)
+    written <- as.numeric(paste0("0", digits))
     fraction <- seconds[has_fraction] - floor(seconds[has_fraction])
-    # A text that is not understood counts as cut: the value has a fraction.
-    any(is.na(written) | abs(fraction - written) > tolerance)
+    any(abs(fraction - written) > tolerance)
   }, logical(1))
   names(df)[is_time][cut]
 }
