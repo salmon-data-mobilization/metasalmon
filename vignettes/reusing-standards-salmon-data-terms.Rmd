@@ -26,7 +26,7 @@ When you reuse published salmon data terms, your dictionary becomes easier for o
 
 ## Why reuse shared terms?
 
-- **Consistency**: Everyone who links to the same term knows they are talking about the same thing. For example, connecting `SPAWN_EST` to a DFO term called “Natural spawner count” removes guesswork.
+- **Consistency**: Everyone who links to the same term knows they are talking about the same thing. For example, connecting `SPAWN_EST` to the DFO term called “Spawner abundance” removes guesswork.
 - **Automation**: Tools can read a standard `IRI` (Internationalized Resource Identifier, a kind of web address for a definition) and know what to expect without human explanation.
 - **Future-proofing**: Standards, like the DFO Salmon Ontology, evolve alongside policy. By linking to them now, you can pick up improvements later.
 
@@ -140,7 +140,7 @@ dict <- infer_dictionary(
   table_id = "main-table"
 )
 
-dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon#NaturalSpawnerCount"
+dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 ```
 
 ## Working with semantic web terms (plain language)

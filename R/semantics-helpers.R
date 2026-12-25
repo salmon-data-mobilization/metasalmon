@@ -1192,7 +1192,7 @@ apply_semantic_suggestions <- function(dict,
 #' attr(dict, "semantic_suggestions") <- tibble::tibble(
 #'   column_name = "spawner_count",
 #'   dictionary_role = "variable",
-#'   iri = "https://w3id.org/smn/SpawnerAbundance"
+#'   iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 #' )
 #' semantic_suggestions(dict)
 semantic_suggestions <- function(x) {

@@ -8,13 +8,20 @@
 # repository for its reasons.
 #
 # WHERE THE VOCABULARY IS READ FROM: the published smn and gcdfo, fetched as
-# `find_terms()` fetches them and cached for the session. No list of terms is
-# bundled. So a verdict is about the vocabulary as published on the day, and a
-# run without a network cannot reach one, which it reports.
+# `find_terms()` fetches them and cached for the session. So a verdict is about
+# the vocabulary as published on the day, and a run without a network cannot
+# reach one, which it reports.
 #
-# *The "unresolved" outcome retires when* pinned smn and gcdfo snapshots ship in
-# `inst/extdata` (hub item B-461): every namespace is then either readable or
-# outside the specification's knowledge.
+# The list of terms that ships in `inst/extdata` (hub item B-461,
+# `R/shared-vocabulary-terms.R`) does not answer these rules. It says that a
+# term exists and has neither its rdf:type nor its skos:broader, and a rule
+# here needs both.
+#
+# *The "unresolved" outcome retires when* a pinned snapshot of smn and gcdfo
+# that carries each term's types and its skos:broader ships in `inst/extdata`:
+# every namespace is then either readable or outside the specification's
+# knowledge. The term list is not that snapshot, and no hub item asks for one
+# yet.
 
 .ms_sosa_procedure <- "http://www.w3.org/ns/sosa/Procedure"
 .ms_iop_statistical_modifier <- "https://w3id.org/iadopt/ont/StatisticalModifier"
@@ -264,24 +271,38 @@
 # another check reports are left to it: a blank one, a REVIEW marker, and text
 # that is not an absolute IRI (for a modifier, that check runs only under
 # `require_iris = TRUE`). `unresolved` is the level of an IRI that could not be
-# decided, given the IRI.
+# decided, given the IRI. `rows` limits the check to those rows of `frame`. It
+# is not done by passing a part of the frame, because a finding names a row by
+# its number in the file.
+#
+# An IRI that its vocabulary does not declare is refused in every mode, and
+# the vocabulary cannot say more than that. The shipped term list can: which
+# version it was built from, that a term is retired, or which IRI to write
+# (hub item B-461). So an "absent" message ends with what the list says.
 .ms_vocabulary_findings <- function(frame, field, source, id_fields, target,
-                                    reader, unresolved = function(iri) "strict") {
+                                    reader, unresolved = function(iri) "strict",
+                                    rows = NULL) {
   if (!is.data.frame(frame) || !field %in% names(frame)) {
     return(NULL)
   }
   values <- as.character(frame[[field]])
-  purrr::map(which(.ms_sdp_extension_is_absolute_iri(values)), function(row) {
+  held <- which(.ms_sdp_extension_is_absolute_iri(values))
+  if (!is.null(rows)) {
+    held <- intersect(held, rows)
+  }
+  purrr::map(held, function(row) {
     iri <- values[[row]]
     result <- .ms_vocabulary_reach(iri, target, reader)
     if (identical(result$outcome, "reached")) {
       return(NULL)
     }
+    listed <- if (identical(result$outcome, "absent")) .ms_shared_term_note(iri) else ""
     .ms_sdp_rule_findings(
-      sprintf(
-        "%s %s field %s: %s %s",
-        source, .ms_validation_row_context(frame, row, id_fields), field, iri,
-        result$detail
+      paste0(
+        .ms_sdp_iri_cell_text(
+          paste(source, .ms_validation_row_context(frame, row, id_fields)), field, iri
+        ),
+        " ", result$detail, listed
       ),
       if (identical(result$outcome, "unresolved")) unresolved(iri) else "error",
       result$outcome
@@ -364,16 +385,14 @@
   bound <- components[
     .ms_sdp_observation_uses_procedure(components), , drop = FALSE
   ]
-  codes <- codes[
-    .ms_sdp_observation_column_key(codes) %in%
-      .ms_sdp_observation_column_key(bound),
-    ,
-    drop = FALSE
-  ]
   .ms_vocabulary_findings(
     codes, "term_iri", "metadata/codes.csv",
     c("table_id", "column_name", "code_value"),
-    .ms_sosa_procedure, context$reader
+    .ms_sosa_procedure, context$reader,
+    rows = which(
+      .ms_sdp_observation_column_key(codes) %in%
+        .ms_sdp_observation_column_key(bound)
+    )
   )
 }
 

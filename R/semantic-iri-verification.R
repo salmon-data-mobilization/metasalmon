@@ -1,92 +1,175 @@
 # Verify the exact selected HTTP semantic identifiers of an SDP. The report is
 # a publication artifact: keep selection, ordering, and bytes deterministic.
 
-.ms_semantic_iri_values <- function(values, separator = ";") {
-  values <- as.character(values)
-  values <- values[!is.na(values) & nzchar(trimws(values))]
-  if (length(values) == 0L) {
-    return(character())
-  }
-  parts <- if (is.null(separator)) values else {
-    unlist(strsplit(values, separator, fixed = TRUE), use.names = FALSE)
-  }
-  parts <- trimws(parts)
-  parts[nzchar(parts) & grepl("^https?://", parts, ignore.case = TRUE)]
+# --------------------------------------------------------------------------
+# Which IRIs a package selects, and the cell that holds each
+# --------------------------------------------------------------------------
+#
+# Two checks ask about the selected semantic IRIs of a package:
+# `verify_sdp_semantic_iris()` requests each one, and
+# `validate_salmon_datapackage()` asks the shipped term list about each one
+# (`R/shared-vocabulary-terms.R`, hub item B-461). Both read the collectors
+# below, so they cannot disagree about which IRIs a package selects. The
+# validator's message must say where to correct an IRI, so a collector returns
+# the cell with it: one row for each IRI, with
+#
+#   iri    the value, trimmed. Not only HTTP(S): a CURIE or other text in an
+#          IRI field is a row too, and each consumer keeps what it judges.
+#   field  the column
+#   row    the row of the file, counted before any row is left out
+#   named  a function that names a row of the file as validation messages do:
+#          the file, the row and the values that identify it
+#
+# A COLLECTOR READS ONLY THE IRI COLUMNS. `named` is a function because the
+# text needs the columns that identify a row (`table_id`, `column_name`). A
+# collector that read those for every row stopped on text there that is not
+# UTF-8, in a package whose IRIs `verify_sdp_semantic_iris()` had always
+# requested, and it took most of the time of the collection. So the name is
+# made by `.ms_semantic_iri_cell_places()`, for the cells that a finding
+# reports and for no others.
+
+.ms_no_semantic_iri_cells <- function() {
+  tibble::tibble(
+    iri = character(), field = character(), row = integer(), named = list()
+  )
 }
 
-.ms_semantic_iris_from_rows <- function(rows, fields, separator = ";",
-                                       scalar_fields = character()) {
+# The file and the row of each cell, as validation messages name them.
+.ms_semantic_iri_cell_places <- function(cells) {
+  vapply(seq_len(nrow(cells)), function(at) {
+    cells$named[[at]](cells$row[[at]])
+  }, character(1))
+}
+
+# The IRIs in `fields` of `rows`. A field holds a `separator`-separated list
+# unless it is one of `scalar_fields` or `separator` is NULL. Rows where `keep`
+# is FALSE are left out and still counted, so `row` is the row of the file.
+.ms_semantic_iri_cells <- function(rows, fields, source, separator = ";",
+                                   scalar_fields = character(),
+                                   id_fields = c("table_id", "column_name", "code_value"),
+                                   keep = NULL) {
   if (is.null(rows) || nrow(rows) == 0L) {
-    return(character())
+    return(.ms_no_semantic_iri_cells())
   }
-  fields <- intersect(fields, names(rows))
-  unlist(lapply(fields, function(field) {
-    .ms_semantic_iri_values(
-      rows[[field]], separator = if (field %in% scalar_fields) NULL else separator
+  if (is.null(keep)) {
+    keep <- rep(TRUE, nrow(rows))
+  }
+  cells <- lapply(intersect(fields, names(rows)), function(field) {
+    values <- as.character(rows[[field]])
+    filled <- which(keep & !is.na(values) & nzchar(trimws(values)))
+    parts <- if (is.null(separator) || field %in% scalar_fields) {
+      as.list(values[filled])
+    } else {
+      strsplit(values[filled], separator, fixed = TRUE)
+    }
+    tibble::tibble(
+      iri = trimws(as.character(unlist(parts, use.names = FALSE))),
+      field = rep(field, sum(lengths(parts))),
+      row = rep(filled, lengths(parts))
     )
-  }), use.names = FALSE)
+  })
+  cells <- dplyr::bind_rows(.ms_no_semantic_iri_cells()[c("iri", "field", "row")], cells)
+  cells <- cells[nzchar(cells$iri), , drop = FALSE]
+  named <- function(row) {
+    paste(source, .ms_validation_row_context(rows, row, id_fields))
+  }
+  cells$named <- rep(list(named), nrow(cells))
+  cells
 }
 
-.ms_semantic_iri_csv <- function(path, fields = NULL, accepted_only = FALSE,
-                                 scalar_fields = character()) {
-  if (!file.exists(path)) {
-    return(character())
+# The IRIs of one CSV file, or no rows when the package does not have the file.
+# `source` is the name that a message gives the file. With `accepted_only`, the
+# file is a reviewed-selections ledger: only its accepted rows select an IRI.
+.ms_semantic_iri_csv <- function(file, source, fields = NULL, accepted_only = FALSE,
+                                 scalar_fields = character(),
+                                 id_fields = c("table_id", "column_name", "code_value")) {
+  if (!file.exists(file)) {
+    return(.ms_no_semantic_iri_cells())
   }
-  rows <- .ms_read_metadata_csv(path)
+  rows <- .ms_read_metadata_csv(file)
   if (accepted_only) {
     if (!all(c("decision", "iri") %in% names(rows))) {
-      cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {path}}.")
+      cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {file}}.")
     }
-    rows <- rows[!is.na(rows$decision) & rows$decision == "accepted", , drop = FALSE]
-    fields <- "iri"
-    separator <- NULL
-  } else {
-    separator <- if (identical(fields, "iri")) NULL else ";"
+    return(.ms_semantic_iri_cells(
+      rows, "iri", source, separator = NULL, id_fields = id_fields,
+      keep = !is.na(rows$decision) & rows$decision == "accepted"
+    ))
   }
+  separator <- if (identical(fields, "iri")) NULL else ";"
   if (is.null(fields)) {
     fields <- names(rows)[grepl("_iri$", names(rows))]
   }
-  .ms_semantic_iris_from_rows(rows, fields, separator = separator,
-                             scalar_fields = scalar_fields)
+  .ms_semantic_iri_cells(
+    rows, fields, source, separator = separator,
+    scalar_fields = scalar_fields, id_fields = id_fields
+  )
 }
 
+# The canonical metadata schemas declare these owner-specific slots as scalar
+# IRIs. A legal semicolon is part of each identifier. constraint_iri
+# explicitly declares a list; unknown extension fields retain their existing
+# handling rather than acquiring a new convention from their suffix.
+# `review_metadata()` reads this list too, so that it splits a cell exactly as
+# the validator does.
+.ms_sdp_scalar_iri_fields <- list(
+  "dataset.csv" = "protocol_iri",
+  "tables.csv" = c("observation_unit_iri", "protocol_iri", "method_iri"),
+  "column_dictionary.csv" = c(
+    "unit_iri", "term_iri", "property_iri", "entity_iri", "statistical_modifier_iri"
+  ),
+  "codes.csv" = c("term_iri", "vocabulary_iri")
+)
+
+# The exact selected HTTP(S) IRIs, sorted. The four collectors run in this
+# order because each can stop on a file it cannot read, and the first stop is
+# the one a caller sees.
 .ms_selected_sdp_semantic_iris <- function(path) {
+  iris <- c(
+    .ms_sdp_metadata_iri_cells(path)$iri,
+    .ms_sdp_vocabulary_iri_cells(path)$iri,
+    .ms_sdp_ledger_iri_cells(path)$iri,
+    .ms_sdp_sssom_iri_cells(path)$iri
+  )
+  iris <- iris[grepl("^https?://", iris, ignore.case = TRUE)]
+  sort(unique(iris), method = "radix")
+}
+
+# The IRIs of the metadata that a package's author writes: the four canonical
+# files and the extension files below. `package` is the package as
+# `read_salmon_datapackage()` returned it, when the caller has already read it.
+.ms_sdp_metadata_iri_cells <- function(path, package = NULL) {
   # Canonical CSVs own these slots when present. The descriptor-only fallback
   # is for older SDPs; avoid reading their data resources for the usual path.
-  # The canonical metadata schemas declare these owner-specific slots as
-  # scalar IRIs. A legal semicolon is part of each identifier. constraint_iri
-  # explicitly declares a list; unknown extension fields retain their existing
-  # handling rather than acquiring a new convention from their suffix.
-  scalar_fields <- list(
-    dataset = "protocol_iri",
-    tables = c("observation_unit_iri", "protocol_iri", "method_iri"),
-    dictionary = c("unit_iri", "term_iri", "property_iri", "entity_iri",
-                   "statistical_modifier_iri"),
-    codes = c("term_iri", "vocabulary_iri")
-  )
-  canonical <- c(dataset = "dataset.csv", tables = "tables.csv",
-                 dictionary = "column_dictionary.csv", codes = "codes.csv")
-  primary_paths <- vapply(canonical, function(file_name) {
+  files <- names(.ms_sdp_scalar_iri_fields)
+  located <- vapply(files, function(file_name) {
     .ms_locate_metadata_file(path, file_name)
   }, character(1))
-  has_canonical <- all(!is.na(primary_paths[c(
-    "dataset", "tables", "dictionary"
-  )]))
+  # The source name and the fields that identify a row are the ones the other
+  # validation messages use, so one cell is named one way.
+  specs <- .ms_package_metadata_frames(list())
+  has_canonical <- !anyNA(located[c("dataset.csv", "tables.csv", "column_dictionary.csv")])
   if (has_canonical) {
-    iris <- unlist(lapply(names(primary_paths)[!is.na(primary_paths)], function(owner) {
-      .ms_semantic_iri_csv(primary_paths[[owner]], scalar_fields = scalar_fields[[owner]])
-    }), use.names = FALSE)
+    cells <- lapply(files[!is.na(located)], function(file_name) {
+      .ms_semantic_iri_csv(
+        located[[file_name]], specs[[file_name]]$source,
+        scalar_fields = .ms_sdp_scalar_iri_fields[[file_name]],
+        id_fields = specs[[file_name]]$id_fields
+      )
+    })
   } else if (file.exists(file.path(path, "datapackage.json"))) {
-    package <- suppressMessages(read_salmon_datapackage(path))
-    iris <- unlist(lapply(
-      names(scalar_fields), function(owner) {
-        rows <- package[[owner]]
-        if (is.null(rows)) return(character())
-        .ms_semantic_iris_from_rows(
-          rows, names(rows)[grepl("_iri$", names(rows))], scalar_fields = scalar_fields[[owner]]
-        )
-      }
-    ), use.names = FALSE)
+    if (is.null(package)) {
+      package <- suppressMessages(read_salmon_datapackage(path))
+    }
+    frames <- .ms_package_metadata_frames(package)
+    cells <- lapply(files, function(file_name) {
+      rows <- frames[[file_name]]$frame
+      .ms_semantic_iri_cells(
+        rows, names(rows)[grepl("_iri$", names(rows))], frames[[file_name]]$source,
+        scalar_fields = .ms_sdp_scalar_iri_fields[[file_name]],
+        id_fields = frames[[file_name]]$id_fields
+      )
+    })
   } else {
     cli::cli_abort(
       "An SDP needs complete canonical metadata CSVs or {.file datapackage.json} for semantic IRI verification."
@@ -108,13 +191,26 @@
     ),
     "metadata/structure/observation_components.csv" = "component_relation_iri"
   )
-  iris <- c(iris, unlist(lapply(names(extension_fields), function(relative) {
-    .ms_semantic_iri_csv(file.path(path, relative),
-                       scalar_fields = extension_fields[[relative]])
-  }), use.names = FALSE))
-  iris <- c(iris, .ms_semantic_iri_csv(
-    file.path(path, "metadata/semantic_vocabulary.csv"), fields = "iri"
-  ))
+  cells <- c(cells, lapply(names(extension_fields), function(relative) {
+    .ms_semantic_iri_csv(
+      file.path(path, relative), relative,
+      scalar_fields = extension_fields[[relative]]
+    )
+  }))
+  dplyr::bind_rows(.ms_no_semantic_iri_cells(), cells)
+}
+
+# The IRIs of the reviewed vocabulary evidence, `metadata/semantic_vocabulary.csv`.
+# It has a collector of its own because nothing else in validation reads the
+# file: the validator reports one that cannot be read and goes on
+# (`.ms_shared_term_findings()`), where the dereference report stops.
+.ms_sdp_vocabulary_iri_cells <- function(path) {
+  vocabulary <- "metadata/semantic_vocabulary.csv"
+  .ms_semantic_iri_csv(file.path(path, vocabulary), vocabulary, fields = "iri")
+}
+
+# The IRIs of the accepted rows of the reviewed-selections ledger.
+.ms_sdp_ledger_iri_cells <- function(path) {
   # The reviewed EML sidecar chooses one authority when it explicitly names a
   # supported ledger. A compatibility copy must not add stale accepted terms.
   # Unqualified, absent and ordinary malformed sidecars retain the earlier
@@ -139,39 +235,56 @@
         # Resolve the selected file once with the existing existence/containment
         # guard. A missing or escaping authority cannot silently use its shadow.
         ledger_paths <- .ms_eml_resource_path(path, declared)
+        ledger_names <- declared
       }
     }
   }
-  iris <- c(iris, unlist(lapply(ledger_paths, function(ledger_path) {
-    .ms_semantic_iri_csv(ledger_path, accepted_only = TRUE)
-  }), use.names = FALSE))
+  # `Map()` and not a purrr map, which would put its own "In index: 1" in
+  # front of the reason that a ledger could not be read. The validator reports
+  # that reason to the person who must correct the file.
+  dplyr::bind_rows(.ms_no_semantic_iri_cells(), unname(Map(
+    function(ledger_path, ledger_name) {
+      .ms_semantic_iri_csv(ledger_path, ledger_name, accepted_only = TRUE)
+    },
+    ledger_paths, ledger_names
+  )))
+}
 
+# The literal HTTP(S) IRIs of the package's SSSOM mapping sets. `validate` is
+# FALSE only for a caller that has just validated them.
+.ms_sdp_sssom_iri_cells <- function(path, validate = TRUE) {
   # A reviewed SSSOM set is package semantics too. Read only manifest-bound
   # files, verify their hashes, and retain literal HTTP values; CURIE expansion
   # would produce a different identifier from the one the package carries.
   # The field list retires when the SSSOM profile exposes semantic-reference
   # roles directly; author, license and issue URLs are not term selections.
   manifest_path <- file.path(path, "metadata/semantic/mapping-sets.json")
-  if (file.exists(manifest_path)) {
-    validate_sdp_sssom(path)
-    manifest <- jsonlite::read_json(manifest_path, simplifyVector = FALSE)
-    sssom_fields <- c(
-      "subject_id", "subject_category", "predicate_id", "object_id",
-      "object_category", "mapping_justification", "subject_type",
-      "predicate_type", "object_type"
-    )
-    for (entry in manifest$mapping_sets) {
-      mappings <- read_sssom_mapping_set(file.path(path, entry$path))$mappings
-      # A `Not` row records a reviewed, rejected candidate, so the whole row is
-      # skipped, as a non-accepted ledger row is; an IRI a positive row also
-      # carries is still collected from that row (hub B-450).
-      mappings <- mappings[!.ms_sssom_negated_rows(mappings), , drop = FALSE]
-      iris <- c(iris, .ms_semantic_iris_from_rows(
-        mappings, sssom_fields, separator = "|"
-      ))
-    }
+  if (!file.exists(manifest_path)) {
+    return(.ms_no_semantic_iri_cells())
   }
-  sort(unique(iris), method = "radix")
+  if (validate) {
+    validate_sdp_sssom(path)
+  }
+  manifest <- jsonlite::read_json(manifest_path, simplifyVector = FALSE)
+  sssom_fields <- c(
+    "subject_id", "subject_category", "predicate_id", "object_id",
+    "object_category", "mapping_justification", "subject_type",
+    "predicate_type", "object_type"
+  )
+  cells <- lapply(manifest$mapping_sets, function(entry) {
+    mappings <- read_sssom_mapping_set(file.path(path, entry$path))$mappings
+    # A `Not` row records a reviewed, rejected candidate, so the whole row is
+    # skipped, as a non-accepted ledger row is; an IRI a positive row also
+    # carries is still collected from that row (hub B-450).
+    found <- .ms_semantic_iri_cells(
+      mappings, sssom_fields, entry$path, separator = "|",
+      id_fields = character(), keep = !.ms_sssom_negated_rows(mappings)
+    )
+    # A CURIE in these fields is SSSOM's own notation for an IRI that the set's
+    # `curie_map` spells, and it is neither expanded nor judged.
+    found[grepl("^https?://", found$iri, ignore.case = TRUE), , drop = FALSE]
+  })
+  dplyr::bind_rows(.ms_no_semantic_iri_cells(), cells)
 }
 
 .ms_semantic_iri_final_headers <- function(response) {
@@ -356,7 +469,10 @@
 #' The report is written even if verification fails. Its stable row order and
 #' bytes allow a publication workflow to checksum the file. A successful
 #' dereference proves HTTP resolution only, not that an ontology term is an
-#' appropriate semantic choice.
+#' appropriate semantic choice. It does not prove that the term exists either:
+#' the `smn` and `gcdfo` addresses answer for any name.
+#' [validate_salmon_datapackage()] is what refuses an `smn` or `gcdfo` IRI
+#' that names no term.
 #'
 #' @param path Existing Salmon Data Package directory.
 #' @param report_path CSV output path. Defaults to

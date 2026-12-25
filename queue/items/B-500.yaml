@@ -1,0 +1,13 @@
+id: B-500
+kind: defect
+title: 'metasalmon-skill does not say that strict validation refuses an smn or gcdfo term that is not in the shipped list, which B-461 and B-462 add'
+state: icebox
+claimable: false
+repo: smn-sci-plgn
+venue: claude-code
+stream: S6
+severity: P3
+blocked_by: [B-461, B-462]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-SCI-PLGN, in the change that moves the pins to the release that carries B-461 and B-462: the validate_salmon_datapackage entry in skills/metasalmon-skill/SKILL.md says that strict validation also refuses an smn or gcdfo IRI that is not in the term list that the package ships, that the message names the version of the list, and that a term newer than the list needs a newer package. The local CSV recipe and the hand-off steps in sdp-semantic-review are rerun on that release and still pass. B-473 owns the text about the rule checks in the same entry.'

@@ -44,7 +44,10 @@ most three attempts per IRI. All IRIs are checked before any failure aborts.
 The report is written even if verification fails. Its stable row order and
 bytes allow a publication workflow to checksum the file. A successful
 dereference proves HTTP resolution only, not that an ontology term is an
-appropriate semantic choice.
+appropriate semantic choice. It does not prove that the term exists either:
+the \code{smn} and \code{gcdfo} addresses answer for any name.
+\code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}} is what refuses an \code{smn} or \code{gcdfo} IRI
+that names no term.
 }
 \examples{
 \dontrun{

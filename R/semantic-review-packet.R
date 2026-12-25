@@ -965,9 +965,10 @@
 #' attr(dict, "semantic_suggestions") <- dplyr::bind_cols(
 #'   target,
 #'   tibble::tibble(
-#'     label = "Spawner Abundance", iri = "https://w3id.org/smn/SpawnerAbundance",
-#'     source = "smn", ontology = "smn", role = "variable", match_type = "label",
-#'     definition = "Mature salmon returning to spawn.", score = 4.9
+#'     label = "Spawner abundance",
+#'     iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+#'     source = "gcdfo", ontology = "gcdfo", role = "variable", match_type = "label",
+#'     definition = "Adult salmon that reach spawning grounds.", score = 4.9
 #'   )
 #' )
 #' review_dir <- file.path(tempdir(), "review-packet-example")

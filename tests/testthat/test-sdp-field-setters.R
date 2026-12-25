@@ -61,11 +61,11 @@ printed_setter_calls <- function(review, path_expr = "pkg") {
 # Replace every `<...>` template with a value a reviewer would have supplied.
 fill_templates <- function(call_text) {
   replacements <- c(
-    "<IRI for term_iri>" = "https://w3id.org/smn/SpawnerAbundance",
+    "<IRI for term_iri>" = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
     "<IRI for property_iri>" = "https://w3id.org/smn/Abundance",
-    "<IRI for entity_iri>" = "https://w3id.org/smn/Spawner",
+    "<IRI for entity_iri>" = "https://w3id.org/smn/Population",
     "<IRI for unit_iri>" = "http://qudt.org/vocab/unit/NUM",
-    "<IRI for what one row represents>" = "https://w3id.org/smn/SpawningPopulation"
+    "<IRI for what one row represents>" = "https://w3id.org/smn/EscapementEstimate"
   )
   for (template in names(replacements)) {
     call_text <- gsub(template, replacements[[template]], call_text, fixed = TRUE)
@@ -209,7 +209,7 @@ test_that("the surgical patch produces the descriptor a full rebuild would", {
     pkg, "spawner_count",
     table = "spawners",
     column_label = "Spawner count", column_description = "Spawners counted.",
-    term_iri = "https://w3id.org/smn/SpawnerAbundance"
+    term_iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
   ))
   patched <- jsonlite::read_json(file.path(pkg, "datapackage.json"), simplifyVector = FALSE)
 
@@ -239,7 +239,7 @@ test_that("clearing a field removes its descriptor key, as a rebuild would", {
   pkg <- setter_fixture_package()
   suppressMessages(set_sdp_column(
     pkg, "spawner_count", table = "spawners",
-    term_iri = "https://w3id.org/smn/SpawnerAbundance"
+    term_iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
   ))
   suppressMessages(set_sdp_column(pkg, "spawner_count", table = "spawners", term_iri = NA))
 
@@ -1208,4 +1208,232 @@ test_that("metadata shape ownership preserves marker, blank and valid IRI paths"
       writeBin(original, path)
     }
   }
+})
+
+# --------------------------------------------------------------------------
+# An smn or gcdfo IRI that names no term (hub item B-461)
+# --------------------------------------------------------------------------
+#
+# Strict validation refuses one, from a list of terms that ships with the
+# package. So `review_metadata()` must list it, or it would report "No
+# outstanding metadata." for a package that strict validation refuses, which is
+# the defect of hub item B-174 again in another rule.
+
+# Does strict validation refuse the package BECAUSE of what the term list says
+# about `iri`? Refusal for any other reason is an error here and not a `TRUE`,
+# so a fixture that broke for an unrelated reason cannot pass for a refused
+# term. `says` is the start of what the list says about the IRI.
+refuses_unlisted_term <- function(pkg, iri, says) {
+  outcome <- tryCatch(
+    {
+      suppressWarnings(suppressMessages(
+        validate_salmon_datapackage(pkg, require_iris = TRUE)
+      ))
+      NULL
+    },
+    error = function(error) gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+  )
+  if (is.null(outcome)) {
+    return(FALSE)
+  }
+  if (grepl(paste(iri, says), outcome, fixed = TRUE)) {
+    return(TRUE)
+  }
+  stop("strict validation refused the package for another reason: ", outcome, call. = FALSE)
+}
+
+test_that("review_metadata() lists an IRI that names no term exactly where strict validation refuses one", {
+  pkg <- filled_coded_package()
+  # A method, a protocol and a statistical modifier in smn are also asked of
+  # the published vocabulary. This test is about the list, so that vocabulary
+  # is out of reach here, and the test makes no request.
+  local_mocked_bindings(.ms_vocabulary_graph = function(vocabulary) stop("no route to host"))
+
+  # Written out, and not read from the files the scan visits, for the reason
+  # the REVIEW: marker test above gives.
+  expected <- c(
+    "tables.csv observation_unit_iri", "tables.csv protocol_iri", "tables.csv method_iri",
+    "column_dictionary.csv term_iri", "column_dictionary.csv property_iri",
+    "column_dictionary.csv entity_iri", "column_dictionary.csv unit_iri",
+    "column_dictionary.csv constraint_iri", "column_dictionary.csv statistical_modifier_iri",
+    "codes.csv term_iri", "codes.csv vocabulary_iri", "dataset.csv protocol_iri"
+  )
+  declared <- unlist(lapply(names(.ms_metadata_schema_tables()), function(file_name) {
+    fields <- purrr::map_chr(.ms_metadata_schema_fields(file_name), "name")
+    paste(file_name, grep("_iri$", fields, value = TRUE))
+  }))
+  expect_setequal(expected, declared)
+
+  values <- tibble::tribble(
+    ~iri,                                 ~says,                                ~note,
+    "https://w3id.org/smn/NoSuchTerm",    "is not in the list of smn terms",    "It is not in the list of smn terms that metasalmon ships",
+    # Another spelling of a real term: the note is where the reader learns
+    # which IRI to write.
+    "http://w3id.org/gcdfo/salmon#conservationunit", "is not the exact IRI of a term", "Write it as https://w3id.org/gcdfo/salmon#ConservationUnit.",
+    # Another spelling of a RETIRED term. The note does not send the reader to
+    # the retired IRI: it says where the term is now.
+    "http://w3id.org/gcdfo/salmon#stock", "is another spelling of https://w3id.org/gcdfo/salmon#Stock, which is a retired term", "smn has a term of that name: https://w3id.org/smn/Stock."
+  )
+
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  dictionary_row <- which(dictionary$column_name == "stream_name")
+  for (slot in expected) {
+    file_name <- strsplit(slot, " ", fixed = TRUE)[[1]][[1]]
+    field <- strsplit(slot, " ", fixed = TRUE)[[1]][[2]]
+    row <- if (identical(file_name, "column_dictionary.csv")) dictionary_row else 1L
+    for (i in seq_len(nrow(values))) {
+      label <- paste(slot, values$iri[[i]])
+      original <- mark_metadata_field(pkg, file_name, field, row, values$iri[[i]])
+      refused <- refuses_unlisted_term(pkg, values$iri[[i]], values$says[[i]])
+      review <- review_metadata(pkg)
+      writeBin(original, file.path(pkg, "metadata", file_name))
+
+      hit <- review[review$file == file_name & review$field == field, , drop = FALSE]
+      expect_true(refused, info = label)
+      expect_identical(nrow(hit), 1L, info = label)
+      # Nothing else is reported: the IRI is the package's only gap.
+      expect_identical(nrow(review), 1L, info = label)
+      expect_identical(hit$reason, "unlisted", info = label)
+      expect_identical(hit$current_value, values$iri[[i]], info = label)
+      expect_match(hit$note, values$note[[i]], fixed = TRUE, info = label)
+    }
+  }
+  # POSITIVE CONTROL: the fixture is clean again, so each refusal above was
+  # for the one IRI that was written.
+  expect_equal(nrow(review_metadata(pkg)), 0L)
+  expect_no_error(suppressMessages(validate_salmon_datapackage(pkg, require_iris = TRUE)))
+})
+
+test_that("the printed call replaces an invented term, and the package then passes", {
+  pkg <- filled_coded_package()
+  columns <- names(review_metadata(pkg))
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+  # The term that the README showed until this item. No release of smn has it.
+  invented <- "https://w3id.org/smn/SpawnerAbundance"
+  mark_metadata_field(pkg, "column_dictionary.csv", "term_iri", row, invented)
+  expect_true(refuses_unlisted_term(pkg, invented, "is not in the list of smn terms"))
+
+  review <- review_metadata(pkg)
+  # A new value of `reason`, in the columns the review always had.
+  expect_identical(names(review), columns)
+  expect_identical(
+    paste(review$file, review$column_name, review$field, review$reason),
+    "column_dictionary.csv spawner_count term_iri unlisted"
+  )
+  lines <- .ms_metadata_render_lines(review)
+  shown <- paste(trimws(lines), collapse = " ")
+  expect_match(shown, "term_iri: not the IRI of an smn or gcdfo term, refused by strict validation", fixed = TRUE)
+  expect_match(shown, invented, fixed = TRUE)
+  # The reader is told where the name is a term.
+  expect_match(
+    shown, "gcdfo has a term of that name: https://w3id.org/gcdfo/salmon#SpawnerAbundance.",
+    fixed = TRUE
+  )
+  expect_false(any(grepl("No outstanding metadata.", lines, fixed = TRUE)))
+
+  # The printed call is executed, as this file's header demands.
+  calls <- printed_setter_calls(review)
+  expect_length(calls, 1L)
+  suppressMessages(eval(parse(text = fill_templates(calls)), envir = list2env(list(pkg = pkg))))
+  expect_identical(
+    read_meta(pkg, "column_dictionary.csv")$term_iri[[row]],
+    "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
+  )
+  expect_equal(nrow(review_metadata(pkg)), 0L)
+  expect_no_error(suppressMessages(validate_salmon_datapackage(pkg, require_iris = TRUE)))
+})
+
+test_that("a cell with more than one IRI is listed once, and its note names the one refused", {
+  pkg <- filled_coded_package()
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+  bad <- "https://w3id.org/smn/NoSuchConstraint"
+  mark_metadata_field(
+    pkg, "column_dictionary.csv", "constraint_iri", row,
+    paste0("https://w3id.org/smn/Stock; ", bad)
+  )
+  expect_true(refuses_unlisted_term(pkg, bad, "is not in the list of smn terms"))
+  review <- review_metadata(pkg)
+  expect_identical(paste(review$field, review$reason), "constraint_iri unlisted")
+  expect_match(review$note, paste(bad, "is not in the list of smn terms"), fixed = TRUE)
+  # The real term beside it is not named: nothing is wrong with it.
+  expect_no_match(review$note, "https://w3id.org/smn/Stock ", fixed = TRUE)
+})
+
+test_that("review_metadata() takes a cell for one IRI or for a list exactly as strict validation does", {
+  # Two real terms joined by a semicolon. In a field that holds ONE IRI they
+  # are one value, which names no term: strict validation refuses it, so
+  # `review_metadata()` must list it. In `constraint_iri`, which the schema
+  # declares a list, they are two real terms and nothing is wrong. If the
+  # review split every field as a list it would report "No outstanding
+  # metadata." for the first package.
+  two <- "https://w3id.org/smn/Stock;https://w3id.org/smn/Population"
+  pkg <- filled_coded_package()
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+
+  original <- mark_metadata_field(pkg, "column_dictionary.csv", "entity_iri", row, two)
+  expect_true(refuses_unlisted_term(pkg, two, "is not in the list of smn terms"))
+  review <- review_metadata(pkg)
+  expect_identical(paste(review$field, review$reason), "entity_iri unlisted")
+  expect_identical(review$current_value, two)
+  expect_match(review$note, "It is not in the list of smn terms", fixed = TRUE)
+  writeBin(original, file.path(pkg, "metadata", "column_dictionary.csv"))
+
+  mark_metadata_field(pkg, "column_dictionary.csv", "constraint_iri", row, two)
+  expect_false(any(grepl(
+    "is not in the list",
+    tryCatch(
+      {
+        suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg, require_iris = TRUE)))
+        ""
+      },
+      error = function(error) conditionMessage(error)
+    ),
+    fixed = TRUE
+  )))
+  expect_identical(nrow(review_metadata(pkg)), 0L)
+})
+
+test_that("a retired term is not listed, because strict validation does not refuse it", {
+  pkg <- filled_coded_package()
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+  retired <- "https://w3id.org/gcdfo/salmon#NaturalOrigin"
+  # POSITIVE CONTROL: the list does hold it as retired.
+  expect_identical(.ms_shared_term_problems(retired)$outcome, "retired")
+  mark_metadata_field(pkg, "column_dictionary.csv", "constraint_iri", row, retired)
+
+  expect_warning(
+    suppressMessages(validate_salmon_datapackage(pkg, require_iris = TRUE)),
+    "is a retired term"
+  )
+  expect_equal(nrow(review_metadata(pkg)), 0L)
+})
+
+test_that("what the list says is kept where every candidate was rejected earlier", {
+  # `reject_suggestion()` leaves the field blank and records why. An IRI in
+  # the field now was written after that, and how to correct it is what the
+  # reader needs.
+  pkg <- filled_coded_package()
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+  rejected <- tibble::tibble(
+    target_sdp_file = "column_dictionary.csv", target_sdp_field = c("term_iri", "unit_iri"),
+    table_id = "spawners", column_name = "spawner_count", code_value = NA_character_,
+    decision = "rejected", decision_reason = "none of these is a count of spawners"
+  )
+  readr::write_csv(rejected, file.path(pkg, "semantic_suggestions.csv"), na = "")
+  mark_metadata_field(pkg, "column_dictionary.csv", "term_iri", row, "https://w3id.org/smn/NoSuchTerm")
+  mark_metadata_field(pkg, "column_dictionary.csv", "unit_iri", row, NA_character_)
+
+  review <- review_metadata(pkg)
+  expect_identical(review$reason[review$field == "term_iri"], "unlisted")
+  expect_match(review$note[review$field == "term_iri"], "It is not in the list of smn terms", fixed = TRUE)
+  # POSITIVE CONTROL: the rejection is still read back for the blank field.
+  expect_identical(
+    review$note[review$field == "unit_iri"],
+    "you rejected every candidate here: none of these is a count of spawners"
+  )
 })

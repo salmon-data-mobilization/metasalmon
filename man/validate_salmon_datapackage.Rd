@@ -35,10 +35,11 @@ It checks every rule the Salmon Data Package specification declares in
 or in its \code{sdp_rule_ids} field.
 Under \code{require_iris = TRUE} it additionally refuses \verb{REVIEW:} markers,
 unresolved \verb{MISSING ...:} placeholders, blank schema-required metadata
-fields and blank table \code{observation_unit_iri} values (a column a metadata
-file does not have counts as blank in every row); in the default mode
-those are reported as warnings. This is the pre-flight check before sharing
-a package-first submission.
+fields, blank table \code{observation_unit_iri} values (a column a metadata
+file does not have counts as blank in every row) and an \code{smn} or \code{gcdfo}
+IRI that names no term; in the default mode those are reported as
+warnings. This is the pre-flight check before sharing a package-first
+submission.
 }
 \section{Rules that read a published vocabulary}{
 
@@ -61,6 +62,51 @@ accepted in both modes.
 
 A \code{method_iri} value in \code{column_dictionary.csv}, where sdp-0.2.0 recorded a
 method, is an error: nothing reads it there. \code{\link[=migrate_sdp_methods]{migrate_sdp_methods()}} moves it.
+}
+
+\section{Terms that smn and gcdfo do not have}{
+
+\verb{https://w3id.org/smn/<name>} and \verb{https://w3id.org/gcdfo/salmon#<name>}
+answer for any name, so an address that answers does not show that a term
+exists. Validation therefore compares every selected semantic IRI of the
+package with a list of the terms of the two vocabularies that metasalmon
+ships, and makes no request to do it. The IRIs are the ones
+\code{\link[=verify_sdp_semantic_iris]{verify_sdp_semantic_iris()}} requests: the \verb{*_iri} fields of the metadata
+CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
+the reviewed SSSOM mapping sets.
+
+An \code{smn} or \code{gcdfo} IRI that names no term in the list is a warning, and an
+error under \code{require_iris = TRUE}. The message names the cell, the IRI and
+the version of the vocabulary that the list was built from. Another
+spelling of a real term is treated the same, such as \verb{http://} for
+\verb{https://}, another letter case, \code{gcdfo#ConservationUnit} for
+\code{gcdfo/salmon#ConservationUnit} or the CURIE \code{smn:Stock}, and its message
+gives the exact IRI to write. A term that its vocabulary has deprecated or
+removed is a warning in both modes, because it was a term when the package
+was written.
+
+The fields of the section above are the exception: a table's \code{method_iri},
+the \code{term_iri} of a code in a \code{sosa:usedProcedure} column, and a
+\code{protocol_iri} or a \code{statistical_modifier_iri} in either vocabulary. The
+published vocabulary decides those when it can be read, and an IRI that it
+does not declare is an error in both modes, whether the term is invented or
+retired. That message ends with what the list says: the version of the
+list, that the term is retired, or the exact IRI to write.
+
+Not compared: the address of an ontology itself, of a version of it (three
+numbers, such as \verb{https://w3id.org/smn/0.0.5}) or of a path below its
+namespace (such as \verb{https://w3id.org/smn/modules/01-entity-systematics}),
+and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
+\code{metadata/semantic_vocabulary.csv} are not compared when they cannot be
+read, and a warning says so.
+
+The list is a snapshot, and
+\code{system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")}
+names the version of each vocabulary, the files it was built from and their
+SHA-256 values. A term that a vocabulary gains later is refused until
+metasalmon ships a new list. \code{\link[=find_terms]{find_terms()}} reads both vocabularies as they
+are published on the day, so it can offer such a term before the list has
+it.
 }
 
 \section{Editing the metadata CSVs by hand}{

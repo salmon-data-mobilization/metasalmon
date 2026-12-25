@@ -253,11 +253,12 @@ harness's verdict now sits under the candidate it chose:
 ```
 ── spawners · spawner_count · variable ───────────────────────────────────────
    field:   column_dictionary.csv · term_iri
-   current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+   current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 
-   [1] Spawner Abundance   smn   score 4.9
-       Mature salmon returning to spawn.
-       https://w3id.org/smn/SpawnerAbundance
+   [1] Spawner abundance   gcdfo   score 4.9
+       The abundance (count) of adult salmon that reach spawning grounds in a
+       given system and time period.
+       https://w3id.org/gcdfo/salmon#SpawnerAbundance
        llm: accept (confidence 0.9)
             Matches the column's definition.
        review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)

@@ -43,10 +43,31 @@ six semantic IRI fields of \code{column_dictionary.csv} (\code{term_iri},
 \code{statistical_modifier_iri}). A marker in \code{codes.csv} or \code{dataset.csv} is
 not listed, because strict validation does not refuse it there. Where
 retrieval found candidates for one, \code{\link[=review_semantics]{review_semantics()}} shows them;
+\item an IRI in the \code{smn} or \code{gcdfo} vocabulary that names no term of it, or
+that is another spelling of one (\verb{http://} for \verb{https://}, another letter
+case, the CURIE \code{smn:Stock}), in any schema-declared \verb{*_iri} field of the
+four metadata files. The note under the call says what validation says,
+which for another spelling is the exact IRI to write;
 \item measurement columns missing \code{term_iri}, \code{property_iri}, \code{entity_iri} or
 \code{unit_iri};
 \item \code{tables.csv} rows with a blank \code{observation_unit_iri}.
 }
+
+What strict validation refuses and this does not list:
+\itemize{
+\item such an IRI in a file other than the four (the measurement
+decompositions, the observation components, \code{semantic_vocabulary.csv}, an
+SSSOM mapping set and the reviewed-selections ledger) or in an \verb{*_iri}
+column the schema does not declare. No \verb{set_sdp_*()} call writes those;
+\item a \code{method_iri}, a \code{protocol_iri} or a \code{statistical_modifier_iri} that the
+published vocabulary refuses: a term that is not of the type its field
+needs, or a retired term that the vocabulary no longer declares. A
+\verb{set_sdp_*()} call corrects the field, but validation learns this from
+the published vocabulary, and this function does not use a network;
+\item a \code{datapackage.json} that no longer agrees with the CSVs.
+}
+
+\code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}} names each one.
 
 It never contacts an LLM, and under the default options it never contacts a
 network: the SDP schema it reads the required fields from is the copy
