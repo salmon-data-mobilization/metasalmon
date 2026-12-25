@@ -1839,9 +1839,10 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 # reader calls this. smn's Turtle modules and releases take their roles from the
 # words `.smn_role_flags()` reads, which make the seven smn classes below the
 # datum variables and not properties (measured 2026-12-23). When the modules
-# cannot be read, `.smn_term_index()` falls back to smn's RDF/XML, and there the
-# walk does apply. Retires when: both ontologies give each of these classes its
-# I-ADOPT role themselves.
+# cannot be read, `.smn_term_index()` falls back to smn's RDF/XML and reads it
+# with the release reader, so the walk does not apply there (hub item B-527).
+# Retires when: both ontologies give each of these classes its I-ADOPT role
+# themselves.
 .ms_measured_quantity_iris <- function(iris, superclasses) {
   found <- "http://purl.obolibrary.org/obo/IAO_0000109"
   repeat {
@@ -2040,11 +2041,21 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     }
 
     # The modules are Turtle-first on W3ID; the root is the RDF/XML fallback for
-    # when they are unavailable or parse to nothing.
+    # when they are unavailable or parse to nothing. An answer that is not smn
+    # stops here, so the search reports that smn did not answer, and nothing
+    # is cached (hub item B-524). It used to be cached as an index of no terms.
     doc <- suppressWarnings(xml2::read_xml(.ms_fetch_vocabulary_rdfxml("smn")))
-    suppressWarnings(.parse_salmon_rdfxml(
-      doc, iri_pattern = .ms_shared_vocabulary_sources()$smn$iri_pattern
-    ))
+    .ms_require_vocabulary_document(doc, "smn")
+    # The root is the same merged graph as a release, so it is read by the
+    # reader of a release, which gives each term the role hints the modules
+    # give it. `.parse_salmon_rdfxml()` gave 18 of the 151 terms those hints,
+    # and the release reader gives 148 (hub item B-527; smn at df2ff25,
+    # measured 2026-12-25).
+    index <- .smn_release_index(doc)
+    if (nrow(index) == 0L) {
+      stop("the document that answered holds no term that the smn reader reads")
+    }
+    index
   })
 }
 
@@ -2053,6 +2064,8 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # cache could never prevent the network round trip it existed to avoid.
   .ms_cached_term_index(.gcdfo_index_cache, refresh, function() {
     doc <- xml2::read_xml(.ms_fetch_vocabulary_rdfxml("gcdfo"))
+    # As for smn above: an answer that is not gcdfo is no index (B-524).
+    .ms_require_vocabulary_document(doc, "gcdfo")
     .parse_salmon_rdfxml(
       doc, iri_pattern = .ms_shared_vocabulary_sources()$gcdfo$iri_pattern
     )
