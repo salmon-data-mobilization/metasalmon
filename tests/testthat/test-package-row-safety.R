@@ -567,3 +567,81 @@ test_that("a column that R keeps in a list and that has a text form is written a
   expect_match(.ms_unwritable_column(list(1, 2)), "empty cells")
   expect_match(.ms_unwritable_column(I(list(1, NULL))), "more than one value")
 })
+
+test_that("a time with a fraction of a second is written as before, with a warning (B-546)", {
+  time <- function(seconds) {
+    as.POSIXct("2024-05-01 10:00:10", tz = "UTC") + seconds
+  }
+  folder <- withr::local_tempdir()
+  write <- function(tables) {
+    root <- tempfile("package-", tmpdir = folder)
+    said <- capture_warnings(suppressMessages(create_sdp(
+      tables, path = root, dataset_id = "d", seed_semantics = FALSE
+    )))
+    list(root = root, said = grep("fraction of a second", said, value = TRUE))
+  }
+  times_in <- function(written, table = "t") {
+    readLines(file.path(written$root, "data", paste0(table, ".csv")))[-1]
+  }
+
+  # One warning for the call, with each table and column. The bytes are those of
+  # 0.6.3: readr cuts the fraction, and does not round.
+  written <- write(list(
+    t = data.frame(seen = time(c(0.25, 0.75)), left = time(c(1, 2.5)), whole = time(1:2)),
+    u = data.frame(day = as.Date("2024-05-01") + 0:1, at = time(c(NA, 0.5))),
+    v = data.frame(at = time(1:2))
+  ))
+  expect_length(written$said, 1L)
+  expect_match(written$said, "seconds are written without the fraction")
+  expect_match(written$said, "Table t: seen, left.", fixed = TRUE)
+  expect_match(written$said, "Table u: at.", fixed = TRUE)
+  expect_no_match(written$said, "Table v")
+  expect_match(written$said, "column of its own, as text or as a number")
+  expect_identical(times_in(written), paste(
+    c("2024-05-01T10:00:10Z", "2024-05-01T10:00:10Z"),
+    c("2024-05-01T10:00:11Z", "2024-05-01T10:00:12Z"),
+    c("2024-05-01T10:00:11Z", "2024-05-01T10:00:12Z"),
+    sep = ","
+  ))
+
+  # A time just below a whole second is written as the second before, so it
+  # warns. Before 1970 too, where the fraction is cut the same way.
+  below <- write(list(t = data.frame(at = time(1 - 2.5e-7))))
+  expect_length(below$said, 1L)
+  expect_identical(times_in(below), "2024-05-01T10:00:10Z")
+  early <- write(list(t = data.frame(at = as.POSIXct(-0.5, origin = "1970-01-01", tz = "UTC"))))
+  expect_length(early$said, 1L)
+  expect_identical(times_in(early), "1969-12-31T23:59:59Z")
+  # So does a POSIXlt column.
+  local <- data.frame(id = 1)
+  local$at <- as.POSIXlt(time(0.5))
+  expect_length(write(list(t = local))$said, 1L)
+
+  # No warning for whole seconds, for a missing time, or for the noise of a
+  # double: up to a millionth above the second is that second.
+  quiet <- write(list(t = data.frame(at = time(c(0, 1, NA, 2.5e-7, 9e-7)))))
+  expect_length(quiet$said, 0L)
+  expect_identical(times_in(quiet)[c(4, 5)], rep("2024-05-01T10:00:10Z", 2))
+
+  # A file that has the fraction keeps it when it is read, and loses it in the
+  # rewrite.
+  file <- file.path(quiet$root, "data", "t.csv")
+  writeLines(c("at", "2024-05-01T10:00:10.250Z"), file)
+  package <- suppressMessages(read_salmon_datapackage(quiet$root))
+  expect_identical(as.numeric(package$resources$t$at) %% 1, 0.25)
+  expect_warning(
+    suppressMessages(row_safety_rewrite(package, quiet$root)),
+    "Table t: at.",
+    fixed = TRUE
+  )
+  expect_identical(readLines(file), c("at", "2024-05-01T10:00:10Z"))
+
+  # `digits.secs` changes what readr writes. A fraction that is written in full
+  # is not lost, and one that is cut after some digits is.
+  withr::local_options(digits.secs = 6)
+  expect_length(write(list(t = data.frame(at = time(0.25))))$said, 0L)
+  withr::local_options(digits.secs = 1)
+  longer <- write(list(t = data.frame(at = time(0.25))))
+  expect_match(longer$said, "`digits.secs` is 1, and the digits after that are cut")
+  expect_identical(times_in(longer), "2024-05-01T10:00:10.2Z")
+})

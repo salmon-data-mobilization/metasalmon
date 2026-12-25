@@ -301,6 +301,8 @@ write_salmon_datapackage <- function(
   # `writes` is keyed by absolute target path.
   writes <- list()
   resource_list <- list()
+  # The time columns of each table that lose a part of a second in the file.
+  cut_seconds <- list()
   for (resource_name in writable_resources) {
     resource_df <- resources[[resource_name]]
     file_name <- resolved_file_names[[resource_name]]
@@ -361,6 +363,7 @@ write_salmon_datapackage <- function(
     }
 
     writes[[file_path]] <- bytes
+    cut_seconds[[resource_name]] <- .ms_cut_seconds_columns(resource_df)
   }
 
   # A table that keeps its file is described too.
@@ -492,6 +495,8 @@ write_salmon_datapackage <- function(
     )
   }
 
+  .ms_warn_cut_seconds(cut_seconds)
+
   cli::cli_alert_success("Created Salmon Data Package at {.path {path}}")
   invisible(path)
 }
@@ -566,6 +571,63 @@ write_salmon_datapackage <- function(
     ))
   }
   invisible(resources)
+}
+
+# The time columns of a table whose values are not whole seconds, and are
+# written as if they were (B-546).
+#
+# readr writes a time with `%OS`, so with the R option `digits.secs` unset it
+# cuts the fraction: 10:00:10.75 is written as `10:00:10`. It does not round,
+# also before 1970. The bytes stay as they are, because `.ms_iso_date_columns()`
+# leaves a time to readr by a recorded decision, so the writer warns. Measured
+# with readr 2.2.0.
+#
+# A double near the year 2024 holds a time to about 2.4e-7 of a second, so a
+# time up to a millionth above a whole second counts as that second. One that
+# is just below a whole second does not: it is written as the second before.
+#
+# The file is asked what it holds only where a value has a fraction, because
+# `digits.secs` changes what readr writes, and a fraction that is written in
+# full is not lost.
+.ms_cut_seconds_columns <- function(df) {
+  tolerance <- 1e-6
+  is_time <- vapply(df, function(col) inherits(col, "POSIXt"), logical(1))
+  cut <- vapply(df[is_time], function(col) {
+    col <- as.POSIXct(col)
+    seconds <- as.numeric(col)
+    has_fraction <- is.finite(seconds) & seconds - floor(seconds) > tolerance
+    if (!any(has_fraction)) {
+      return(FALSE)
+    }
+    written <- suppressWarnings(readr::parse_datetime(
+      .ms_readr_instant_character(col[has_fraction])
+    ))
+    any(abs(seconds[has_fraction] - as.numeric(written)) > tolerance, na.rm = TRUE)
+  }, logical(1))
+  names(df)[is_time][cut]
+}
+
+# One warning for a call, with each table and its columns.
+.ms_warn_cut_seconds <- function(cut_seconds) {
+  cut_seconds <- cut_seconds[lengths(cut_seconds) > 0L]
+  if (length(cut_seconds) == 0L) {
+    return(invisible(NULL))
+  }
+  columns <- vapply(cut_seconds, paste, character(1), collapse = ", ")
+  digits <- getOption("digits.secs")
+  whole <- is.null(digits) || isTRUE(digits <= 0)
+  cli::cli_warn(c(
+    if (whole) {
+      "Some times have a fraction of a second, and their seconds are written without the fraction."
+    } else {
+      "Some times have a longer fraction of a second than is written: the R option {.code digits.secs} is {digits}, and the digits after that are cut."
+    },
+    .ms_cli_bullets(paste0("Table ", names(cut_seconds), ": ", columns, "."), "x"),
+    "i" = if (whole) {
+      "A time of 10:00:10.75 is written as 10:00:10. The fraction is cut, and the seconds are not rounded."
+    },
+    "i" = "To keep the fraction, give it in a column of its own, as text or as a number."
+  ))
 }
 
 # Presence test for a single descriptor metadata field that must tolerate
