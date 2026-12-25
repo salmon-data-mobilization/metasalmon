@@ -29,7 +29,9 @@
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
 #' @param table_meta Tibble with table-level metadata (one row per table)
 #' @param dict Dictionary tibble with column definitions
-#' @param codes Optional tibble with code lists
+#' @param codes Optional tibble with code lists. A dictionary with a
+#'   `categorical` column needs one: [validate_salmon_datapackage()] refuses a
+#'   package that has such a column and no `metadata/codes.csv`.
 #' @param path Character; directory path where package will be written
 #' @param format Character; resource format: `"csv"` (default, only format supported)
 #' @param overwrite Logical; if `FALSE` (default), errors when `path` is a

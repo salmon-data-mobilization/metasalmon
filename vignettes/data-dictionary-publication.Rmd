@@ -97,7 +97,7 @@ fields.
 
 ## 4) Add codes lists when needed
 
-Only create `codes.csv` when a column uses categorical values (species, run_type, gear, etc.). Each row ties a `code_value` to a short label and, ideally, the ontology term that explains what the code means.
+Only create `codes.csv` when a column uses categorical values (species, run_type, gear, etc.). A dictionary with a `categorical` column needs one: `validate_salmon_datapackage()` refuses the package without it. Each row ties a `code_value` to a short label and, ideally, the ontology term that explains what the code means.
 
 ```{r, purl = FALSE}
 codes <- tibble::tibble(

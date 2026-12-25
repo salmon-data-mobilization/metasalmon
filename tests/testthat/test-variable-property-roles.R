@@ -214,6 +214,68 @@ test_that("smn's whole quantities are not properties either", {
   expect_false(any(c("smn:CatchAbundance", "smn:ObservedRateOrAbundance") %in% property))
 })
 
+test_that("smn read from the file at its root has the roles that its modules give", {
+  # Hub item B-527. When the Turtle modules cannot be read, smn is read from
+  # the RDF/XML at its root. `.parse_salmon_rdfxml()` read it, which takes a
+  # role from the class tree and from gcdfo's I-ADOPT statements, and smn's
+  # file has few of either: a length measurement had no role, so only the
+  # property search found it. The statements are those of smn 0.0.5.
+  s <- "https://w3id.org/smn/"
+  owl_class <- function(id, label, parent) {
+    sprintf(
+      "<owl:Class rdf:about=\"%s%s\"><rdfs:subClassOf rdf:resource=\"%s\"/><rdfs:label xml:lang=\"en\">%s</rdfs:label></owl:Class>",
+      s, id, parent, label
+    )
+  }
+  root <- withr::local_tempfile(fileext = ".owl")
+  writeLines(c(
+    "<?xml version=\"1.0\"?>",
+    "<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"",
+    " xmlns:rdfs=\"http://www.w3.org/2000/01/rdf-schema#\" xmlns:owl=\"http://www.w3.org/2002/07/owl#\">",
+    "<owl:Ontology rdf:about=\"https://w3id.org/smn\"/>",
+    owl_class("Abundance", "Abundance", paste0(s, "Characteristic")),
+    owl_class("ObservedRateOrAbundance", "Observed rate or abundance", "http://purl.obolibrary.org/obo/IAO_0000109"),
+    owl_class("CatchAbundance", "Catch abundance", paste0(s, "ObservedRateOrAbundance")),
+    owl_class("FishLength", "Fish length", paste0(s, "MorphologicalCharacteristic")),
+    owl_class("FishLengthMeasurementType", "Fish length measurement type", paste0(s, "Measurement")),
+    owl_class("TotalLengthMeasurement", "Total length measurement", paste0(s, "FishLengthMeasurementType")),
+    "</rdf:RDF>"
+  ), root)
+  local_mocked_bindings(
+    .smn_index_cache = new.env(parent = emptyenv()),
+    # Every address answers with the root file. The Turtle modules then parse
+    # to nothing, so smn is read from its RDF/XML.
+    fetch_salmon_ontology = function(...) root
+  )
+
+  index <- .smn_term_index()
+  expect_identical(index, .smn_release_index(xml2::read_xml(root)))
+  hints <- stats::setNames(index$role_hints, sub(s, "", index$iri, fixed = TRUE))
+  expect_equal(hints[["TotalLengthMeasurement"]], "variable|property")
+  expect_equal(hints[["CatchAbundance"]], "variable")
+  expect_equal(hints[["FishLength"]], "property")
+
+  # What the help of `find_terms()` says of smn, on this path too.
+  found <- function(query, role) {
+    sub(s, "smn:", find_terms(query, role = role, sources = "smn", expand_query = FALSE)$iri, fixed = TRUE)
+  }
+  for (role in c("variable", "property")) {
+    expect_equal(found("total length measurement", role)[[1]], "smn:TotalLengthMeasurement", info = role)
+  }
+  expect_equal(found("catch abundance", "variable")[[1]], "smn:CatchAbundance")
+  expect_equal(found("catch abundance", "property")[[1]], "smn:Abundance")
+  expect_false(any(c("smn:CatchAbundance", "smn:ObservedRateOrAbundance") %in% found("catch abundance", "property")))
+
+  # The release reader reads the `smn/` form of an IRI, the only form that a
+  # published smn file has. A file with terms in the `smn#` form only is no
+  # index, and nothing is cached (hub item B-524).
+  writeLines(gsub("https://w3id.org/smn/", "https://w3id.org/smn#", readLines(root), fixed = TRUE), root)
+  cache <- new.env(parent = emptyenv())
+  local_mocked_bindings(.smn_index_cache = cache)
+  expect_error(.smn_term_index(), "holds no term that the smn reader reads", fixed = TRUE)
+  expect_length(ls(cache, all.names = TRUE), 0L)
+})
+
 test_that("removing the whole quantities does not leave an ontology relation on top", {
   # The role-type validator refuses an OWL property in every slot. While the
   # whole quantities were in the list these sat below them.

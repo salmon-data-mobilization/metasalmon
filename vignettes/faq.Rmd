@@ -193,7 +193,7 @@ dict_age <- infer_dictionary(df_age,
 
 ### How do I add code lists for categorical columns?
 
-If you have columns with coded values (like `SPECIES = "CO"` for Coho), you can add a code list:
+A dictionary with a `categorical` column needs a code list. `validate_salmon_datapackage()` refuses a package that has such a column and no `metadata/codes.csv`. `infer_dictionary()` makes a column `categorical` when it is a factor, or text with only a few different values, such as `SPECIES = "CO"` for Coho. `create_sdp()` writes the code list for you. With `write_salmon_datapackage()`, you pass it as `codes`, as the example below shows.
 
 - In the default `create_sdp()` workflow, code-level semantic suggestions are seeded automatically only for factor and low-cardinality character source columns.
 - If you want broader code-level suggestion seeding, use `semantic_code_scope = "all"`.
@@ -215,14 +215,14 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict,
-  codes = codes,  # Add this parameter
+  codes = codes,  # Needed when dict has a categorical column
   path = "my-package"
 )
 ```
 
 ### Can I include multiple tables in one package?
 
-Yes! Just include multiple data frames in the `resources` list. `suggest_semantics()` can take that same named list of data frames when you want table-aware semantic review across a multi-table package:
+Yes! Just include multiple data frames in the `resources` list, and give the code lists of all tables in one `codes` tibble, as in the question above. `suggest_semantics()` can take that same named list of data frames when you want table-aware semantic review across a multi-table package:
 
 ```{r, purl = FALSE}
 resources <- list(
@@ -236,6 +236,12 @@ dict_all <- dplyr::bind_rows(
   dict_escapement,
   dict_age,
   dict_catch
+)
+
+# The code lists of the categorical columns of all tables
+codes_all <- dplyr::bind_rows(
+  codes_escapement,
+  codes_catch
 )
 
 # Create table metadata for each table
@@ -252,6 +258,7 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict_all,
+  codes = codes_all,
   path = "multi-table-package"
 )
 ```

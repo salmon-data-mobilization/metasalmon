@@ -59,11 +59,15 @@ What strict validation refuses and this does not list:
 decompositions, the observation components, \code{semantic_vocabulary.csv}, an
 SSSOM mapping set and the reviewed-selections ledger) or in an \verb{*_iri}
 column the schema does not declare. No \verb{set_sdp_*()} call writes those;
-\item a \code{method_iri}, a \code{protocol_iri} or a \code{statistical_modifier_iri} that the
-published vocabulary refuses: a term that is not of the type its field
-needs, or a retired term that the vocabulary no longer declares. A
-\verb{set_sdp_*()} call corrects the field, but validation learns this from
-the published vocabulary, and this function does not use a network;
+\item a \code{method_iri}, a \code{protocol_iri}, a \code{statistical_modifier_iri} or the
+\code{term_iri} of a code in a \code{sosa:usedProcedure} column that the published
+vocabulary refuses: a term that is not of the type its field needs, or a
+retired term that the vocabulary no longer declares. A \verb{set_sdp_*()}
+call corrects the field, but validation learns this from the published
+vocabulary, and this function does not use a network;
+\item a \code{method_iri}, or the \code{term_iri} of such a code, in a vocabulary that is
+neither \code{smn} nor \code{gcdfo}. Validation cannot check that it is a
+procedure, and strict validation refuses a method that it did not check;
 \item a \code{datapackage.json} that no longer agrees with the CSVs.
 }
 
