@@ -91,6 +91,8 @@ metasalmon (development version)
   - For the three example dictionaries, a data frame from either reader now gives the same `issues` and `missing_terms` as the path of the file. A frame can still differ where the reader changed a cell, such as a description of `2.50`, or where `read.csv()` gives a blank `value_type` or `column_role` as an empty text.
   - In `missing_terms`, a blank `column_name` now gives an empty `term_label`, and a blank `column_name` or `table_id` is an empty text in `notes`. Before, the path of a file gave `NA` as the `term_label` and the text `NA` in `notes`. metasalmonpy did not do this.
 
+* **`find_terms()` gives the whole definition of an `smn` term** (hub item B-508; metasalmonpy has the same change as B-509). The reader of the `smn` modules split a term at every semicolon, also at one inside a definition, and it ended a text at an escaped quote. So `smn:hasLifeHistory` and `smn:hasJuvenileFreshwaterResidenceDuration` lost the end of their definition, and `smn:hasJuvenileRearingHabitat` lost its quoted words. The search now returns the three in full. No other term and no role hint changes.
+
 metasalmon 0.6.3
 ----------------
 
