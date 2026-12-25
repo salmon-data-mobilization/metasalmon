@@ -563,6 +563,100 @@ test_that("prune = TRUE stops for a file that datapackage.json lists with no nam
   expect_identical(list.files(file.path(root, "data")), "a.csv")
 })
 
+# What a rewrite with `prune = TRUE` says when it stops, or "no stop".
+row_safety_prune_stop <- function(package, root) {
+  tryCatch(
+    {
+      suppressMessages(suppressWarnings(row_safety_rewrite(package, root, prune = TRUE)))
+      "no stop"
+    },
+    error = conditionMessage
+  )
+}
+
+test_that("prune = TRUE stops where the writer chose the path of a file that was not read (B-542)", {
+  # The row of `data/a.csv` has no id, and table `a` has a file outside `data/`.
+  # The writer puts each table in `data/`, so it chose `data/a.csv` for it. The
+  # call replaced the rows that were not read, and reported success.
+  for (other in c("a.csv", "exports/a.csv")) {
+    root <- row_safety_package()
+    dir.create(dirname(file.path(root, other)), showWarnings = FALSE)
+    writeLines(c("n", "55"), file.path(root, other))
+    unlink(file.path(root, "data", "b.csv"))
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows$table_id <- c(NA, "a")
+      rows$file_name[2] <- other
+      rows
+    })
+    row_safety_edit(root, "metadata/column_dictionary.csv", function(rows) {
+      rows[rows$table_id == "a", ]
+    })
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "'data/a.csv' was not read", info = other)
+    expect_equal(package$resources$a$n, 55, info = other)
+    before <- row_safety_bytes(root)
+    said <- row_safety_prune_stop(package, root)
+    expect_match(
+      said,
+      "`prune = TRUE` would delete or replace 1 data file that 'tables.csv' on disk lists in a row with no table_id: 'data/a.csv'",
+      fixed = TRUE, info = other
+    )
+    expect_match(said, "No file was changed.", fixed = TRUE, info = other)
+    expect_identical(row_safety_bytes(root), before, info = other)
+    expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "1"), info = other)
+  }
+
+  # The same in a package with only `datapackage.json`.
+  root <- row_safety_descriptor_only()
+  writeLines(c("n", "55"), file.path(root, "b.csv"))
+  unlink(file.path(root, "data", "a.csv"))
+  json <- file.path(root, "datapackage.json")
+  descriptor <- jsonlite::read_json(json)
+  descriptor[["resources"]][[1]][["path"]] <- "b.csv"
+  jsonlite::write_json(descriptor, json, auto_unbox = TRUE, pretty = TRUE)
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_equal(package$resources$a$n, 55)
+  before <- row_safety_bytes(root)
+  expect_match(
+    row_safety_prune_stop(package, root),
+    "`prune = TRUE` would delete or replace 1 data file that 'datapackage.json' lists in a resource with no name: 'data/b.csv'",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+})
+
+test_that("prune = TRUE stops where a table with no file_name would take a file that was not read (B-542)", {
+  # A new table with no `file_name` goes to `data/<table_id>.csv`, and that is
+  # the file of the row with no id.
+  root <- row_safety_package()
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id[2] <- NA
+    rows
+  })
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  package$tables <- package$tables[c(1, 2, 1), ]
+  package$tables$table_id[3] <- "b"
+  package$resources$b <- data.frame(n = 99)
+  before <- row_safety_bytes(root)
+  for (blank in c(NA, "")) {
+    package$tables$file_name[3] <- blank
+    said <- row_safety_prune_stop(package, root)
+    expect_match(
+      said,
+      "`prune = TRUE` would delete or replace 1 data file that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'",
+      fixed = TRUE, info = blank
+    )
+    expect_match(said, "No file was changed.", fixed = TRUE, info = blank)
+    expect_identical(row_safety_bytes(root), before, info = blank)
+  }
+  # With that path as the `file_name` of the table, the caller asks for the
+  # file to be replaced, and the call is not stopped.
+  package$tables$file_name[3] <- "data/b.csv"
+  package$tables <- package$tables[c(1, 3), ]
+  expect_identical(row_safety_prune_stop(package, root), "no stop")
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "99"))
+})
+
 test_that("the prune stop asks the file that the reader takes its tables from (B-542)", {
   # `tables.csv` is there and `column_dictionary.csv` is not, so the reader
   # takes the tables from `datapackage.json`. The stop does the same.

@@ -66,11 +66,13 @@
 #'   tables there. If `TRUE`, every entry in the directory that this call does
 #'   not write is deleted, after the new package is in place. The function
 #'   stops, and changes no file, where `tables.csv` on disk lists a data file in
-#'   a row with no `table_id` and this call does not write that file:
-#'   [read_salmon_datapackage()] does not read such a file, so its rows would
-#'   be lost. In a package with `datapackage.json` and no metadata CSVs, the
-#'   same is true for a resource with a `path` and no `name`. Requires
-#'   `overwrite = TRUE`.
+#'   a row with no `table_id` and this call does not write that file at a
+#'   `file_name` that `table_meta` gives: [read_salmon_datapackage()] does not
+#'   read such a file, so its rows would be lost. A path that the writer
+#'   chooses, for a `file_name` that is blank or outside `data/`, is not one
+#'   that `table_meta` gives. In a package with `datapackage.json` and no
+#'   metadata CSVs, the same is true for a resource with a `path` and no
+#'   `name`. Requires `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -341,7 +343,14 @@ write_salmon_datapackage <- function(
     ))
   }
   if (isTRUE(prune)) {
-    .ms_abort_pruning_unread_files(path, previous_tables, resolved_file_names)
+    # A file that the call writes is not lost, but only where the caller gave
+    # its path. Where the writer chose the path, for a blank `file_name` or one
+    # outside `data/`, the caller did not ask for that file to be replaced.
+    chosen <- names(resolved_file_names) %in% path_not_given
+    .ms_abort_pruning_unread_files(
+      path, previous_tables,
+      written = resolved_file_names[!chosen], chosen = resolved_file_names[chosen]
+    )
   }
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
@@ -1191,7 +1200,10 @@ write_salmon_datapackage <- function(
 # row of `tables.csv` with no `table_id` is one that `read_salmon_datapackage()`
 # did not read (B-542). So a rewrite of what was read has no data for it, and
 # would delete rows that the caller never had. A file that the call writes
-# itself is not lost that way: `written` is the data files of this call.
+# itself, at a path that the caller gave, is not lost that way: `written` is
+# those data files of this call. `chosen` is its other data files, at the paths
+# that the writer chose. The caller did not name them, so such a file is
+# replaced with rows that nobody put there on purpose.
 #
 # The listed files come from where the reader takes its tables: `tables.csv`
 # where the package has its metadata CSVs, and else `datapackage.json`, where
@@ -1201,7 +1213,8 @@ write_salmon_datapackage <- function(
 #
 # Not for `prune = FALSE`: there the row stays in `table_meta`, and the file
 # stays with it.
-.ms_abort_pruning_unread_files <- function(path, previous_tables, written) {
+.ms_abort_pruning_unread_files <- function(path, previous_tables, written,
+                                           chosen = character()) {
   from_descriptor <- !.ms_has_metadata_csvs(path) &&
     .ms_is_file(file.path(path, "datapackage.json"))
   tables <- if (from_descriptor) .ms_descriptor_tables(path) else previous_tables
@@ -1212,11 +1225,13 @@ write_salmon_datapackage <- function(
   if (length(unread) == 0L) {
     return(invisible(NULL))
   }
+  # The call deletes such a file, or writes another table to it.
+  loss <- if (all(is.na(.ms_match_file(path, unread, chosen)))) "delete" else "delete or replace"
   cli::cli_abort(c(
     if (from_descriptor) {
-      "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
+      "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
     } else {
-      "{.code prune = TRUE} would delete {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
+      "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
     },
     "i" = "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows.",
     "i" = if (from_descriptor) {
