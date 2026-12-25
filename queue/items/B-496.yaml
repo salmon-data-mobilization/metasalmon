@@ -1,7 +1,7 @@
 id: B-496
 kind: defect
 title: 'metasalmonpy half of B-494 and B-495: prune=True deletes before it installs, and a folder that changes only in case keeps its old name'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
