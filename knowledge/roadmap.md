@@ -699,6 +699,15 @@ specified in the corresponding port passage of
 request because a queue item covers one repository; this is an owed port, with
 no deliberate difference to register.
 
+**The repairs of 24 and 25 December 2026 also owe mirror ports.** These are the R/Python pairs. The corresponding port passage of [`parity-deviations.md`](parity-deviations.md) says why they are ports and not chosen differences.
+
+- A damaged package that a rewrite made worse: B-538 and **B-539**, B-540 and **B-541**, B-542 and **B-585**, B-543 and **B-544**, B-545 and **B-586**, B-546 and **B-547**.
+- A number that readr writes with 17 digits: B-583 and **B-584**.
+- An invented term that a mapping set writes as a short name: B-554 and **B-555**.
+- A vocabulary file that declares no term: B-524 and **B-525**.
+- Help texts that do not say what the checks do: B-527 and **B-528**. The second item also has a fault that only metasalmonpy has, the roles of smn terms.
+- The one smn parent that is proposed for each column: B-559 and **B-560**.
+
 **The recorded-accept marker also owes a separate mirror port:** a caller's
 retrieval candidate with `source = "user"` must remain ontology-gap evidence;
 only an accept actually recorded by `apply_sdp_semantics()` is hand-picked.

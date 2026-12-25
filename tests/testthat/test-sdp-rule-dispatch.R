@@ -1056,6 +1056,55 @@ test_that("prune = TRUE in a folder that is read-only says why it stops (B-494)"
   expect_identical(everything_in(root), before)
 })
 
+test_that("prune = TRUE names an old entry that cannot move when its name is not valid text", {
+  # A file name is bytes. cli stopped on one that is not valid UTF-8, with
+  # "input string 1 is invalid UTF-8" in place of this message.
+  # Windows holds file names as UTF-16, and the file system of macOS refuses a
+  # name that is not valid UTF-8, so neither can hold such a file.
+  skip_on_os(c("windows", "mac"))
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  held <- file.path(root, "bad\xff")
+  skip_if_not(
+    suppressWarnings(dir.create(held)),
+    "this file system refuses a name that is not valid UTF-8"
+  )
+  writeLines("mine", file.path(held, "mine.txt"))
+  # A folder that its owner cannot write to cannot move to another folder.
+  Sys.chmod(held, "0555")
+  withr::defer(Sys.chmod(held, "0755"))
+  skip_if(file.access(held, 2) == 0, "this user can write to each folder")
+  before <- everything_in(root)
+
+  error <- expect_error(
+    rewrite(c("data/new.csv", "data/b.csv"), prune = TRUE),
+    "deleted nothing"
+  )
+  message <- cli::ansi_strip(conditionMessage(error))
+  expect_match(message, "Could not move 'bad<ff>'", fixed = TRUE)
+  # The reason R gives names the same file, and is shown too.
+  expect_match(message, "Permission denied", fixed = TRUE)
+  expect_identical(everything_in(root), before)
+
+  # A name with an accent is shown as it is.
+  Sys.chmod(held, "0755")
+  unlink(held, recursive = TRUE)
+  held <- file.path(root, "caf\u00e9")
+  skip_if_not(l10n_info()[["UTF-8"]], "this session cannot name a file with an accent")
+  dir.create(held)
+  Sys.chmod(held, "0555")
+  withr::defer(Sys.chmod(held, "0755"))
+  error <- expect_error(
+    rewrite(c("data/new.csv", "data/b.csv"), prune = TRUE),
+    "deleted nothing"
+  )
+  expect_match(
+    cli::ansi_strip(conditionMessage(error)),
+    "Could not move 'caf\u00e9'",
+    fixed = TRUE
+  )
+})
+
 test_that("prune = TRUE puts a table where a folder was, and the reverse (B-494)", {
   root <- file.path(withr::local_tempdir(), "package")
   rewrite <- two_table_package(root)
