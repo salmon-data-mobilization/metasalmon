@@ -1,7 +1,7 @@
 id: B-498
 kind: defect
 title: 'No CI job runs metasalmonpy''s tests on macOS, so a fault that needs a file system that ignores case passes every check'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmonpy
 venue: claude-code
