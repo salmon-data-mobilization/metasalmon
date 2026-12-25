@@ -124,7 +124,10 @@ validate_semantics <- function(dict,
   # utils::read.csv() also gives a blank cell of a text column as "", where the
   # path reader gives NA, which paste0() writes as the text "NA". So each field
   # that goes into the text below is rendered as text first, with a blank as
-  # "": a frame then gives the same rows as the path of the same file.
+  # "", so a blank cell gives the same text for a frame and for the path of
+  # the same file. The rows can still differ where the reader changed a cell
+  # before this function saw it: a description of 2.50 arrives as the number
+  # 2.5.
   as_text <- function(x) dplyr::coalesce(as.character(x), "")
 
   missing_terms <- dict %>%

@@ -261,16 +261,17 @@ test_that("validate_semantics reads the column types of a reader as text", {
   # Hub item B-553. Column names and descriptions of digits come back from a
   # reader as numbers, and utils::read.csv() gives a blank cell of a text
   # column as "" where the path reader gives NA. The dictionary has no
-  # `term_iri` and no `constraint_iri` column.
+  # `term_iri` and no `constraint_iri` column. The last row has a blank
+  # `column_name`, which each reader gives as NA.
   dict <- tibble::tibble(
     dataset_id = "d1",
-    table_id = c("t1", "", "t1"),
-    column_name = c("1", "2", "3"),
-    column_label = c("One", "Two", "Three"),
-    column_description = c("10", "20", "30"),
-    column_role = c("identifier", "measurement", "measurement"),
-    value_type = c("string", "integer", "number"),
-    required = c(TRUE, FALSE, FALSE)
+    table_id = c("t1", "", "t1", "t1"),
+    column_name = c("1", "2", "3", ""),
+    column_label = c("One", "Two", "Three", "Four"),
+    column_description = c("10", "20", "30", "40"),
+    column_role = c("identifier", "measurement", "measurement", "measurement"),
+    value_type = c("string", "integer", "number", "number"),
+    required = c(TRUE, FALSE, FALSE, FALSE)
   )
   dict_path <- file.path(withr::local_tempdir(), "column_dictionary.csv")
   readr::write_csv(dict, dict_path, na = "")
@@ -280,14 +281,17 @@ test_that("validate_semantics reads the column types of a reader as text", {
   }
 
   from_path <- missing_terms_of(dict_path)
-  expect_identical(from_path$term_label, c("2", "3"))
-  expect_identical(from_path$term_definition, c("20", "30"))
-  # A blank `table_id` is empty text in the note, not the text "NA".
+  # A blank `column_name` is an empty label, not NA.
+  expect_identical(from_path$term_label, c("2", "3", ""))
+  expect_identical(from_path$term_definition, c("20", "30", "40"))
+  # A blank `table_id` or `column_name` is empty text in the note, not the
+  # text "NA".
   expect_identical(
     from_path$notes,
     c(
       "Derived from 2 in  (constraints: )",
-      "Derived from 3 in t1 (constraints: )"
+      "Derived from 3 in t1 (constraints: )",
+      "Derived from  in t1 (constraints: )"
     )
   )
 
@@ -297,7 +301,9 @@ test_that("validate_semantics reads the column types of a reader as text", {
   # Controls: the readers do give the types that this test is about.
   expect_true(is.numeric(from_readr$column_name))
   expect_true(is.integer(from_base$column_description))
-  expect_identical(from_base$table_id, c("t1", "", "t1"))
+  expect_identical(from_base$table_id, c("t1", "", "t1", "t1"))
+  expect_true(is.na(from_readr$column_name[[4]]))
+  expect_true(is.na(from_base$column_name[[4]]))
   expect_true(is.factor(from_factors$table_id))
 
   expect_identical(missing_terms_of(from_readr), from_path)
@@ -306,5 +312,5 @@ test_that("validate_semantics reads the column types of a reader as text", {
 
   # A frame with no `column_description` column has an empty definition.
   no_description <- from_base[setdiff(names(from_base), "column_description")]
-  expect_identical(missing_terms_of(no_description)$term_definition, c("", ""))
+  expect_identical(missing_terms_of(no_description)$term_definition, c("", "", ""))
 })
