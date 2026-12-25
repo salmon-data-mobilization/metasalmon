@@ -1,0 +1,13 @@
+id: B-587
+kind: defect
+title: 'create_sdp() and ingest_semantic_assessments() of metasalmon stop on text that is not UTF-8 with a bare R error that names no cell'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, create_sdp() with a data value that is not UTF-8, and ingest_semantic_assessments() with such a cell in the assessments file, stop with a message that names the table or the file, the row and the column. Tests cover both, and fail without the change. NEWS.md has an entry.'
