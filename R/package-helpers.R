@@ -3972,7 +3972,14 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # more lines than rows, and a file with carriage returns only gives none: both
 # are read again.
 .ms_one_line_per_row <- function(file, rows) {
-  bytes <- readBin(file, "raw", file.size(file))
+  size <- file.size(file)
+  # Also in doubt: a file that readr unpacks first, which it knows by the
+  # extension, and one that is too long for one vector of bytes.
+  if (is.na(size) || size > .Machine$integer.max ||
+      grepl("\\.(gz|bz2|xz|zip)$", file, ignore.case = TRUE, useBytes = TRUE)) {
+    return(FALSE)
+  }
+  bytes <- readBin(file, "raw", size)
   length(bytes) > 0L && bytes[[length(bytes)]] == as.raw(0x0a) &&
     length(grepRaw("\n", bytes, fixed = TRUE, all = TRUE)) == rows + 1L &&
     length(grepRaw("\r[^\n]", bytes)) == 0L

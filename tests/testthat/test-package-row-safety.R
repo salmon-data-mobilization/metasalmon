@@ -481,6 +481,16 @@ test_that("a file with one column and no empty line is read once (B-540)", {
   expect_false(one_line_per_row("site\nA\rB\n\n", 2L))
   expect_false(one_line_per_row("site\n\"A\nA2\"\n", 1L))
   expect_false(one_line_per_row("", 0L))
+  # A file that readr unpacks first is read again too: its bytes are not its lines.
+  packed <- withr::local_tempfile(fileext = ".csv.gz")
+  writeBin(charToRaw("site\nA\nB\n"), packed)
+  expect_false(.ms_one_line_per_row(packed, 2L))
+  connection <- gzfile(packed, "wb")
+  writeBin(charToRaw("site\nA\n\nB\n"), connection)
+  close(connection)
+  expect_identical(
+    suppressMessages(.ms_read_resource_csv(packed, NULL))[[1]], c("A", NA, "B")
+  )
 
   # The second read is not made where it cannot change the rows, and is made
   # where it can.
