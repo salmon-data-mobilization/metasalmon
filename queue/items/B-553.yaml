@@ -1,8 +1,8 @@
 id: B-553
 kind: defect
 title: 'validate_semantics() of metasalmon stops with a type error on a dictionary read with read_csv() when every constraint is blank'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
