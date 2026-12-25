@@ -1548,11 +1548,9 @@ test_that("plain scalars in SSSOM metadata keep their source text", {
   source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
   for (value in values) {
     sssom_test_write_raw(source, sssom_test_text(mapping_set_version = value))
-    expect_identical(
-      expect_no_warning(read_sssom_mapping_set(source))$metadata$mapping_set_version,
-      value,
-      info = value
-    )
+    metadata <- NULL
+    expect_no_warning(metadata <- read_sssom_mapping_set(source)$metadata)
+    expect_identical(metadata$mapping_set_version, value, info = value)
   }
   # A quoted value is unchanged, and "no value" is still no value.
   sssom_test_write_raw(source, sssom_test_text(mapping_set_version = "\"1.10\""))
