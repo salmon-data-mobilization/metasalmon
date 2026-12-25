@@ -1,8 +1,8 @@
 id: B-462
 kind: defect
 title: 'metasalmonpy accepts an invented smn or gcdfo term, because its IRI check asks only whether the web address answers'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S9
