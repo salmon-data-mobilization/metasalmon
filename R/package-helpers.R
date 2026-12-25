@@ -25,9 +25,14 @@
 #' `prune = TRUE` no old folder stays, so the first table in `resources` with the
 #' folder gives its name.
 #'
-#' @param resources Named list of data frames/tibbles (one per resource)
+#' @param resources Named list of data frames/tibbles (one per resource). The
+#'   name of each is its `table_id`. Each column must hold one value in each
+#'   row: the function stops for a list column, and for others that a CSV file
+#'   cannot hold. A time (POSIXct) is written with whole seconds, and the
+#'   function warns where that cuts a fraction of a second.
 #' @param dataset_meta Tibble with dataset-level metadata (one row)
-#' @param table_meta Tibble with table-level metadata (one row per table)
+#' @param table_meta Tibble with table-level metadata (one row per table). The
+#'   function stops where a table in `resources` has more than one row here.
 #' @param dict Dictionary tibble with column definitions
 #' @param codes Optional tibble with code lists
 #' @param path Character; directory path where package will be written
@@ -2024,6 +2029,20 @@ create_sdp <- function(
 #' are present, those are treated as the source of truth. If they are missing,
 #' the function falls back to reconstructing metadata from `datapackage.json`
 #' for backwards compatibility with older `metasalmon` outputs.
+#'
+#' The metadata CSV files must be UTF-8. The function stops on text that is
+#' not, and names the file, the column and the row. Save the file as UTF-8: in
+#' Excel, that is the file type "CSV UTF-8 (Comma delimited)".
+#'
+#' `resources` has one table for each `table_id`. The function warns where
+#' `tables.csv` has more than one row with one `table_id`: the table then holds
+#' the rows of the last of their files, and not those of the others. It also
+#' warns where a row has a `file_name` and no `table_id`: that file is not
+#' read. `validate_salmon_datapackage()` refuses both.
+#'
+#' In a data file with one column, each line below the header is a row, and an
+#' empty line is a row with a missing value. That is also true for an empty
+#' line at the end of the file.
 #'
 #' @param path Character; path to directory containing Salmon Data Package files
 #'

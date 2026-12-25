@@ -18,11 +18,16 @@ write_salmon_datapackage(
 )
 }
 \arguments{
-\item{resources}{Named list of data frames/tibbles (one per resource)}
+\item{resources}{Named list of data frames/tibbles (one per resource). The
+name of each is its \code{table_id}. Each column must hold one value in each
+row: the function stops for a list column, and for others that a CSV file
+cannot hold. A time (POSIXct) is written with whole seconds, and the
+function warns where that cuts a fraction of a second.}
 
 \item{dataset_meta}{Tibble with dataset-level metadata (one row)}
 
-\item{table_meta}{Tibble with table-level metadata (one row per table)}
+\item{table_meta}{Tibble with table-level metadata (one row per table). The
+function stops where a table in \code{resources} has more than one row here.}
 
 \item{dict}{Dictionary tibble with column definitions}
 

@@ -371,6 +371,8 @@ test_that("a column name that is not UTF-8 is named by its place (B-543)", {
 })
 
 test_that("a setter does not write a package whose dictionary is not UTF-8 (B-543)", {
+  # It changed the package and left the dictionary as it was, which is a file
+  # that the reader of a package now refuses.
   root <- row_safety_package()
   row_safety_edit(root, "metadata/column_dictionary.csv", function(rows) {
     rows$column_label[1] <- "Rivi\u00e8re"
