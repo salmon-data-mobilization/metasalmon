@@ -293,6 +293,76 @@ test_that("a file with one column that a person made has the same header and row
   expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", "B"))
 })
 
+test_that("a data file with one column and a byte that is not UTF-8 is read and written as before (B-540)", {
+  # `Rivi<e8>re`, as Excel saves it with the file type "CSV (Comma delimited)".
+  # The second read of a file with one column stopped on the byte with
+  # `input string 2 is invalid UTF-8`. 0.6.3 read the file, and wrote it again
+  # with the same bytes.
+  name <- c(charToRaw("Rivi"), as.raw(0xE8), charToRaw("re"))
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(sites = data.frame(site = c("A", "B"))),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  file <- file.path(root, "data", "sites.csv")
+  cases <- list(
+    as_before = c(charToRaw("site\n"), name, charToRaw("\nB\n")),
+    # With a row that has a missing value, which is now kept.
+    empty_line = c(charToRaw("site\n"), name, charToRaw("\n\nB\n"))
+  )
+  for (case in names(cases)) {
+    writeBin(cases[[case]], file)
+    package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+    values <- package$resources$sites$site
+    expect_identical(charToRaw(values[[1]]), name, info = case)
+    expect_identical(is.na(values), if (case == "as_before") c(FALSE, FALSE) else c(FALSE, TRUE, FALSE))
+    expect_no_warning(suppressMessages(row_safety_rewrite(package, root)))
+    expect_identical(readBin(file, "raw", 100L), cases[[case]], info = case)
+    # The EML export counts the same rows.
+    expect_identical(nrow(.ms_eml_read_raw_csv_tokens(file, "sites")), length(values), info = case)
+  }
+})
+
+test_that("a name with a byte that is not UTF-8 does not stop the writer with a bare error", {
+  # Each of these stopped with `input string 1 is invalid`, from a line that
+  # this file's items added. 0.6.3 skipped the table, and wrote the two columns.
+  name <- rawToChar(c(charToRaw("Rivi"), as.raw(0xE8), charToRaw("re")))
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  before <- row_safety_bytes(root)
+
+  # A table of data with such a name is the table of no row: skipped, as before.
+  changed <- package
+  changed$resources[[name]] <- data.frame(n = 3)
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(changed, root)))
+  expect_match(said, "No table metadata found for resource", all = FALSE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # A column that is refused is named, with the byte as its code (B-545).
+  changed <- package
+  changed$resources$b[[name]] <- I(list(1:2))
+  expect_error(
+    suppressMessages(row_safety_rewrite(changed, root)),
+    "cannot be written to a CSV file: Rivi<e8>re",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+
+  # The warning for a time comes after the files are written, so it must come
+  # as a warning (B-546).
+  changed <- package
+  changed$resources$b[[name]] <- as.POSIXct("2024-05-01 10:00:10", tz = "UTC") + 0.5
+  expect_warning(
+    suppressMessages(row_safety_rewrite(changed, root)),
+    "Table b: Rivi<e8>re.",
+    fixed = TRUE
+  )
+  expect_identical(
+    readBin(file.path(root, "data", "b.csv"), "raw", 100L),
+    c(charToRaw("n,"), charToRaw(name), charToRaw("\n2,2024-05-01T10:00:10Z\n"))
+  )
+})
+
 # The file as Excel saves it with the file type "CSV (Comma delimited)".
 row_safety_as_windows_1252 <- function(file) {
   text <- rawToChar(readBin(file, "raw", file.size(file)))

@@ -150,7 +150,7 @@ write_salmon_datapackage <- function(
   # A name that is missing or blank is the id of no table, so a row of
   # `table_meta` with no `table_id` does not take its data (B-542).
   resource_names <- names(resources)
-  nameless <- is.na(resource_names) | !nzchar(trimws(resource_names))
+  nameless <- .ms_blank_text(resource_names)
   if (any(nameless)) {
     cli::cli_warn(c(
       "{sum(nameless)} table{?s} in {.arg resources} {?has/have} no name, skipping",
@@ -566,8 +566,9 @@ write_salmon_datapackage <- function(
     if (!any(refused)) {
       next
     }
-    columns <- names(table)[refused]
-    table_id <- names(resources)[[at]] %||% as.character(at)
+    # A name can have a byte that is not UTF-8, and cli stops on one.
+    columns <- .ms_shown_text(names(table)[refused])
+    table_id <- .ms_shown_text(names(resources)[[at]] %||% as.character(at))
     cli::cli_abort(c(
       "Table {.val {table_id}} has {sum(refused)} column{?s} that cannot be written to a CSV file: {.field {columns}}.",
       .ms_cli_bullets(paste0(columns, ": ", reasons[refused], "."), "x"),
@@ -618,7 +619,12 @@ write_salmon_datapackage <- function(
   if (length(cut_seconds) == 0L) {
     return(invisible(NULL))
   }
-  columns <- vapply(cut_seconds, paste, character(1), collapse = ", ")
+  # The write is done here, so a name that cli cannot show must not stop the
+  # call: a byte that is not UTF-8 is shown as its code.
+  columns <- vapply(cut_seconds, function(columns) {
+    paste(.ms_shown_text(columns), collapse = ", ")
+  }, character(1))
+  tables <- .ms_shown_text(names(cut_seconds))
   digits <- getOption("digits.secs")
   whole <- is.null(digits) || isTRUE(digits <= 0)
   cli::cli_warn(c(
@@ -627,7 +633,7 @@ write_salmon_datapackage <- function(
     } else {
       "Some times have a longer fraction of a second than is written: the R option {.code digits.secs} is {digits}, and the digits after that are cut."
     },
-    .ms_cli_bullets(paste0("Table ", names(cut_seconds), ": ", columns, "."), "x"),
+    .ms_cli_bullets(paste0("Table ", tables, ": ", columns, "."), "x"),
     "i" = if (whole) {
       "A time of 10:00:10.75 is written as 10:00:10. The fraction is cut, and the seconds are not rounded."
     },
@@ -2199,7 +2205,7 @@ read_salmon_datapackage <- function(path) {
       }
       # A resource has the id of its table as its name, so a row with no id
       # gives none. It gave one with the name NA (B-542).
-      if (is.na(resource_name) || !nzchar(trimws(resource_name))) {
+      if (.ms_blank_text(resource_name)) {
         no_id <- c(no_id, file_name)
         next
       }
@@ -3619,10 +3625,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     x <- enc2utf8(as.character(x))
     which(!is.na(x) & !validUTF8(x))
   }
-  # With `<e8>` for a byte that is no UTF-8, so that a message can show it.
-  shown <- function(x) {
-    substr(iconv(enc2utf8(as.character(x)), "UTF-8", "UTF-8", sub = "byte"), 1L, 80L)
-  }
+  shown <- function(x) substr(.ms_shown_text(x), 1L, 80L)
   columns <- shown(names(frame))
   in_header <- invalid(names(frame))
   if (length(in_header) > 0L) {
@@ -3642,6 +3645,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
   NULL
+}
+
+# Text with `<e8>` for a byte that is no UTF-8, so that a message can show it:
+# cli and `gsub()` stop on such a byte.
+.ms_shown_text <- function(x) {
+  iconv(enc2utf8(as.character(x)), "UTF-8", "UTF-8", sub = "byte")
 }
 
 .ms_abort_invalid_utf8_file <- function(rows, path) {
@@ -3838,7 +3847,7 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(first)
   }
   # What the first read skips: a line with nothing, or with spaces only.
-  blank <- function(x) is.na(x) | !nzchar(trimws(x))
+  blank <- .ms_blank_text
   values <- again[[1L]]
   # The header is the first line that is not blank, whatever its text is: a
   # value below it can have the same text, and a line above it is no row.
@@ -3855,6 +3864,14 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(first)
   }
   tibble::new_tibble(stats::setNames(list(rows), names(first)), nrow = length(rows))
+}
+
+# Whether each text is missing, empty or white space only. It looks at the
+# bytes: `trimws()` stops with a bare error on a byte that is not UTF-8, and a
+# data file or a name in R can have one, such as the `<e8>` of Windows-1252.
+# The white space is that of `trimws()`.
+.ms_blank_text <- function(x) {
+  is.na(x) | !grepl("[^ \t\r\n]", x, useBytes = TRUE)
 }
 
 .ms_datapackage_name <- function(dataset_id) {
