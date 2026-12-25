@@ -157,7 +157,16 @@ chosen difference.
 **This one is closed.** `B-453` landed as metasalmonpy pull request **#132**,
 merged 2026-12-23 as `7dac24f`.
 
-**The repairs of 24 and 25 December 2026 owe metasalmonpy their halves (2026-12-25).** Several faults were measured in both packages, and metasalmon is repaired first, because a queue item covers one repository. The pairs, with the metasalmonpy item second, are: a damaged package that a rewrite made worse, B-538 and B-539, B-540 and B-541, B-542 and B-585, B-543 and B-544, B-545 and B-586, and B-546 and B-547; a number that readr writes with 17 digits, B-583 and B-584; an invented term as a short name in a mapping set, B-554 and B-555; a vocabulary file that declares no term, B-524 and B-525; roles and two texts for smn, B-527 and B-528; and the smn parent that is proposed for each column, B-559 and B-560. Until the second item of a pair lands, the fault is only in metasalmonpy from the release that has the first. The queue has the state of each item. **No new numbered row**: these are owed ports, not chosen differences.
+**The repairs of 24 and 25 December 2026 owe metasalmonpy their halves (2026-12-25).** Each fault was measured in both packages. metasalmon is repaired first, because a queue item covers one repository. These are the pairs, with the metasalmonpy item second:
+
+- A damaged package that a rewrite made worse: B-538 and **B-539**, B-540 and **B-541**, B-542 and **B-585**, B-543 and **B-544**, B-545 and **B-586**, B-546 and **B-547**.
+- A number that readr writes with 17 digits: B-583 and **B-584**.
+- An invented term that a mapping set writes as a short name: B-554 and **B-555**.
+- A vocabulary file that declares no term: B-524 and **B-525**.
+- Help texts that do not say what the checks do: B-527 and **B-528**. The second item also has a fault that only metasalmonpy has, the roles of smn terms.
+- The one smn parent that is proposed for each column: B-559 and **B-560**.
+
+Until the second item of a pair lands, its fault is only in metasalmonpy, from the metasalmon release that has the first item. The queue has the state of each item. **No new numbered row**: these are owed ports, not chosen differences.
 
 **B-130 transport fixes verified in paired drafts (2026-10-01).** The paired
 [metasalmon PR244](https://github.com/salmon-data-mobilization/metasalmon/pull/244)
