@@ -860,8 +860,9 @@ infer_value_type <- function(col) {
 
 # The number of each text. `read` says which texts are numbers, so no text
 # becomes a number or stops being one. The value is the nearest double wherever
-# the text is a plain decimal number, and what `read` gave for the few other
-# texts that readr accepts ("1d5", "1e+").
+# the text is a plain decimal number, and what `read` gave for the other texts
+# that readr accepts: d, f, l or s as the exponent mark ("1d5"), and a sign
+# with no digits after the mark ("1e+").
 #
 # The readr locale is given, so a session default with another decimal mark
 # changes nothing.
