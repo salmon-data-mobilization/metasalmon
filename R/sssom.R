@@ -561,9 +561,16 @@
   # A colon alone is ambiguous between an RFC 3986 scheme and a CURIE prefix.
   # Treat network URLs and these common non-hierarchical URI schemes as URIs;
   # all other `prefix:reference` values must use a prefix curie_map declares or
-  # an SSSOM built-in one.
-  grepl(paste0("^[A-Za-z][A-Za-z0-9+.-]*://[^", .ms_iri_space_class, "]+$"), value) ||
+  # an SSSOM built-in one. Vectorized over `value`.
+  grepl(paste0("^[A-Za-z][A-Za-z0-9+.-]*://[^", .ms_iri_space_class, "]+$"), value) |
     grepl(paste0("^(urn|mailto|doi|tag|data):[^", .ms_iri_space_class, "]+$"), value)
+}
+
+# The shape of a compact CURIE: a prefix name, a colon and a reference with no
+# whitespace. Vectorized over `value`. One definition, so that the check of a
+# reference and its expansion cannot disagree about what a CURIE is.
+.ms_sssom_is_curie_shape <- function(value) {
+  grepl(paste0("^[A-Za-z_][A-Za-z0-9._-]*:[^", .ms_iri_space_class, "]+$"), value)
 }
 
 .ms_sssom_validate_reference <- function(value, curie_map, field, row = NULL) {
@@ -578,7 +585,7 @@
   if (.ms_sssom_is_unambiguous_uri(value)) {
     return(invisible(TRUE))
   }
-  if (!grepl(paste0("^[A-Za-z_][A-Za-z0-9._-]*:[^", .ms_iri_space_class, "]+$"), value)) {
+  if (!.ms_sssom_is_curie_shape(value)) {
     .ms_sssom_abort(
       "SSSOM {.field {field}}{where} must be an absolute URI or compact CURIE."
     )
@@ -590,6 +597,42 @@
     )
   }
   invisible(TRUE)
+}
+
+# The address that each of `values` stands for in a mapping set with this
+# `curie_map` (hub item B-554). One row for each value, in the order given:
+#
+#   address    the value itself where it is an address, the address that the
+#              set gives a CURIE, or NA where the set gives it none
+#   prefix     the prefix of a CURIE that was expanded, or NA
+#   expansion  the address that the set gives that prefix, or NA
+#
+# What is an address and what is a CURIE is decided as
+# `.ms_sssom_validate_reference()` decides it: a value for which
+# `.ms_sssom_is_unambiguous_uri()` is TRUE is never expanded, so `urn:x` stays
+# an address in a set that declares a prefix `urn`. A prefix that the set does
+# not declare has its built-in address. A prefix is looked up by its whole
+# name, with `match()`: `$` and `[[` with `exact = FALSE` also answer for the
+# start of a name. Expansion is the declared address and then the rest of the
+# value, with nothing changed in either.
+.ms_sssom_expand_references <- function(values, curie_map) {
+  values <- as.character(values)
+  # `match()` returns the first place of a name, so a prefix that the set
+  # declares is read from the set.
+  prefixes <- c(unlist(curie_map), .ms_sssom_builtin_prefixes)
+  is_address <- .ms_sssom_is_unambiguous_uri(values)
+  prefix <- sub(":.*$", "", values)
+  at <- match(prefix, names(prefixes))
+  expanded <- !is_address & !is.na(at) & .ms_sssom_is_curie_shape(values)
+  expansion <- as.character(prefixes)[at]
+  tibble::tibble(
+    address = dplyr::case_when(
+      is_address ~ values,
+      expanded ~ paste0(expansion, substring(values, nchar(prefix) + 2L))
+    ),
+    prefix = dplyr::if_else(expanded, prefix, NA_character_),
+    expansion = dplyr::if_else(expanded, expansion, NA_character_)
+  )
 }
 
 # A curie_map may declare a built-in prefix only with its built-in expansion.
