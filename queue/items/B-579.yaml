@@ -1,7 +1,7 @@
 id: B-579
 kind: defect
 title: 'metasalmon refuses a few long number codes that metasalmonpy accepts'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code
