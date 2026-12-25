@@ -84,20 +84,26 @@
       jsonlite::read_json(descriptor_path, simplifyVector = FALSE),
       error = function(error) NULL
     )
-    for (resource in descriptor$resources %||% list()) {
-      fields <- if (is.list(resource$schema)) {
-        resource$schema$fields %||% list()
+    # The keys of the parsed file, of a resource, of its schema and of a field
+    # are read by their whole names, with `[[` (hub item B-526; see
+    # `.ms_descriptor_is_data_table()`). `$` on a list also answers for the
+    # one longer name that starts with the text, so a `column_roleNote` or a
+    # `customNote` that a person added was read as the role of the column.
+    for (resource in descriptor[["resources"]] %||% list()) {
+      schema <- resource[["schema"]]
+      fields <- if (is.list(schema)) {
+        schema[["fields"]] %||% list()
       } else {
         list()
       }
       for (field in fields) {
-        custom <- field$custom %||% list()
-        role <- custom[["sdp:columnRole"]] %||% field$column_role %||% NA_character_
+        custom <- field[["custom"]] %||% list()
+        role <- custom[["sdp:columnRole"]] %||% field[["column_role"]] %||% NA_character_
         if (!is.na(role) &&
             tolower(trimws(as.character(role))) == "measurement") {
           rows[[length(rows) + 1]] <- tibble::tibble(
-            table_id = as.character(resource$name %||% NA_character_),
-            column_name = as.character(field$name %||% NA_character_)
+            table_id = as.character(resource[["name"]] %||% NA_character_),
+            column_name = as.character(field[["name"]] %||% NA_character_)
           )
         }
       }
@@ -145,22 +151,26 @@
       }
     )
     rows <- list()
-    for (resource in descriptor$resources %||% list()) {
+    # Each key is read by its whole name, as in
+    # `.ms_sdp_methods_measurement_universe()`: with `$`, a `method_iriNote`
+    # or a `customNote` that a person added was read as a method binding.
+    for (resource in descriptor[["resources"]] %||% list()) {
       # Metadata resources declare `schema` as a URL string; only inline
       # (list) schemas can carry per-field method bindings.
-      fields <- if (is.list(resource$schema)) {
-        resource$schema$fields %||% list()
+      schema <- resource[["schema"]]
+      fields <- if (is.list(schema)) {
+        schema[["fields"]] %||% list()
       } else {
         list()
       }
       for (field in fields) {
-        custom <- field$custom %||% list()
+        custom <- field[["custom"]] %||% list()
         method_iri <- custom[["iAdopt:methodIri"]] %||%
-          field$method_iri %||% NA_character_
+          field[["method_iri"]] %||% NA_character_
         if (!.ms_sdp_extension_is_blank(method_iri)) {
           rows[[length(rows) + 1]] <- tibble::tibble(
-            table_id = as.character(resource$name %||% NA_character_),
-            column_name = as.character(field$name %||% NA_character_),
+            table_id = as.character(resource[["name"]] %||% NA_character_),
+            column_name = as.character(field[["name"]] %||% NA_character_),
             method_iri = as.character(method_iri),
             source = "datapackage.json"
           )
@@ -515,20 +525,33 @@ migrate_sdp_methods <- function(path, dry_run = FALSE) {
     )
     if (!is.null(descriptor)) {
       sdp_schema <- .ms_load_sdp_schema(quiet = TRUE)
+      # THE KEYS OF THE PARSED FILE ARE READ BY THEIR WHOLE NAMES, with `[[`
+      # (hub item B-526; see `.ms_descriptor_is_data_table()`). `$` on a list
+      # also answers for the one longer name that starts with the text, and a
+      # nested assignment READS before it writes: `field$custom[[x]] <- NULL`
+      # reads `field$custom`, and `descriptor$sdp$metadata$methods <- NULL`
+      # reads `descriptor$sdp` and then `$metadata`. So an entry of
+      # `resources` with a `nameNote` of "sdp_methods" or a `pathNote` of the
+      # registry was removed, and a `schemaNote`, a `fieldsNote`, a
+      # `customNote`, a `sdpNote` or a `metadataNote` was written a second
+      # time under the real name. A key with a longer name is a key that a
+      # person added: it is not read, copied, changed or removed here.
+      # `sdp_schema` is the bundled schema, which the package loads itself.
       descriptor$resources <- purrr::keep(
-        descriptor$resources %||% list(),
+        descriptor[["resources"]] %||% list(),
         function(resource) {
-          !identical(resource$name %||% "", "sdp_methods") &&
-            !identical(resource$path %||% "", .ms_sdp_methods_path)
+          !identical(resource[["name"]] %||% "", "sdp_methods") &&
+            !identical(resource[["path"]] %||% "", .ms_sdp_methods_path)
         }
       )
-      descriptor$resources <- purrr::map(descriptor$resources, function(resource) {
+      descriptor$resources <- purrr::map(descriptor[["resources"]], function(resource) {
         # Metadata resources declare `schema` as a URL string, not a list.
-        if (is.list(resource$schema) && !is.null(resource$schema$fields)) {
-          resource$schema$fields <- purrr::map(resource$schema$fields, function(field) {
-            field$custom[["iAdopt:methodIri"]] <- NULL
+        schema <- resource[["schema"]]
+        if (is.list(schema) && !is.null(schema[["fields"]])) {
+          resource[["schema"]]$fields <- purrr::map(schema[["fields"]], function(field) {
+            field[["custom"]][["iAdopt:methodIri"]] <- NULL
             field$method_iri <- NULL
-            if (!is.null(field$custom) && length(field$custom) == 0L) {
+            if (!is.null(field[["custom"]]) && length(field[["custom"]]) == 0L) {
               field$custom <- NULL
             }
             field
@@ -536,14 +559,17 @@ migrate_sdp_methods <- function(path, dry_run = FALSE) {
         }
         resource
       })
-      descriptor$sdp$metadata$methods <- NULL
-      descriptor$profile <- sdp_schema$profile_uri %||% descriptor$profile
-      if (!is.null(descriptor$sdp)) {
-        descriptor$sdp$specVersion <- sdp_schema$version %||% descriptor$sdp$specVersion
+      # With no `sdp`, or no `metadata` in it, this changes nothing: it does
+      # not make the level that is not there (`test-sdp-methods.R` holds that).
+      descriptor[["sdp"]][["metadata"]]$methods <- NULL
+      descriptor$profile <- sdp_schema$profile_uri %||% descriptor[["profile"]]
+      if (!is.null(descriptor[["sdp"]])) {
+        descriptor[["sdp"]]$specVersion <- sdp_schema$version %||%
+          descriptor[["sdp"]][["specVersion"]]
         # The writer emits the profile URI twice, top level and under `sdp`.
         # Updating only one leaves a descriptor that contradicts itself.
-        descriptor$sdp$profile <- sdp_schema$profile_uri %||% descriptor$sdp$profile
-        descriptor$sdp$rules <- sdp_schema$rules_uri %||% descriptor$sdp$rules
+        descriptor[["sdp"]]$profile <- sdp_schema$profile_uri %||% descriptor[["sdp"]][["profile"]]
+        descriptor[["sdp"]]$rules <- sdp_schema$rules_uri %||% descriptor[["sdp"]][["rules"]]
       }
       writes[[descriptor_path]] <- .ms_sdp_extension_json_bytes(descriptor)
     }
