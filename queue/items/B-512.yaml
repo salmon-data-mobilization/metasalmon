@@ -1,8 +1,8 @@
 id: B-512
 kind: defect
 title: 'No test compares the shared tables of metasalmonpy with the ones of metasalmon, apart from the term list'
-state: icebox
-claimable: false
+state: review
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
@@ -10,4 +10,5 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmonpy/pull/140. Merge it after metasalmonpy 130 and 139.
 retires_when: 'IN METASALMONPY, the parity job fails after a change of one ontology_term in nuseds.py, and after a change of one byte in data/ontology-preferences.csv. One test compares each cell of the three NuSEDS crosswalks with what the R functions return. Another compares each file in data/ that has a namesake in inst/extdata/ of metasalmon byte for byte, and names the files that differ on purpose, with the reason. The message says which side to copy from. tests/test_shared_vocabulary_terms_parity.py is the model, and goes into the new test if that covers its two files.'
