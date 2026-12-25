@@ -958,6 +958,18 @@ apply_semantic_suggestions <- function(dict,
   # name. Retires when: never — this is the intended split. If a future strategy
   # also represents an explicit human decision, add it to this exemption.
   if (!identical(strategy, "reviewed")) {
+    # A term that its vocabulary has retired is offered last, with a notice, and
+    # it is the first candidate only when no current term matched. Then nothing
+    # is drafted: the field stays blank, which is what the review asks about.
+    if ("definition" %in% names(suggestions)) {
+      retired <- .ms_is_retired_term(suggestions$definition)
+      if (isTRUE(verbose) && any(retired)) {
+        cli::cli_inform(
+          "{sum(retired)} suggestion{?s} name{?s/} a retired term and {?was/were} not applied."
+        )
+      }
+      suggestions <- suggestions[!retired, , drop = FALSE]
+    }
     suggestions <- .ms_filter_auto_apply_suggestions(out, suggestions)
   }
 

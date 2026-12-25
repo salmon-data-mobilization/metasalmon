@@ -107,6 +107,12 @@
   vals
 }
 
+# The value of an `owl:deprecated` chunk, written `true` or `"true"^^xsd:boolean`.
+.smn_boolean_values <- function(text) {
+  regmatches(text, regexpr("^\"?(true|false|1|0)\\b", text)) |>
+    sub(pattern = '^"', replacement = "")
+}
+
 .smn_term_values <- function(text, prefixes) {
   pieces <- gregexpr('(<[^>]+>|[A-Za-z][A-Za-z0-9_-]*:[^\\s,;]+)', text, perl = TRUE)
   vals <- regmatches(text, pieces)[[1]]
@@ -322,7 +328,14 @@
         in_scheme = in_scheme,
         parents = parents,
         module_name = module_name,
-        search_module = module_name
+        search_module = module_name,
+        deprecated = unique(unlist(lapply(.smn_predicate_chunks(rest, "owl:deprecated"), .smn_boolean_values), use.names = FALSE)),
+        replaced_by = unique(c(
+          unlist(lapply(.smn_predicate_chunks(rest, "dcterms:isReplacedBy"), .smn_term_values, prefixes = prefixes), use.names = FALSE),
+          unlist(lapply(.smn_predicate_chunks(rest, "iao:0100001"), .smn_term_values, prefixes = prefixes), use.names = FALSE)
+        )),
+        exact_match = unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:exactMatch"), .smn_term_values, prefixes = prefixes), use.names = FALSE)),
+        see_also = unique(unlist(lapply(.smn_predicate_chunks(rest, "rdfs:seeAlso"), .smn_term_values, prefixes = prefixes), use.names = FALSE))
       )
     }
   }
@@ -341,9 +354,18 @@
 # with the same hints whichever way smn was read. `module_name` is the evidence
 # `.smn_role_flags()` reads; `search_module` is the module name the module
 # reader also folds into `search_text` (the release reader has none to fold).
+#
+# `deprecated`, `replaced_by`, `exact_match` and `see_also` are what the
+# vocabulary says about a term it has retired. They change the definition that a
+# person reads (`.ms_mark_retired_term()`), and not the hints or the text a query
+# is matched with, which are made from the vocabulary's own definition.
 .smn_index_row <- function(iri, type_iris, labels, alt_labels, definition,
                            in_scheme, parents, module_name,
-                           search_module = character()) {
+                           search_module = character(),
+                           deprecated = character(),
+                           replaced_by = character(),
+                           exact_match = character(),
+                           see_also = character()) {
   label <- if (length(labels)) labels[[1]] else .smn_subject_local_name(iri)
   definition_text <- if (length(definition)) paste(definition, collapse = " | ") else ""
   resource_kind <- .smn_resource_kind(type_iris)
@@ -385,7 +407,11 @@
     iri = iri,
     label = label,
     alt_labels = paste(alt_labels, collapse = " | "),
-    definition = definition_text,
+    definition = .ms_mark_retired_term(
+      definition_text,
+      deprecated = deprecated, replaced_by = replaced_by,
+      exact_match = exact_match, see_also = see_also
+    ),
     resource_kind = resource_kind %||% "Resource",
     in_scheme = paste(in_scheme, collapse = " | "),
     parent_iris = paste(parents, collapse = " | "),
@@ -490,7 +516,13 @@
       sub_class_of = add("sub_class_of", resource("./rdfs:subClassOf")),
       broader = add("broader", resource("./skos:broader")),
       equivalent_class = add("equivalent_class", resource("./owl:equivalentClass")),
-      sub_property_of = add("sub_property_of", resource("./rdfs:subPropertyOf"))
+      sub_property_of = add("sub_property_of", resource("./rdfs:subPropertyOf")),
+      deprecated = add("deprecated", literal("./owl:deprecated")),
+      replaced_by = add("replaced_by", c(
+        resource("./dcterms:isReplacedBy"), resource("./obo:IAO_0100001")
+      )),
+      exact_match = add("exact_match", resource("./skos:exactMatch")),
+      see_also = add("see_also", resource("./rdfs:seeAlso"))
     )
   }
 
@@ -515,7 +547,11 @@
       definition = unique(c(f$iao_definition, f$skos_definition, f$comment)),
       in_scheme = unique(f$in_scheme),
       parents = unique(c(f$sub_class_of, f$broader, f$equivalent_class, f$sub_property_of)),
-      module_name = module_name
+      module_name = module_name,
+      deprecated = f$deprecated,
+      replaced_by = f$replaced_by,
+      exact_match = f$exact_match,
+      see_also = f$see_also
     )
   }
 

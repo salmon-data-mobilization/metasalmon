@@ -34,7 +34,7 @@ test_that("bundled demos separate abundance semantics from the counting unit", {
   expect_equal(nrow(spawners), 1L)
   expect_identical(
     spawners$unit_iri[[1]],
-    "https://qudt.org/vocab/unit/INDIV"
+    "http://qudt.org/vocab/unit/INDIV"
   )
   expect_identical(spawners$unit_label[[1]], "Individual")
   expect_identical(
@@ -57,7 +57,7 @@ test_that("bundled demos separate abundance semantics from the counting unit", {
   )
   expect_identical(
     adult_spawners$unit_iri[[1]],
-    "https://qudt.org/vocab/unit/INDIV"
+    "http://qudt.org/vocab/unit/INDIV"
   )
   expect_identical(adult_spawners$unit_label[[1]], "Individual")
   expect_identical(
