@@ -68,17 +68,18 @@
 #'   `overwrite = TRUE`. The function does not delete a data file that
 #'   [read_salmon_datapackage()] does not read, unless this call writes that
 #'   file itself. Such a file is one that `tables.csv` on disk lists in a row
-#'   with no `table_id`, and in no row with one. With `prune = FALSE` it stays
-#'   on disk, and a message names it where the new `tables.csv` does not list
-#'   it. With `prune = TRUE` the function stops, and changes no file. It also
+#'   with no `table_id`, and whose rows the reader did not return. With
+#'   `prune = FALSE` it stays on disk, and a message names it where the new
+#'   `tables.csv` does not list it. With `prune = TRUE` the function stops, and
+#'   changes no file. It also
 #'   stops where this call writes that file at a path that `table_meta` does
 #'   not give: the writer chooses the path for a `file_name` that is blank or
 #'   outside `data/`. For [create_sdp()], the name of a table gives the path
 #'   `data/<name>.csv`. A package in which `dataset.csv`, `tables.csv` or
 #'   `column_dictionary.csv` is missing is read from `datapackage.json`. There
 #'   such a file is one that a resource with a `path` and no `name` lists, or
-#'   that a `tables.csv` that is still there lists, and that no resource with
-#'   a `name` lists. The one exception: `prune = TRUE` does not stop there
+#'   that a `tables.csv` that is still there lists, and whose rows the reader
+#'   did not return. The one exception: `prune = TRUE` does not stop there
 #'   for a row of `tables.csv` that has a `table_id`, and deletes its file.
 #'
 #' @return Invisibly returns the path to the created package
@@ -4319,7 +4320,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   # packed file by its extension, and also by its first bytes: it unpacks a gzip
   # file with the name `plain.csv` (read in vroom 1.7.1, `connection_or_filepath()`
   # and `detect_compression()`, and measured with readr 2.2.0). So both are
-  # tested here. The extensions are those of that function, in any case.
+  # tested here. The extensions are those of that function, in any case. Both
+  # lists can go when readr keeps an empty line of a file with one column as a
+  # row, because the second read is then not necessary.
   packed_name <- paste0(
     "\\.(gz|bz2|xz|zip|z|zst|lzma|7z|cpio|iso|mtree|warc|jar|",
     "tar|tgz|taz|tbz|tbz2|tz2|tlz|txz|tzo|tz)$"
