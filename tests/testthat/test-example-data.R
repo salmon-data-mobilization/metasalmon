@@ -72,7 +72,8 @@ test_that("a bundled dictionary does not call natural spawners natural-origin fi
   # column to natural-origin fish.
   #
   # All three bundled dictionaries carry such a column: the small sample, the
-  # fuller Fraser coho dictionary and the gold-standard package's copy of it.
+  # fuller Fraser coho starter dictionary, and the reviewed dictionary of the
+  # gold-standard package, which is built separately.
   spawner_columns <- c(
     "column_dictionary.csv" = "NATURAL_SPAWNERS_TOTAL",
     "nuseds-fraser-coho-2023-2024-column_dictionary.csv" = "NATURAL_ADULT_SPAWNERS",
