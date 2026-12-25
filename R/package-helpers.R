@@ -145,6 +145,21 @@ write_salmon_datapackage <- function(
 
   # A factor cannot take a path that is not one of its levels.
   table_meta$file_name <- as.character(table_meta$file_name)
+  # One table of data cannot go to two rows (B-538). The ids as the file has
+  # them, because `a` and `a ` are one id to a reader.
+  written_ids <- .ms_ids_as_written(table_meta$table_id)
+  repeated <- written_ids %in% written_ids[duplicated(written_ids)]
+  repeated <- unique(written_ids[repeated & table_meta$table_id %in% writable_resources])
+  if (length(repeated) > 0) {
+    twice <- table_meta$file_name[written_ids == repeated[[1]]]
+    twice[is.na(twice) | !nzchar(trimws(twice))] <- "(no file_name)"
+    cli::cli_abort(c(
+      "{.arg table_meta} has {length(twice)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file, so the data of one row would be lost.",
+      "i" = "The {.field file_name} of these rows: {.file {twice}}.",
+      "i" = "Give each row its own {.field table_id}. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again.",
+      "i" = "No file was changed."
+    ))
+  }
   resolved_file_names <- character()
   # Whose path the caller did not give: `file_name` is blank or outside `data/`.
   path_not_given <- character()
@@ -1973,6 +1988,8 @@ read_salmon_datapackage <- function(path) {
   }
 
   resources <- list()
+  # The file that each row of the table metadata gave to its resource.
+  read_from <- rep(NA_character_, nrow(table_meta))
   if (nrow(table_meta) > 0) {
     for (i in seq_len(nrow(table_meta))) {
       resource_name <- table_meta$table_id[i]
@@ -1989,8 +2006,13 @@ read_salmon_datapackage <- function(path) {
 
       table_dict <- dictionary[dictionary$table_id == resource_name, , drop = FALSE]
       resources[[resource_name]] <- .ms_read_resource_csv(file_path, table_dict)
+      read_from[i] <- file_name
     }
   }
+  .ms_warn_repeated_table_ids(
+    table_meta$table_id, read_from,
+    source = if (has_canonical) "metadata/tables.csv" else "datapackage.json"
+  )
 
   result <- list(
     dataset = dataset_meta,
@@ -2002,6 +2024,32 @@ read_salmon_datapackage <- function(path) {
 
   cli::cli_alert_success("Loaded Salmon Data Package from {.path {path}}")
   result
+}
+
+# `resources` has one table per id, so of two rows with one `table_id` the file
+# of the later row replaces that of the earlier one (B-538). The return value
+# stays as it was, and this says which rows it does not hold.
+.ms_warn_repeated_table_ids <- function(table_ids, read_from, source) {
+  table_ids <- as.character(table_ids)
+  repeated <- unique(table_ids[duplicated(table_ids) & !is.na(table_ids)])
+  for (id in repeated) {
+    rows <- which(table_ids == id)
+    files <- read_from[rows][!is.na(read_from[rows])]
+    held <- utils::tail(files, 1L)
+    left_out <- setdiff(files, held)
+    cli::cli_warn(c(
+      "{.file {source}} has {length(rows)} rows with the {.field table_id} {.val {id}}, and {.field resources} has one table for each id.",
+      "!" = if (length(left_out) > 0) {
+        "The resource {.val {id}} holds the rows of {.file {held}}, and not those of {.file {left_out}}."
+      } else if (length(held) > 0) {
+        "The resource {.val {id}} holds the rows of {.file {held}}."
+      } else {
+        "No file of these rows was read."
+      },
+      "i" = "Give each row its own {.field table_id} in {.file {source}}, then read the package again."
+    ))
+  }
+  invisible(repeated)
 }
 
 .ms_collect_review_iri_issues <- function(df, source_name) {
