@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, the error for a metadata CSV, a data file, datapackage.json or semantic_suggestions.csv that is not valid UTF-8 names the file and says to save it as UTF-8. Tests cover the four, and fail without the change. CHANGELOG.md has an entry. A suggestion label with such a byte does not stop metasalmon, so the change repairs that too or records the difference in PARITY.md and in the hub register. THE OTHER HALVES: B-543 and B-587.'
+retires_when: 'IN METASALMONPY, the error for a metadata CSV, a data file or datapackage.json that is not valid UTF-8 names the file and says to save it as UTF-8. The same error comes for such a byte in table_id, decision or decision_reason of semantic_suggestions.csv. One in a label there does not stop review_metadata(), as in metasalmon, or PARITY.md and the hub register record that it does. Tests cover these, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALVES: B-543 and B-587.'

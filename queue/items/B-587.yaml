@@ -1,6 +1,6 @@
 id: B-587
 kind: defect
-title: 'Five functions of metasalmon stop on text that is not UTF-8 with a bare R error that names no file and no cell'
+title: 'Functions of metasalmon that read or write a package stop on text that is not UTF-8 with a bare R error that names no file and no cell'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, create_sdp() with a data value that is not UTF-8, ingest_semantic_assessments() with such a cell in the assessments file, read_salmon_datapackage() and validate_salmon_datapackage() with one in a number column, and review_metadata() with one in table_id, decision or decision_reason of semantic_suggestions.csv, stop with a message that names the table or the file, the row and the column. For such a byte in the datapackage.json of a package with no metadata CSVs, the message names the file. Tests cover these, and fail without the change. A test pins that review_semantics() still reads a package with such a byte in a label. NEWS.md has an entry.'
+retires_when: 'IN METASALMON, create_sdp() with a data value that is not UTF-8, ingest_semantic_assessments() with such a cell in the assessments file, read_salmon_datapackage() and validate_salmon_datapackage() with one in a number column, and review_metadata() with one in table_id, decision or decision_reason of semantic_suggestions.csv, stop with a message that names the table or the file, the row and the column. For such a byte in the datapackage.json of a package with no metadata CSVs, the message names the file. Tests cover these, and fail without the change. A test pins that review_semantics() still reads a package with such a byte in a label. THE OTHER HALF: B-544. NEWS.md has an entry.'
