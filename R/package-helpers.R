@@ -70,8 +70,8 @@
 #'   `file_name` that `table_meta` gives: [read_salmon_datapackage()] does not
 #'   read such a file, so its rows would be lost. A path that the writer
 #'   chooses, for a `file_name` that is blank or outside `data/`, is not one
-#'   that `table_meta` gives. A package without one of `dataset.csv`,
-#'   `tables.csv` and `column_dictionary.csv` is read from `datapackage.json`.
+#'   that `table_meta` gives. A package in which `dataset.csv`, `tables.csv`
+#'   or `column_dictionary.csv` is missing is read from `datapackage.json`.
 #'   There the same is true for a resource with a `path` and no `name`, and
 #'   for such a row of a `tables.csv` that is still there. Requires
 #'   `overwrite = TRUE`.
@@ -1229,8 +1229,11 @@ write_salmon_datapackage <- function(
 # then the other. The repair is in that source, and a second stop names what
 # is left in the other one.
 #
-# Not for `prune = FALSE`: there the row stays in `table_meta`, and the file
-# stays with it.
+# Not for `prune = FALSE`: there a row that the reader returned stays in
+# `table_meta`, and the file stays with it. Where `table_meta` does not have
+# the row, the writer removes the file as one that `tables.csv` no longer
+# lists. That is so for a `tables.csv` that was not read, and it is left as
+# it is here.
 .ms_abort_pruning_unread_files <- function(path, previous_tables, written,
                                            chosen = character()) {
   from_descriptor <- !.ms_has_metadata_csvs(path) &&

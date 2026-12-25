@@ -72,8 +72,8 @@ a row with no \code{table_id} and this call does not write that file at a
 \code{file_name} that \code{table_meta} gives: \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} does not
 read such a file, so its rows would be lost. A path that the writer
 chooses, for a \code{file_name} that is blank or outside \verb{data/}, is not one
-that \code{table_meta} gives. A package without one of \code{dataset.csv},
-\code{tables.csv} and \code{column_dictionary.csv} is read from \code{datapackage.json}.
+that \code{table_meta} gives. A package in which \code{dataset.csv}, \code{tables.csv}
+or \code{column_dictionary.csv} is missing is read from \code{datapackage.json}.
 There the same is true for a resource with a \code{path} and no \code{name}, and
 for such a row of a \code{tables.csv} that is still there. Requires
 \code{overwrite = TRUE}.}
