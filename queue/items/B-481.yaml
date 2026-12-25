@@ -1,8 +1,8 @@
 id: B-481
 kind: defect
 title: 'metasalmonpy refuses a byte-order mark in the observation-structure CSVs and in datapackage.json when a setter reads it'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
