@@ -666,33 +666,6 @@ test_that("datetime normalization is invariant to lexical form and to typing", {
 # Hub B-477. A data column that the dictionary declares `integer` or `number`
 # arrives as doubles, and `as.character()` of the double 100000 is "1e+05".
 
-# Make the row-varying procedure column of the test package a column of
-# numbers: `observed` in the data, `registered` in codes.csv.
-structure_test_numeric_codes <- function(root, observed, registered, value_type) {
-  rewrite <- function(file, change) {
-    path <- file.path(root, file)
-    table <- readr::read_csv(
-      path,
-      col_types = readr::cols(.default = readr::col_character())
-    )
-    readr::write_csv(change(table), path, na = "")
-  }
-  rewrite("data/stock_recruit.csv", function(data) {
-    data$estimate_method <- observed
-    data
-  })
-  rewrite("metadata/column_dictionary.csv", function(dictionary) {
-    dictionary$value_type[dictionary$column_name == "estimate_method"] <-
-      value_type
-    dictionary
-  })
-  rewrite("metadata/codes.csv", function(codes) {
-    codes$code_value <- registered
-    codes
-  })
-  invisible(root)
-}
-
 test_that("a sosa:usedProcedure column of numbers finds its codes in codes.csv", {
   for (value_type in c("number", "integer")) {
     root <- withr::local_tempdir()
