@@ -1,7 +1,7 @@
 id: B-428
 kind: defect
 title: 'The check of an aggregated measurement accepts only smn''s own counting methods, although a group summary may use any agency''s method'
-state: review
+state: claimed
 claimable: false
 repo: salmon-domain-ontology
 venue: claude-code

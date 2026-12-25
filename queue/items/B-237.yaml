@@ -1,7 +1,7 @@
 id: B-237
 kind: defect
 title: 'smn:Run has no definition, and cannot have one until Q-61 rules what it denotes'
-state: review
+state: claimed
 claimable: true
 repo: salmon-domain-ontology
 venue: claude-science

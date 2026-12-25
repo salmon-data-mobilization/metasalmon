@@ -371,7 +371,7 @@ exactly the thing a reader of the ruling alone cannot see.
 
 **Would change it:** repeated trouble when WoRMS and NCBI data are joined with the table, or a second agency that must state the species of a population or a release group.
 
-**Owners:** `B-232` for the two definitions, `B-108` for the `smn:NCBITaxon_8018` class, and `B-505` for the table.
+**Owners:** `B-108` for the two definitions and for the `smn:NCBITaxon_8018` class, and `B-505` for the table. The pull request of `B-232` carries the work of `B-108`.
 
 ### Q61 — What does `smn:Run` denote: run timing, or the returning group of fish? — ANSWERED 2026-12-24 (Brett)
 
