@@ -64,8 +64,11 @@
 #'   another dataset are left out with a warning. So is a `resources` entry you
 #'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory that this call does
-#'   not write is deleted, after the new package is in place. Requires
-#'   `overwrite = TRUE`.
+#'   not write is deleted, after the new package is in place. The function
+#'   stops, and changes no file, where `tables.csv` on disk lists a data file in
+#'   a row with no `table_id` and this call does not write that file:
+#'   [read_salmon_datapackage()] does not read such a file, so its rows would
+#'   be lost. Requires `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -2116,7 +2119,8 @@ create_sdp <- function(
 #' `tables.csv` has more than one row with one `table_id`: the table then holds
 #' the rows of the last of their files, and not those of the others. It also
 #' warns where a row has a `file_name` and no `table_id`: that file is not
-#' read. `validate_salmon_datapackage()` refuses both.
+#' read. `validate_salmon_datapackage()` refuses both. The function stops where
+#' `tables.csv` has rows and no `table_id` column, or no `file_name` column.
 #'
 #' In a data file with one column, each line below the header is a row, and an
 #' empty line is a row with a missing value. That is also true for an empty

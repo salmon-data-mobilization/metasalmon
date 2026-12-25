@@ -34,7 +34,8 @@ Excel, that is the file type "CSV UTF-8 (Comma delimited)".
 \code{tables.csv} has more than one row with one \code{table_id}: the table then holds
 the rows of the last of their files, and not those of the others. It also
 warns where a row has a \code{file_name} and no \code{table_id}: that file is not
-read. \code{validate_salmon_datapackage()} refuses both.
+read. \code{validate_salmon_datapackage()} refuses both. The function stops where
+\code{tables.csv} has rows and no \code{table_id} column, or no \code{file_name} column.
 
 In a data file with one column, each line below the header is a row, and an
 empty line is a row with a missing value. That is also true for an empty

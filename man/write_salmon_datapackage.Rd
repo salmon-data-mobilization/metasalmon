@@ -66,8 +66,11 @@ has a value in a column of that name. Keys added to the descriptor of
 another dataset are left out with a warning. So is a \code{resources} entry you
 added that is not a table, because the SDP profile accepts only
 tables there. If \code{TRUE}, every entry in the directory that this call does
-not write is deleted, after the new package is in place. Requires
-\code{overwrite = TRUE}.}
+not write is deleted, after the new package is in place. The function
+stops, and changes no file, where \code{tables.csv} on disk lists a data file in
+a row with no \code{table_id} and this call does not write that file:
+\code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} does not read such a file, so its rows would
+be lost. Requires \code{overwrite = TRUE}.}
 }
 \value{
 Invisibly returns the path to the created package
