@@ -6,6 +6,11 @@
 # could not see it: both addresses answer 200 for any name. This compares each
 # name with the term list that validation uses, and needs no network.
 #
+# WHAT ELSE READS THEM: `test-shared-vocabulary-terms.R` (B-461) checks the full
+# IRIs in the README, the vignettes, R/ and man/ of a source checkout. It does not
+# read short names (`gcdfo:SpawnerAbundance`), which is how the crosswalks and
+# some of the prose write a term, nor `inst/extdata/`, nor an installed package.
+#
 # WHAT IS READ: the README, the help pages, the vignettes, every text file under
 # `inst/extdata/`, and the three NuSEDS crosswalks. An installed package has no
 # README, so without a source tree only its help pages and data are read.
