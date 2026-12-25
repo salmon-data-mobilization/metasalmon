@@ -441,6 +441,12 @@
         },
         character(1)
       )
+      # The notice on a retired term is this package's sentence, and the closure
+      # records what the vocabulary says. Without this a retired term that has
+      # no definition passes the check for a blank required field.
+      if ("definition" %in% names(values)) {
+        values[["definition"]] <- .ms_unmark_retired_term(values[["definition"]])
+      }
       # Resolved. Whatever else did not answer is moot here: the evidence for
       # THIS IRI is in hand, so there is no gap to misattribute to an outage.
       return(list(

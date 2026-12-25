@@ -1936,6 +1936,27 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   startsWith(dplyr::coalesce(as.character(definition), ""), .ms_retired_term_notice)
 }
 
+# The definition that the vocabulary gives: `definition` without the notice that
+# `.ms_mark_retired_term()` put first. An address has no space, so each form of
+# the notice ends at its own full stop. `write_sdp_semantic_closure()` uses it,
+# because the closure records what the vocabulary says.
+.ms_unmark_retired_term <- function(definition) {
+  address <- "[A-Za-z][A-Za-z0-9+.-]*:[^\\s\"<>]+"
+  sub(
+    paste0(
+      "^", .ms_retired_term_notice, " (",
+      "use ", address, "( or ", address, ")* instead\\.|",
+      "see ", address, "( and ", address, ")* \\(exact match\\)\\.|",
+      "its vocabulary names no term with the same meaning; see ",
+      address, "( and ", address, ")*\\.|",
+      "no replacement was found in its vocabulary\\.",
+      ") ?"
+    ),
+    "", definition,
+    perl = TRUE
+  )
+}
+
 .parse_salmon_rdfxml <- function(doc, iri_pattern = "^https?://w3id\\.org/smn(#|/|$)") {
   ns <- .ms_rdfxml_ns()
   nodes <- xml2::xml_find_all(doc, "/*/*[@rdf:about][not(self::owl:Ontology)]", ns = ns)

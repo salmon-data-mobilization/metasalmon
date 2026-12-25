@@ -274,3 +274,24 @@ test_that("a retired term is offered with its notice and is written only by a re
   ))
   expect_identical(reviewed$term_iri, "https://w3id.org/gcdfo/salmon#OldStatus")
 })
+
+test_that("the notice comes off, and the definition of the vocabulary is left", {
+  addresses <- c("https://w3id.org/smn/New", "http://www.w3.org/ns/sosa/Sample")
+  definitions <- c("", "A status. It has two sentences.", "use this instead. A note.")
+  for (definition in definitions) {
+    for (count in 0:2) {
+      for (pointer in c("replaced_by", "exact_match", "see_also")) {
+        arguments <- list(definition, "true")
+        arguments[[pointer]] <- addresses[seq_len(count)]
+        marked <- do.call(.ms_mark_retired_term, arguments)
+        expect_true(.ms_is_retired_term(marked))
+        expect_identical(.ms_unmark_retired_term(marked), definition)
+      }
+    }
+  }
+  # A current term has no notice, and nothing is removed from it.
+  expect_identical(
+    .ms_unmark_retired_term(c("A status.", "", NA)),
+    c("A status.", "", NA)
+  )
+})
