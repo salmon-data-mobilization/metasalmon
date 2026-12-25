@@ -195,7 +195,6 @@ write_salmon_datapackage <- function(
       )
     }, character(1))
     found <- .ms_rows_of_one_id(table_meta[rows, , drop = FALSE], files)
-    one_file <- found$kind %in% c("copies", "differ")
     # Each file once, as its first row spells it.
     twice[!named] <- "(no file_name)"
     twice <- twice[!duplicated(ifelse(named, files, twice))]
