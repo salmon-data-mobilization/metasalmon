@@ -1,0 +1,13 @@
+id: B-591
+kind: defect
+title: 'create_sdp() of metasalmon writes the spatial extent with decimal commas when the R option OutDec is a comma'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, options(OutDec = ",") changes no byte that create_sdp(), write_salmon_datapackage() and the writers of the extension files write. So spatial_extent in metadata/dataset.csv reads lon=-123.5..-122.25, and a component_order column of numbers is accepted with an order of 11 or more. The calls give no warning "NAs introduced by coercion". A test writes one package under both values of the option and compares the files, and fails without the change. NEWS.md has an entry.'

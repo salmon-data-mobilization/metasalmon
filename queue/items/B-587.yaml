@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, create_sdp() with a data value that is not UTF-8, and ingest_semantic_assessments() with such a cell in the assessments file, stop with a message that names the table or the file, the row and the column. Tests cover both, and fail without the change. NEWS.md has an entry.'
+retires_when: 'IN METASALMON, create_sdp() with a data value that is not UTF-8, ingest_semantic_assessments() with such a cell in the assessments file, and read_salmon_datapackage() and validate_salmon_datapackage() with one in a number column, stop with a message that names the table or the file, the row and the column. Tests cover the four, and fail without the change. NEWS.md has an entry.'
