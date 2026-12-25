@@ -184,6 +184,15 @@ class TestLatest(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("no term was found", errors)
 
+    def test_the_message_about_a_bad_term_says_which_branch_it_is_on(self):
+        def bad(*_):
+            raise build.BuildError("x: no skos:prefLabel and no rdfs:label")
+
+        with mock.patch.object(build, "terms_of", bad), \
+                mock.patch.object(build, "read_source", lambda *_: b""), \
+                self.assertRaisesRegex(build.BuildError, r"docs/smn\.ttl at main: x: no skos"):
+            build.latest_differences({})
+
 
 @unittest.skipIf(rdflib is None, "rdflib is not installed; see the module docstring")
 class TestTerms(unittest.TestCase):

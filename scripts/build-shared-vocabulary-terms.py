@@ -28,7 +28,7 @@ Run it from the repository root, with uv (the header above pins rdflib):
 Each source is read from GitHub at its pinned commit. `--latest` does not use the
 pins: it reads the served file and the modules on the main branch of each
 repository, and it fails when the list does not have one of their current terms, or
-calls a term current that neither file declares as current. `find_terms()` already
+calls a term current that none of those files declares as current. `find_terms()` already
 offers a new term, and strict validation refuses it; a term retired there passes
 validation with no warning. `.github/workflows/term-list-freshness.yaml` runs
 `--latest` each week. `--clone smn=DIR` and `--clone gcdfo=DIR` read from a local
@@ -377,9 +377,9 @@ def latest_differences(clones: dict[str, str]) -> tuple[list[str], list[str]]:
         for path in [vocabulary["served"], *modules]:
             try:
                 data = read_source(vocabulary["repository"], "main", path, clones.get(name))
-            except OSError as error:
+                declared, _ = terms_of(data, vocabulary["namespace"], path)
+            except (OSError, BuildError) as error:
                 raise BuildError(f"{vocabulary['repository']} {path} at main: {error}") from error
-            declared, _ = terms_of(data, vocabulary["namespace"], path)
             if not declared:
                 raise BuildError(f"{vocabulary['repository']} {path} at main: no term was found")
             current |= {iri for iri, (_, _, deprecated) in declared.items() if not deprecated}
@@ -400,7 +400,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--clone", action="append", default=[], metavar="VOCABULARY=DIR",
-        help="read a vocabulary's sources from a local clone, with `git show`",
+        help="read a vocabulary from a local clone, with `git show`: the pinned sources, "
+        "or the clone's main branch with --latest",
     )
     arguments = parser.parse_args(argv)
     clones = {}
