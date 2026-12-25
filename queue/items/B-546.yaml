@@ -1,0 +1,13 @@
+id: B-546
+kind: defect
+title: 'metasalmon drops the fraction of a second from a date and time when it writes a table, and says nothing'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, writing a table warns when a date and time has a fraction of a second, and names the table and the column. The bytes do not change, because backlog #93 item 1 keeps them. A test fails without the change, and NEWS.md has an entry. THE OTHER HALF: B-547.'

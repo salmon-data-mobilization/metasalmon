@@ -1,0 +1,13 @@
+id: B-524
+kind: defect
+title: 'metasalmon reads a vocabulary file that declares no term as the vocabulary, so it refuses a valid method and finds nothing in a search'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a 200 answer with no term of the vocabulary in it is a vocabulary that was not read. Validation says that the method was not checked, a warning, and an error under require_iris = TRUE. find_terms() gives the source the status error with its warning. Neither result is cached. Tests cover a file with only the ontology header, an XHTML page, and the file of the other vocabulary, and fail without the change. The real files of both vocabularies give the same results as before. NEWS.md has an entry. THE OTHER HALF: B-525.'

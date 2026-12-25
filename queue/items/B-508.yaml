@@ -1,7 +1,7 @@
 id: B-508
 kind: defect
 title: 'metasalmon cuts an smn definition at the first semicolon, so three terms lose theirs in a term search'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmon
 venue: claude-code

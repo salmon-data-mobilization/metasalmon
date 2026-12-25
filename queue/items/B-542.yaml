@@ -1,0 +1,13 @@
+id: B-542
+kind: defect
+title: 'A row with no table_id at the top of tables.csv makes metasalmon move the data files of the tables below it, or stop with a bare R error'
+state: claimed
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a row of tables.csv with a blank table_id changes nothing for the other tables: each file stays at its file_name, wherever the row is, and no message says that a declared file is not declared. A blank table_id beside a file_name does not stop the writer with "subscript out of bounds". A test fails without the change, and NEWS.md has an entry. metasalmonpy does this already.'
