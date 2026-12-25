@@ -643,9 +643,9 @@ test_that("two paths are one file where the file system says so (B-484)", {
 })
 
 test_that("a file system that ignores case does not lose a table (B-484)", {
-  # As macOS and Windows are by default. Elsewhere the answer of the file system
-  # is replaced, and the two spellings stay two files. That stand-in retires when a
-  # CI job runs this test on a file system that ignores case.
+  # As macOS and Windows are by default, and as the `macos` job of CI runs it.
+  # Elsewhere the answer of the file system is replaced, so that the test says
+  # something there too, and the two spellings stay two files.
   directory <- withr::local_tempdir()
   real <- ignores_case(directory)
   if (!real) {
@@ -705,6 +705,383 @@ test_that("a file system that respects case keeps two spellings apart (B-484)", 
     list.files(root, all.files = TRUE, no.. = TRUE),
     c(".sdp-package", "README-review.txt", "data", "datapackage.json", "metadata")
   )
+})
+
+test_that("a folder has one name on a file system that ignores case (B-495)", {
+  # On Linux, `tables.csv` with the other name is a table that cannot be read.
+  directory <- withr::local_tempdir()
+  real <- ignores_case(directory)
+  if (!real) {
+    testthat::local_mocked_bindings(
+      .ms_same_file = function(path, first, second) {
+        tolower(.ms_one_spelling(first)) == tolower(.ms_one_spelling(second))
+      }
+    )
+  }
+  root <- file.path(directory, "package")
+  rewrite <- two_table_package(root)
+  expect_paths <- function(expected) {
+    expect_identical(read.csv(file.path(root, "metadata", "tables.csv"))$file_name, expected)
+    expect_identical(unname(data_resources(root)[c("a", "b")]), expected)
+    on_disk <- list.files(file.path(root, "data"), recursive = TRUE)
+    expect_setequal(file.path("data", on_disk), gsub("//", "/", expected, fixed = TRUE))
+    expect_identical(readLines(file.path(root, expected[[1]])), c("n", "1"))
+    expect_identical(readLines(file.path(root, expected[[2]])), c("n", "2"))
+  }
+
+  said <- rewrite(c("data/Sub/a.csv", "data/b.csv"))
+  expect_false(any(grepl("file system", said)))
+  # A new name for the folder of a table, and for a folder of another table.
+  said <- rewrite(c("data/sub/a.csv", "data/b.csv"))
+  expect_match(said, "takes .*data/sub/a\\.csv.* has .*data/Sub/a\\.csv", all = FALSE)
+  expect_false(any(grepl("Removed", said)))
+  expect_paths(c("data/Sub/a.csv", "data/b.csv"))
+  rewrite(c("data/Sub/a.csv", "data//sub/New/b.csv"))
+  expect_paths(c("data/Sub/a.csv", "data//Sub/New/b.csv"))
+  # No data for one table, whose folder has the other name in `tables.csv`.
+  if (real) {
+    edit_csv(root, "metadata/tables.csv", function(rows) {
+      rows$file_name[rows$table_id == "a"] <- "data/sub/a.csv"
+      rows
+    })
+    said <- rewrite(c("data/sub/a.csv", "data/b.csv"), list(b = data.frame(n = 2)))
+    expect_match(said, "tables\\.csv.* has .*data/Sub/a\\.csv", all = FALSE)
+    expect_paths(c("data/Sub/a.csv", "data/b.csv"))
+  }
+  # Two tables in one file: the message has the names that the caller gave.
+  expect_error(
+    rewrite(c("data/sub/x.csv", "data/Sub/x.csv")),
+    "takes .*data/sub/x\\.csv.* and .*data/Sub/x\\.csv.* for one file"
+  )
+  # Two names in one call, with nothing on disk. `prune` leaves no old folder.
+  said <- rewrite(c("data/sub/x/a.csv", "data/SUB/X/b.csv"), prune = TRUE)
+  expect_match(said, "has .*data/sub/x/b\\.csv", all = FALSE)
+  expect_paths(c("data/sub/x/a.csv", "data/sub/x/b.csv"))
+  # A table that has no data and no file yet, with and without `prune`.
+  for (prune in c(TRUE, FALSE)) {
+    rewrite(c("data/sub/a.csv", "data/SUB/b.csv"), list(a = data.frame(n = 1)), prune = prune)
+    expect_identical(
+      read.csv(file.path(root, "metadata", "tables.csv"))$file_name,
+      c("data/sub/a.csv", "data/sub/b.csv")
+    )
+  }
+  # `data` keeps its name in `tables.csv`, because the readers use it.
+  if (real) {
+    file.rename(file.path(root, "data"), file.path(root, "DATA"))
+    rewrite(c("data/sub/a.csv", "data/b.csv"))
+    expect_identical(unname(data_resources(root)[c("a", "b")]), c("data/sub/a.csv", "data/b.csv"))
+  }
+})
+
+test_that("a file whose name is not text does not stop the writer", {
+  skip_on_os(c("mac", "windows"))
+  skip_if_not(l10n_info()[["UTF-8"]])
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  # As an old ZIP file from Windows can hold.
+  file.create(file.path(root, "data", rawToChar(as.raw(c(0x63, 0xe9)))))
+  expect_no_warning(rewrite(c("data/Sub/a.csv", "data/b.csv")))
+  expect_identical(readLines(file.path(root, "data", "Sub", "a.csv")), c("n", "1"))
+})
+
+everything_in <- function(root) {
+  paths <- list.files(root, recursive = TRUE, all.files = TRUE, include.dirs = TRUE)
+  files <- file.path(root, paths)
+  hashes <- rep("folder", length(paths))
+  hashes[!dir.exists(files)] <- tools::md5sum(files[!dir.exists(files)])
+  stats::setNames(hashes, paths)
+}
+
+test_that("a full disk changes nothing, with and without prune (B-494)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  before <- everything_in(root)
+  # On a full disk, `writeBin()` writes a part of the file and gives a warning.
+  write <- writeBin
+  testthat::local_mocked_bindings(
+    writeBin = function(object, con, ...) {
+      if (is.character(con)) {
+        write(utils::head(object, 1), con, ...)
+        warning("problem writing to connection")
+      } else {
+        write(object, con, ...)
+      }
+    },
+    .package = "base"
+  )
+  for (prune in c(FALSE, TRUE)) {
+    expect_error(
+      suppressWarnings(rewrite(c("data/new.csv", "data/b.csv"), prune = prune)),
+      "disk may be full"
+    )
+    expect_identical(everything_in(root), before)
+  }
+  # The other functions that put a new file in the place of an old one.
+  for (replace in list(
+    .ms_knb_atomic_write_raw, .ms_sssom_atomic_write, .ms_sdp_decomposition_atomic_write,
+    .ms_sdp_reproducibility_atomic_write
+  )) {
+    expect_error(
+      suppressWarnings(replace(charToRaw("new"), file.path(root, "data", "a.csv"))),
+      "disk may be full"
+    )
+    expect_identical(everything_in(root), before)
+  }
+})
+
+test_that("text that is marked as latin1 stays in its row (B-494)", {
+  # With more than one thread, `readr::write_csv()` gives some rows the text of
+  # other rows, or stops R, and not in each call.
+  withr::local_envvar(VROOM_THREADS = "8")
+  latin1 <- function(text) iconv(text, "UTF-8", "latin1")
+  river <- paste("Rivi\u00e8re", 1:500)
+  rows <- data.frame(1:500, latin1(river), factor(latin1(river)))
+  names(rows) <- c(latin1("num\u00e9ro"), "text", "level")
+  expect_identical(unique(Encoding(c(names(rows)[[1]], rows$text))), "latin1")
+  lines <- c("num\u00e9ro,text,level", paste(1:500, river, river, sep = ","))
+  expected <- charToRaw(enc2utf8(paste0(paste(lines, collapse = "\n"), "\n")))
+  same <- replicate(30, identical(.ms_sdp_extension_csv_bytes(rows), expected))
+  expect_true(all(same))
+})
+
+test_that("a file is written by a function that checks it (B-494)", {
+  # `.ms_write_bytes()` stops on a full disk, and `.ms_sdp_extension_csv_bytes()`
+  # keeps the text of each row. The others write markers of the ontology cache,
+  # and dates, which have no accents.
+  allowed <- list(
+    writeBin = c(
+      ".ms_write_bytes", ".ms_ontology_cache_invalidate", ".ms_ontology_store_validator",
+      ".ms_materialize_release"
+    ),
+    write_csv = ".ms_sdp_extension_csv_bytes",
+    format_csv = ".ms_readr_instant_character"
+  )
+  functions <- Filter(is.function, as.list(asNamespace("metasalmon"), all.names = TRUE))
+  for (writer in names(allowed)) {
+    uses <- Filter(function(code) writer %in% all.names(body(code)), functions)
+    expect_setequal(names(uses), allowed[[writer]])
+  }
+})
+
+test_that("what the writer renders does not go through a temporary file (B-494)", {
+  # On a full disk such a file is cut short, and `write_csv()` does not say so.
+  rows <- tibble::tibble(a = c("x,y", "caf\u00e9", NA), b = c(1 / 3, 1e5, NA))
+  rendered <- testthat::with_mocked_bindings(
+    list(
+      .ms_sdp_extension_csv_bytes(rows),
+      .ms_datapackage_json_bytes(list(a = 1)),
+      .ms_sdp_extension_text_bytes(c("a", "b")),
+      .ms_knb_xml_bytes(xml2::read_xml("<a><b/></a>"))
+    ),
+    tempfile = function(...) stop("a temporary file"),
+    .package = "base"
+  )
+  expect_identical(
+    lapply(rendered, function(bytes) enc2utf8(rawToChar(bytes))),
+    list(
+      "a,b\n\"x,y\",0.3333333333333333\ncaf\u00e9,100000\n,\n", "{\n  \"a\": 1\n}\n", "a\nb\n",
+      "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a>\n  <b/>\n</a>\n"
+    )
+  )
+  dataset <- tibble::tibble(dataset_id = "d", title = "Caf\u00e9", description = "x")
+  file <- withr::local_tempfile()
+  edh_build_hnap_xml(dataset, output_path = file, date_stamp = as.Date("2026-01-01"))
+  bytes <- testthat::with_mocked_bindings(
+    .ms_edh_hnap_xml_bytes(dataset, date_stamp = as.Date("2026-01-01")),
+    tempfile = function(...) stop("a temporary file"),
+    .package = "base"
+  )
+  expect_identical(bytes, readBin(file, "raw", file.size(file)))
+})
+
+test_that("prune = TRUE changes nothing when the new files cannot be installed (B-494)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  dir.create(file.path(root, "notes"))
+  writeLines("the person's own file", file.path(root, "notes", "mine.txt"))
+  everything <- function() everything_in(root)
+  before <- everything()
+
+  # A file and a folder of one name, and a name that is too long for the disk.
+  for (path in c("data/b.csv/a.csv", paste0("data/", strrep("a", 300), ".csv"))) {
+    expect_error(
+      suppressWarnings(rewrite(c(path, "data/b.csv"), prune = TRUE)), "could not be written"
+    )
+    expect_identical(everything(), before)
+  }
+
+  # A move that fails, whichever it is. A program on Windows can hold a file open.
+  moves <- 0L
+  fails <- function(move) FALSE
+  vanishes <- function(move) FALSE
+  move_entry <- .ms_move_entry
+  testthat::local_mocked_bindings(
+    .ms_move_entry = function(entry, from, to) {
+      moves <<- moves + 1L
+      if (vanishes(moves)) unlink(file.path(from, entry), recursive = TRUE)
+      if (fails(moves)) "It is in use." else move_entry(entry, from, to)
+    }
+  )
+  rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE)
+  expect_false(dir.exists(file.path(root, "notes")))
+  expect_false(any(grepl("sdp-prune", names(everything()))))
+  # Six entries have moved out and four have moved in. Now it is four and four.
+  expect_identical(moves, 10L)
+  before <- everything()
+  for (failing in 1:8) {
+    moves <- 0L
+    fails <- function(move) move == failing
+    expect_error(
+      rewrite(c("data/new.csv", "data/b.csv"), prune = TRUE), "deleted nothing.*It is in use",
+      info = paste("move", failing)
+    )
+    expect_identical(everything(), before, info = paste("move", failing))
+  }
+  # If the old files cannot move back either, the message says where they are.
+  moves <- 0L
+  fails <- function(move) move > 4L
+  expect_warning(
+    expect_error(rewrite(c("data/new.csv", "data/b.csv"), prune = TRUE), "deleted nothing"),
+    "are in .*sdp-prune-.*old"
+  )
+  now <- everything()
+  old <- grepl("^\\.sdp-prune-[^/]*/old/", names(now))
+  expect_identical(
+    stats::setNames(now[old], sub("^[^/]*/old/", "", names(now)[old])), before
+  )
+
+  # An entry that is gone when it must move: an old one is no loss, a new one is.
+  unlink(root, recursive = TRUE)
+  rewrite <- two_table_package(root)
+  before <- everything()
+  fails <- function(move) FALSE
+  vanishes <- function(move) move == 6L
+  moves <- 0L
+  expect_error(rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE), "deleted nothing")
+  expect_identical(everything(), before)
+  vanishes <- function(move) move == 1L
+  moves <- 0L
+  expect_no_error(rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE))
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "1"))
+
+  # The old files that cannot be deleted are named, and the new package is in place.
+  vanishes <- function(move) FALSE
+  before <- everything()
+  remove <- .ms_unlink
+  keeps <- TRUE
+  testthat::local_mocked_bindings(
+    .ms_unlink = function(x, ...) if (!keeps || !any(grepl("sdp-prune", x))) remove(x, ...)
+  )
+  expect_warning(
+    rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE), "Could not delete the folder"
+  )
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "1"))
+  keeps <- FALSE
+  rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE)
+  expect_identical(everything(), before)
+})
+
+test_that("prune = TRUE works from a folder inside the package (B-494)", {
+  skip_on_os("windows")
+  # That folder moves with the old package, and a relative path moves with it.
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  dir.create(file.path(root, "scripts"))
+  withr::with_dir(file.path(root, "scripts"), {
+    rewrite(c("data/new.csv", "data/b.csv"), path = "../../package", prune = TRUE)
+  })
+  expect_setequal(
+    list.files(root, all.files = TRUE, no.. = TRUE),
+    c(".sdp-package", "data", "datapackage.json", "metadata")
+  )
+  expect_identical(readLines(file.path(root, "data", "new.csv")), c("n", "1"))
+  # A path that is still right comes back as it was given.
+  package <- suppressMessages(read_salmon_datapackage(root))
+  returned <- withr::with_dir(dirname(root), suppressMessages(write_salmon_datapackage(
+    package$resources, package$dataset, package$tables, package$dictionary, package$codes,
+    path = "package", overwrite = TRUE, prune = TRUE
+  )))
+  expect_identical(returned, "package")
+  # `create_sdp()` writes its own files after the swap.
+  dir.create(file.path(root, "scripts"))
+  withr::with_dir(file.path(root, "scripts"), {
+    suppressMessages(suppressWarnings(create_sdp(
+      list(a = data.frame(n = 1)), path = "../../package", dataset_id = "d",
+      seed_semantics = FALSE, overwrite = TRUE, prune = TRUE
+    )))
+  })
+  expect_setequal(
+    list.files(root, all.files = TRUE, no.. = TRUE),
+    c(".sdp-package", "README-review.txt", "data", "datapackage.json", "metadata")
+  )
+})
+
+test_that("prune = TRUE deletes a read-only folder, and not what a link points to (B-494)", {
+  skip_on_os("windows")
+  directory <- withr::local_tempdir()
+  root <- file.path(directory, "package")
+  rewrite <- two_table_package(root)
+  outside <- file.path(directory, c("folder", "file", "other"))
+  dir.create(outside[[1]])
+  for (file in c(file.path(outside[[1]], "mine.txt"), outside[2:3])) writeLines("mine", file)
+  Sys.chmod(outside, c("0750", "0640", "0440"), use_umask = FALSE)
+  for (mode in c("0555", "0000")) {
+    inner <- file.path(root, "notes", "inner")
+    dir.create(inner, recursive = TRUE)
+    for (folder in c(root, inner)) {
+      file.symlink(outside[1:2], file.path(folder, c("folder", "file")))
+      file.link(outside[[3]], file.path(folder, "other"))
+    }
+    Sys.chmod(inner, mode)
+    rewrite(c("data/a.csv", "data/b.csv"), prune = TRUE)
+    expect_setequal(
+      list.files(root, all.files = TRUE, no.. = TRUE),
+      c(".sdp-package", "data", "datapackage.json", "metadata")
+    )
+    expect_identical(format(file.mode(outside)), c("750", "640", "440"))
+    expect_identical(readLines(file.path(outside[[1]], "mine.txt")), "mine")
+  }
+})
+
+test_that("prune = TRUE in a folder that is read-only says why it stops (B-494)", {
+  skip_on_os("windows")
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  before <- everything_in(root)
+  Sys.chmod(root, "0555")
+  withr::defer(Sys.chmod(root, "0755"))
+  skip_if(file.access(root, 2) == 0, "this user can write to each folder")
+  error <- expect_error(rewrite(c("data/new.csv", "data/b.csv"), prune = TRUE), "deleted nothing")
+  expect_match(conditionMessage(error$parent), "Permission denied")
+  expect_identical(everything_in(root), before)
+})
+
+test_that("prune = TRUE puts a table where a folder was, and the reverse (B-494)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  for (paths in list(c("data/x/a.csv", "data/b.csv"), c("data/x", "data/b.csv/b.csv"))) {
+    rewrite(paths, prune = TRUE)
+    expect_setequal(
+      list.files(root, recursive = TRUE, all.files = TRUE),
+      c(".sdp-package", "datapackage.json", paths, file.path(
+        "metadata", c("dataset.csv", "tables.csv", "column_dictionary.csv", "codes.csv")
+      ))
+    )
+    expect_identical(readLines(file.path(root, paths[[1]])), c("n", "1"))
+  }
+})
+
+test_that("a path that the writer refuses stays as it is where the table has no data (B-495)", {
+  root <- file.path(withr::local_tempdir(), "package")
+  rewrite <- two_table_package(root)
+  there <- list.files(root, all.files = TRUE)
+  paths <- c("data/a.csv", "data/b.csv", "../Other/b.csv", "../OTHER/b.csv", "data/x/", NA)
+  for (prune in c(FALSE, TRUE)) {
+    rewrite(paths, table_ids = letters[1:6], prune = prune)
+    listed <- read.csv(file.path(root, "metadata", "tables.csv"), na.strings = "")$file_name
+    expect_identical(listed, paths)
+    expect_true(all(list.files(root, all.files = TRUE) %in% there))
+  }
 })
 
 test_that("a table that moves into data/ does not replace a file that no table lists (B-485)", {

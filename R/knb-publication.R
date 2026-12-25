@@ -684,20 +684,10 @@
   root
 }
 
-.ms_knb_xml_bytes <- function(document, output_dir) {
-  temporary <- tempfile(
-    pattern = ".metasalmon-ore-render-",
-    tmpdir = output_dir,
-    fileext = ".rdf"
-  )
-  on.exit(unlink(temporary), add = TRUE)
-  xml2::write_xml(
-    document,
-    temporary,
-    options = "format",
-    encoding = "UTF-8"
-  )
-  .ms_knb_object_bytes(temporary)
+.ms_knb_xml_bytes <- function(document) {
+  .ms_rendered_bytes(function(con) {
+    xml2::write_xml(document, con, options = "format", encoding = "UTF-8")
+  })
 }
 
 .ms_knb_validate_ore <- function(document,
@@ -858,7 +848,7 @@
     tmpdir = directory
   )
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(bytes, temporary)
+  .ms_write_bytes(bytes, temporary)
 
   if (file.exists(path) &&
       identical(.ms_knb_object_bytes(path), bytes)) {
@@ -1694,7 +1684,7 @@
     resource_map_path,
     must_work = FALSE
   )
-  ore_bytes <- .ms_knb_xml_bytes(ore, dirname(resource_map_path))
+  ore_bytes <- .ms_knb_xml_bytes(ore)
   resource_map_object <- list(
     role = "resource_map",
     path = .ms_knb_relative_path(
