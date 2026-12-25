@@ -1014,9 +1014,10 @@ write_salmon_datapackage <- function(
   unname(.ms_previous_tables(path))
 }
 
-# The same paths, each with the id of its table as its name. `as_read` is for
-# `.ms_unread_files()`.
-.ms_previous_tables <- function(path, as_read = FALSE) {
+# The same paths, each with the id of its table as its name. `as_read` and
+# `held` are for `.ms_unread_files()`: with `held`, the answer is that of
+# `.ms_held_files()` for the rows of `tables.csv`.
+.ms_previous_tables <- function(path, as_read = FALSE, held = FALSE) {
   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
   if (length(tables_path) != 1L || is.na(tables_path) || !file.exists(tables_path)) {
     return(character())
@@ -1034,6 +1035,9 @@ write_salmon_datapackage <- function(
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
       ids <- previous[["table_id"]] %||% rep("", nrow(previous))
+      if (isTRUE(held)) {
+        return(.ms_held_files(path, ids, previous$file_name))
+      }
       .ms_named_paths(previous$file_name, .ms_ids_as_written(ids), read_at = if (as_read) path)
     },
     error = function(e) character()
@@ -1274,8 +1278,10 @@ write_salmon_datapackage <- function(
 # `tables.csv` that is still there, because that file is not read at all. With
 # neither source the reader stops, and `tables.csv` is asked as if it was read.
 #
-# A file that another row or resource lists in a way that the reader does read
-# is read: with an id, at the path that the reader opens.
+# A file is read only where the reader holds its rows: it is a file of
+# `.ms_held_files()`. Another row or resource that has an id and names the
+# file does not make it read. The reader opens the text of a path as its file
+# has it, and holds one file for each id.
 #
 # Each file is a path inside the package, and is on disk. Its name is the id of
 # its row, which is empty where the row or the resource has none.
@@ -1286,16 +1292,53 @@ write_salmon_datapackage <- function(
   from_descriptor <- !.ms_has_metadata_csvs(path) &&
     .ms_is_file(file.path(path, "datapackage.json"))
   if (from_descriptor) {
-    resources <- .ms_descriptor_tables(path, as_read = TRUE)
-    read <- on_disk(resources[names(resources) != ""])
-    resources <- listed(resources)
+    held <- .ms_descriptor_tables(path, held = TRUE)
+    resources <- listed(.ms_descriptor_tables(path, as_read = TRUE))
     unread <- list("datapackage.json" = resources[names(resources) == ""], "tables.csv" = listed(tables))
   } else {
-    read <- on_disk(tables[names(tables) != ""])
+    held <- .ms_previous_tables(path, held = TRUE)
     tables <- listed(tables)
     unread <- list("tables.csv" = tables[names(tables) == ""])
   }
-  lapply(unread, function(files) files[is.na(.ms_match_file(path, files, read))])
+  # One file by its path, or by where the path leads: `data/sub/../b.csv`, and
+  # a link inside the package, lead to a file with another path.
+  leads_to <- function(files) {
+    vapply(files, function(file) .ms_file_inside(path, file), character(1), USE.NAMES = FALSE)
+  }
+  held_at <- leads_to(held)
+  lapply(unread, function(files) {
+    read <- !is.na(.ms_match_file(path, files, held)) |
+      !is.na(.ms_match_file(path, leads_to(files), held_at))
+    files[!read]
+  })
+}
+
+# What `read_salmon_datapackage()` does with each row of the table metadata.
+# `table_ids` and `file_names` are those of the rows, as the file that lists
+# them has them. The reader and `.ms_unread_files()` ask this one rule.
+#
+#   "no file":  the row names no file.
+#   "no id":    the row has no id, so its file is not read.
+#   "missing":  `file.path(path, file_name)` is not there. The reader opens the
+#               text as it is, and the system says where that leads. On Linux
+#               and macOS, `data\b.csv` is no file in `data/`, and
+#               `data/b.csv ` with a space at its end is not `data/b.csv`.
+#   "replaced": the file is read, and a later row with the same id replaces
+#               its rows, because `resources` has one table for each id.
+#   "held":     the file is read, and the reader holds its rows.
+.ms_rows_as_read <- function(path, table_ids, file_names) {
+  reading <- rep("held", length(file_names))
+  reading[!file.exists(file.path(path, file_names))] <- "missing"
+  reading[.ms_blank_text(table_ids)] <- "no id"
+  reading[is.na(file_names) | file_names == ""] <- "no file"
+  read <- which(reading == "held")
+  reading[read[duplicated(as.character(table_ids[read]), fromLast = TRUE)]] <- "replaced"
+  reading
+}
+
+# The `file_names` whose rows the reader holds, each as its row has it.
+.ms_held_files <- function(path, table_ids, file_names) {
+  as.character(file_names[.ms_rows_as_read(path, table_ids, file_names) == "held"])
 }
 
 # `files` without those that name a file that an earlier one names.
@@ -1385,7 +1428,9 @@ write_salmon_datapackage <- function(
 #
 # The keys are read with `[[`. `$` on a list also takes a key that only starts
 # with the name, so a resource with `nameOld` and no `name` would have a name.
-.ms_descriptor_tables <- function(path, as_read = FALSE) {
+#
+# With `held`, the answer is that of `.ms_held_files()` for the resources.
+.ms_descriptor_tables <- function(path, as_read = FALSE, held = FALSE) {
   json_path <- file.path(path, "datapackage.json")
   if (!.ms_is_file(json_path)) {
     return(character())
@@ -1407,6 +1452,9 @@ write_salmon_datapackage <- function(
         one_value <- is.atomic(name) && length(name) == 1L
         files <- c(files, file)
         ids <- c(ids, if (one_value) as.character(name) else NA_character_)
+      }
+      if (isTRUE(held)) {
+        return(.ms_held_files(path, ids, files))
       }
       .ms_named_paths(files, .ms_ids_as_written(ids), read_at = if (as_read) path)
     },
@@ -2519,21 +2567,19 @@ read_salmon_datapackage <- function(path) {
     ))
   }
   if (nrow(table_meta) > 0) {
-    for (i in seq_len(nrow(table_meta))) {
+    reading <- .ms_rows_as_read(path, table_meta$table_id, table_meta$file_name)
+    for (i in which(reading != "no file")) {
       resource_name <- table_meta$table_id[i]
       file_name <- table_meta$file_name[i]
-      if (is.na(file_name) || file_name == "") {
-        next
-      }
       # A resource has the id of its table as its name, so a row with no id
       # gives none. It gave one with the name NA (B-542).
-      if (.ms_blank_text(resource_name)) {
+      if (reading[i] == "no id") {
         no_id <- c(no_id, file_name)
         next
       }
 
       file_path <- file.path(path, file_name)
-      if (!file.exists(file_path)) {
+      if (reading[i] == "missing") {
         cli::cli_warn("Resource file {.path {file_path}} not found, skipping")
         next
       }

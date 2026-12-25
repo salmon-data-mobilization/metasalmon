@@ -1063,6 +1063,230 @@ test_that("prune = TRUE does not stop for a file that the reader read (B-542)", 
   }
 })
 
+test_that("a file that the reader holds is read, however its row spells it (B-542)", {
+  # One package, with the rows of table `b` at each of these paths.
+  root <- row_safety_package()
+  dir.create(file.path(root, "data", "sub"))
+  others <- c("b.csv", "data/sub/b.csv", "data/my b.csv", "data/s[1].csv")
+  file.copy(file.path(root, "data", "b.csv"), file.path(root, others))
+  # The rows of `tables.csv` after that of table `a`: the `table_id` and the
+  # `file_name` of each, as the file has them.
+  spelled <- list(
+    c("b,./data/b.csv", ",data/b.csv"),
+    c(",./data/b.csv", "b,data/b.csv"),
+    c("b,data//b.csv", ",data/b.csv"),
+    c("b,data/sub/../b.csv", ",data/b.csv"),
+    c("b,/data/b.csv", ",data/b.csv"),
+    # readr cuts a space at the end of a cell, so the reader opens `data/b.csv`.
+    c("b,data/b.csv ", ",data/b.csv"),
+    c("b ,data/b.csv", ",data/b.csv"),
+    c("b,b.csv", ",./b.csv"),
+    c("b,data/sub/b.csv", ",data/sub/b.csv"),
+    c("b,data/my b.csv", ",data/my b.csv"),
+    c("b,data/s[1].csv", ",./data/s[1].csv"),
+    # A repeated id with one file in two spellings, and one whose later file
+    # is not there: the reader holds the rows of `data/b.csv`.
+    c("b,data/b.csv", "b,./data/b.csv", ",data/b.csv"),
+    c(",data//b.csv", "b,./data/b.csv", "b,data/b.csv"),
+    c("b,data/b.csv", "b,data/none.csv", ",data/b.csv")
+  )
+  tables <- file.path(root, "metadata", "tables.csv")
+  lines <- readLines(tables)
+  expect_match(lines[[3]], "^d,b,data/b.csv,")
+  rest <- substring(lines[[3]], nchar("d,b,data/b.csv") + 1L)
+  for (rows in spelled) {
+    info <- paste(rows, collapse = " ; ")
+    writeLines(c(lines[1:2], paste0("d,", rows, rest)), tables)
+    package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+    expect_named(package$resources, c("a", "b"), info = info)
+    expect_equal(as.numeric(package$resources$b$n), 2, info = info)
+    expect_identical(unname(lengths(.ms_unread_files(root))), 0L, info = info)
+  }
+
+  # A file system that ignores case opens `data/b.csv` for `data/B.csv`. Only
+  # the file system knows, so `.ms_same_file()` asks it. Here the answer is
+  # that of such a file system, and where case counts the two are two files
+  # with the same rows.
+  file.copy(file.path(root, "data", "b.csv"), file.path(root, "data", "B.csv"))
+  writeLines(c(lines[1:2], paste0("d,", c("b,data/B.csv", ",data/b.csv"), rest)), tables)
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_equal(as.numeric(package$resources$b$n), 2)
+  with_mocked_bindings(
+    expect_identical(unname(lengths(.ms_unread_files(root))), 0L),
+    .ms_same_file = function(path, first, second, exists = file.exists) {
+      identical(.ms_folded_path(first), .ms_folded_path(second))
+    }
+  )
+
+  # The path as it is spelled is enough: a file is read too where the place
+  # that its path leads to cannot be had, as for a link out of the package.
+  writeLines(c(lines[1:2], paste0("d,", c("b,./data/b.csv", ",data//b.csv"), rest)), tables)
+  with_mocked_bindings(
+    expect_identical(unname(lengths(.ms_unread_files(root))), 0L),
+    .ms_file_inside = function(path, file_name) NA_character_
+  )
+
+  # The same where the package is read from `datapackage.json`, and a
+  # `tables.csv` that is not read has the file in a row with no id.
+  writeLines(c(lines[1:2], paste0("d,,data/b.csv", rest)), tables)
+  unlink(file.path(root, "metadata", "column_dictionary.csv"))
+  for (path in c("./data/b.csv", "data//b.csv", "data/sub/../b.csv")) {
+    row_safety_edit_resources(root, function(resources) {
+      resources[[2]][["path"]] <- path
+      resources
+    })
+    package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+    expect_named(package$resources, c("a", "b"), info = path)
+    expect_identical(unname(lengths(.ms_unread_files(root))), c(0L, 0L), info = path)
+  }
+})
+
+# `package` with the rows of `package$tables` that the caller of a rewrite
+# keeps. "as read": all of them, with only the last row of a repeated id,
+# because the writer stops for an id with data and two rows. "with data": only
+# the rows of the tables that the reader gave data for, so the new `tables.csv`
+# does not list a file that was not read.
+row_safety_keep_rows <- function(package, kept = c("as read", "with data")) {
+  kept <- match.arg(kept)
+  ids <- package$tables$table_id
+  keep <- is.na(ids) | !duplicated(ids, fromLast = TRUE)
+  if (kept == "with data") {
+    keep <- keep & ids %in% names(package$resources)
+  }
+  package$tables <- package$tables[keep, ]
+  package
+}
+
+# `file` of the package that `make()` gives was not read, and a row of its
+# `tables.csv` with no id lists it. A rewrite with `prune = TRUE` stops and
+# changes no file. One with `prune = FALSE` leaves the file, and says so where
+# the new `tables.csv` does not list it.
+row_safety_expect_not_read <- function(make, file) {
+  one_line <- function(said) gsub("\\s+", " ", paste(said, collapse = " "))
+  for (kept in c("as read", "with data")) {
+    root <- make()
+    package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+    package <- row_safety_keep_rows(package, kept)
+    before <- row_safety_bytes(root)
+    said <- row_safety_prune_stop(package, root)
+    expect_match(
+      said,
+      paste0("`prune = TRUE` would delete 1 data file that 'tables.csv' on disk lists in a row with no table_id: '", file, "'"),
+      fixed = TRUE, info = kept
+    )
+    expect_match(said, "No file was changed.", fixed = TRUE, info = kept)
+    expect_identical(row_safety_bytes(root), before, info = kept)
+
+    said <- capture_messages(suppressWarnings(row_safety_rewrite(package, root)))
+    expect_identical(row_safety_bytes(root)[[file]], before[[file]], info = kept)
+    expect_no_match(one_line(said), "Removed", info = kept)
+    expect_identical(sum(grepl("on disk", said)), if (kept == "with data") 1L else 0L, info = kept)
+    if (kept == "with data") {
+      expect_match(
+        one_line(said),
+        paste0("1 data file stays on disk, and the new 'tables.csv' does not list it: '", file, "'. `read_salmon_datapackage()` does not read this file, so this call did not have its rows."),
+        fixed = TRUE, info = kept
+      )
+    }
+  }
+}
+
+test_that("a file is not read where the reader holds another file for its id (B-542)", {
+  # Two rows with the id `b`, and a row with no id for the file of the first.
+  # The reader holds the rows of `data/b.csv`, so those of `data/b1.csv` are
+  # not read. The row with the id `b` for that file does not make it read.
+  two_files <- function(env = parent.frame()) {
+    root <- row_safety_package(env = env)
+    writeLines(c("n", "7"), file.path(root, "data", "b1.csv"))
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows <- rows[c(1, 2, 2, 2), ]
+      rows$file_name[c(2, 4)] <- "data/b1.csv"
+      rows$table_id[4] <- NA
+      rows
+    })
+  }
+  root <- two_files()
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 2L)
+  expect_match(said[[1]], "so 'data/b1.csv' was not read")
+  expect_match(said[[2]], "holds the rows of 'data/b.csv', and not those of 'data/b1.csv'")
+  expect_equal(as.numeric(package$resources$b$n), 2)
+  expect_identical(.ms_unread_files(root), list("tables.csv" = stats::setNames("data/b1.csv", "")))
+  row_safety_expect_not_read(two_files, "data/b1.csv")
+})
+
+test_that("a file is not read where datapackage.json names it with a space that the reader keeps (B-542)", {
+  # The package is read from `datapackage.json`. The `path` of the resource `b`
+  # has a space, and the reader opens the text as it is, so it finds no file.
+  # A `tables.csv` that is not read has a row with no id for `data/b.csv`.
+  # The path without the space is that file, and that does not make it read.
+  with_path <- function(path) {
+    function(env = parent.frame()) {
+      root <- row_safety_package(env = env)
+      row_safety_edit(root, "metadata/tables.csv", function(rows) {
+        rows$table_id[2] <- NA
+        rows
+      })
+      row_safety_edit_resources(root, function(resources) {
+        resources[[2]][["path"]] <- path
+        resources
+      })
+      unlink(file.path(root, "metadata", "column_dictionary.csv"))
+      root
+    }
+  }
+  not_read <- function(path) {
+    root <- with_path(path)()
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "not found, skipping", info = path)
+    expect_named(package$resources, "a", info = path)
+    row_safety_expect_not_read(with_path(path), "data/b.csv")
+  }
+  # A space at the start is a part of the name on each system.
+  not_read(" data/b.csv")
+
+  # Windows takes a name with a space at its end for the name without it, so
+  # the reader opens `data/b.csv` there, and has its rows. The skip goes with
+  # the case: when the reader cuts the space on each system, as it does for a
+  # cell of `tables.csv`, the file is read everywhere.
+  root <- row_safety_package()
+  skip_if(
+    file.exists(file.path(root, "data/b.csv ")),
+    "this system opens `data/b.csv` for `data/b.csv `, so the reader reads the file"
+  )
+  not_read("data/b.csv ")
+})
+
+test_that("a file is not read where its row with an id has a backslash that is no separator (B-542)", {
+  # A row with no id for `data/b.csv`, and a row with the id `b` for
+  # `data\b.csv`. The reader opens the text as it is, and finds no file. The
+  # path with a slash is `data/b.csv`, and that does not make the file read.
+  backslash <- function(env = parent.frame()) {
+    root <- row_safety_package(env = env)
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows <- rows[c(1, 2, 2), ]
+      rows$table_id[2] <- NA
+      rows$file_name[3] <- "data\\b.csv"
+      rows
+    })
+  }
+  root <- backslash()
+  # On Windows a backslash is a separator, so the reader opens `data/b.csv`
+  # and has its rows: no file is left unread. The skip goes with the case:
+  # when the reader takes a backslash for a separator on each system, as the
+  # writer does, the file is read everywhere.
+  skip_if(
+    file.exists(file.path(root, "data\\b.csv")),
+    "a backslash is a separator on this system, so the reader reads the file"
+  )
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 2L)
+  expect_match(said[[1]], "not found, skipping")
+  expect_match(said[[2]], "so 'data/b.csv' was not read")
+  expect_named(package$resources, "a")
+  row_safety_expect_not_read(backslash, "data/b.csv")
+})
+
 test_that("prune = FALSE leaves a file that was not read on disk, and says so (B-542)", {
   # `data/b.csv` is not read in each of these packages.
   kinds <- list(
