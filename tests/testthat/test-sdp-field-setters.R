@@ -1269,7 +1269,10 @@ test_that("review_metadata() lists an IRI that names no term exactly where stric
     "https://w3id.org/smn/NoSuchTerm",    "is not in the list of smn terms",    "It is not in the list of smn terms that metasalmon ships",
     # Another spelling of a real term: the note is where the reader learns
     # which IRI to write.
-    "http://w3id.org/gcdfo/salmon#stock", "is not the exact IRI of a term",     "Write it as https://w3id.org/gcdfo/salmon#Stock."
+    "http://w3id.org/gcdfo/salmon#conservationunit", "is not the exact IRI of a term", "Write it as https://w3id.org/gcdfo/salmon#ConservationUnit.",
+    # Another spelling of a RETIRED term. The note does not send the reader to
+    # the retired IRI: it says where the term is now.
+    "http://w3id.org/gcdfo/salmon#stock", "is another spelling of https://w3id.org/gcdfo/salmon#Stock, which is a retired term", "smn has a term of that name: https://w3id.org/smn/Stock."
   )
 
   dictionary <- read_meta(pkg, "column_dictionary.csv")
@@ -1356,6 +1359,41 @@ test_that("a cell with more than one IRI is listed once, and its note names the 
   expect_match(review$note, paste(bad, "is not in the list of smn terms"), fixed = TRUE)
   # The real term beside it is not named: nothing is wrong with it.
   expect_no_match(review$note, "https://w3id.org/smn/Stock ", fixed = TRUE)
+})
+
+test_that("review_metadata() takes a cell for one IRI or for a list exactly as strict validation does", {
+  # Two real terms joined by a semicolon. In a field that holds ONE IRI they
+  # are one value, which names no term: strict validation refuses it, so
+  # `review_metadata()` must list it. In `constraint_iri`, which the schema
+  # declares a list, they are two real terms and nothing is wrong. If the
+  # review split every field as a list it would report "No outstanding
+  # metadata." for the first package.
+  two <- "https://w3id.org/smn/Stock;https://w3id.org/smn/Population"
+  pkg <- filled_coded_package()
+  dictionary <- read_meta(pkg, "column_dictionary.csv")
+  row <- which(dictionary$column_name == "spawner_count")
+
+  original <- mark_metadata_field(pkg, "column_dictionary.csv", "entity_iri", row, two)
+  expect_true(refuses_unlisted_term(pkg, two, "is not in the list of smn terms"))
+  review <- review_metadata(pkg)
+  expect_identical(paste(review$field, review$reason), "entity_iri unlisted")
+  expect_identical(review$current_value, two)
+  expect_match(review$note, "It is not in the list of smn terms", fixed = TRUE)
+  writeBin(original, file.path(pkg, "metadata", "column_dictionary.csv"))
+
+  mark_metadata_field(pkg, "column_dictionary.csv", "constraint_iri", row, two)
+  expect_false(any(grepl(
+    "is not in the list",
+    tryCatch(
+      {
+        suppressWarnings(suppressMessages(validate_salmon_datapackage(pkg, require_iris = TRUE)))
+        ""
+      },
+      error = function(error) conditionMessage(error)
+    ),
+    fixed = TRUE
+  )))
+  expect_identical(nrow(review_metadata(pkg)), 0L)
 })
 
 test_that("a retired term is not listed, because strict validation does not refuse it", {

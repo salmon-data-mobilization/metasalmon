@@ -18,6 +18,11 @@
 #      with every HTTP(S) request sent to a socket that answers nothing.
 #   4. Every file that `verify_sdp_semantic_iris()` reads an IRI from is asked
 #      about, and the message names the file, the row and the field.
+#   5. The collectors that the dereference report shares read only the IRI
+#      columns, so that report is written for every package it was written for
+#      before this item.
+#   6. A cell that a rule of hub item B-48 and the list both refuse is one
+#      issue, and it says what the list says.
 #
 # The first test compares the terms file with the manifest. `scripts/tests/
 # test_build_shared_vocabulary_terms.py` compares the manifest with the pins of
@@ -189,6 +194,17 @@ test_that("another spelling of a real term is refused, and the message gives the
     list("https://www.w3id.org/smn/Stock", stock),
     list("HTTPS://W3ID.ORG/smn/Stock", stock),
     list("https://w3id.org:443/smn/Stock", stock),
+    # One slash after the scheme, none, or three: an absolute IRI to
+    # `.ms_absolute_iri_shape()`, and the curl command requests the real
+    # address for the one-slash form (it answered 200 on 2026-12-24).
+    list("https:/w3id.org/smn/Stock", stock),
+    list("https:w3id.org/smn/Stock", stock),
+    list("https:///w3id.org/smn/Stock", stock),
+    list("http:/w3id.org/gcdfo/salmon#ConservationUnit", unit),
+    # A user part, and a dot after the host: both are still w3id.org.
+    list("https://user@w3id.org/smn/Stock", stock),
+    list("https://user:secret@w3id.org/smn/Stock", stock),
+    list("https://w3id.org./smn/Stock", stock),
     list("https://w3id.org/smn/stock", stock),
     list("https://w3id.org/SMN/Stock", stock),
     list("http://w3id.org/gcdfo/salmon#ConservationUnit", unit),
@@ -214,6 +230,11 @@ test_that("another spelling of a real term is refused, and the message gives the
     list("https://w3id.org/smn/#Stock", stock),
     list("https://w3id.org/gcdfo/salmon/ConservationUnit", unit),
     list("https://w3id.org/gcdfo/salmon/#ConservationUnit", unit),
+    # gcdfo with `salmon` left out, which is the prefix expanded by hand.
+    # https://w3id.org/gcdfo answers 200, so no request refuses these.
+    list("https://w3id.org/gcdfo#ConservationUnit", unit),
+    list("https://w3id.org/gcdfo/#ConservationUnit", unit),
+    list("http://W3ID.org/GCDFO#conservationunit", unit),
     # a CURIE, which `.ms_absolute_iri_shape()` takes for an absolute IRI
     list("smn:Stock", stock),
     list("gcdfo:ConservationUnit", unit),
@@ -234,42 +255,65 @@ test_that("another spelling of a real term is refused, and the message gives the
 })
 
 test_that("a name that the list does not hold is refused, whatever surrounds it", {
-  unlisted <- c(
-    smn_term("SpawnerAbundance"),
-    gcdfo_term("NaturalSpawnerCount"),
-    "http://w3id.org/smn/NoSuchTerm",
-    "smn:NoSuchTerm",
-    "gcdfo:NoSuchTerm",
-    "https://w3id.org/smn/./NoSuchTerm",
-    "https://w3id.org/smn/NoSuchTerm/",
-    "https://w3id.org/smn#NoSuchTerm",
-    # A version with a fragment is not a version IRI.
-    "https://w3id.org/smn/0.0.5#NoSuchTerm",
-    "https://w3id.org/gcdfo/salmon/0.0.9#NoSuchTerm",
-    # A fragment is one name, so a slash in it is not a path below the namespace.
-    "https://w3id.org/gcdfo/salmon#a/b",
-    "https://w3id.org/gcdfo/salmon/NoSuchTerm",
-    # Two IRIs in a field that holds one are one value, and it names no term.
-    paste0(smn_term("Stock"), ";", smn_term("NoSuchTerm")),
-    paste0(smn_term("Stock"), ";", smn_term("Population")),
-    "https://w3id.org/smn/No Such",
-    "https://w3id.org/smn/Stock.",
-    "https://w3id.org/smn/%4EoSuchTerm"
+  unlisted <- list(
+    smn = c(
+      smn_term("SpawnerAbundance"),
+      "http://w3id.org/smn/NoSuchTerm",
+      "smn:NoSuchTerm",
+      "https://w3id.org/smn/./NoSuchTerm",
+      "https://w3id.org/smn/NoSuchTerm/",
+      "https://w3id.org/smn#NoSuchTerm",
+      "https:/w3id.org/smn/NoSuchTerm",
+      "https://user@w3id.org/smn/NoSuchTerm",
+      "https://w3id.org./smn/NoSuchTerm",
+      # A version with a fragment is not a version IRI.
+      "https://w3id.org/smn/0.0.5#NoSuchTerm",
+      # Only three numbers are a version. The site sends each of these where
+      # it sends a term name, and answers 200 (probed 2026-12-24).
+      "https://w3id.org/smn/2024", "https://w3id.org/smn/v2",
+      "https://w3id.org/smn/0.0", "https://w3id.org/smn/v0.0.5",
+      # No term is a fragment of an ontology document. The site answers 200 for
+      # this as it does for the document.
+      "https://w3id.org/smn/research#NoSuchTerm",
+      # Two IRIs in a field that holds one are one value, and it names no term.
+      paste0(smn_term("Stock"), ";", smn_term("NoSuchTerm")),
+      paste0(smn_term("Stock"), ";", smn_term("Population")),
+      "https://w3id.org/smn/No Such",
+      "https://w3id.org/smn/Stock.",
+      "https://w3id.org/smn/%4EoSuchTerm"
+    ),
+    gcdfo = c(
+      gcdfo_term("NaturalSpawnerCount"),
+      "gcdfo:NoSuchTerm",
+      "https://w3id.org/gcdfo/salmon/0.0.9#NoSuchTerm",
+      # A fragment is one name, so a slash in it is not a path below the
+      # namespace.
+      "https://w3id.org/gcdfo/salmon#a/b",
+      "https://w3id.org/gcdfo/salmon/NoSuchTerm",
+      "https://w3id.org/gcdfo/salmon/shapes#NoSuchTerm",
+      # `salmon` left out. A reader takes these for gcdfo terms, and
+      # https://w3id.org/gcdfo answers 200 whatever the fragment is.
+      "https://w3id.org/gcdfo#NoSuchTerm",
+      "https://w3id.org/gcdfo/#NoSuchTerm",
+      "https://w3id.org/gcdfo#SpawnerAbundence"
+    )
   )
-  found <- .ms_shared_term_problems(unlisted)
-  expect_identical(found$outcome, rep("unlisted", length(unlisted)))
-  expect_true(all(grepl("Correct the spelling, or choose a term with `find_terms()`", found$detail, fixed = TRUE)))
-  expect_true(all(grepl("If the term is newer than the list, update metasalmon.", found$detail, fixed = TRUE)))
-  smn <- startsWith(tolower(unlisted), "https://w3id.org/smn") | startsWith(unlisted, "smn:") |
-    startsWith(unlisted, "http://w3id.org/smn")
-  expect_true(all(grepl(
-    sprintf("is not in the list of smn terms that metasalmon ships (%s).", shipped_term_version("smn")),
-    found$detail[smn], fixed = TRUE
-  )))
-  expect_true(all(grepl(
-    sprintf("is not in the list of gcdfo terms that metasalmon ships (%s).", shipped_term_version("gcdfo")),
-    found$detail[!smn], fixed = TRUE
-  )))
+  for (vocabulary in names(unlisted)) {
+    found <- .ms_shared_term_problems(unlisted[[vocabulary]])
+    expect_identical(
+      stats::setNames(found$outcome, unlisted[[vocabulary]]),
+      stats::setNames(rep("unlisted", nrow(found)), unlisted[[vocabulary]])
+    )
+    expect_true(all(grepl("Correct the spelling, or choose a term with `find_terms()`", found$detail, fixed = TRUE)))
+    expect_true(all(grepl("If the term is newer than the list, update metasalmon.", found$detail, fixed = TRUE)))
+    expect_true(all(grepl(
+      sprintf(
+        "is not in the list of %s terms that metasalmon ships (%s).",
+        vocabulary, shipped_term_version(vocabulary)
+      ),
+      found$detail, fixed = TRUE
+    )), info = vocabulary)
+  }
 
   # The README's own example until this item: a real name in the wrong
   # vocabulary. The message says where the term is.
@@ -279,6 +323,12 @@ test_that("a name that the list does not hold is refused, whatever surrounds it"
     fixed = TRUE
   )
   expect_no_match(term_problem(smn_term("NoSuchTerm"))$detail, "has a term of that name")
+  # A name that the other vocabulary has only as a RETIRED term is not offered:
+  # the reader would exchange one message for another.
+  retired_there <- "CensusByManualCountAtFixedSite"
+  expect_identical(term_problem(gcdfo_term(retired_there))$outcome, "retired")
+  expect_identical(term_problem(smn_term(retired_there))$outcome, "unlisted")
+  expect_no_match(term_problem(smn_term(retired_there))$detail, "has a term of that name")
 })
 
 test_that("an IRI that is not a term position is not judged", {
@@ -287,9 +337,11 @@ test_that("an IRI that is not a term position is not judged", {
     "https://w3id.org/smn", "https://w3id.org/smn/", "https://w3id.org/smn#",
     "https://w3id.org/gcdfo/salmon", "https://w3id.org/gcdfo/salmon#",
     "https://w3id.org/gcdfo/salmon/",
-    # Versions.
+    # The address above gcdfo's ontology, with no name after it.
+    "https://w3id.org/gcdfo", "https://w3id.org/gcdfo/", "https://w3id.org/gcdfo#",
+    # Versions: three numbers.
     "https://w3id.org/smn/0.0.5", "https://w3id.org/smn/0.0.5/",
-    "https://w3id.org/gcdfo/salmon/0.0.9",
+    "https://w3id.org/smn/0.0.5#", "https://w3id.org/gcdfo/salmon/0.0.9",
     # Paths below the namespace: profiles, modules, views, examples. They are
     # not terms of the shared vocabulary and they change on their own schedule.
     "https://w3id.org/smn/profile/hakai/SomeProfileTerm",
@@ -300,11 +352,15 @@ test_that("an IRI that is not a term position is not judged", {
     "https://w3id.org/gcdfo/salmon/views/wsp-composite-escapement",
     # Ontology documents that sit where a term name would.
     "https://w3id.org/smn/research", "https://w3id.org/smn/rda-case-study",
-    "https://w3id.org/gcdfo/salmon/shapes",
+    "https://w3id.org/smn/research#", "https://w3id.org/gcdfo/salmon/shapes",
     # Other namespaces whose names start the same way.
     "https://w3id.org/smn-data-graph/Thing", "https://w3id.org/smnx/Stock",
     "https://w3id.org/gcdfo/salmonids#Stock", "https://w3id.org/salmon/Stock",
+    "https://w3id.org/gcdfox#Stock",
     "urn:smn:intake:x", "https://example.org/smn/NoSuchTerm",
+    # Other hosts: `w3id.org` here is a user part, or the end of another name.
+    "https://w3id.org@example.org/smn/NoSuchTerm", "https://notw3id.org/smn/NoSuchTerm",
+    "https://w3id.org.example.org/smn/NoSuchTerm",
     "https://example.org/?see=https://w3id.org/smn/NoSuchTerm",
     "http://rs.tdwg.org/dwc/terms/waterBody",
     # Other checks own these: a marker, free text, a blank.
@@ -313,13 +369,83 @@ test_that("an IRI that is not a term position is not judged", {
   found <- .ms_shared_term_problems(passes)
   expect_identical(found$outcome, rep(NA_character_, length(passes)))
 
-  # KNOWN LIMITS, pinned so that a change to either is a decision. A path below
-  # a real term is taken for a path below the namespace, and an IRI under
-  # gcdfo/ that is not under gcdfo/salmon is outside both namespaces. When they
-  # were probed on 2026-12-24, an invented smn/profile path and gcdfo/Stock
-  # answered 404, so `verify_sdp_semantic_iris()` catches both.
-  limits <- c("https://w3id.org/smn/Stock/extra", "https://w3id.org/gcdfo/NoSuchTerm")
-  expect_identical(.ms_shared_term_problems(limits)$outcome, rep(NA_character_, 2L))
+  # KNOWN LIMITS, pinned so that a change to any of them is a decision. Each
+  # address was requested on 2026-12-24.
+  #
+  # A REQUEST REFUSES THESE. Each answered 404, so `verify_sdp_semantic_iris()`
+  # reports it: a path below a real term, which is taken for a path below the
+  # namespace; a path below gcdfo/ that is not gcdfo/salmon, which may be
+  # another ontology (only the PATH: `gcdfo#NoSuchTerm` answers 200, and the
+  # list refuses it above); and a release that does not exist.
+  refused_by_a_request <- c(
+    "https://w3id.org/smn/Stock/extra", "https://w3id.org/gcdfo/NoSuchTerm",
+    "https://w3id.org/smn/9.9.9"
+  )
+  # NOTHING REFUSES THESE. Each answered 200. The paths below the namespace are
+  # not the list's to judge, with or without a fragment; and a name that is
+  # written as a query is dropped with the query, which leaves the ontology.
+  refused_by_nothing <- c(
+    "https://w3id.org/smn/modules/07-controlled-vocabularies#NoSuchTerm",
+    "https://w3id.org/smn/?NoSuchTerm"
+  )
+  limits <- c(refused_by_a_request, refused_by_nothing)
+  expect_identical(
+    stats::setNames(.ms_shared_term_problems(limits)$outcome, limits),
+    stats::setNames(rep(NA_character_, length(limits)), limits)
+  )
+})
+
+test_that("no verdict follows the locale", {
+  # In a Turkish locale `tolower("I")` is not "i", and `ignore.case = TRUE`
+  # follows the locale in the same way: `HTTPS://W3ID.ORG/smn/NoSuchTerm` was
+  # then "not an smn IRI", and passed. The site is recognized in lower case
+  # after `.ms_ascii_lower()`, which maps the 26 letters in every locale.
+  asked <- c(
+    "HTTPS://W3ID.ORG/smn/Stock", "HTTPS://W3ID.ORG/smn/NoSuchTerm",
+    "https://W3ID.org/gcdfo/salmon#NoSuchTerm", "https://w3id.org/smn/HASFEATUREOFINTEREST",
+    "GCDFO:CONSERVATIONUNIT"
+  )
+  expected <- c("respelled", "unlisted", "unlisted", "respelled", "respelled")
+  expect_identical(.ms_shared_term_problems(asked)$outcome, expected)
+
+  # THE GUARD THAT RUNS EVERYWHERE: the code that recognizes a term uses no
+  # folding that follows the locale. It reads the code, because the Turkish
+  # locale is not installed where CI runs.
+  recognizers <- list(
+    .ms_shared_term_problems, .ms_shared_term_elsewhere, .ms_shared_term_note,
+    .ms_percent_decode, .ms_ascii_lower
+  )
+  code <- unlist(lapply(recognizers, deparse))
+  expect_false(any(grepl("ignore.case|tolower|toupper|casefold", code)))
+  # POSITIVE CONTROL: the scan reads the recognizer, and would see a folding.
+  expect_true(any(grepl(".ms_ascii_lower", code, fixed = TRUE)))
+  expect_true(any(grepl("tolower", deparse(function(x) tolower(x)))))
+  expect_false(any(grepl("[A-Z]", .ms_shared_term_forms)))
+})
+
+test_that("the verdicts are the same in a Turkish locale", {
+  # The test above reads the code. This one runs it where the locale exists,
+  # which is every macOS and few Linux machines.
+  # THE SKIP RETIRES WHEN the machines that run the suite have tr_TR.UTF-8.
+  turkish <- tryCatch(
+    withr::with_locale(c(LC_CTYPE = "tr_TR.UTF-8"), tolower("I")),
+    warning = function(cnd) NA_character_, error = function(cnd) NA_character_
+  )
+  testthat::skip_if(
+    is.na(turkish) || identical(turkish, "i"),
+    "the tr_TR.UTF-8 locale is not installed; the test before this one reads the code instead"
+  )
+  withr::local_locale(c(LC_CTYPE = "tr_TR.UTF-8"))
+  # POSITIVE CONTROL: this locale is the one that folds "I" another way.
+  expect_false(identical(tolower("I"), "i"))
+  expect_identical(
+    .ms_shared_term_problems(c(
+      "HTTPS://W3ID.ORG/smn/Stock", "HTTPS://W3ID.ORG/smn/NoSuchTerm",
+      "https://W3ID.org/gcdfo/salmon#NoSuchTerm", "https://w3id.org/smn/HASFEATUREOFINTEREST",
+      "GCDFO:CONSERVATIONUNIT", "https://w3id.org/smn/IRI"
+    ))$outcome,
+    c("respelled", "unlisted", "unlisted", "respelled", "respelled", "unlisted")
+  )
 })
 
 test_that("a retired term is reported as retired and is not refused", {
@@ -354,6 +480,42 @@ test_that("a retired term is reported as retired and is not refused", {
   )
   # Deprecated in the file that is served now.
   expect_identical(term_problem(gcdfo_term("IntegratedStatusBinary"))$outcome, "retired")
+})
+
+test_that("another spelling of a retired term says that the term is retired", {
+  # "Write it as <the retired IRI>" would only move the reader to the retired
+  # warning on the next run. 22 gcdfo terms moved to smn, so `gcdfo:Stock` is a
+  # likely thing to write.
+  for (spelling in c("gcdfo:Stock", "http://w3id.org/gcdfo/salmon#Stock", "https://w3id.org/gcdfo/salmon#stock")) {
+    found <- term_problem(spelling)
+    # Still refused: it is not the IRI of any term.
+    expect_identical(found$outcome, "respelled", info = spelling)
+    expect_match(
+      found$detail,
+      sprintf(
+        "is another spelling of %s, which is a retired term: %s has deprecated or removed it.",
+        gcdfo_term("Stock"), shipped_term_version("gcdfo")
+      ),
+      fixed = TRUE, info = spelling
+    )
+    expect_match(found$detail, "Choose a current term with `find_terms()`.", fixed = TRUE, info = spelling)
+    # Where the term is now, found by the name as the list spells it.
+    expect_match(
+      found$detail, paste0("smn has a term of that name: ", smn_term("Stock"), "."),
+      fixed = TRUE, info = spelling
+    )
+    expect_no_match(found$detail, "Write it as", fixed = TRUE, info = spelling)
+  }
+  # Renamed in smn, and gcdfo's term of the old name is retired too: nothing
+  # is offered.
+  renamed <- term_problem("smn:EscapementMeasurement")
+  expect_identical(renamed$outcome, "respelled")
+  expect_match(renamed$detail, "which is a retired term", fixed = TRUE)
+  expect_no_match(renamed$detail, "has a term of that name", fixed = TRUE)
+  expect_no_match(
+    term_problem(smn_term("EscapementMeasurement"))$detail, "has a term of that name",
+    fixed = TRUE
+  )
 })
 
 test_that("the answers do not depend on the order or the number of IRIs asked", {
@@ -492,6 +654,22 @@ test_that("another spelling of a real term is refused by strict validation with 
   warned <- validation_outcome(pkg, require_iris = FALSE)
   expect_null(warned$error)
   expect_true(any(grepl("Write it as https://w3id.org/smn/returnYear.", warned$warnings, fixed = TRUE)))
+
+  # Two spellings that passed strict validation AND answer 200, so that
+  # nothing refused them: gcdfo with `salmon` left out, and one slash after
+  # the scheme.
+  for (spelling in c("https://w3id.org/gcdfo#SpawnerAbundence", "https:/w3id.org/smn/NoSuchTerm")) {
+    pkg <- gold_standard_copy()
+    set_sdp_column(pkg, "WATERBODY", table = "escapement", term_iri = spelling, quiet = TRUE)
+    refused <- validation_outcome(pkg, require_iris = TRUE)
+    expect_match(
+      refused$error, paste0("field term_iri: ", spelling, " is not in the list of "),
+      fixed = TRUE, info = spelling
+    )
+    expect_match(refused$error, "failed with 1 unresolved review issue", fixed = TRUE, info = spelling)
+    # `review_metadata()` lists what strict validation refuses.
+    expect_identical(review_metadata(pkg)$reason, "unlisted", info = spelling)
+  }
 })
 
 test_that("a retired term is a warning in both modes and never a refusal", {
@@ -681,19 +859,34 @@ test_that("a ledger in another form is reported as not checked, and is never a r
   expect_match(refused$error, "failed with 1 unresolved review issue", fixed = TRUE)
 })
 
-test_that("a cell that the published vocabulary and the list both refuse is one issue", {
+test_that("a cell that the published vocabulary and the list both refuse is one issue, and says what the list says", {
   # A table's method is held to the published vocabulary (hub item B-48). The
   # suite reads the extracts in fixtures/shared-vocabularies/, which do not
-  # declare the invented term, so that rule reports the cell as absent.
+  # declare the invented term, so that rule reports the cell as absent, and
+  # refuses it in both modes. That message alone has no list version and no
+  # advice, so it ends with what the list says.
   pkg <- gold_standard_copy()
   invented <- smn_term("NoSuchMethod")
   set_sdp_table(pkg, "escapement", method_iri = invented, quiet = TRUE)
   cell <- paste0("field method_iri: ", invented)
+  said <- paste0(
+    cell, " is absent: the smn vocabulary was read and does not declare it. ",
+    "It is not in the list of smn terms that metasalmon ships (", shipped_term_version("smn"), "). ",
+    "Correct the spelling, or choose a term with `find_terms()`."
+  )
 
   both_read <- validation_outcome(pkg, require_iris = TRUE)
-  expect_match(both_read$error, paste(cell, "is absent"), fixed = TRUE)
-  expect_no_match(both_read$error, "is not in the list of smn terms", fixed = TRUE)
+  expect_match(both_read$error, said, fixed = TRUE)
   expect_match(both_read$error, "failed with 1 unresolved review issue", fixed = TRUE)
+  # The cell is named once.
+  expect_identical(lengths(gregexpr(cell, both_read$error, fixed = TRUE)), 1L)
+  # The vocabulary was read and does not declare the term, so the term is not
+  # one that is newer than the list.
+  expect_no_match(both_read$error, "newer than the list", fixed = TRUE)
+  default_mode <- validation_outcome(pkg, require_iris = FALSE)
+  expect_match(default_mode$error, "1 metadata value breaks an SDP rule", fixed = TRUE)
+  expect_match(default_mode$error, said, fixed = TRUE)
+  expect_identical(default_mode$warnings, character())
 
   # Without a network the rule cannot decide, and the list still can: the two
   # messages say different things, and both are given.
@@ -701,20 +894,217 @@ test_that("a cell that the published vocabulary and the list both refuse is one 
   list_only <- validation_outcome(pkg, require_iris = TRUE)
   expect_match(list_only$error, paste(cell, "was not checked"), fixed = TRUE)
   expect_match(list_only$error, paste(cell, "is not in the list of smn terms"), fixed = TRUE)
+  expect_match(list_only$error, "If the term is newer than the list, update metasalmon.", fixed = TRUE)
   expect_match(list_only$error, "failed with 2 unresolved review issues", fixed = TRUE)
 })
 
-test_that("another spelling keeps its message beside the published vocabulary's", {
+test_that("another spelling in a field that the published vocabulary decides is one issue with the IRI to write", {
   # The vocabulary says only that it does not declare the IRI as written. The
-  # list says which IRI to write, so that message is never dropped.
+  # list says which IRI to write.
   pkg <- gold_standard_copy()
-  set_sdp_table(pkg, "escapement", method_iri = "http://w3id.org/gcdfo/salmon#AreaUnderTheCurve", quiet = TRUE)
+  spelling <- "http://w3id.org/gcdfo/salmon#AreaUnderTheCurve"
+  set_sdp_table(pkg, "escapement", method_iri = spelling, quiet = TRUE)
   refused <- validation_outcome(pkg, require_iris = TRUE)
-  expect_match(refused$error, "is absent", fixed = TRUE)
   expect_match(
-    refused$error, paste0("Write it as ", gcdfo_term("AreaUnderTheCurve"), "."),
+    refused$error,
+    paste0(
+      "field method_iri: ", spelling, " is absent: the gcdfo vocabulary was read and does not declare it. ",
+      "It is not the exact IRI of a term in the list that metasalmon ships (", shipped_term_version("gcdfo"), "). ",
+      "Write it as ", gcdfo_term("AreaUnderTheCurve"), "."
+    ),
     fixed = TRUE
   )
+  expect_match(refused$error, "failed with 1 unresolved review issue", fixed = TRUE)
+})
+
+test_that("a retired term in a field that the published vocabulary decides is refused, and the message says retired", {
+  # A retired term is a warning everywhere else. A method, a protocol, a
+  # statistical modifier and the code of a procedure column are also held to
+  # the published vocabulary (hub item B-48), which no longer declares a term
+  # that was removed, and refuses it in both modes. The reader must still
+  # learn that the term was real once.
+  pkg <- gold_standard_copy()
+  retired <- gcdfo_term("CensusByManualCountAtFixedSite")
+  # POSITIVE CONTROL: the list holds it as retired, and elsewhere it only warns.
+  expect_identical(term_problem(retired)$outcome, "retired")
+  set_sdp_table(pkg, "escapement", observation_unit_iri = retired, quiet = TRUE)
+  expect_null(validation_outcome(pkg, require_iris = TRUE)$error)
+
+  pkg <- gold_standard_copy()
+  set_sdp_table(pkg, "escapement", method_iri = retired, quiet = TRUE)
+  said <- paste0(
+    "field method_iri: ", retired, " is absent: the gcdfo vocabulary was read and does not declare it. ",
+    "It is a retired term: ", shipped_term_version("gcdfo"), " has deprecated or removed it. ",
+    "Choose a current term with `find_terms()`."
+  )
+  strict <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(strict$error, said, fixed = TRUE)
+  expect_match(strict$error, "failed with 1 unresolved review issue", fixed = TRUE)
+  # One issue: the retired warning is not given beside the refusal.
+  expect_identical(strict$warnings, character())
+  default_mode <- validation_outcome(pkg, require_iris = FALSE)
+  expect_match(default_mode$error, "1 metadata value breaks an SDP rule", fixed = TRUE)
+  expect_match(default_mode$error, said, fixed = TRUE)
+  expect_identical(default_mode$warnings, character())
+})
+
+test_that("a code term that both refuse is one issue, named by its row in codes.csv", {
+  # The rule of hub item B-48 for the codes of a procedure column looked at a
+  # part of codes.csv and numbered the rows of the part. The list numbers the
+  # rows of the file. With a code of another column first in the file the two
+  # named one cell by two rows, and it was two issues.
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings({
+    make_structure_test_sdp(root)
+    set_sdp_dataset(
+      root,
+      creator = "Example Salmon Program", contact_name = "Data Unit",
+      contact_email = "data@example.org", license = "CC-BY-4.0"
+    )
+    set_sdp_table(
+      root, "stock_recruit",
+      observation_unit = "Stock and brood year", observation_unit_iri = smn_term("Stock")
+    )
+    write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+  }))
+  # POSITIVE CONTROL: the fixture passes before it is changed.
+  expect_null(validation_outcome(root, require_iris = TRUE)$error)
+
+  codes_path <- file.path(root, "metadata", "codes.csv")
+  codes <- .ms_read_metadata_csv(codes_path)
+  invented <- smn_term("NoSuchMethod")
+  codes$term_iri[codes$code_value == "expanded_count"] <- invented
+  # A code of a column that nothing binds as a procedure, first in the file.
+  other <- codes[1L, , drop = FALSE]
+  other$column_name <- "stock_id"
+  other$code_value <- other$code_label <- "fraser"
+  other$code_description <- "Fraser stock"
+  other$term_iri <- NA_character_
+  readr::write_csv(dplyr::bind_rows(other, codes), codes_path, na = "")
+  written <- .ms_read_metadata_csv(codes_path)
+  expect_identical(which(written$term_iri %in% invented), 3L)
+
+  refused <- validation_outcome(root, require_iris = TRUE)
+  expect_match(refused$error, "failed with 1 unresolved review issue", fixed = TRUE)
+  expect_match(
+    refused$error,
+    paste0(
+      "metadata/codes.csv row 3 (table_id=stock_recruit, column_name=estimate_method, ",
+      "code_value=expanded_count) field term_iri: ", invented,
+      " is absent: the smn vocabulary was read and does not declare it. ",
+      "It is not in the list of smn terms that metasalmon ships (", shipped_term_version("smn"), ")."
+    ),
+    fixed = TRUE
+  )
+  expect_identical(lengths(gregexpr(invented, refused$error, fixed = TRUE)), 1L)
+})
+
+# --------------------------------------------------------------------------
+# The collectors that the dereference report shares
+# --------------------------------------------------------------------------
+
+# Replace the byte after the start of `text` in a file with one that is not
+# valid UTF-8, as a file saved in Windows-1252 has.
+write_stray_byte <- function(path, text, offset = 1L) {
+  bytes <- readBin(path, "raw", file.size(path))
+  at <- regexpr(text, rawToChar(bytes), fixed = TRUE, useBytes = TRUE)
+  stopifnot(at > 0L)
+  bytes[[at + offset]] <- as.raw(0xc9)
+  writeBin(bytes, path)
+}
+
+test_that("the dereference report is still written where a column that identifies a row is not UTF-8", {
+  # `verify_sdp_semantic_iris()` reads the IRI columns. To say WHERE an IRI
+  # is, the collectors it shares with validation read `table_id` and
+  # `column_name` too, and R stops on text there that is not UTF-8: the report
+  # was not written for a package that it had always been written for.
+  answers <- function(iri) list(status = 200L, final_url = iri)
+  report_of <- function(pkg) {
+    report <- file.path(withr::local_tempdir(), "dereference.csv")
+    rows <- verify_sdp_semantic_iris(
+      pkg, report_path = report, requester = answers, sleep_fn = function(seconds) NULL
+    )
+    expect_true(file.exists(report))
+    rows
+  }
+  expected <- report_of(gold_standard_copy())
+  expect_gt(nrow(expected), 10L)
+
+  in_dictionary <- gold_standard_copy()
+  write_stray_byte(file.path(in_dictionary, "metadata", "column_dictionary.csv"), "ANALYSIS_YR")
+  # POSITIVE CONTROL: the byte is there, and R does stop on it.
+  dictionary <- .ms_read_metadata_csv(file.path(in_dictionary, "metadata", "column_dictionary.csv"))
+  expect_error(trimws(dictionary$column_name), "invalid")
+  expect_identical(report_of(in_dictionary)$iri, expected$iri)
+
+  in_ledger <- gold_standard_copy()
+  ledger <- file.path(in_ledger, "reviewed_semantic_selections.csv")
+  writeLines(
+    c("table_id,column_name,iri,decision", paste0("escapement,annee,", smn_term("returnYear"), ",accepted")),
+    ledger
+  )
+  write_stray_byte(ledger, "annee", offset = 2L)
+  expect_identical(report_of(in_ledger)$iri, expected$iri)
+})
+
+test_that("a row is named only where a finding reports its cell", {
+  # The collectors return each IRI with a function that names its row, and do
+  # not call it. A package with nothing wrong pays for no name, and neither
+  # does the dereference report.
+  named <- 0L
+  name_row <- .ms_validation_row_context
+  local_mocked_bindings(.ms_validation_row_context = function(...) {
+    named <<- named + 1L
+    name_row(...)
+  })
+  good <- gold_standard_copy()
+  expect_gt(length(.ms_selected_sdp_semantic_iris(good)), 10L)
+  expect_identical(nrow(.ms_shared_term_findings(good)), 0L)
+  expect_identical(named, 0L)
+
+  # POSITIVE CONTROL: the count hears a name, once for the one cell reported.
+  bad <- gold_standard_copy()
+  set_sdp_column(bad, "WATERBODY", table = "escapement", term_iri = smn_term("NoSuchTerm"), quiet = TRUE)
+  findings <- .ms_shared_term_findings(bad)
+  expect_identical(nrow(findings), 1L)
+  expect_match(findings$message, "(table_id=escapement, column_name=WATERBODY) field term_iri", fixed = TRUE)
+  expect_identical(named, 1L)
+})
+
+test_that("a vocabulary evidence file that cannot be read is reported as not checked, and is never a refusal", {
+  # Nothing else in validation reads metadata/semantic_vocabulary.csv, so a
+  # package with one that R cannot process passed before this item. It still
+  # does, and the warning names the file.
+  pkg <- gold_standard_copy()
+  evidence <- file.path(pkg, "metadata", "semantic_vocabulary.csv")
+  writeLines(c("iri,label", "https://example.org/cafe,Coffee"), evidence)
+  # POSITIVE CONTROL: the file is read, and it is judged when it can be.
+  expect_identical(nrow(.ms_shared_term_findings(pkg)), 0L)
+  writeLines(c("iri,label", paste0(smn_term("NoSuchTerm"), ",Invented")), evidence)
+  expect_match(
+    validation_outcome(pkg, require_iris = TRUE)$error,
+    paste0("metadata/semantic_vocabulary.csv row 1 field iri: ", smn_term("NoSuchTerm"), " is not in the list"),
+    fixed = TRUE
+  )
+
+  writeLines(c("iri,label", "https://example.org/cafe,Coffee"), evidence)
+  write_stray_byte(evidence, "cafe", offset = 3L)
+  for (require_iris in c(FALSE, TRUE)) {
+    outcome <- validation_outcome(pkg, require_iris = require_iris)
+    expect_null(outcome$error, info = require_iris)
+    expect_length(outcome$warnings, 1L)
+    expect_match(
+      outcome$warnings,
+      "metadata/semantic_vocabulary.csv was not checked against the smn and gcdfo term lists: ",
+      fixed = TRUE, info = require_iris
+    )
+  }
+  # The other sources are still judged.
+  set_sdp_column(pkg, "WATERBODY", table = "escapement", term_iri = smn_term("NoSuchTerm"), quiet = TRUE)
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "field term_iri: https://w3id.org/smn/NoSuchTerm is not in the list", fixed = TRUE)
+  # The dereference report keeps its own behaviour for the same file: it stops.
+  expect_error(.ms_selected_sdp_semantic_iris(pkg), "invalid")
 })
 
 # --------------------------------------------------------------------------

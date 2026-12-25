@@ -33,11 +33,12 @@
 # WHERE THE CLAIM IS NOT YET TRUE, and each is a residual and not a choice: an
 # IRI the term list refuses in a file that no `set_sdp_*()` call writes (the
 # extension CSVs, an SSSOM mapping set, the reviewed-selections ledger); the
-# rules that read a published vocabulary for the TYPE of a method, a protocol
-# or a statistical modifier (hub item B-48), which need a network that this
-# function does not use; a `datapackage.json` that disagrees with the CSVs;
-# and the undeclared `*_iri` column of hub item B-185. The documentation of
-# `review_metadata()` names them to the user.
+# rules that read a published vocabulary for a method, a protocol or a
+# statistical modifier (hub item B-48), for its TYPE and for whether the
+# vocabulary still declares a term that the list holds as retired, which need
+# a network that this function does not use; a `datapackage.json` that
+# disagrees with the CSVs; and the undeclared `*_iri` column of hub item
+# B-185. The documentation of `review_metadata()` names them to the user.
 #
 # THE CONTRACT IT IS JUDGED AGAINST: every row `review_metadata()` reports
 # prints a runnable `set_sdp_*()` call that fixes it, and when the last row is
@@ -553,15 +554,20 @@
 #'   `unit_iri`;
 #' * `tables.csv` rows with a blank `observation_unit_iri`.
 #'
-#' What strict validation refuses and this does not list: such an IRI in a
-#' file other than the four (`metadata/methods.csv`, the measurement
-#' decompositions, the observation components, `semantic_vocabulary.csv`, an
-#' SSSOM mapping set and the reviewed-selections ledger) or in an `*_iri`
-#' column the schema does not declare; a `method_iri`, `protocol_iri` or
-#' `statistical_modifier_iri` whose term is not of the type its field needs,
-#' which validation learns from the published vocabulary; and a
-#' `datapackage.json` that no longer agrees with the CSVs. No `set_sdp_*()`
-#' call fills those, and [validate_salmon_datapackage()] names each one.
+#' What strict validation refuses and this does not list:
+#'
+#' * such an IRI in a file other than the four (the measurement
+#'   decompositions, the observation components, `semantic_vocabulary.csv`, an
+#'   SSSOM mapping set and the reviewed-selections ledger) or in an `*_iri`
+#'   column the schema does not declare. No `set_sdp_*()` call writes those;
+#' * a `method_iri`, a `protocol_iri` or a `statistical_modifier_iri` that the
+#'   published vocabulary refuses: a term that is not of the type its field
+#'   needs, or a retired term that the vocabulary no longer declares. A
+#'   `set_sdp_*()` call corrects the field, but validation learns this from
+#'   the published vocabulary, and this function does not use a network;
+#' * a `datapackage.json` that no longer agrees with the CSVs.
+#'
+#' [validate_salmon_datapackage()] names each one.
 #'
 #' It never contacts an LLM, and under the default options it never contacts a
 #' network: the SDP schema it reads the required fields from is the copy

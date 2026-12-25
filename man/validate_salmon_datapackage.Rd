@@ -79,22 +79,33 @@ An \code{smn} or \code{gcdfo} IRI that names no term in the list is a warning, a
 error under \code{require_iris = TRUE}. The message names the cell, the IRI and
 the version of the vocabulary that the list was built from. Another
 spelling of a real term is treated the same, such as \verb{http://} for
-\verb{https://}, another letter case or the CURIE \code{smn:Stock}, and its message
-gives the exact IRI to write. A term that its vocabulary has deprecated or
-removed is a warning in both modes, because it was a term when the package
-was written.
+\verb{https://}, another letter case, \code{gcdfo#Stock} for \code{gcdfo/salmon#Stock} or
+the CURIE \code{smn:Stock}, and its message gives the exact IRI to write. A term
+that its vocabulary has deprecated or removed is a warning in both modes,
+because it was a term when the package was written.
 
-Not compared: the address of an ontology itself, of a version of it or of a
-path below its namespace (such as
-\verb{https://w3id.org/smn/modules/01-entity-systematics}), a CURIE in an SSSOM
-mapping set, and reviewed selections in a file that cannot be read, which
-are reported as a warning.
+The fields of the section above are the exception: a table's \code{method_iri},
+the \code{term_iri} of a code in a \code{sosa:usedProcedure} column, and a
+\code{protocol_iri} or a \code{statistical_modifier_iri} in either vocabulary. The
+published vocabulary decides those when it can be read, and an IRI that it
+does not declare is an error in both modes, whether the term is invented or
+retired. That message ends with what the list says: the version of the
+list, that the term is retired, or the exact IRI to write.
+
+Not compared: the address of an ontology itself, of a version of it (three
+numbers, such as \verb{https://w3id.org/smn/0.0.5}) or of a path below its
+namespace (such as \verb{https://w3id.org/smn/modules/01-entity-systematics}),
+and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
+\code{metadata/semantic_vocabulary.csv} are not compared when they cannot be
+read, and a warning says so.
 
 The list is a snapshot, and
 \code{system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")}
 names the version of each vocabulary, the files it was built from and their
 SHA-256 values. A term that a vocabulary gains later is refused until
-metasalmon ships a new list.
+metasalmon ships a new list. \code{\link[=find_terms]{find_terms()}} reads both vocabularies as they
+are published on the day, so it can offer such a term before the list has
+it.
 }
 
 \section{Editing the metadata CSVs by hand}{

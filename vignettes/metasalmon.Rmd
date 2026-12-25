@@ -164,10 +164,7 @@ When `review_metadata()` reports nothing, strict validation passes:
 validate_salmon_datapackage(pkg_path, require_iris = TRUE)
 ```
 
-Strict validation also refuses an `smn` or `gcdfo` IRI that names no term, such
-as a misspelled one, and `review_metadata()` lists it. Those addresses answer
-for any name, so validation compares each IRI with a list of the two
-vocabularies' terms that ships with the package, and needs no network to do it.
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no term, such as a misspelled one. `review_metadata()` lists it where a `set_sdp_*()` call can correct it. In another file, such as the reviewed-selections ledger, only the message of `validate_salmon_datapackage()` names it, with its file, row and field. Those addresses answer for any name, so validation compares each IRI with a list of the two vocabularies' terms that ships with the package, and needs no network to do it.
 
 Editing `metadata/*.csv` in a spreadsheet still works and is still supported.
 It is the fallback rather than the recommended path, for one reason: a

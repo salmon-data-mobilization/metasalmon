@@ -53,15 +53,21 @@ which for another spelling is the exact IRI to write;
 \item \code{tables.csv} rows with a blank \code{observation_unit_iri}.
 }
 
-What strict validation refuses and this does not list: such an IRI in a
-file other than the four (\code{metadata/methods.csv}, the measurement
+What strict validation refuses and this does not list:
+\itemize{
+\item such an IRI in a file other than the four (the measurement
 decompositions, the observation components, \code{semantic_vocabulary.csv}, an
 SSSOM mapping set and the reviewed-selections ledger) or in an \verb{*_iri}
-column the schema does not declare; a \code{method_iri}, \code{protocol_iri} or
-\code{statistical_modifier_iri} whose term is not of the type its field needs,
-which validation learns from the published vocabulary; and a
-\code{datapackage.json} that no longer agrees with the CSVs. No \verb{set_sdp_*()}
-call fills those, and \code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}} names each one.
+column the schema does not declare. No \verb{set_sdp_*()} call writes those;
+\item a \code{method_iri}, a \code{protocol_iri} or a \code{statistical_modifier_iri} that the
+published vocabulary refuses: a term that is not of the type its field
+needs, or a retired term that the vocabulary no longer declares. A
+\verb{set_sdp_*()} call corrects the field, but validation learns this from
+the published vocabulary, and this function does not use a network;
+\item a \code{datapackage.json} that no longer agrees with the CSVs.
+}
+
+\code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}} names each one.
 
 It never contacts an LLM, and under the default options it never contacts a
 network: the SDP schema it reads the required fields from is the copy

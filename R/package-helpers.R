@@ -2075,22 +2075,33 @@ read_salmon_datapackage <- function(path) {
 #' error under `require_iris = TRUE`. The message names the cell, the IRI and
 #' the version of the vocabulary that the list was built from. Another
 #' spelling of a real term is treated the same, such as `http://` for
-#' `https://`, another letter case or the CURIE `smn:Stock`, and its message
-#' gives the exact IRI to write. A term that its vocabulary has deprecated or
-#' removed is a warning in both modes, because it was a term when the package
-#' was written.
+#' `https://`, another letter case, `gcdfo#Stock` for `gcdfo/salmon#Stock` or
+#' the CURIE `smn:Stock`, and its message gives the exact IRI to write. A term
+#' that its vocabulary has deprecated or removed is a warning in both modes,
+#' because it was a term when the package was written.
 #'
-#' Not compared: the address of an ontology itself, of a version of it or of a
-#' path below its namespace (such as
-#' `https://w3id.org/smn/modules/01-entity-systematics`), a CURIE in an SSSOM
-#' mapping set, and reviewed selections in a file that cannot be read, which
-#' are reported as a warning.
+#' The fields of the section above are the exception: a table's `method_iri`,
+#' the `term_iri` of a code in a `sosa:usedProcedure` column, and a
+#' `protocol_iri` or a `statistical_modifier_iri` in either vocabulary. The
+#' published vocabulary decides those when it can be read, and an IRI that it
+#' does not declare is an error in both modes, whether the term is invented or
+#' retired. That message ends with what the list says: the version of the
+#' list, that the term is retired, or the exact IRI to write.
+#'
+#' Not compared: the address of an ontology itself, of a version of it (three
+#' numbers, such as `https://w3id.org/smn/0.0.5`) or of a path below its
+#' namespace (such as `https://w3id.org/smn/modules/01-entity-systematics`),
+#' and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
+#' `metadata/semantic_vocabulary.csv` are not compared when they cannot be
+#' read, and a warning says so.
 #'
 #' The list is a snapshot, and
 #' `system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")`
 #' names the version of each vocabulary, the files it was built from and their
 #' SHA-256 values. A term that a vocabulary gains later is refused until
-#' metasalmon ships a new list.
+#' metasalmon ships a new list. [find_terms()] reads both vocabularies as they
+#' are published on the day, so it can offer such a term before the list has
+#' it.
 #'
 #' @section Editing the metadata CSVs by hand:
 #' `datapackage.json` repeats part of the CSV metadata. When the two disagree,
@@ -2212,7 +2223,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   # An smn or gcdfo IRI that names no term (hub item B-461). The term list that
   # ships with the package answers, so this makes no request. It is reported
   # with the semantic issues in every mode, as a REVIEW: marker is, and strict
-  # validation refuses it. A retired term is reported and never refused.
+  # validation refuses it. A retired term is reported and not refused HERE. In
+  # a field that a rule above holds to the published vocabulary (a method, a
+  # protocol, a statistical modifier, the code of a procedure column), a term
+  # that the vocabulary no longer declares is already in `rule_findings` as
+  # absent, refused in every mode, with what the list says at the end of its
+  # message; `.ms_shared_term_findings()` does not report that cell again.
   term_findings <- .ms_shared_term_findings(path, pkg, rule_findings)
   semantic_validation$issues <- dplyr::bind_rows(
     semantic_validation$issues, term_findings["message"]

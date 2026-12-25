@@ -172,16 +172,19 @@ collation_sensitive_fns <- c(
   # and collector because the guard does not traverse callees.
   "verify_sdp_semantic_iris",
   ".ms_selected_sdp_semantic_iris",
-  # B-461: the collector became three, with the two readers they share, and
+  # B-461: the collector became four, with the two readers they share, and
   # the guard does not traverse callees. The cells they return are also what
-  # validation asks the shipped term list about, in that order, so the two
+  # validation asks the shipped term list about, in that order, so the
   # functions that turn them into findings are listed as well.
   ".ms_sdp_metadata_iri_cells",
+  ".ms_sdp_vocabulary_iri_cells",
   ".ms_sdp_ledger_iri_cells",
   ".ms_sdp_sssom_iri_cells",
   ".ms_semantic_iri_cells",
   ".ms_semantic_iri_csv",
+  ".ms_semantic_iri_cell_places",
   ".ms_shared_term_problems",
+  ".ms_shared_term_note",
   ".ms_shared_term_findings"
 )
 

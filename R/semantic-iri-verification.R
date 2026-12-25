@@ -15,14 +15,30 @@
 #
 #   iri    the value, trimmed. Not only HTTP(S): a CURIE or other text in an
 #          IRI field is a row too, and each consumer keeps what it judges.
-#   place  the file and the row, as validation messages name them
 #   field  the column
 #   row    the row of the file, counted before any row is left out
+#   named  a function that names a row of the file as validation messages do:
+#          the file, the row and the values that identify it
+#
+# A COLLECTOR READS ONLY THE IRI COLUMNS. `named` is a function because the
+# text needs the columns that identify a row (`table_id`, `column_name`). A
+# collector that read those for every row stopped on text there that is not
+# UTF-8, in a package whose IRIs `verify_sdp_semantic_iris()` had always
+# requested, and it took most of the time of the collection. So the name is
+# made by `.ms_semantic_iri_cell_places()`, for the cells that a finding
+# reports and for no others.
 
 .ms_no_semantic_iri_cells <- function() {
   tibble::tibble(
-    iri = character(), place = character(), field = character(), row = integer()
+    iri = character(), field = character(), row = integer(), named = list()
   )
+}
+
+# The file and the row of each cell, as validation messages name them.
+.ms_semantic_iri_cell_places <- function(cells) {
+  vapply(seq_len(nrow(cells)), function(at) {
+    cells$named[[at]](cells$row[[at]])
+  }, character(1))
 }
 
 # The IRIs in `fields` of `rows`. A field holds a `separator`-separated list
@@ -54,12 +70,11 @@
   })
   cells <- dplyr::bind_rows(.ms_no_semantic_iri_cells()[c("iri", "field", "row")], cells)
   cells <- cells[nzchar(cells$iri), , drop = FALSE]
-  rows_held <- unique(cells$row)
-  context <- vapply(rows_held, function(row) {
-    .ms_validation_row_context(rows, row, id_fields)
-  }, character(1))
-  cells$place <- paste(rep(source, nrow(cells)), context[match(cells$row, rows_held)])
-  cells[names(.ms_no_semantic_iri_cells())]
+  named <- function(row) {
+    paste(source, .ms_validation_row_context(rows, row, id_fields))
+  }
+  cells$named <- rep(list(named), nrow(cells))
+  cells
 }
 
 # The IRIs of one CSV file, or no rows when the package does not have the file.
@@ -106,12 +121,13 @@
   "codes.csv" = c("term_iri", "vocabulary_iri")
 )
 
-# The exact selected HTTP(S) IRIs, sorted. The three collectors run in this
+# The exact selected HTTP(S) IRIs, sorted. The four collectors run in this
 # order because each can stop on a file it cannot read, and the first stop is
 # the one a caller sees.
 .ms_selected_sdp_semantic_iris <- function(path) {
   iris <- c(
     .ms_sdp_metadata_iri_cells(path)$iri,
+    .ms_sdp_vocabulary_iri_cells(path)$iri,
     .ms_sdp_ledger_iri_cells(path)$iri,
     .ms_sdp_sssom_iri_cells(path)$iri
   )
@@ -181,11 +197,16 @@
       scalar_fields = extension_fields[[relative]]
     )
   }))
-  vocabulary <- "metadata/semantic_vocabulary.csv"
-  cells <- c(cells, list(
-    .ms_semantic_iri_csv(file.path(path, vocabulary), vocabulary, fields = "iri")
-  ))
   dplyr::bind_rows(.ms_no_semantic_iri_cells(), cells)
+}
+
+# The IRIs of the reviewed vocabulary evidence, `metadata/semantic_vocabulary.csv`.
+# It has a collector of its own because nothing else in validation reads the
+# file: the validator reports one that cannot be read and goes on
+# (`.ms_shared_term_findings()`), where the dereference report stops.
+.ms_sdp_vocabulary_iri_cells <- function(path) {
+  vocabulary <- "metadata/semantic_vocabulary.csv"
+  .ms_semantic_iri_csv(file.path(path, vocabulary), vocabulary, fields = "iri")
 }
 
 # The IRIs of the accepted rows of the reviewed-selections ledger.

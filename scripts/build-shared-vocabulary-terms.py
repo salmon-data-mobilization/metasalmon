@@ -58,6 +58,13 @@ WHAT IS NOT IN THE LIST
     invented term.
   * SHACL shapes, example individuals, test fixtures, drafts and proposals.
     None of them is a published term.
+  * A subject that a file names and gives no type. There is one in the pinned
+    sources: `https://w3id.org/smn/FisheriesReferencePointLower`, in smn 0.0.1
+    and 0.0.2 and in one later commit of the main branch, as the subject of a
+    single `skos:closeMatch` statement, with no type and no label. smn 0.0.3
+    makes that statement about the gcdfo term of the same name, which is where
+    the term is. `find_terms()` with `release = c(smn = "0.0.2")` still offers
+    the smn IRI; validation refuses it, and its message names the gcdfo term.
 
 WHY gcdfo IS NOT A RELEASE
 --------------------------

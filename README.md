@@ -137,11 +137,7 @@ When `review_metadata()` reports nothing, `require_iris = TRUE` passes — so a
 package created by `create_sdp()` can be taken all the way to strict validation
 **without opening a spreadsheet at any point**.
 
-Strict validation also refuses an `smn` or `gcdfo` IRI that names no term, and
-`review_metadata()` lists it. Those addresses answer for any name, so an IRI
-that opens in a browser is not shown to be a term by that. Validation compares
-each one with a list of the two vocabularies' terms that ships with the package,
-and needs no network to do it.
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no term. `review_metadata()` lists it where a `set_sdp_*()` call can correct it. In another file, such as the reviewed-selections ledger, only the message of `validate_salmon_datapackage()` names it, with its file, row and field. Those addresses answer for any name, so an IRI that opens in a browser is not shown to be a term by that. Validation compares each one with a list of the two vocabularies' terms that ships with the package, and needs no network to do it.
 
 Reviewing in a spreadsheet still works and remains supported; the R path is the
 recommended one because it leaves a record of *why* each value was chosen.
