@@ -160,6 +160,8 @@ write_salmon_datapackage <- function(
     )
   }
 
+  .ms_assert_writable_columns(resources[writable_resources])
+
   # A factor cannot take a path that is not one of its levels.
   table_meta$file_name <- as.character(table_meta$file_name)
   # One table of data cannot go to two rows (B-538). The ids as the file has
@@ -492,6 +494,78 @@ write_salmon_datapackage <- function(
 
   cli::cli_alert_success("Created Salmon Data Package at {.path {path}}")
   invisible(path)
+}
+
+# Why the values of a column cannot go to a CSV file, or NA where they can
+# (B-545). Measured with readr 2.2.0, which wrote these and reported nothing: a
+# list, a complex number and a raw byte as an empty cell, a `vctrs::list_of` as
+# the name of the type of its values, and a list with a class and no text form
+# of its own as R code, such as `c(1, 2)`. On a column that is a table or a
+# matrix, and on a record that has no text form, readr stops by itself, with
+# no name of the table or the column.
+#
+# A vector that R keeps in a list and that has a text form is written as before:
+# POSIXlt and `numeric_version` are such vectors.
+.ms_unwritable_column <- function(x) {
+  if (is.data.frame(x) || length(dim(x)) > 1L) {
+    return("each row of it is a table, or a row of a matrix")
+  }
+  if (is.complex(x) || is.raw(x)) {
+    return("complex numbers and raw bytes are written as empty cells")
+  }
+  if (!is.list(x)) {
+    return(NA_character_)
+  }
+  if (!is.object(x) || inherits(x, "vctrs_list_of")) {
+    return("a list is written as empty cells, or as the name of the type of its values")
+  }
+  # readr writes what `as.character()` gives for a vector with a class.
+  classes <- setdiff(class(x), c("AsIs", "list"))
+  own_text <- vapply(classes, function(class) {
+    !is.null(utils::getS3method("as.character", class, optional = TRUE))
+  }, logical(1))
+  if (any(own_text)) {
+    has_text <- tryCatch(is.character(as.character(x)), error = function(error) FALSE)
+    return(if (has_text) NA_character_ else "its values have no text form")
+  }
+  # With no text form of its own, each row is written as the R code of its
+  # value. That is the value itself only where the row holds one value.
+  one_value <- vapply(unclass(x), function(value) {
+    is.atomic(value) && length(value) == 1L
+  }, logical(1))
+  if (all(one_value)) {
+    return(NA_character_)
+  }
+  "a row of it holds more than one value, which is written as R code"
+}
+
+# Stop for the first table with such a column, before a file is written.
+.ms_assert_writable_columns <- function(resources) {
+  if (!is.list(resources) || inherits(resources, "data.frame")) {
+    return(invisible(resources))
+  }
+  for (at in seq_along(resources)) {
+    table <- resources[[at]]
+    if (!inherits(table, "data.frame") || ncol(table) == 0L) {
+      next
+    }
+    reasons <- vapply(
+      seq_along(table), function(column) .ms_unwritable_column(table[[column]]), character(1)
+    )
+    refused <- !is.na(reasons)
+    if (!any(refused)) {
+      next
+    }
+    columns <- names(table)[refused]
+    table_id <- names(resources)[[at]] %||% as.character(at)
+    cli::cli_abort(c(
+      "Table {.val {table_id}} has {sum(refused)} column{?s} that cannot be written to a CSV file: {.field {columns}}.",
+      .ms_cli_bullets(paste0(columns, ": ", reasons[refused], "."), "x"),
+      "i" = "Give each row of such a column one value, such as text that you make with {.fn paste} or {.fn format}. Or put the values in a table of their own, with one row for each value.",
+      "i" = "No file was changed."
+    ))
+  }
+  invisible(resources)
 }
 
 # Presence test for a single descriptor metadata field that must tolerate
@@ -1653,6 +1727,12 @@ create_sdp <- function(
       "Directory {.path {path}} already exists. Set {.code overwrite = TRUE} to replace."
     )
   }
+
+  # Before inference, as the gate above: a column that the writer refuses costs
+  # no search first (B-545).
+  .ms_assert_writable_columns(
+    if (inherits(resources, "data.frame")) stats::setNames(list(resources), table_id) else resources
+  )
 
   semantic_code_scope <- match.arg(semantic_code_scope)
 

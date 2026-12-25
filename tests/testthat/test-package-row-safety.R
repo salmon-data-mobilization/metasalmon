@@ -471,3 +471,99 @@ test_that("a rewrite repairs a tables.csv that is not UTF-8, and review files ar
   cells <- .ms_semantic_iri_csv(suggestions, "semantic_suggestions.csv", fields = "iri")
   expect_identical(cells$iri, "https://example.org/t")
 })
+
+test_that("a column whose values cannot go to a CSV file stops the writer (B-545)", {
+  with_column <- function(column) {
+    # A data frame of base R: a tibble takes no list with a class of its own.
+    table <- data.frame(id = 1:2)
+    table$held <- column
+    table
+  }
+  # What readr 2.2.0 wrote for each, with no error and no warning.
+  refused <- list(
+    # Two empty cells.
+    list = list(1, 2:3),
+    text_list = list("a", "b"),
+    complex = complex(real = 1:2, imaginary = 1),
+    raw = as.raw(1:2),
+    # `<dbl>` in each cell.
+    list_of = vctrs::list_of(1, c(2, 3)),
+    # R code: `2:3` and `c(1, 2)`.
+    as_is = I(list(1, 2:3)),
+    geometry = structure(list(c(1, 2), c(3, 4)), class = c("sfc_POINT", "sfc")),
+    # readr stops on these by itself, and names neither the table nor the column.
+    table = data.frame(x = 1:2),
+    matrix = matrix(1:4, 2),
+    record = vctrs::new_rcrd(list(a = 1:2, b = c("x", "y")), class = "row_safety_record")
+  )
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  before <- row_safety_bytes(root)
+  new <- file.path(dirname(root), "new")
+  for (kind in names(refused)) {
+    package$resources$b <- with_column(refused[[kind]])
+    error <- expect_error(
+      suppressMessages(row_safety_rewrite(package, root)),
+      "Table \"b\" has 1 column that cannot be written to a CSV file: held",
+      info = kind
+    )
+    expect_match(conditionMessage(error), "one value", info = kind)
+    expect_match(conditionMessage(error), "a table of their own", info = kind)
+    expect_match(conditionMessage(error), "No file was changed.", fixed = TRUE, info = kind)
+    expect_identical(row_safety_bytes(root), before, info = kind)
+    # `create_sdp()` gives the same stop, and makes no folder.
+    expect_error(
+      suppressMessages(suppressWarnings(create_sdp(
+        list(a = data.frame(n = 1), b = with_column(refused[[kind]])),
+        path = new, dataset_id = "d", seed_semantics = FALSE
+      ))),
+      "Table \"b\" has 1 column that cannot be written to a CSV file: held",
+      info = kind
+    )
+    expect_false(dir.exists(new), info = kind)
+  }
+  # A table that is given alone has the id of the call.
+  expect_error(
+    suppressMessages(suppressWarnings(create_sdp(
+      with_column(refused$list), path = new, dataset_id = "d", table_id = "catch",
+      seed_semantics = FALSE
+    ))),
+    "Table \"catch\" has 1 column"
+  )
+  # Each column is named, with its reason.
+  both <- with_column(refused$list)
+  both$bytes <- as.raw(1:2)
+  package$resources$b <- both
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "2 columns")
+  expect_match(conditionMessage(error), "held: a list is written as empty cells")
+  expect_match(conditionMessage(error), "bytes: complex numbers and raw bytes")
+})
+
+test_that("a column that R keeps in a list and that has a text form is written as before (B-545)", {
+  kept <- list(
+    time = as.POSIXlt(c("2024-05-01 10:00:00", "2024-05-02 11:30:00"), tz = "UTC"),
+    version = numeric_version(c("1.2.3", "2.0")),
+    single = I(list(1, "a")),
+    level = factor(c("a", "b"))
+  )
+  written <- c(
+    time = "2024-05-01T10:00:00Z,2024-05-02T11:30:00Z", version = "1.2.3,2.0",
+    single = "1,a", level = "a,b"
+  )
+  for (kind in names(kept)) {
+    expect_identical(.ms_unwritable_column(kept[[kind]]), NA_character_, info = kind)
+    root <- file.path(withr::local_tempdir(), "package")
+    table <- data.frame(id = 1:2)
+    table$held <- kept[[kind]]
+    suppressMessages(suppressWarnings(create_sdp(
+      table, path = root, dataset_id = "d", table_id = "t", seed_semantics = FALSE
+    )))
+    lines <- readLines(file.path(root, "data", "t.csv"))
+    expect_identical(
+      paste(sub("^[12],", "", lines[-1]), collapse = ","), written[[kind]], info = kind
+    )
+  }
+  # The reasons, where the writer does stop.
+  expect_match(.ms_unwritable_column(list(1, 2)), "empty cells")
+  expect_match(.ms_unwritable_column(I(list(1, NULL))), "more than one value")
+})
