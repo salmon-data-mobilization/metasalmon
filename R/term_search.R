@@ -2040,8 +2040,11 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
     }
 
     # The modules are Turtle-first on W3ID; the root is the RDF/XML fallback for
-    # when they are unavailable or parse to nothing.
+    # when they are unavailable or parse to nothing. An answer that is not smn
+    # stops here, so the search reports that smn did not answer, and nothing
+    # is cached (hub item B-524). It used to be cached as an index of no terms.
     doc <- suppressWarnings(xml2::read_xml(.ms_fetch_vocabulary_rdfxml("smn")))
+    .ms_require_vocabulary_document(doc, "smn")
     suppressWarnings(.parse_salmon_rdfxml(
       doc, iri_pattern = .ms_shared_vocabulary_sources()$smn$iri_pattern
     ))
@@ -2053,6 +2056,8 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   # cache could never prevent the network round trip it existed to avoid.
   .ms_cached_term_index(.gcdfo_index_cache, refresh, function() {
     doc <- xml2::read_xml(.ms_fetch_vocabulary_rdfxml("gcdfo"))
+    # As for smn above: an answer that is not gcdfo is no index (B-524).
+    .ms_require_vocabulary_document(doc, "gcdfo")
     .parse_salmon_rdfxml(
       doc, iri_pattern = .ms_shared_vocabulary_sources()$gcdfo$iri_pattern
     )
