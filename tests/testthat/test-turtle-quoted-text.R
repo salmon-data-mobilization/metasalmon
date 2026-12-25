@@ -117,12 +117,13 @@ for (ctype in c("UTF-8", "C")) {
     expect_identical(Encoding(row$label), "UTF-8")
     expect_identical(Encoding(row$alt_labels), "UTF-8")
     expect_identical(Encoding(row$definition), "UTF-8")
-    # So is the module without its texts, where an address and a name stay.
+    # So is the module without its texts, where a name and an address stay.
+    # The name counts here: it is the one part that the search does not match.
     aside <- .smn_set_texts_aside(
-      "smn:A rdfs:seeAlso <https://example.org/\u00e9#\u00e0> ; rdfs:label \"\u00e9\" . # \u00e0"
+      "smn:Caf\u00e9 rdfs:seeAlso <https://example.org/\u00e9#\u00e0> ; rdfs:label \"\u00e9\" . # \u00e0"
     )
     expect_identical(aside, list(
-      text = "smn:A rdfs:seeAlso <https://example.org/\u00e9#\u00e0> ; rdfs:label \"0\" . ",
+      text = "smn:Caf\u00e9 rdfs:seeAlso <https://example.org/\u00e9#\u00e0> ; rdfs:label \"0\" . ",
       texts = "\u00e9"
     ))
     expect_identical(Encoding(aside$text), "UTF-8")
