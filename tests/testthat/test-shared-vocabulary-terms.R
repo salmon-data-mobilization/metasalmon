@@ -1664,7 +1664,11 @@ test_that("the dereference report is still written where a column that identifie
   in_dictionary <- gold_standard_copy()
   write_stray_byte(file.path(in_dictionary, "metadata", "column_dictionary.csv"), "ANALYSIS_YR")
   # POSITIVE CONTROL: the byte is there, and R does stop on it.
-  dictionary <- .ms_read_metadata_csv(file.path(in_dictionary, "metadata", "column_dictionary.csv"))
+  # Read as the report reads it: the reader of a package stops on this file (B-543).
+  dictionary <- .ms_read_metadata_csv(
+    file.path(in_dictionary, "metadata", "column_dictionary.csv"),
+    valid_utf8 = FALSE
+  )
   expect_error(trimws(dictionary$column_name), "invalid")
   expect_identical(report_of(in_dictionary)$iri, expected$iri)
 
