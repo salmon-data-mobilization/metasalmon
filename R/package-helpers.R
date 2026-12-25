@@ -176,11 +176,35 @@ write_salmon_datapackage <- function(
   repeated <- unique(written_ids[repeated & table_meta$table_id %in% writable_resources])
   if (length(repeated) > 0) {
     twice <- table_meta$file_name[written_ids == repeated[[1]]]
-    twice[is.na(twice) | !nzchar(trimws(twice))] <- "(no file_name)"
+    named <- !is.na(twice) & nzchar(trimws(twice))
+    # The files as the loop below resolves them, so that `a.csv` and
+    # `data/a.csv` are one file. A name that it refuses stands for itself.
+    files <- unique(vapply(twice[named], function(file) {
+      tryCatch(
+        .ms_one_spelling(.ms_force_data_subdir(.ms_normalize_resource_file_name(file))),
+        error = function(error) file
+      )
+    }, character(1)))
+    # Rows that all name one file are copies of one row, and their data is
+    # safe: only rows with two files or more can lose one.
+    copies <- all(named) && length(files) == 1L
+    twice[!named] <- "(no file_name)"
     cli::cli_abort(c(
-      "{.arg table_meta} has {length(twice)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file, so the data of one row would be lost.",
-      "i" = "The {.field file_name} of these rows: {.file {twice}}.",
-      "i" = "Give each row its own {.field table_id}. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again.",
+      paste0(
+        "{.arg table_meta} has {length(twice)} rows with the {.field table_id} {.val {repeated[[1]]}}, and {.arg resources} has data for that id. One id is one table with one file",
+        if (length(files) > 1L) ", so the data of one row would be lost.",
+        if (length(files) <= 1L) "."
+      ),
+      "i" = if (copies) {
+        "All of these rows have the {.field file_name} {.file {twice[[1]]}}, so they are copies of one row."
+      } else {
+        "The {.field file_name} of these rows: {.file {unique(twice)}}."
+      },
+      "i" = if (copies) {
+        "Keep one of these rows, and delete the rest. Where the rows come from {.file metadata/tables.csv}, delete them there, then read the package again."
+      } else {
+        "Give each row its own {.field table_id}. Where the rows come from {.file metadata/tables.csv}, change it there, then read the package again."
+      },
       "i" = "No file was changed."
     ))
   }
@@ -2301,6 +2325,8 @@ read_salmon_datapackage <- function(path) {
     files <- read_from[rows][!is.na(read_from[rows])]
     held <- utils::tail(files, 1L)
     left_out <- setdiff(files, held)
+    # Rows that all gave one file are copies of one row.
+    copies <- length(files) == length(rows) && length(left_out) == 0L
     cli::cli_warn(c(
       "{.file {source}} has {length(rows)} rows with the {.field table_id} {.val {id}}, and {.field resources} has one table for each id.",
       "!" = if (length(left_out) > 0) {
@@ -2310,7 +2336,11 @@ read_salmon_datapackage <- function(path) {
       } else {
         "No file of these rows was read."
       },
-      "i" = "Give each row its own {.field table_id} in {.file {source}}, then read the package again."
+      "i" = if (copies) {
+        "All of these rows name that file, so they are copies of one row. Keep one of them in {.file {source}}, and delete the rest."
+      } else {
+        "Give each row its own {.field table_id} in {.file {source}}, then read the package again."
+      }
     ))
   }
   invisible(repeated)
