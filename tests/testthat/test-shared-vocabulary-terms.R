@@ -427,7 +427,7 @@ test_that("no verdict follows the locale", {
   # POSITIVE CONTROL: the scan reads the recognizer, and would see a folding.
   expect_true(any(grepl(".ms_ascii_lower", code, fixed = TRUE)))
   expect_true(any(grepl("tolower", deparse(function(x) tolower(x)))))
-  expect_false(any(grepl("[A-Z]", .ms_shared_term_forms)))
+  expect_false(any(grepl("[A-Z]", c(.ms_shared_term_forms, .ms_shared_term_open_places))))
 })
 
 test_that("the verdicts are the same in a Turkish locale", {
@@ -894,6 +894,21 @@ unlisted_detail <- function(vocabulary) {
   )
 }
 
+# The finding for a prefix of `mapping_set` whose address is another spelling
+# of the place of a vocabulary's terms.
+prefix_finding <- function(mapping_set, prefix, address, vocabulary) {
+  sprintf(
+    paste(
+      "%s curie_map prefix %s: %s is not the exact address of the %s terms.",
+      "Write it as %s. The short names with this prefix were compared with",
+      "the list that metasalmon ships (%s) as that address gives them."
+    ),
+    mapping_set, prefix, address, vocabulary,
+    c(smn = smn_term(""), gcdfo = gcdfo_term(""))[[vocabulary]],
+    shipped_term_version(vocabulary)
+  )
+}
+
 skos_mapping_properties <- paste(
   "The mapping properties of SKOS are skos:exactMatch, skos:closeMatch,",
   "skos:broadMatch, skos:narrowMatch and skos:relatedMatch."
@@ -1066,19 +1081,9 @@ test_that("a prefix whose address is another spelling of a namespace is one find
       term = "https://w3id.org/smn/"
     )
   )
-  prefix_finding <- function(prefix, address, vocabulary, exact) {
-    sprintf(
-      paste(
-        "%s curie_map prefix %s: %s is not the exact address of the %s terms.",
-        "Write it as %s. The short names with this prefix were compared with",
-        "the list that metasalmon ships (%s) as that address gives them."
-      ),
-      mapping_set, prefix, address, vocabulary, exact, shipped_term_version(vocabulary)
-    )
-  }
   strict <- c(
-    prefix_finding("smn", "http://w3id.org/smn/", "smn", "https://w3id.org/smn/"),
-    prefix_finding("gcdfo", "https://w3id.org/gcdfo#", "gcdfo", "https://w3id.org/gcdfo/salmon#"),
+    prefix_finding(mapping_set, "smn", "http://w3id.org/smn/", "smn"),
+    prefix_finding(mapping_set, "gcdfo", "https://w3id.org/gcdfo#", "gcdfo"),
     paste0(
       mapping_set, " row ", good_rows + 1L,
       " field object_id: smn:NoSuchTerm (http://w3id.org/smn/NoSuchTerm) ", unlisted_detail("smn")
@@ -1108,6 +1113,110 @@ test_that("a prefix whose address is another spelling of a namespace is one find
   # The same address written in full in each row is still one finding for
   # each row: only a prefix is one line to correct.
   expect_identical(term_problem("http://w3id.org/smn/Stock")$outcome, "respelled")
+})
+
+test_that("a prefix whose address lacks only the separator is one finding, and a name that brings the separator is judged as it is", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    list(
+      # WHAT PASSED BEFORE: `smn:NoSuchTerm` is https://w3id.org/smnNoSuchTerm
+      # here, which is no place that the list is asked about.
+      c("skos:closeMatch", "", "smn:NoSuchTerm"),
+      c("skos:exactMatch", "", "smn:EscapementMeasurement"),
+      c("skos:exactMatch", "", "smn:Stock"),
+      c("skos:closeMatch", "", "gcdfo:NoSuchTerm"),
+      c("skos:exactMatch", "", "gcdfo:EscapementMeasurement"),
+      c("skos:exactMatch", "", "gcdfo:SpawnerAbundance"),
+      # The site in another spelling.
+      c("skos:exactMatch", "", "loud:Stock"),
+      # THE SAME ADDRESSES, USED CORRECTLY: the short name brings the
+      # separator, so the set gives the exact address. No prefix is reported,
+      # and each name is judged as that address.
+      c("skos:closeMatch", "", "root:/NoSuchTerm"),
+      c("skos:exactMatch", "", "root:/Stock"),
+      c("skos:exactMatch", "", "dfo:#EscapementMeasurement"),
+      c("skos:exactMatch", "", "dfo:#SpawnerAbundance"),
+      # One prefix used in both ways: this name is right.
+      c("skos:exactMatch", "", "smn:/Stock"),
+      # `gcdfo` alone is not the place of gcdfo's terms without its separator.
+      c("skos:exactMatch", "", "above:NoSuchTerm"),
+      # A separator that is percent-encoded is a separator, so this name is
+      # judged as it is, as before: another spelling of a term. And a query
+      # leaves the ontology, which is not a term position.
+      c("skos:exactMatch", "", "root:%2FStock"),
+      c("skos:exactMatch", "", "root:?v=1"),
+      # An address that goes on after `smn` is not that place.
+      c("skos:exactMatch", "", "profile:SomeProfileTerm")
+    ),
+    curie_map = c(
+      smn = "https://w3id.org/smn", gcdfo = "https://w3id.org/gcdfo/salmon",
+      loud = "HTTP://W3ID.ORG/SMN", root = "https://w3id.org/smn",
+      dfo = "https://w3id.org/gcdfo/salmon", above = "https://w3id.org/gcdfo",
+      profile = "https://w3id.org/smn/profile/hakai/"
+    )
+  )
+  cell <- function(row, value) sprintf("%s row %d field object_id: %s", mapping_set, row, value)
+  retired <- function(vocabulary) {
+    sprintf(
+      "is a retired term: %s has deprecated or removed it. Choose a current term with `find_terms()`.",
+      shipped_term_version(vocabulary)
+    )
+  }
+  # The message shows the address that the set gives, and the list was asked
+  # about the corrected one: no corrected address has two separators.
+  expected <- c(
+    prefix_finding(mapping_set, "smn", "https://w3id.org/smn", "smn"),
+    prefix_finding(mapping_set, "gcdfo", "https://w3id.org/gcdfo/salmon", "gcdfo"),
+    prefix_finding(mapping_set, "loud", "HTTP://W3ID.ORG/SMN", "smn"),
+    paste(cell(1L, "smn:NoSuchTerm (https://w3id.org/smnNoSuchTerm)"), unlisted_detail("smn")),
+    paste(
+      cell(2L, "smn:EscapementMeasurement (https://w3id.org/smnEscapementMeasurement)"),
+      retired("smn")
+    ),
+    paste(
+      cell(4L, "gcdfo:NoSuchTerm (https://w3id.org/gcdfo/salmonNoSuchTerm)"),
+      unlisted_detail("gcdfo")
+    ),
+    paste(
+      cell(5L, "gcdfo:EscapementMeasurement (https://w3id.org/gcdfo/salmonEscapementMeasurement)"),
+      retired("gcdfo")
+    ),
+    paste(cell(8L, paste0("root:/NoSuchTerm (", smn_term("NoSuchTerm"), ")")), unlisted_detail("smn")),
+    paste(
+      cell(10L, paste0("dfo:#EscapementMeasurement (", gcdfo_term("EscapementMeasurement"), ")")),
+      retired("gcdfo")
+    ),
+    paste0(
+      cell(14L, "root:%2FStock (https://w3id.org/smn%2FStock)"),
+      " is not the exact IRI of a term in the list that metasalmon ships (",
+      shipped_term_version("smn"), "). Write it as ", smn_term("Stock"), "."
+    )
+  )
+  levels <- c(
+    "strict", "strict", "strict", "strict", "warning", "strict", "warning", "strict", "warning",
+    "strict"
+  )
+
+  findings <- .ms_shared_term_findings(pkg)
+  expect_identical(findings$message, expected)
+  expect_identical(findings$level, levels)
+  expect_identical(
+    findings$outcome,
+    c(
+      rep("respelled", 3L), "unlisted", "retired", "unlisted", "retired", "unlisted", "retired",
+      "respelled"
+    )
+  )
+
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "Final validation failed with 7 unresolved review issues", fixed = TRUE)
+  for (message in expected[levels == "strict"]) {
+    expect_match(refused$error, message, fixed = TRUE)
+  }
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_identical(semantic_issue_messages(warned), expected)
 })
 
 test_that("each short name of a list in one cell is judged", {

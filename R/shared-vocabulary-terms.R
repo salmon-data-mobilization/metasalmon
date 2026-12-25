@@ -302,14 +302,35 @@
 # names is then judged as the exact address would give it: a name that the
 # list holds is not reported again, and an invented or retired one still is.
 
+# AN ADDRESS THAT LACKS ONLY THE SEPARATOR (`smn: https://w3id.org/smn`, the
+# address of the ontology as `object_source` writes it) is such a spelling
+# too: `smn:Stock` is then `https://w3id.org/smnStock`, which is no place that
+# the list is asked about, and every name passed. It is right for a short name
+# that brings the separator: `root:/Stock` is the exact term, and is judged as
+# it is. So what follows the prefix in each short name decides, and a prefix
+# that every short name uses in that way is not reported.
+#
+# `https://w3id.org/gcdfo` alone is not here. A name after it is not below
+# `gcdfo/salmon`, where gcdfo's terms are, so it may belong to another
+# ontology of gcdfo's.
+.ms_shared_term_open_places <- c(
+  smn = paste0(.ms_shared_term_site, "smn$"),
+  gcdfo = paste0(.ms_shared_term_site, "gcdfo/+salmon$")
+)
+
 # The vocabulary whose terms each address is another spelling of the place of,
 # or NA: for an address that is that place exactly, and for any other address.
-.ms_shared_term_respelled_place <- function(address, vocabularies = .ms_shared_term_list()) {
+# `rest` is what a short name writes after the address. An address without the
+# separator is NA for a rest that begins with one, or with the `?` of a query,
+# which leaves the ontology (a KNOWN LIMIT of the tests).
+.ms_shared_term_respelled_place <- function(address, rest, vocabularies = .ms_shared_term_list()) {
   address <- as.character(address)
   lowered <- .ms_ascii_lower(sub("[?][^#]*", "", .ms_percent_decode(address)))
+  joined <- grepl("^[/#?]", .ms_percent_decode(as.character(rest)))
   found <- rep(NA_character_, length(address))
   for (vocabulary in names(vocabularies)) {
-    place <- grepl(paste0(.ms_shared_term_forms[[vocabulary]], "$"), lowered)
+    place <- grepl(paste0(.ms_shared_term_forms[[vocabulary]], "$"), lowered) |
+      (grepl(.ms_shared_term_open_places[[vocabulary]], lowered) & !joined)
     found[place & address != vocabularies[[vocabulary]]$namespace] <- vocabulary
   }
   found
@@ -491,14 +512,13 @@
     # A prefix whose address is another spelling of the place of a
     # vocabulary's terms is one finding for the set, and its short names are
     # asked about as the exact address gives them.
-    respelled <- .ms_shared_term_respelled_place(cells$expansion, vocabularies)
+    rest <- substring(cells$address, nchar(cells$expansion) + 1L)
+    respelled <- .ms_shared_term_respelled_place(cells$expansion, rest, vocabularies)
     wrong <- which(!is.na(respelled))
     known <- vocabularies[respelled[wrong]]
     exact <- vapply(known, function(one) one$namespace, character(1))
     asked <- cells$address
-    asked[wrong] <- paste0(
-      exact, substring(cells$address[wrong], nchar(cells$expansion[wrong]) + 1L)
-    )
+    asked[wrong] <- paste0(exact, rest[wrong])
     first <- !duplicated(cells[wrong, c("set", "prefix")])
     prefix_findings <- .ms_sdp_rule_findings(
       sprintf(
