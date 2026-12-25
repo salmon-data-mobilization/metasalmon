@@ -900,6 +900,93 @@ test_that("the prune stop asks tables.csv too where the reader takes datapackage
   expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]])
 })
 
+test_that("prune = TRUE stops for a file that was not read, however its path is spelled (B-542)", {
+  # The writer refuses each of these paths as a `file_name`, and a reader opens
+  # each of them: all four lead to `data/b.csv`. The stop did not see such a
+  # row, so the rewrite of what was read deleted the file.
+  spellings <- c("/data/b.csv", ".//data/b.csv", "data/sub/../b.csv", "exports/../data/b.csv")
+  folders <- function(root) {
+    dir.create(file.path(root, "data", "sub"))
+    dir.create(file.path(root, "exports"))
+    root
+  }
+  for (spelled in spellings) {
+    expect_error(.ms_normalize_resource_file_name(spelled), info = spelled)
+
+    # In a row of `tables.csv` with no id.
+    root <- folders(row_safety_package())
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows$table_id[2] <- NA
+      rows$file_name[2] <- spelled
+      rows
+    })
+    expect_true(file.exists(file.path(root, spelled)), info = spelled)
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "was not read", info = spelled)
+    expect_named(package$resources, "a", info = spelled)
+    before <- row_safety_bytes(root)
+    said <- row_safety_prune_stop(package, root)
+    expect_match(
+      said,
+      "`prune = TRUE` would delete 1 data file that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'",
+      fixed = TRUE, info = spelled
+    )
+    expect_match(said, "No file was changed.", fixed = TRUE, info = spelled)
+    expect_identical(row_safety_bytes(root), before, info = spelled)
+    # `prune = FALSE` is as before: the row and its file stay.
+    said <- capture_messages(suppressWarnings(row_safety_rewrite(package, root)))
+    expect_no_match(paste(said, collapse = " "), "on disk|Removed", info = spelled)
+    expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]], info = spelled)
+    tables <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))$tables
+    expect_identical(tables$file_name[is.na(tables$table_id)], spelled, info = spelled)
+    # The other callers of the list get it as before, without such a path.
+    expect_identical(.ms_previous_tables(root), c(a = "data/a.csv"), info = spelled)
+    expect_identical(
+      .ms_previous_tables(root, as_read = TRUE),
+      stats::setNames(c("data/a.csv", "data/b.csv"), c("a", "")),
+      info = spelled
+    )
+
+    # In a resource of `datapackage.json` with no name.
+    root <- folders(row_safety_descriptor_only(path = spelled))
+    said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+    expect_match(said, "was not read", info = spelled)
+    expect_named(package$resources, "a", info = spelled)
+    before <- row_safety_bytes(root)
+    said <- row_safety_prune_stop(package, root)
+    expect_match(
+      said,
+      "`prune = TRUE` would delete 1 data file that 'datapackage.json' lists in a resource with no name: 'data/b.csv'",
+      fixed = TRUE, info = spelled
+    )
+    expect_match(said, "No file was changed.", fixed = TRUE, info = spelled)
+    expect_identical(row_safety_bytes(root), before, info = spelled)
+    said <- capture_messages(suppressWarnings(row_safety_rewrite(package, root)))
+    expect_no_match(paste(said, collapse = " "), "on disk|Removed", info = spelled)
+    expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]], info = spelled)
+  }
+
+  # Only a file inside the package counts.
+  root <- folders(row_safety_package())
+  writeLines(c("n", "9"), file.path(dirname(root), "outside.csv"))
+  expect_identical(.ms_file_inside(root, "data/sub/../b.csv"), "data/b.csv")
+  expect_identical(.ms_file_inside(root, "/data/b.csv"), "data/b.csv")
+  expect_true(file.exists(file.path(root, "../outside.csv")))
+  expect_identical(.ms_file_inside(root, "../outside.csv"), NA_character_)
+  expect_identical(.ms_file_inside(root, "data/sub/.."), NA_character_)
+  expect_identical(.ms_file_inside(root, "data/sub/../none.csv"), NA_character_)
+  expect_identical(.ms_file_inside(root, NA_character_), NA_character_)
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id[2] <- NA
+    rows$file_name[2] <- "../outside.csv"
+    rows
+  })
+  unlink(file.path(root, "data", "b.csv"))
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_identical(row_safety_prune_stop(package, root), "no stop")
+  expect_identical(readLines(file.path(dirname(root), "outside.csv")), c("n", "9"))
+})
+
 test_that("a tables.csv with no table_id or no file_name column stops the reader, and is named (B-542)", {
   for (column in c("table_id", "file_name")) {
     root <- row_safety_package()
