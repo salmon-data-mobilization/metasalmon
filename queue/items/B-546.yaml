@@ -1,7 +1,7 @@
 id: B-546
 kind: defect
 title: 'metasalmon drops the fraction of a second from a date and time when it writes a table, and says nothing'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code

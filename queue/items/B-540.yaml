@@ -1,7 +1,7 @@
 id: B-540
 kind: defect
 title: 'metasalmon drops each blank row when it reads a table with one column, and a rewrite then loses the row'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
