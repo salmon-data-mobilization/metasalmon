@@ -697,6 +697,94 @@ test_that("the prune stop asks the file that the reader takes its tables from (B
   expect_length(.ms_descriptor_tables(withr::local_tempdir()), 0L)
 })
 
+test_that("the prune stop asks tables.csv too where the reader takes datapackage.json (B-542)", {
+  # `tables.csv` has a row with no id for `data/b.csv`, `column_dictionary.csv`
+  # is not there, and `datapackage.json` lists only table `a`. The reader takes
+  # `datapackage.json`, so `data/b.csv` is not read, and the rewrite deleted it.
+  unread_tables_csv <- function(env = parent.frame()) {
+    root <- row_safety_package(env = env)
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows$table_id[2] <- NA
+      rows
+    })
+    unlink(file.path(root, "metadata", "column_dictionary.csv"))
+    root
+  }
+  # The resource of `data/b.csv` in `datapackage.json`: none, one with no
+  # name, or one with the name `b`.
+  resource_b <- function(root, how) {
+    json <- file.path(root, "datapackage.json")
+    descriptor <- jsonlite::read_json(json)
+    b <- vapply(descriptor[["resources"]], function(resource) {
+      identical(resource[["path"]], "data/b.csv")
+    }, logical(1))
+    descriptor[["resources"]] <- c(
+      descriptor[["resources"]][!b],
+      switch(how,
+        none = NULL,
+        no_name = list(list(path = "data/b.csv")),
+        named = list(list(name = "b", path = "data/b.csv"))
+      )
+    )
+    jsonlite::write_json(descriptor, json, auto_unbox = TRUE, pretty = TRUE)
+  }
+  root <- unread_tables_csv()
+  resource_b(root, "none")
+  expect_false(.ms_has_metadata_csvs(root))
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, "a")
+  before <- row_safety_bytes(root)
+
+  said <- row_safety_prune_stop(package, root)
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 1 data file that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'",
+    fixed = TRUE
+  )
+  expect_match(said, "takes the tables of this package from 'datapackage.json', because a metadata CSV is missing", fixed = TRUE)
+  expect_match(said, "it did not read 'tables.csv'", fixed = TRUE)
+  # A `table_id` in a `tables.csv` that is not read does not keep the file.
+  expect_no_match(said, "give the row a table_id")
+  expect_match(said, "list the file in 'datapackage.json' as a resource with a name, then read the package again", fixed = TRUE)
+  expect_match(said, "delete the row from 'tables.csv', or delete the file", fixed = TRUE)
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+  # `create_sdp()` writes with the same code.
+  said <- tryCatch(
+    suppressMessages(suppressWarnings(create_sdp(
+      list(a = data.frame(n = 1)),
+      path = root, dataset_id = "d", seed_semantics = FALSE, overwrite = TRUE, prune = TRUE
+    ))),
+    error = conditionMessage
+  )
+  expect_match(said, "that 'tables.csv' on disk lists in a row with no table_id: 'data/b.csv'", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # What the message says to do keeps the rows: with a named resource the
+  # reader has the table, and the call writes its file.
+  resource_b(root, "named")
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, c("a", "b"))
+  expect_identical(row_safety_prune_stop(package, root), "no stop")
+  expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]])
+
+  # Where both sources list the file, the message names the one that the
+  # reader takes, and its repair is enough for both.
+  root <- unread_tables_csv()
+  resource_b(root, "no_name")
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, "a")
+  before <- row_safety_bytes(root)
+  said <- row_safety_prune_stop(package, root)
+  expect_match(said, "that 'datapackage.json' lists in a resource with no name: 'data/b.csv'", fixed = TRUE)
+  expect_no_match(said, "tables.csv", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+  resource_b(root, "named")
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_identical(row_safety_prune_stop(package, root), "no stop")
+  expect_identical(row_safety_bytes(root)[["data/b.csv"]], before[["data/b.csv"]])
+})
+
 test_that("a tables.csv with no table_id or no file_name column stops the reader, and is named (B-542)", {
   for (column in c("table_id", "file_name")) {
     root <- row_safety_package()

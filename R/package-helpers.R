@@ -70,9 +70,11 @@
 #'   `file_name` that `table_meta` gives: [read_salmon_datapackage()] does not
 #'   read such a file, so its rows would be lost. A path that the writer
 #'   chooses, for a `file_name` that is blank or outside `data/`, is not one
-#'   that `table_meta` gives. In a package with `datapackage.json` and no
-#'   metadata CSVs, the same is true for a resource with a `path` and no
-#'   `name`. Requires `overwrite = TRUE`.
+#'   that `table_meta` gives. A package without one of `dataset.csv`,
+#'   `tables.csv` and `column_dictionary.csv` is read from `datapackage.json`.
+#'   There the same is true for a resource with a `path` and no `name`, and
+#'   for such a row of a `tables.csv` that is still there. Requires
+#'   `overwrite = TRUE`.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -1205,11 +1207,17 @@ write_salmon_datapackage <- function(
 # that the writer chose. The caller did not name them, so such a file is
 # replaced with rows that nobody put there on purpose.
 #
-# The listed files come from where the reader takes its tables: `tables.csv`
-# where the package has its metadata CSVs, and else `datapackage.json`, where
-# such a row is a resource with a `path` and no `name`. `previous_tables` is
-# what `.ms_previous_tables()` gives. With neither source the reader stops, and
-# `tables.csv` alone is asked, as before.
+# Two sources can list such a file, and both are asked. `tables.csv` always:
+# `previous_tables` is what `.ms_previous_tables()` gives for it. And
+# `datapackage.json` too where the reader takes its tables from there, which it
+# does where a metadata CSV is missing. There such a row is a resource with a
+# `path` and no `name`, and `tables.csv` was not read at all, so a row of it
+# with no `table_id` lists a file that this call does not have either. With
+# neither source the reader stops, and `tables.csv` alone is asked.
+#
+# The message names one source and its files: the one that the reader takes,
+# then the other. The repair is in that source, and a second stop names what
+# is left in the other one.
 #
 # Not for `prune = FALSE`: there the row stays in `table_meta`, and the file
 # stays with it.
@@ -1217,29 +1225,43 @@ write_salmon_datapackage <- function(
                                            chosen = character()) {
   from_descriptor <- !.ms_has_metadata_csvs(path) &&
     .ms_is_file(file.path(path, "datapackage.json"))
-  tables <- if (from_descriptor) .ms_descriptor_tables(path) else previous_tables
-  listed <- .ms_listed_file(path, tables, tables)
-  unread <- unique(unname(listed[names(listed) == ""]))
-  unread <- unread[.ms_is_file(file.path(path, unread))]
-  unread <- unread[is.na(.ms_match_file(path, unread, written))]
+  sources <- c(
+    if (from_descriptor) list("datapackage.json" = .ms_descriptor_tables(path)),
+    list("tables.csv" = previous_tables)
+  )
+  unread <- lapply(sources, function(tables) {
+    listed <- .ms_listed_file(path, tables, tables)
+    files <- unique(unname(listed[names(listed) == ""]))
+    files <- files[.ms_is_file(file.path(path, files))]
+    files[is.na(.ms_match_file(path, files, written))]
+  })
+  unread <- unread[lengths(unread) > 0L]
   if (length(unread) == 0L) {
     return(invisible(NULL))
   }
+  source <- names(unread)[[1L]]
+  unread <- unread[[1L]]
   # The call deletes such a file, or writes another table to it.
   loss <- if (all(is.na(.ms_match_file(path, unread, chosen)))) "delete" else "delete or replace"
   cli::cli_abort(c(
-    if (from_descriptor) {
+    if (source == "datapackage.json") {
       "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file datapackage.json} lists in a resource with no {.field name}: {.file {unread}}."
     } else {
       "{.code prune = TRUE} would {loss} {length(unread)} data file{?s} that {.file tables.csv} on disk lists in a row with no {.field table_id}: {.file {unread}}."
     },
-    "i" = "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows.",
-    "i" = if (from_descriptor) {
+    "i" = if (source == "tables.csv" && from_descriptor) {
+      "{.fn read_salmon_datapackage} takes the tables of this package from {.file datapackage.json}, because a metadata CSV is missing. So it did not read {.file tables.csv}, and this call does not have the rows of such a file."
+    } else {
+      "{.fn read_salmon_datapackage} does not read such a file, so this call does not have its rows."
+    },
+    "i" = if (source == "datapackage.json") {
       "To keep the rows, give the resource a {.field name} in {.file datapackage.json}, then read the package again."
+    } else if (from_descriptor) {
+      "To keep the rows, list the file in {.file datapackage.json} as a resource with a {.field name}, then read the package again."
     } else {
       "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again."
     },
-    "i" = if (from_descriptor) {
+    "i" = if (source == "datapackage.json") {
       "If you do not want the rows, delete the resource from {.file datapackage.json}, or delete the file."
     } else {
       "If you do not want the rows, delete the row from {.file tables.csv}, or delete the file."
