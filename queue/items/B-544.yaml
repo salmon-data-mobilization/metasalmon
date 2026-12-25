@@ -1,6 +1,6 @@
 id: B-544
 kind: defect
-title: 'metasalmonpy stops on a metadata CSV that is not UTF-8 with a bare error that names no file'
+title: 'metasalmonpy stops on a file of a package that is not UTF-8 with a bare error that names no file'
 state: icebox
 claimable: false
 repo: metasalmonpy
@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, the error for a metadata CSV that is not valid UTF-8 names the file and says to save it as UTF-8. A test fails without the change, and CHANGELOG.md has an entry. THE OTHER HALF: B-543.'
+retires_when: 'IN METASALMONPY, the error for a metadata CSV, a data file, datapackage.json or semantic_suggestions.csv that is not valid UTF-8 names the file and says to save it as UTF-8. Tests cover the four, and fail without the change. CHANGELOG.md has an entry. A suggestion label with such a byte does not stop metasalmon, so the change repairs that too or records the difference in PARITY.md and in the hub register. THE OTHER HALVES: B-543 and B-587.'
