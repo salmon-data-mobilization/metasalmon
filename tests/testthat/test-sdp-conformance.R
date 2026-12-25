@@ -1,0 +1,181 @@
+# The packages that every SDP validator runs (hub stream S-01).
+#
+# The specification keeps one package that meets every rule and at least one
+# broken package for each rule in `sdp.rules.yaml`, with the verdict each must
+# get. Its own validator, metasalmon and metasalmonpy all run them, so that a
+# rule means the same thing in the three. `test-sdp-rule-dispatch.R` holds the
+# checks of this package to the declared rules with packages written here; this
+# file holds the verdicts to the ones the specification expects.
+#
+# `fixtures/sdp-conformance/` is a copy, and its manifest names the commit it
+# was copied from. Do not edit it: change the set in smn-data-pkg.
+#
+# The broken packages that validation does not refuse yet, by case id. An entry
+# says why and names the item that retires it, and the test fails when
+# validation refuses its package, so the entry goes in the same change that
+# closes the gap. A gap here that metasalmonpy does not have is a parity
+# deviation and needs its row in both registers.
+conformance_known_gaps <- list()
+
+conformance_path <- function(name) {
+  testthat::test_path("fixtures", "sdp-conformance", name)
+}
+
+read_conformance_set <- function() {
+  jsonlite::read_json(conformance_path("sdp-conformance.json"), simplifyVector = FALSE)
+}
+
+# A folder with the files of the good package, changed as one case says.
+write_conformance_package <- function(conformance, case = NULL, env = parent.frame()) {
+  files <- conformance$good$files
+  changed <- case$changed_files
+  # A deleted file is a JSON null. Assigning a NULL with `[<-` keeps the entry.
+  files[names(changed)] <- changed
+  root <- file.path(withr::local_tempdir(.local_envir = env), "package")
+  for (path in names(files)) {
+    if (is.null(files[[path]])) {
+      next
+    }
+    target <- file.path(root, path)
+    dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
+    text <- paste0(paste(unlist(files[[path]]), collapse = "\n"), "\n")
+    writeBin(charToRaw(enc2utf8(text)), target)
+  }
+  root
+}
+
+conformance_refusal <- function(root) {
+  tryCatch(
+    {
+      suppressMessages(suppressWarnings(
+        validate_salmon_datapackage(root, require_iris = TRUE)
+      ))
+      NULL
+    },
+    error = function(cnd) cnd
+  )
+}
+
+# Where strict validation and the expected verdicts disagree, one text each.
+conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
+  env <- environment()
+  good <- conformance_refusal(write_conformance_package(conformance, env = env))
+  problems <- if (!is.null(good)) {
+    paste("good: refused, and it must pass:", conditionMessage(good))
+  }
+  for (case in conformance$cases) {
+    refusal <- conformance_refusal(write_conformance_package(conformance, case, env = env))
+    problem <- if (case$id %in% names(gaps)) {
+      if (!is.null(refusal)) "refused now, so remove its known gap"
+    } else if (is.null(refusal)) {
+      paste("passed, and it breaks", case$rule)
+    } else if (!identical(refusal$sdp_rule_ids, case$rule)) {
+      paste0(
+        "refused under ", paste(refusal$sdp_rule_ids %||% "no rule", collapse = ", "),
+        ", not ", case$rule, ": ", conditionMessage(refusal)
+      )
+    }
+    if (!is.null(problem)) {
+      problems <- c(problems, paste0(case$id, ": ", problem))
+    }
+  }
+  ids <- vapply(conformance$cases, function(case) case$id, character(1))
+  unknown <- setdiff(names(gaps), ids)
+  if (length(unknown) > 0L) {
+    problems <- c(problems, paste0(unknown, ": a known gap, and not a case"))
+  }
+  problems %||% character()
+}
+
+conformance_case <- function(conformance, id) {
+  ids <- vapply(conformance$cases, function(case) case$id, character(1))
+  which(ids == id)
+}
+
+test_that("the conformance set is the one its manifest names", {
+  manifest <- jsonlite::read_json(conformance_path("manifest.json"))
+  expect_identical(names(manifest$files), "conformance/sdp-conformance.json")
+  expect_identical(
+    digest::digest(
+      file = conformance_path("sdp-conformance.json"), algo = "sha256", serialize = FALSE
+    ),
+    manifest$files[["conformance/sdp-conformance.json"]]
+  )
+  expect_match(manifest$commit, "^[0-9a-f]{40}$")
+  expect_identical(read_conformance_set()$source, manifest$source)
+})
+
+test_that("the conformance set covers the rules this package vendors", {
+  conformance <- read_conformance_set()
+  schema <- .ms_vendored_sdp_schema()
+  declared <- .ms_sdp_rule_ids(schema)
+  expect_true("methods_are_sosa_procedures" %in% declared)
+  expect_identical(conformance$spec_version, schema$version)
+  expect_setequal(unlist(conformance$rules), declared)
+  expect_setequal(
+    vapply(conformance$cases, function(case) case$rule, character(1)), declared
+  )
+})
+
+test_that("strict validation gives the verdicts the specification expects", {
+  expect_identical(conformance_problems(read_conformance_set()), character())
+})
+
+# The rest shows that the comparison can fail.
+
+test_that("a broken package that passes is reported", {
+  conformance <- read_conformance_set()
+  expect_gt(length(conformance$cases), 0L)
+  for (i in seq_along(conformance$cases)) {
+    conformance$cases[[i]]$changed_files <- list()
+  }
+  expect_identical(
+    conformance_problems(conformance, gaps = list()),
+    vapply(
+      conformance$cases,
+      function(case) paste0(case$id, ": passed, and it breaks ", case$rule),
+      character(1)
+    )
+  )
+})
+
+test_that("a refused good package, another rule and a refusal without a rule are reported", {
+  conformance <- read_conformance_set()
+  broken_good <- conformance
+  broken_good$good$files[["metadata/codes.csv"]] <- NULL
+  expect_match(conformance_problems(broken_good)[[1]], "^good: refused")
+
+  order <- conformance_case(conformance, "observation_component_order")
+  paths <- conformance_case(conformance, "table_file_paths_exist")
+  another <- conformance
+  another$cases[[order]]$changed_files <- conformance$cases[[paths]]$changed_files
+  expect_match(
+    conformance_problems(another),
+    "^observation_component_order: refused under table_file_paths_exist"
+  )
+
+  no_rule <- conformance
+  no_rule$cases[[order]]$changed_files <- list(
+    "metadata/tables.csv" = lapply(
+      conformance$good$files[["metadata/tables.csv"]],
+      function(line) sub(",survey_id,", ",no_such_column,", line, fixed = TRUE)
+    )
+  )
+  expect_match(
+    conformance_problems(no_rule), "^observation_component_order: refused under no rule"
+  )
+})
+
+test_that("a known gap that has closed, or that is not a case, is reported", {
+  conformance <- read_conformance_set()
+  expect_identical(
+    conformance_problems(conformance, gaps = list(
+      table_file_paths_exist = "a reason, and the item that retires it",
+      no_such_case = "a reason, and the item that retires it"
+    )),
+    c(
+      "table_file_paths_exist: refused now, so remove its known gap",
+      "no_such_case: a known gap, and not a case"
+    )
+  )
+})

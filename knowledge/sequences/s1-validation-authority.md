@@ -77,6 +77,16 @@ spec declares a rule the implementation does not execute. Drive the checks from
 the parsed rule ids. In metasalmon this is
 `tests/testthat/test-sdp-rule-dispatch.R` (B-48).
 
+**The verdicts are held to the specification's own.** The dispatch tests use
+packages that each implementation wrote for itself, so they cannot see two
+validators that read one rule differently. smn-data-pkg's `conformance/` holds
+one package that meets every rule and at least one broken package for each
+rule, with the expected verdicts, and its CI runs `validate_package.py` on
+them. `tests/testthat/test-sdp-conformance.R` here and
+`tests/test_sdp_conformance.py` in metasalmonpy run a vendored copy, whose
+manifest names the commit and the SHA-256. `conformance/README.md` there lists
+the differences between the three validators that no rule settles yet.
+
 **Cross-repo — the "no LICENSE, CI, or Pages configuration" ask has split, and
 carrying it as one line hid that a third of it is done.** Checked 2026-08-21:
 
