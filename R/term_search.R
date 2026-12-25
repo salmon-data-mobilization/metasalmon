@@ -191,9 +191,10 @@
 #'
 #' **Retired terms.** A term that smn or gcdfo has deprecated (`owl:deprecated`)
 #' is ranked below every current term, whatever its label. Its `definition`
-#' begins with `RETIRED TERM:` and names the term to use, where the vocabulary
-#' names one. Its `score` is 100 lower than its match alone would give, so it is
-#' normally negative. The other sources are searched and ranked as they answer.
+#' begins with `RETIRED TERM:` and gives the term that its vocabulary points to,
+#' if it points to one. Its `score` is 100 lower than its match alone would
+#' give, so it is normally negative. The other sources are searched and ranked as
+#' they answer.
 #'
 #' @param query Character search string (e.g., `"spawner count"`, `"temperature"`).
 #' @param role Optional I-ADOPT role hint for ranking and source selection. One of:
@@ -1890,31 +1891,43 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
 # that chooses. The text a query is matched with (`search_text`) does not have
 # the notice, so a search for "retired" does not find these terms.
 #
-# `replaced_by` is what the vocabulary says replaces the term
-# (`dcterms:isReplacedBy`, or OBO's `IAO_0100001`). `see_also` is where smn
-# points when no term has the same meaning (its CONVENTIONS.md, section 9), and
-# only smn and gcdfo terms are read from it, because `rdfs:seeAlso` can also
-# name a web page.
+# The notice gives the first of these that the vocabulary has, in its words:
+#
+#   * `replaced_by`: what replaces the term (`dcterms:isReplacedBy`, or OBO's
+#     `IAO_0100001`);
+#   * `exact_match`: a term with the same meaning (`skos:exactMatch`);
+#   * `see_also`: a related term or page (`rdfs:seeAlso`).
+#
+# Every address is given, whatever its namespace: gcdfo points to W3C terms, and
+# a pointer that is left out makes the notice deny what the vocabulary says. A
+# value that is text, and not an address, is not read. The last sentence is about
+# what was found, because a note can name a term that no property points to.
 # Retires when: the two vocabularies stop publishing the terms they deprecate.
 .ms_retired_term_notice <- "RETIRED TERM:"
 .ms_retired_term_penalty <- 100
 
 .ms_mark_retired_term <- function(definition, deprecated,
                                   replaced_by = character(),
+                                  exact_match = character(),
                                   see_also = character()) {
   if (!any(tolower(trimws(deprecated)) %in% c("true", "1"))) {
     return(definition)
   }
-  replaced_by <- unique(replaced_by)
-  see_also <- unique(grep(
-    "^https?://w3id\\.org/(smn/|gcdfo/salmon#).", see_also, value = TRUE
-  ))
-  advice <- if (length(replaced_by) > 0) {
-    sprintf("use %s instead.", paste(replaced_by, collapse = " or "))
-  } else if (length(see_also) > 0) {
-    sprintf("no term has the same meaning; see %s.", paste(see_also, collapse = " and "))
+  joined <- function(values, word) {
+    values <- unique(grep("^[A-Za-z][A-Za-z0-9+.-]*:[^\\s\"<>]+$", values, value = TRUE, perl = TRUE))
+    paste(values, collapse = word)
+  }
+  replaced_by <- joined(replaced_by, " or ")
+  exact_match <- joined(exact_match, " and ")
+  see_also <- joined(see_also, " and ")
+  advice <- if (nzchar(replaced_by)) {
+    sprintf("use %s instead.", replaced_by)
+  } else if (nzchar(exact_match)) {
+    sprintf("see %s (exact match).", exact_match)
+  } else if (nzchar(see_also)) {
+    sprintf("its vocabulary names no term with the same meaning; see %s.", see_also)
   } else {
-    "its vocabulary names no replacement."
+    "no replacement was found in its vocabulary."
   }
   trimws(paste(.ms_retired_term_notice, advice, definition))
 }
@@ -1976,6 +1989,7 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
           .xml_resource_values(node, "./dcterms:isReplacedBy", ns),
           .xml_resource_values(node, "./obo:IAO_0100001", ns)
         ),
+        exact_match = .xml_resource_values(node, "./skos:exactMatch", ns),
         see_also = .xml_resource_values(node, "./rdfs:seeAlso", ns)
       ),
       resource_kind = xml2::xml_name(node),

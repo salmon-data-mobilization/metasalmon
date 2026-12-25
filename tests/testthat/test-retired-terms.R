@@ -27,6 +27,18 @@ retired_gcdfo_index <- function() {
         <skos:prefLabel xml:lang="en">Outlook</skos:prefLabel>
         <skos:definition xml:lang="en">What is expected, by status.</skos:definition>
       </owl:NamedIndividual>
+      <owl:ObjectProperty rdf:about="https://w3id.org/gcdfo/salmon#hasTarget">
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+        <rdfs:seeAlso rdf:resource="http://www.w3.org/ns/sosa/hasFeatureOfInterest"/>
+        <rdfs:label xml:lang="en">has target</rdfs:label>
+        <skos:definition xml:lang="en">Relates an event to its target.</skos:definition>
+      </owl:ObjectProperty>
+      <owl:NamedIndividual rdf:about="https://w3id.org/gcdfo/salmon#Alias">
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+        <skos:exactMatch rdf:resource="https://w3id.org/gcdfo/salmon#Outlook"/>
+        <skos:prefLabel xml:lang="en">Alias</skos:prefLabel>
+        <skos:definition xml:lang="en">Another name.</skos:definition>
+      </owl:NamedIndividual>
     </rdf:RDF>')
   .parse_salmon_rdfxml(doc, iri_pattern = "^https?://w3id\\.org/gcdfo/salmon(#|$)")
 }
@@ -39,6 +51,8 @@ smn_module <- function(...) {
     "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
     "@prefix dcterms: <http://purl.org/dc/terms/> .",
     "@prefix iao: <http://purl.obolibrary.org/obo/IAO_> .",
+    "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+    "@prefix sosa: <http://www.w3.org/ns/sosa/> .",
     "", ...
   ), path)
   stats::setNames(path, "https://w3id.org/smn/modules/02-observation-measurement")
@@ -48,11 +62,40 @@ test_that("the RDF/XML reader puts the notice and the replacement in the definit
   index <- retired_gcdfo_index()
   expect_identical(index$definition, c(
     "RETIRED TERM: use https://w3id.org/gcdfo/salmon#Outlook instead. The status of a unit.",
-    "RETIRED TERM: its vocabulary names no replacement. A code.",
+    "RETIRED TERM: no replacement was found in its vocabulary. A code.",
     # `owl:deprecated false` is a current term.
-    "What is expected, by status."
+    "What is expected, by status.",
+    "RETIRED TERM: its vocabulary names no term with the same meaning; see http://www.w3.org/ns/sosa/hasFeatureOfInterest. Relates an event to its target.",
+    "RETIRED TERM: see https://w3id.org/gcdfo/salmon#Outlook (exact match). Another name."
   ))
   expect_false(any(grepl("retired|replacement", index$search_text)))
+})
+
+test_that("the notice gives what the vocabulary points to, and never denies it", {
+  # In gcdfo, `hasFeatureOfInterest` has only `rdfs:seeAlso` to a W3C term, and
+  # `IntegratedStatusFiveCategoryAlias` only `skos:exactMatch`. The notice said of
+  # both that the vocabulary names no replacement.
+  retired <- function(...) .ms_mark_retired_term("D.", deprecated = "true", ...)
+  sosa <- "http://www.w3.org/ns/sosa/hasFeatureOfInterest"
+  raw <- "https://w3id.org/gcdfo/salmon#IntegratedStatusRaw"
+  expect_identical(
+    retired(see_also = sosa),
+    paste0("RETIRED TERM: its vocabulary names no term with the same meaning; see ", sosa, ". D.")
+  )
+  expect_identical(
+    retired(exact_match = raw, see_also = sosa),
+    paste0("RETIRED TERM: see ", raw, " (exact match). D.")
+  )
+  expect_identical(
+    retired(replaced_by = c(raw, raw), exact_match = sosa, see_also = sosa),
+    paste0("RETIRED TERM: use ", raw, " instead. D.")
+  )
+  # Text is not an address, so there is nothing to give.
+  expect_identical(
+    retired(see_also = c("a web page", "https://example.org/page\"@en")),
+    "RETIRED TERM: no replacement was found in its vocabulary. D."
+  )
+  expect_identical(.ms_mark_retired_term("D.", deprecated = "false", see_also = sosa), "D.")
 })
 
 test_that("the smn module reader and the release reader write the same notice", {
@@ -69,6 +112,18 @@ test_that("the smn module reader and the release reader write the same notice", 
     "  rdfs:seeAlso <https://example.org/page> , smn:Stock , smn:SalmonGroup ;",
     "  owl:deprecated \"true\"^^<http://www.w3.org/2001/XMLSchema#boolean> .",
     "",
+    "smn:Twin a owl:Class ;",
+    "  rdfs:label \"Twin\"@en ;",
+    "  iao:0000115 \"The same.\"@en ;",
+    "  skos:exactMatch smn:Stock ;",
+    "  owl:deprecated true .",
+    "",
+    "smn:Narrow a owl:Class ;",
+    "  rdfs:label \"Narrow\"@en ;",
+    "  iao:0000115 \"A narrower form.\"@en ;",
+    "  rdfs:seeAlso sosa:Procedure ;",
+    "  owl:deprecated true .",
+    "",
     "smn:Current a owl:Class ;",
     "  rdfs:label \"Current\"@en ;",
     "  rdfs:seeAlso smn:Stock ;",
@@ -77,7 +132,9 @@ test_that("the smn module reader and the release reader write the same notice", 
   ))
   notices <- c(
     "RETIRED TERM: use https://w3id.org/smn/Stock instead. Deprecated. Use Stock.",
-    "RETIRED TERM: no term has the same meaning; see https://w3id.org/smn/Stock and https://w3id.org/smn/SalmonGroup. One of two.",
+    "RETIRED TERM: its vocabulary names no term with the same meaning; see https://example.org/page and https://w3id.org/smn/Stock and https://w3id.org/smn/SalmonGroup. One of two.",
+    "RETIRED TERM: see https://w3id.org/smn/Stock (exact match). The same.",
+    "RETIRED TERM: its vocabulary names no term with the same meaning; see http://www.w3.org/ns/sosa/Procedure. A narrower form.",
     "Not retired."
   )
   expect_identical(index$definition, notices)
@@ -87,6 +144,7 @@ test_that("the smn module reader and the release reader write the same notice", 
       xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"
       xmlns:owl="http://www.w3.org/2002/07/owl#"
       xmlns:obo="http://purl.obolibrary.org/obo/"
+      xmlns:skos="http://www.w3.org/2004/02/skos/core#"
       xmlns:dcterms="http://purl.org/dc/terms/">
       <owl:Class rdf:about="https://w3id.org/smn/Replaced">
         <rdfs:label>Replaced</rdfs:label>
@@ -100,6 +158,18 @@ test_that("the smn module reader and the release reader write the same notice", 
         <rdfs:seeAlso rdf:resource="https://example.org/page"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/smn/Stock"/>
         <rdfs:seeAlso rdf:resource="https://w3id.org/smn/SalmonGroup"/>
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+      </owl:Class>
+      <owl:Class rdf:about="https://w3id.org/smn/Twin">
+        <rdfs:label>Twin</rdfs:label>
+        <obo:IAO_0000115>The same.</obo:IAO_0000115>
+        <skos:exactMatch rdf:resource="https://w3id.org/smn/Stock"/>
+        <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
+      </owl:Class>
+      <owl:Class rdf:about="https://w3id.org/smn/Narrow">
+        <rdfs:label>Narrow</rdfs:label>
+        <obo:IAO_0000115>A narrower form.</obo:IAO_0000115>
+        <rdfs:seeAlso rdf:resource="http://www.w3.org/ns/sosa/Procedure"/>
         <owl:deprecated rdf:datatype="http://www.w3.org/2001/XMLSchema#boolean">true</owl:deprecated>
       </owl:Class>
       <owl:Class rdf:about="https://w3id.org/smn/Current">
