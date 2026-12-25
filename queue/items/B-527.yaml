@@ -1,8 +1,8 @@
 id: B-527
 kind: defect
 title: 'Four help texts of metasalmon say something that validation or the search does not do'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1

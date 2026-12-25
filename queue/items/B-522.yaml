@@ -1,7 +1,7 @@
 id: B-522
 kind: defect
 title: 'A damaged character in a rejected row of the reviewed-selections ledger turns off the term check of the whole ledger in metasalmon'
-state: icebox
+state: ready
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-545
 kind: defect
 title: 'metasalmon writes a list column as empty cells and reports success'
-state: icebox
+state: ready
 claimable: false
 repo: metasalmon
 venue: claude-code

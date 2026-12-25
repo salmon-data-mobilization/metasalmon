@@ -1,7 +1,7 @@
 id: B-532
 kind: defect
 title: 'The minimal example of the specification calls natural spawners natural-origin fish'
-state: icebox
+state: ready
 claimable: false
 repo: smn-data-pkg
 venue: claude-code

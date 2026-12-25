@@ -1,8 +1,8 @@
 id: B-542
 kind: defect
 title: 'A row with no table_id at the top of tables.csv makes metasalmon move the data files of the tables below it, or stop with a bare R error'
-state: icebox
-claimable: false
+state: ready
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
