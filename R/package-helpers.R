@@ -1879,7 +1879,13 @@ read_salmon_datapackage <- function(path) {
     datapackage <- jsonlite::read_json(json_path, simplifyVector = FALSE)
 
     package_id <- datapackage$id %||% datapackage$name %||% NA_character_
-    package_license <- datapackage$license %||% NA_character_
+    # `license` and `temporal` are read by their whole names, with `[[`. `$`
+    # also answers for the one longer name that starts with the text: it read
+    # `licenses` for `license`, so an empty `licenses` left the dataset with
+    # no row, and `temporalCoverage` for `temporal`, so the schema.org text
+    # "1990/2020" there stopped the read (hub item B-526).
+    package_license <- datapackage[["license"]] %||% NA_character_
+    temporal <- datapackage[["temporal"]]
     if (!is.null(datapackage$licenses) && length(datapackage$licenses) > 0) {
       package_license <- datapackage$licenses[[1]]$name %||%
         datapackage$licenses[[1]]$title %||%
@@ -1896,8 +1902,8 @@ read_salmon_datapackage <- function(path) {
       contact_name = provenance$contact_name %||% NA_character_,
       contact_email = provenance$contact_email %||% NA_character_,
       license = package_license,
-      temporal_start = if (is.null(datapackage$temporal) || is.null(datapackage$temporal$start)) NA_character_ else datapackage$temporal$start,
-      temporal_end = if (is.null(datapackage$temporal) || is.null(datapackage$temporal$end)) NA_character_ else datapackage$temporal$end
+      temporal_start = if (is.null(temporal) || is.null(temporal$start)) NA_character_ else temporal$start,
+      temporal_end = if (is.null(temporal) || is.null(temporal$end)) NA_character_ else temporal$end
     )
     dataset_meta <- .ms_normalize_dataset_meta(dataset_meta)
 

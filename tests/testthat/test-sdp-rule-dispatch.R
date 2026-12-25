@@ -1640,6 +1640,208 @@ test_that("a license the writer cannot write is refused with a way forward", {
   expect_false(grepl("cannot write", message, fixed = TRUE))
 })
 
+test_that("a key of datapackage.json is read by its whole name", {
+  # Hub item B-526. `$` on a parsed JSON object also answers for a longer name
+  # when only one name starts with the text. `descriptor$temporal` read the key
+  # `temporalCoverage`, which is how schema.org spells it. So a package with no
+  # temporal dates was refused under strict validation for dates that
+  # `datapackage.json` does not have, and the rewrite that the message asks for
+  # keeps the key, because a person added it.
+  coverage <- list(start = "1990", end = "2020")
+  root <- conforming_package()
+  # The package has no temporal dates, in the CSV or in the descriptor.
+  dataset <- .ms_read_metadata_csv(file.path(root, "metadata", "dataset.csv"))
+  expect_true(all(is.na(c(dataset$temporal_start, dataset$temporal_end))))
+  expect_null(jsonlite::read_json(file.path(root, "datapackage.json"))[["temporal"]])
+
+  edit_descriptor_file(root, function(descriptor) {
+    c(descriptor, list(temporalCoverage = coverage))
+  })
+  expect_null(validation_condition(root))
+  expect_no_warning(suppressMessages(validate_salmon_datapackage(root)))
+  # The rewrite keeps the key, and the package still passes.
+  expect_no_warning(write_back(root))
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(descriptor[["temporalCoverage"]], coverage)
+  expect_null(descriptor[["temporal"]])
+  expect_null(validation_condition(root))
+
+  # POSITIVE CONTROL: a real `temporal` block that differs from the CSV is
+  # still refused, with or without the other key beside it.
+  for (beside in list(list(), list(temporalCoverage = coverage))) {
+    differs <- edit_descriptor_file(conforming_package(), function(descriptor) {
+      c(descriptor, list(temporal = list(start = "1990", end = "2020")), beside)
+    })
+    condition <- validation_condition(differs)
+    expect_identical(condition$sdp_rule_ids, "datapackage_consistent_with_csv_metadata")
+    expect_match(
+      conditionMessage(condition),
+      "datapackage.json temporal.start does not match metadata/dataset.csv temporal_start.",
+      fixed = TRUE
+    )
+    expect_match(conditionMessage(condition), "temporal.end", fixed = TRUE)
+  }
+
+  # The same for the other keys that the comparison reads: a longer name
+  # stands for none of them. Each of these descriptors has the longer name in
+  # the place of the real key, and the comparison reports the real key as not
+  # there. With `$` each of them passed.
+  longer <- function(change) {
+    condition <- validation_condition(
+      edit_descriptor_file(conforming_package(structures = FALSE), change)
+    )
+    if (is.null(condition)) NULL else gsub("[[:space:]]+", " ", cli::ansi_strip(conditionMessage(condition)))
+  }
+  table_at <- function(descriptor) {
+    which(vapply(
+      descriptor$resources, function(resource) identical(resource[["name"]], "stock_recruit"),
+      logical(1)
+    ))
+  }
+  rename <- function(entry, key, to) {
+    names(entry)[names(entry) == key] <- to
+    entry
+  }
+  expect_match(
+    longer(function(d) rename(d, "licenses", "licensesNote")),
+    "datapackage.json licenses does not match metadata/dataset.csv license.",
+    fixed = TRUE
+  )
+  expect_match(
+    longer(function(d) rename(d, "contributors", "contributorsNote")),
+    "datapackage.json contributors does not match metadata/dataset.csv creator.",
+    fixed = TRUE
+  )
+  expect_match(
+    longer(function(d) {
+      at <- table_at(d)
+      d$resources[[at]] <- rename(d$resources[[at]], "schema", "schemaCopy")
+      d
+    }),
+    "has no inline schema", fixed = TRUE
+  )
+  expect_match(
+    longer(function(d) {
+      at <- table_at(d)
+      d$resources[[at]]$schema <- rename(d$resources[[at]]$schema, "fields", "fieldsMatch")
+      d
+    }),
+    "does not list the columns", fixed = TRUE
+  )
+  expect_match(
+    longer(function(d) {
+      at <- table_at(d)
+      d$resources[[at]]$schema$fields <- lapply(d$resources[[at]]$schema$fields, function(field) {
+        if (isTRUE(field$constraints$required)) {
+          field$constraints <- list(requiredNote = TRUE)
+        }
+        field
+      })
+      d
+    }),
+    "constraints.required", fixed = TRUE
+  )
+})
+
+test_that("a difference in the contributors names the columns of dataset.csv", {
+  # The message named `metadata/dataset.csv contact`, and dataset.csv has no
+  # column of that name (hub item B-526).
+  message_of <- function(root, change) {
+    condition <- validation_condition(edit_descriptor_file(root, change))
+    gsub("[[:space:]]+", " ", cli::ansi_strip(conditionMessage(condition)))
+  }
+  with_role <- function(role, change) {
+    function(descriptor) {
+      descriptor$contributors <- lapply(descriptor$contributors, function(entry) {
+        if (identical(entry$role, role)) change(entry) else entry
+      })
+      descriptor
+    }
+  }
+  another <- function(entry) {
+    entry$title <- "Somebody else"
+    entry
+  }
+  expect_match(
+    message_of(conforming_package(), with_role("creator", another)),
+    "datapackage.json contributors does not match metadata/dataset.csv creator.",
+    fixed = TRUE
+  )
+  # The contact is built from the cells that are filled: here a name and an
+  # email address.
+  contact <- message_of(conforming_package(), with_role("contact", another))
+  expect_match(
+    contact,
+    "datapackage.json contributors does not match metadata/dataset.csv contact_name and contact_email.",
+    fixed = TRUE
+  )
+  expect_no_match(contact, "dataset.csv contact.", fixed = TRUE)
+  # With an organization, the contact is built from three cells.
+  root <- conforming_package()
+  suppressMessages(set_sdp_dataset(root, contact_org = "Example Agency"))
+  expect_null(validation_condition(root))
+  expect_match(
+    message_of(root, with_role("contact", function(entry) {
+      entry$organization <- NULL
+      entry
+    })),
+    "does not match metadata/dataset.csv contact_name, contact_email and contact_org.",
+    fixed = TRUE
+  )
+  # Every column that a message names is one that dataset.csv has.
+  dataset <- .ms_read_metadata_csv(file.path(root, "metadata", "dataset.csv"))
+  expect_in(c("creator", "contact_name", "contact_email", "contact_org"), names(dataset))
+  expect_false("contact" %in% names(dataset))
+})
+
+test_that("a package with only a descriptor is read by the whole names of its keys", {
+  # Hub item B-526, in `read_salmon_datapackage()`. For a package with no
+  # metadata CSVs it read `datapackage$license` and `datapackage$temporal`,
+  # which answered for `licenses` and for `temporalCoverage`.
+  descriptor_only <- function(change, env = parent.frame()) {
+    root <- conforming_package(structures = FALSE, env = env)
+    edit_descriptor_file(root, change)
+    unlink(file.path(root, "metadata"), recursive = TRUE)
+    root
+  }
+  dataset_of <- function(root) suppressMessages(read_salmon_datapackage(root))$dataset
+
+  # POSITIVE CONTROL: the keys are read where the descriptor has them.
+  as_written <- dataset_of(descriptor_only(function(d) {
+    c(d, list(temporal = list(start = "1990-01-01", end = "2020-12-31")))
+  }))
+  expect_identical(as_written$license, "CC-BY-4.0")
+  expect_identical(as_written$temporal_start, "1990-01-01")
+  expect_identical(as_written$temporal_end, "2020-12-31")
+
+  # schema.org writes the coverage as one text. The read stopped on it with
+  # "$ operator is invalid for atomic vectors".
+  text <- dataset_of(descriptor_only(function(d) c(d, list(temporalCoverage = "1990/2020"))))
+  expect_identical(nrow(text), 1L)
+  expect_true(is.na(text$temporal_start) && is.na(text$temporal_end))
+  expect_identical(text$license, "CC-BY-4.0")
+  # As an object it was read as the dates of the package.
+  object <- dataset_of(descriptor_only(function(d) {
+    c(d, list(temporalCoverage = list(start = "1990", end = "2020")))
+  }))
+  expect_true(is.na(object$temporal_start) && is.na(object$temporal_end))
+
+  # `licenses` with no entry is no license. It left the dataset with no row.
+  none <- dataset_of(descriptor_only(function(d) {
+    d$licenses <- list()
+    d
+  }))
+  expect_identical(nrow(none), 1L)
+  expect_identical(none$license, NA_character_)
+  # An entry with none of the keys that are read is no license either. It was
+  # read as a list.
+  other <- dataset_of(descriptor_only(function(d) {
+    d$licenses <- list(list(url = "https://example.org/terms"))
+    d
+  }))
+  expect_identical(other$license, NA_character_)
+})
+
 test_that("no shape of datapackage.json turns the comparison into an R error", {
   root <- conforming_package(structures = FALSE)
   descriptor <- jsonlite::read_json(
