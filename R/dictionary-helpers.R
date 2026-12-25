@@ -781,6 +781,100 @@ infer_value_type <- function(col) {
   )
 }
 
+# The double nearest to each decimal text, or `NA` for a text that is not a
+# plain decimal number: an optional sign, digits with an optional decimal point
+# (".5" and "5." too), and an optional exponent. Spaces around the text are
+# ignored. A number too large for a double is `Inf`, and one too small is 0.
+#
+# Neither `readr::parse_double()` nor `as.numeric()` gives the nearest double
+# for every text. readr 2.2.0 with vroom 1.7.1 uses only the first 18 digit
+# characters of a plain number, and reads 13 in 100 of the ratios that it
+# wrote itself as a double up to 44 steps away. `as.numeric()` rounds twice
+# where it uses `long double`, and gives the double beside the nearest one for
+# about 1 text in 7,500 of up to 15 digits.
+#
+# Two readers are exact, and each text goes to one of them:
+# - Up to 15 digits, and a power of ten up to 22. The digits are a whole number
+#   below 2^53 and the power of ten is exact, so one multiplication or one
+#   division rounds once. Ordinary data stops here.
+# - Every other text goes to `jsonlite::fromJSON()` as digits and an exponent.
+#   That text has no decimal point, so `LC_NUMERIC` cannot change the result.
+#   The size of the number is known before, so an exponent of any length does
+#   not reach the parser.
+#
+# Retire this function when `readr::parse_double()` reads every digit of a
+# number and rounds to the nearest double.
+.ms_nearest_double <- function(text) {
+  text <- trimws(as.character(text))
+  distinct <- unique(text)
+  distinct <- distinct[grepl(
+    "^[+-]?(?:[0-9]+[.]?[0-9]*|[.][0-9]+)(?:[eE][+-]?[0-9]+)?$",
+    distinct,
+    perl = TRUE
+  )]
+  mantissa <- distinct
+  exponent <- numeric(length(distinct))
+  mark <- regexpr("[eE]", distinct)
+  marked <- which(mark > 0L)
+  mantissa[marked] <- substr(distinct[marked], 1L, mark[marked] - 1L)
+  exponent[marked] <- as.numeric(
+    substring(distinct[marked], mark[marked] + 1L)
+  )
+  point <- regexpr(".", mantissa, fixed = TRUE)
+  exponent <- exponent - (point > 0L) * (nchar(mantissa) - point)
+  figures <- gsub("[-+.]", "", mantissa, perl = TRUE)
+
+  # `cumprod()` and not `10^(0:22)`: each product is exact, and `pow()` does
+  # not promise that on every platform.
+  tens <- cumprod(c(1, rep(10, 22L)))
+  short <- nchar(figures) <= 15L & abs(exponent) <= 22
+  move <- ifelse(short, exponent, 0)
+  value <- as.numeric(figures) * tens[pmax(move, 0) + 1] /
+    tens[pmax(-move, 0) + 1]
+
+  long <- which(!short)
+  if (length(long) > 0L) {
+    figures <- sub("^0+", "", figures[long])
+    # The number is below 10^size and not below 10^(size - 1). The largest
+    # double is below 1e309, and half of the smallest one is above 1e-324.
+    size <- nchar(figures) + exponent[long]
+    value[long] <- ifelse(nzchar(figures) & size > 309, Inf, 0)
+    inside <- which(nzchar(figures) & size <= 309 & size >= -324)
+    json <- sprintf(
+      "%se%d",
+      figures[inside],
+      as.integer(exponent[long][inside])
+    )
+    # In blocks, so that one string stays far below 2^31 bytes.
+    blocks <- split(json, cumsum(nchar(json) + 1) %/% 1e8)
+    value[long[inside]] <- unlist(lapply(blocks, function(block) {
+      as.numeric(
+        jsonlite::fromJSON(paste0("[", paste(block, collapse = ","), "]"))
+      )
+    }), use.names = FALSE)
+  }
+  negative <- startsWith(distinct, "-")
+  value[negative] <- -value[negative]
+  value[match(text, distinct)]
+}
+
+# The number of each text. `read` says which texts are numbers, so no text
+# becomes a number or stops being one. The value is the nearest double wherever
+# the text is a plain decimal number, and what `read` gave for the few other
+# texts that readr accepts ("1d5", "1e+").
+#
+# The readr locale is given, so a session default with another decimal mark
+# changes nothing.
+.ms_read_number_text <- function(
+    text,
+    read = function(text) readr::parse_double(text, locale = readr::locale())) {
+  values <- suppressWarnings(read(text))
+  nearest <- .ms_nearest_double(text)
+  exact <- !is.na(values) & !is.na(nearest)
+  values[exact] <- nearest[exact]
+  values
+}
+
 # One canonical text key per value, so a parsed data column and a raw
 # `codes.csv` token compare symmetrically. Without this, `"0.10"` read back as
 # a double stringifies to `"0.1"` and `100000` to `"1e+05"`, and a package
@@ -813,8 +907,8 @@ infer_value_type <- function(col) {
   parsed <- if (is.character(x)) {
     suppressWarnings(switch(
       value_type,
-      integer  = readr::parse_double(original),
-      number   = readr::parse_double(original),
+      integer  = .ms_read_number_text(original),
+      number   = .ms_read_number_text(original),
       boolean  = readr::parse_logical(original),
       date     = readr::parse_date(original),
       datetime = readr::parse_datetime(original),
@@ -851,43 +945,68 @@ infer_value_type <- function(col) {
   rendered
 }
 
-# Significant decimal digits carried by a numeric token, ignoring sign, leading
-# zeros, trailing zeros, and any exponent. A double reliably round-trips 15
-# significant decimal digits, so a token carrying more may not survive the
-# conversion -- "0.10000000000000001" and "0.1" are the same double, and
-# "9007199254740993" and "9007199254740992" are too.
-.ms_numeric_token_precision <- function(tokens) {
+# The significant decimal digits of a numeric token, without its sign, its
+# leading zeros, its trailing zeros and its exponent. Two tokens are the same
+# number exactly when they have the same sign, the same digits here and the
+# same `.ms_numeric_token_exponent()`.
+.ms_numeric_token_figures <- function(tokens) {
   digits <- sub("[eE].*$", "", trimws(as.character(tokens)))
   digits <- gsub("[^0-9]", "", digits)
   digits <- sub("^0+", "", digits)
   digits <- sub("0+$", "", digits)
   digits[is.na(tokens)] <- ""
-  nchar(digits)
+  digits
 }
 
-# Shortest decimal representation that parses back to exactly this double,
-# in whatever notation R chooses (the normalizer expands scientific form).
+# How many significant digits a numeric token carries. A double reliably
+# round-trips 15 significant decimal digits, so a token carrying more may not
+# survive the conversion -- "0.12345678901234567" and "0.12345678901234566" are
+# the same double, and "9007199254740993" and "9007199254740992" are too.
+.ms_numeric_token_precision <- function(tokens) {
+  nchar(.ms_numeric_token_figures(tokens))
+}
+
+# Shortest decimal representation that reads back as exactly this double, for
+# each of `values`, in the notation R chooses (the normalizer expands
+# scientific form).
 #
 # Neither obvious shortcut works. `format(scientific = FALSE)` expands the exact
 # binary value, so 1e308 renders as 100000000000000006097..., which differs from
 # a token that round-trips perfectly. `as.character()` is not reliably shortest
 # either -- it renders 1e-300 as "9.99999999999999e-301". Widening until the
 # value round-trips is the only dependable way to get the canonical form.
-.ms_shortest_round_trip <- function(value) {
-  if (is.na(value) || !is.finite(value)) {
-    return(as.character(value))
-  }
+#
+# Two arguments of `format()` keep the session out of the answer:
+# - `decimal.mark`, which defaults to `getOption("OutDec")`. Under
+#   `options(OutDec = ",")` this rendered "1,5", which no reader and no
+#   normalizer understands, so exact values were reported as beyond precision.
+# - `scientific = 0L`, which is `scipen`. R writes a whole number from 2^53 with
+#   all its digits (90071992547409904) or with an exponent (1e+23), by which is
+#   shorter, and `scipen` moves that choice. The choice decides which text of
+#   such a number `.ms_numeric_tokens_lossy()` accepts.
+#
+# `format()` is called for one value at a time: on a vector it gives every
+# element the digits that the longest one needs.
+.ms_shortest_round_trip <- function(values) {
+  tokens <- as.character(values)
+  rest <- which(is.finite(values))
   for (digits in 15:17) {
-    # `decimal.mark` defaults to `getOption("OutDec")`, so under
-    # `options(OutDec = ",")` this rendered "1,5" while `as.numeric()` below and
-    # the decimal normalizer both only understand a period -- no token ever
-    # matched, and exact values were reported as beyond precision.
-    token <- format(value, digits = digits, trim = TRUE, decimal.mark = ".")
-    if (identical(suppressWarnings(as.numeric(token)), value)) {
-      return(token)
+    if (length(rest) == 0L) {
+      break
     }
+    tokens[rest] <- vapply(
+      values[rest],
+      format,
+      character(1),
+      digits = digits,
+      trim = TRUE,
+      decimal.mark = ".",
+      scientific = 0L,
+      USE.NAMES = FALSE
+    )
+    rest <- rest[.ms_nearest_double(tokens[rest]) != values[rest]]
   }
-  token
+  tokens
 }
 
 # Canonical plain-decimal form of a numeric token, computed by string
@@ -975,19 +1094,22 @@ infer_value_type <- function(col) {
 }
 
 # Which tokens do not survive conversion to a double, decided by comparing the
-# token against the shortest round-trip rendering of the value it parsed to.
+# token against the texts of the value it parsed to.
 #
 # Digit counts and exponent bounds were proxies and misclassified in both
 # directions: `1234567890123456` has 16 digits but is below 2^53 and exactly
 # representable, while `9e308` has exponent 308 and still overflows. Only the
 # round trip settles it.
 #
-# The fast path exists because that comparison is per-value string work. Fifteen
+# The fast path exists because that comparison is string work. Fifteen
 # significant digits inside a comfortable magnitude always round-trip, so
 # ordinary data never reaches the exact comparison.
+#
+# `values` is the tokens again, or the number that each token was read as.
 .ms_numeric_tokens_lossy <- function(tokens, values, present) {
   lossy <- rep(FALSE, length(tokens))
-  digits <- .ms_numeric_token_precision(tokens)
+  figures <- .ms_numeric_token_figures(tokens)
+  digits <- nchar(figures)
   exponent <- .ms_numeric_token_exponent(tokens)
 
   # Fifteen significant digits always round-trip, but only below the exact
@@ -1002,7 +1124,12 @@ infer_value_type <- function(col) {
   }
 
   token <- tokens[suspect]
-  parsed <- suppressWarnings(as.numeric(values[suspect]))
+  parsed <- values[suspect]
+  if (!is.numeric(parsed)) {
+    # `as.numeric()` says which of these texts is a number, as it did when it
+    # also gave the value.
+    parsed <- .ms_read_number_text(parsed, as.numeric)
+  }
   token_exponent <- exponent[suspect]
   parsed_exponent <- ifelse(
     is.finite(parsed) & parsed != 0,
@@ -1010,12 +1137,16 @@ infer_value_type <- function(col) {
     NA_real_
   )
 
-  # Magnitude decides overflow, underflow, and clamping without touching the
-  # token text -- which matters, because an exponent like 1e9 must never reach
-  # the decimal normalizer.
-  magnitude_failed <- !is.finite(parsed) |
-    (parsed == 0 & !is.na(token_exponent)) |
-    (!is.na(token_exponent) & !is.na(parsed_exponent) & token_exponent != parsed_exponent)
+  # Magnitude decides overflow and underflow without touching the token text
+  # -- which matters, because an exponent like 1e9 must never reach the decimal
+  # normalizer.
+  lost <- !is.finite(parsed) | (parsed == 0 & !is.na(token_exponent))
+  # The token and the number have another power of ten. `log10()` rounds up
+  # for a double just below a power of ten, so this is also `TRUE` for some
+  # tokens that are the number: the whole number 99999999999999984 is refused
+  # for it. The first rule below does not use it.
+  moved <- !is.na(token_exponent) & !is.na(parsed_exponent) &
+    token_exponent != parsed_exponent
 
   # Beyond |exponent| 290 the token is treated as unrepresentable everywhere,
   # rather than asking this platform whether it can verify the round trip.
@@ -1029,20 +1160,41 @@ infer_value_type <- function(col) {
   # like 1e308, which no salmon dataset carries, keep their exact text.
   out_of_band <- !is.na(token_exponent) & abs(token_exponent) > 290L
 
-  # Inside the band, compare the token against the shortest rendering that
-  # parses back to the same double. printf/strtod are IEEE-correct for normal
-  # doubles, so this comparison is stable across platforms.
-  remaining <- which(!magnitude_failed & !out_of_band)
-  altered <- rep(FALSE, length(token))
-  if (length(remaining) > 0) {
-    rendered <- vapply(parsed[remaining], .ms_shortest_round_trip, character(1), USE.NAMES = FALSE)
-    altered[remaining] <- !.ms_decimal_tokens_equal(
-      .ms_normalize_decimal_token(token[remaining]),
-      .ms_normalize_decimal_token(rendered)
-    )
+  kept <- rep(FALSE, length(token))
+  remaining <- which(!lost & !out_of_band)
+
+  # A token is the number when it is what a writer of 15, 16 or 17 significant
+  # digits makes of it. `readr::write_csv()` writes 1.4748 as
+  # 1.4748000000000001, for 1 to 3 in 1,000 numbers of four to six decimals, so
+  # a package that this package wrote was refused (hub item B-583). `sprintf()`
+  # rounds the binary value correctly and reads no option.
+  #
+  # Not for a whole number from 2^53 without an exponent: that can be a tag
+  # number or another identifier, where every digit counts, so it has to be the
+  # one text of the second rule. 251479239496275140 is refused, and
+  # 2.5147923949627514e17 is the same double written as a measurement.
+  value <- abs(parsed)
+  open <- remaining[
+    value[remaining] < 2^53 | grepl("[eE]", token[remaining])
+  ]
+  for (places in 16:14) {
+    text <- sprintf("%.*e", places, value[open])
+    kept[open] <-
+      sub("0*e.*$", "", sub(".", "", text, fixed = TRUE)) ==
+        figures[suspect][open] &
+      as.numeric(sub("^.*e", "", text)) == token_exponent[open]
+    open <- open[!kept[open]]
   }
 
-  lossy[suspect] <- magnitude_failed | out_of_band | altered
+  # Every other token has to be the shortest rendering that reads back as the
+  # same double.
+  strict <- remaining[!kept[remaining] & !moved[remaining]]
+  kept[strict] <- .ms_decimal_tokens_equal(
+    .ms_normalize_decimal_token(token[strict]),
+    .ms_normalize_decimal_token(.ms_shortest_round_trip(parsed[strict]))
+  )
+
+  lossy[suspect] <- !kept
   lossy
 }
 

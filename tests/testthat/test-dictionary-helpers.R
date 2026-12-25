@@ -2618,3 +2618,180 @@ test_that("numeric canonical tokens ignore the OutDec option", {
   # The datetime key appends an exact epoch through the same formatter.
   expect_false(grepl(",", .ms_canonical_value_tokens("2020-01-01T00:00:00.5Z", "datetime"), fixed = TRUE))
 })
+
+# Hub B-583. A number is read as the double nearest to its text, and a text
+# that a writer of 15, 16 or 17 significant digits makes of a number is that
+# number.
+
+test_that("a number text is read as the nearest double", {
+  near <- .ms_nearest_double
+  # Each value is Python's `float(text).hex()`. The comment says which reader
+  # gives another double for the text (R 4.6.2, readr 2.2.0, vroom 1.7.1).
+  pairs <- list(
+    list("0.005754", 0x1.791819d2391d5p-8), # as.numeric()
+    list("36.031086982029219", 0x1.203faa88192cbp+5), # as.numeric()
+    list("3075255.0005099962", 0x1.7765b8010b629p+21), # as.numeric()
+    list("465698356816442e-39", 0x1.2040d9a63ee55p-81), # both
+    list("0.000000000000073464143172288", 0x1.4ada63f68d841p-44), # both
+    list("36.595167000000004", 0x1.24c2e6ea85448p+5), # readr
+    list("0.000000035102254482", 0x1.2d86ac868f5b3p-25), # readr
+    list("0.000000000000000000000001", 0x1.357c299a88ea7p-80), # readr
+    list("94458879.69341129", 0x1.6854ffec60d9cp+26), # readr
+    list("0.059496567505720827", 0x1.e76558752997cp-5), # readr
+    list("1e23", 0x1.52d02c7e14af6p+76),
+    list("100000000000000000000000", 0x1.52d02c7e14af6p+76),
+    # Halfway between two doubles: the even one.
+    list("9007199254740993", 0x1p+53),
+    list("9007199254740995", 0x1.0000000000002p+53),
+    list("1.7976931348623157e308", 0x1.fffffffffffffp+1023),
+    # One multiplication and one division, without the JSON parser.
+    list("123456789012345e22", 0x1.db89cafccd3a9p+119),
+    list("123456789012345e-22", 0x1.a831bd731a26p-27),
+    # The smallest double, and the largest one below the normal range: readr
+    # gives another double for each.
+    list("5e-324", 2^-1074),
+    list("2.4703282292062328e-324", 2^-1074),
+    list("2.2250738585072011e-308", 4503599627370495 * 2^-1074),
+    list(".5", 0.5),
+    list("5.", 5),
+    list(" +1e2 ", 100),
+    list("-1.5E-3", -0.0015)
+  )
+  text <- vapply(pairs, `[[`, character(1), 1L)
+  expect_no_warning(read <- near(text))
+  expect_identical(read, vapply(pairs, `[[`, numeric(1), 2L))
+  # In a long vector with repeats, each text has the same value.
+  expect_identical(near(rep(text, 3L)), rep(read, 3L))
+
+  # Too large is `Inf` and too small is 0, whatever the length of the
+  # exponent, and without a warning.
+  expect_no_warning(
+    limits <- near(c(
+      "1e400", "-1e400", "1e-400", "1.7976931348623159e308",
+      "2.4703282292062327e-324", "1e999999999999", "-1e999999999999",
+      "1e-999999999999", paste0("1e", strrep("9", 400L)), "0e999999999999",
+      paste0("0.", strrep("0", 500L), "1e501"), "-0.0"
+    ))
+  )
+  expect_identical(limits, c(Inf, -Inf, 0, Inf, 0, Inf, -Inf, 0, Inf, 0, 1, 0))
+
+  # Every other text is no number here, also the few that readr accepts
+  # ("1d5", "1e+") and the ones that only `as.numeric()` accepts.
+  expect_no_warning(
+    other <- near(c(
+      NA, "", ".", "-", "e5", "1e", "1e+", "1d5", "1,000", "1 000", "0x10",
+      "Inf", "NaN", "NA", "1.2.3", "--1", "abc"
+    ))
+  )
+  expect_true(all(is.na(other)))
+  expect_identical(near(character()), numeric())
+  expect_identical(near(c(1.5, NA)), c(1.5, NA))
+
+  # No option of the session changes a value.
+  withr::local_options(OutDec = ",", scipen = 999)
+  expect_identical(near(text), read)
+})
+
+test_that("readr says which text is a number, and the value is the nearest double", {
+  read <- .ms_read_number_text
+  # readr reads the first of these as 36.595166999999996, the second as
+  # 0.00000003510225448 and the third as 0.
+  expect_identical(
+    read(c(
+      "36.595167000000004", "0.000000035102254482",
+      "0.000000000000000000000001", NA, ""
+    )),
+    c(0x1.24c2e6ea85448p+5, 0x1.2d86ac868f5b3p-25, 0x1.357c299a88ea7p-80, NA, NA)
+  )
+  # What readr accepts and the plain grammar does not keeps the value that
+  # readr gives.
+  expect_identical(read(c("1d5", "1D5", "1e+", "1.5e-")), c(100000, 100000, 1, 1.5))
+  # What readr refuses stays refused, also where the grammar or `as.numeric()`
+  # would read it.
+  expect_true(all(is.na(read(c("Inf", "NaN", "0x10", "1,000", "1e", "abc")))))
+  # A session locale with a decimal comma does not change the reader.
+  withr::local_options(readr.default_locale = readr::locale(decimal_mark = ","))
+  expect_identical(read(c("1.5", "0.005754")), c(1.5, 0x1.791819d2391d5p-8))
+  # The same texts as canonical keys.
+  expect_identical(
+    .ms_canonical_value_tokens(c("1d5", "1.50", "1e+"), "number"),
+    c("100000", "1.5", "1")
+  )
+})
+
+test_that("a number written with 15, 16 or 17 digits is that number", {
+  lossy <- function(tokens) {
+    .ms_numeric_tokens_lossy(tokens, tokens, rep(TRUE, length(tokens)))
+  }
+  # What a writer of 17 or of 16 significant digits makes of 1.4748, 427.7988,
+  # 0.1, 9.95, 1e23 and the others. These were refused.
+  written <- c(
+    "1.4748000000000001", "427.79880000000003", "0.10000000000000001",
+    "9.949999999999999", "36.595167000000004", "1.2345678901234568e+20",
+    "2.5147923949627514e17", "-1.4748000000000001", "+1.4748000000000001",
+    " 1.4748000000000001 ", "1.47480000000000010", "14748000000000001e-16",
+    "9.9999999999999992e22", "9.999999999999999e22",
+    # With an exponent, the 15 digits of a number from 2^53 too.
+    "9.00719925474099e16", "1.00000000000000e+23"
+  )
+  # The shortest text of a number, and every digit of a whole number where R
+  # writes it that way. These were accepted and still are.
+  shortest <- c(
+    "1e23", "100000000000000000000000", "62041335250251000000000",
+    "90071992547409904", "0.12345678901234568", "0.30000000000000004",
+    "1234567890123456", "9007199254740992", "1e-290", "1e290"
+  )
+  refused <- c(
+    # Not a text of the double that it is read as.
+    "9007199254740993", "0.12345678901234567", "1234567890123456.7",
+    "1.4748000000000002", "1.00000000000000022",
+    # A whole number from 2^53 without an exponent can be a tag number, so it
+    # has to be the one text that R writes for it. 251479239496275140 is the
+    # 17 digits of the double 251479239496275136.
+    "90071992547409900", "251479239496275140", "123456789012345680000",
+    "99999999999999991611392",
+    # Overflow, underflow and the band of exponents.
+    "1e400", "1e-400", "9e308", "1e308", "1.5e-295", "1e-300",
+    # readr reads these, and they are no plain number.
+    "1234567890123456e+", "1234567890123456d2"
+  )
+  verdicts <- function() {
+    expect_no_warning(
+      result <- list(lossy(written), lossy(shortest), lossy(refused))
+    )
+    result
+  }
+  default <- verdicts()
+  expect_identical(default[[1]], rep(FALSE, length(written)))
+  expect_identical(default[[2]], rep(FALSE, length(shortest)))
+  expect_identical(default[[3]], rep(TRUE, length(refused)))
+  # No option of the session changes a verdict. `scipen` moved the text that R
+  # writes for a whole number from 2^53, so it changed 90071992547409900.
+  for (options in list(
+    list(scipen = 999), list(scipen = -9), list(OutDec = ","),
+    list(scipen = 999, OutDec = ",", digits = 3L)
+  )) {
+    withr::with_options(
+      options,
+      expect_identical(verdicts(), default, info = names(options))
+    )
+  }
+  # The number that the text was read as can be given instead of the text.
+  expect_false(.ms_numeric_tokens_lossy("1.4748000000000001", 1.4748, TRUE))
+  expect_true(.ms_numeric_tokens_lossy("1.4748000000000002", 1.4748, TRUE))
+})
+
+test_that("the shortest text of a number does not follow the session", {
+  values <- c(1.5, 0.1 + 0.2, 1e23, 90071992547409904, 100000, NA, Inf, -2.5e-7)
+  shortest <- .ms_shortest_round_trip(values)
+  expect_identical(
+    shortest,
+    c(
+      "1.5", "0.30000000000000004", "1e+23", "90071992547409904", "1e+05", NA,
+      "Inf", "-2.5e-07"
+    )
+  )
+  withr::local_options(scipen = 999, OutDec = ",")
+  expect_identical(.ms_shortest_round_trip(values), shortest)
+  expect_identical(.ms_shortest_round_trip(numeric()), character())
+})

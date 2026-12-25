@@ -3356,8 +3356,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   present <- !is.na(tokens) & nzchar(trimws(tokens))
   parser <- switch(
     value_type,
-    integer  = readr::parse_double,
-    number   = readr::parse_double,
+    integer  = .ms_read_number_text,
+    number   = .ms_read_number_text,
     boolean  = readr::parse_logical,
     date     = readr::parse_date,
     datetime = readr::parse_datetime,
@@ -3375,9 +3375,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
 
   if (value_type %in% c("integer", "number")) {
-    # Decided by an actual round trip -- token versus the shortest rendering of
-    # the double it produced -- not by digit or exponent thresholds, which
-    # misclassify in both directions at the boundaries.
+    # Decided by an actual round trip -- token versus the texts of the double
+    # it produced -- not by digit or exponent thresholds, which misclassify in
+    # both directions at the boundaries.
     lossy <- .ms_numeric_tokens_lossy(tokens, tokens, present)
     if (any(lossy)) {
       return(list(reason = "beyond exact numeric precision", offenders = tokens[lossy]))
