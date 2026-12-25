@@ -23,6 +23,11 @@
 #      before this item.
 #   6. A cell that a rule of hub item B-48 and the list both refuse is one
 #      issue, and it says what the list says.
+#   7. A short name in an SSSOM mapping set is judged as the address that the
+#      `curie_map` of its set gives it, and a `predicate_id` in the SKOS
+#      namespace must be a SKOS property (hub item B-554). Each of those tests
+#      has at least one finding that validation did not report before that
+#      item, so each fails without it.
 #
 # The first test compares the terms file with the manifest. `scripts/tests/
 # test_build_shared_vocabulary_terms.py` compares the manifest with the pins of
@@ -413,7 +418,9 @@ test_that("no verdict follows the locale", {
   # locale is not installed where CI runs.
   recognizers <- list(
     .ms_shared_term_problems, .ms_shared_term_elsewhere, .ms_shared_term_note,
-    .ms_percent_decode, .ms_ascii_lower
+    .ms_percent_decode, .ms_ascii_lower,
+    # B-554: the address of a prefix, and a predicate of SKOS.
+    .ms_shared_term_respelled_place, .ms_skos_predicate_problems
   )
   code <- unlist(lapply(recognizers, deparse))
   expect_false(any(grepl("ignore.case|tolower|toupper|casefold", code)))
@@ -771,7 +778,8 @@ test_that("every file that holds a selected semantic IRI is asked about, and nam
       "subject_id", "predicate_id", "predicate_modifier", "object_id", "mapping_justification"
     ), collapse = "\t"),
     mapping("https://example.org/subject/S-0001", "", no_such("Mapped")),
-    # A rejected candidate, and a CURIE, which is SSSOM's own notation.
+    # A rejected candidate, and a short name, which is judged as the address
+    # that the `curie_map` gives it (hub item B-554).
     mapping("https://example.org/subject/S-0002", "Not", no_such("Negated")),
     mapping("https://example.org/subject/S-0003", "", "smn:NoSuchCurie")
   ), source, useBytes = TRUE)
@@ -802,17 +810,451 @@ test_that("every file that holds a selected semantic IRI is asked about, and nam
     paste0(mapping_set, " row 1 field object_id: ", no_such("Mapped")),
     paste0("reviewed_semantic_selections.csv row 1 field iri: ", no_such("Accepted"))
   )
-  expect_setequal(sub(" is not in the list of .*$", "", findings$message), expected)
-  expect_identical(nrow(findings), length(expected))
+  # The short name is shown as the file has it, with its address after it.
+  short_name <- paste0(
+    mapping_set, " row 3 field object_id: smn:NoSuchCurie (", no_such("Curie"), ")"
+  )
+  expect_setequal(
+    sub(" is not in the list of .*$", "", findings$message), c(expected, short_name)
+  )
+  expect_identical(nrow(findings), length(expected) + 1L)
   expect_identical(unique(findings$outcome), "unlisted")
   expect_identical(unique(findings$level), "strict")
 
   # The same package through the collector that `verify_sdp_semantic_iris()`
-  # reads: every IRI reported above is one that it selects, so the two checks
-  # agree about what a package selects.
+  # reads: every full IRI reported above is one that it selects, so the two
+  # checks agree about which full IRIs a package selects. It requests no short
+  # name and no address that a short name stands for.
   selected <- .ms_selected_sdp_semantic_iris(root)
   expect_in(sub("^.*: ", "", expected), selected)
   expect_false(any(grepl("Rejected|Negated|Candidate|SourceDocument|NoSuchCurie", selected)))
+})
+
+# --------------------------------------------------------------------------
+# A short name in an SSSOM mapping set (hub item B-554)
+# --------------------------------------------------------------------------
+
+# Writes a reviewed mapping set into the package at `root`, as
+# `write_sdp_sssom()` writes it, and returns its path in the package. Each of
+# `rows` is the predicate, the modifier and the object of one mapping, and the
+# subject of row n is https://example.org/subject/S-000n. The writer sorts the
+# mappings, and a finding names the row of the file in the package, so the
+# subjects are numbered to sort in the order given. `skos`, `semapv` and
+# `sssom` are built-in prefixes, so no set declares them.
+write_term_fixture_mappings <- function(root, rows,
+                                        curie_map = c(
+                                          smn = "https://w3id.org/smn/",
+                                          gcdfo = "https://w3id.org/gcdfo/salmon#"
+                                        ),
+                                        env = parent.frame()) {
+  source <- file.path(withr::local_tempdir(.local_envir = env), "term-test.sssom.tsv")
+  mappings <- vapply(seq_along(rows), function(at) {
+    row <- rows[[at]]
+    gap <- identical(row[[3]], "sssom:NoTermFound")
+    paste(c(
+      sprintf("https://example.org/subject/S-%04d", at), row,
+      "semapv:ManualMappingCuration", if (gap) "1:0" else ""
+    ), collapse = "\t")
+  }, character(1))
+  writeLines(c(
+    "# sssom_version: 1.1",
+    "# mapping_set_id: https://example.org/mappings/term-test",
+    "# mapping_set_version: v0",
+    "# license: https://creativecommons.org/licenses/by/4.0/",
+    "# subject_source: https://example.org/subject/",
+    "# subject_source_version: v0",
+    "# object_source: https://example.org/object/",
+    "# object_source_version: v0",
+    "# curie_map:",
+    sprintf("#   %s: %s", names(curie_map), curie_map),
+    paste(c(
+      "subject_id", "predicate_id", "predicate_modifier", "object_id",
+      "mapping_justification", "mapping_cardinality"
+    ), collapse = "\t"),
+    mappings
+  ), source, useBytes = TRUE)
+  write_sdp_sssom(root, mapping_sets = source)
+  jsonlite::read_json(
+    file.path(root, "metadata/semantic/mapping-sets.json")
+  )$mapping_sets[[1]]$path
+}
+
+# The message of each semantic issue of a validation that did not refuse.
+semantic_issue_messages <- function(outcome) {
+  outcome$result$semantic_validation$issues$message
+}
+
+unlisted_detail <- function(vocabulary) {
+  sprintf(
+    paste(
+      "is not in the list of %s terms that metasalmon ships (%s). Correct the spelling,",
+      "or choose a term with `find_terms()`. If the term is newer than the list, update metasalmon."
+    ),
+    vocabulary, shipped_term_version(vocabulary)
+  )
+}
+
+skos_mapping_properties <- paste(
+  "The mapping properties of SKOS are skos:exactMatch, skos:closeMatch,",
+  "skos:broadMatch, skos:narrowMatch and skos:relatedMatch."
+)
+
+test_that("a short name is expanded by the whole name of its prefix, and an address is never expanded", {
+  curie_map <- list(
+    smn = "https://w3id.org/smn/", other = "https://example.org/other/",
+    urn = "https://w3id.org/smn/"
+  )
+  expanded <- .ms_sssom_expand_references(
+    c(
+      "smn:Stock", "other:a:b", "skos:exactMatch",
+      # `sm` and `smnx` are not `smn`: `$` would answer for the first.
+      "sm:Stock", "smnx:Stock",
+      # An address stays as it is, also where its scheme is a declared prefix.
+      "https://w3id.org/smn/Stock", "urn:Stock",
+      "no prefix", NA
+    ),
+    curie_map
+  )
+  expect_identical(expanded$address, c(
+    "https://w3id.org/smn/Stock", "https://example.org/other/a:b",
+    "http://www.w3.org/2004/02/skos/core#exactMatch", NA, NA,
+    "https://w3id.org/smn/Stock", "urn:Stock", NA, NA
+  ))
+  expect_identical(expanded$prefix, c("smn", "other", "skos", rep(NA_character_, 6L)))
+  expect_identical(expanded$expansion, c(
+    "https://w3id.org/smn/", "https://example.org/other/",
+    "http://www.w3.org/2004/02/skos/core#", rep(NA_character_, 6L)
+  ))
+  # A prefix that the set declares is read from the set, and not from the
+  # built-in ones.
+  expect_identical(
+    .ms_sssom_expand_references("skos:a", list(skos = "https://example.org/skos/"))$address,
+    "https://example.org/skos/a"
+  )
+  expect_identical(nrow(.ms_sssom_expand_references(character(), list())), 0L)
+})
+
+test_that("an invented smn or gcdfo term that a mapping set writes as a short name is refused", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    list(
+      c("skos:closeMatch", "", "smn:NoSuchTerm"),
+      c("skos:closeMatch", "", "gcdfo:NoSuchTerm"),
+      # KNOWN GOOD: a term of each list, and one through a prefix of another
+      # name. A term that passes is not named in any message.
+      c("skos:exactMatch", "", "smn:Stock"),
+      c("skos:exactMatch", "", "gcdfo:SpawnerAbundance"),
+      c("skos:exactMatch", "", "term:returnYear"),
+      # The address of a prefix decides, and not its name. The braces are
+      # text from a file: cli must show them and not evaluate them.
+      c("skos:closeMatch", "", "term:NoSuch{OtherName}"),
+      # A rejected candidate is not a selection, and a gap is not a term.
+      c("skos:exactMatch", "Not", "smn:NoSuchNegated"),
+      c("skos:exactMatch", "", "sssom:NoTermFound")
+    ),
+    curie_map = c(
+      smn = "https://w3id.org/smn/", gcdfo = "https://w3id.org/gcdfo/salmon#",
+      term = "https://w3id.org/smn/"
+    )
+  )
+  expected <- c(
+    paste0(
+      mapping_set, " row 1 field object_id: smn:NoSuchTerm (", smn_term("NoSuchTerm"), ") ",
+      unlisted_detail("smn")
+    ),
+    paste0(
+      mapping_set, " row 2 field object_id: gcdfo:NoSuchTerm (", gcdfo_term("NoSuchTerm"), ") ",
+      unlisted_detail("gcdfo")
+    ),
+    paste0(
+      mapping_set, " row 6 field object_id: term:NoSuch{OtherName} (",
+      smn_term("NoSuch{OtherName}"), ") ", unlisted_detail("smn")
+    )
+  )
+
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "Final validation failed with 3 unresolved review issues", fixed = TRUE)
+  for (message in expected) {
+    expect_match(refused$error, message, fixed = TRUE)
+  }
+  expect_no_match(refused$error, "Stock|SpawnerAbundance|returnYear|NoSuchNegated|NoTermFound")
+
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_length(warned$warnings, 1L)
+  expect_match(warned$warnings, "reported 3 semantic issues", fixed = TRUE)
+  expect_identical(semantic_issue_messages(warned), expected)
+})
+
+test_that("a retired term that a mapping set writes as a short name is a warning in both modes", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg, list(c("skos:exactMatch", "", "gcdfo:EscapementMeasurement"))
+  )
+  expect_identical(term_problem(gcdfo_term("EscapementMeasurement"))$outcome, "retired")
+  for (require_iris in c(FALSE, TRUE)) {
+    outcome <- validation_outcome(pkg, require_iris = require_iris)
+    expect_null(outcome$error, info = paste("require_iris =", require_iris))
+    expect_length(outcome$warnings, 1L)
+    expect_identical(
+      semantic_issue_messages(outcome),
+      paste0(
+        mapping_set, " row 1 field object_id: gcdfo:EscapementMeasurement (",
+        gcdfo_term("EscapementMeasurement"), ") is a retired term: ",
+        shipped_term_version("gcdfo"),
+        " has deprecated or removed it. Choose a current term with `find_terms()`."
+      ),
+      info = paste("require_iris =", require_iris)
+    )
+  }
+})
+
+test_that("a prefix named smn that the set declares as another address is not asked about", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    list(
+      # Not smn terms: this set says that `smn:` is another place.
+      c("skos:exactMatch", "", "smn:NoSuchTerm"),
+      c("skos:exactMatch", "", "smn:stock"),
+      # POSITIVE CONTROL, and what fails without the change: the same name
+      # through a prefix that the set declares as the place of the smn terms.
+      c("skos:exactMatch", "", "term:NoSuchTerm")
+    ),
+    curie_map = c(smn = "https://example.org/vocabulary/", term = "https://w3id.org/smn/")
+  )
+  # The text `smn:NoSuchTerm` alone is an unlisted smn term to the list, so
+  # the list must be asked about the address.
+  expect_identical(term_problem("smn:NoSuchTerm")$outcome, "unlisted")
+  for (require_iris in c(FALSE, TRUE)) {
+    outcome <- validation_outcome(pkg, require_iris = require_iris)
+    found <- if (require_iris) outcome$error else semantic_issue_messages(outcome)
+    expect_match(
+      found,
+      paste0(mapping_set, " row 3 field object_id: term:NoSuchTerm (", smn_term("NoSuchTerm"), ")"),
+      fixed = TRUE, info = paste("require_iris =", require_iris)
+    )
+    expect_no_match(found, "smn:NoSuchTerm", fixed = TRUE, info = paste("require_iris =", require_iris))
+    expect_no_match(found, "smn:stock", fixed = TRUE, info = paste("require_iris =", require_iris))
+    expect_no_match(found, "row [12] ", info = paste("require_iris =", require_iris))
+  }
+  expect_match(
+    validation_outcome(pkg, require_iris = TRUE)$error,
+    "failed with 1 unresolved review issue", fixed = TRUE
+  )
+})
+
+test_that("a prefix whose address is another spelling of a namespace is one finding, whatever the number of rows", {
+  pkg <- gold_standard_copy()
+  good_rows <- 40L
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    c(
+      rep(list(c("skos:exactMatch", "", "smn:Stock")), good_rows),
+      list(
+        # After the correction of the prefix these two are still wrong.
+        c("skos:closeMatch", "", "smn:NoSuchTerm"),
+        c("skos:exactMatch", "", "gcdfo:EscapementMeasurement"),
+        c("skos:exactMatch", "", "gcdfo:SpawnerAbundance"),
+        # A prefix with the exact address, beside them, is not reported.
+        c("skos:exactMatch", "", "term:returnYear")
+      )
+    ),
+    curie_map = c(
+      smn = "http://w3id.org/smn/", gcdfo = "https://w3id.org/gcdfo#",
+      term = "https://w3id.org/smn/"
+    )
+  )
+  prefix_finding <- function(prefix, address, vocabulary, exact) {
+    sprintf(
+      paste(
+        "%s curie_map prefix %s: %s is not the exact address of the %s terms.",
+        "Write it as %s. The short names with this prefix were compared with",
+        "the list that metasalmon ships (%s) as that address gives them."
+      ),
+      mapping_set, prefix, address, vocabulary, exact, shipped_term_version(vocabulary)
+    )
+  }
+  strict <- c(
+    prefix_finding("smn", "http://w3id.org/smn/", "smn", "https://w3id.org/smn/"),
+    prefix_finding("gcdfo", "https://w3id.org/gcdfo#", "gcdfo", "https://w3id.org/gcdfo/salmon#"),
+    paste0(
+      mapping_set, " row ", good_rows + 1L,
+      " field object_id: smn:NoSuchTerm (http://w3id.org/smn/NoSuchTerm) ", unlisted_detail("smn")
+    )
+  )
+  retired <- paste0(
+    mapping_set, " row ", good_rows + 2L,
+    " field object_id: gcdfo:EscapementMeasurement (https://w3id.org/gcdfo#EscapementMeasurement)",
+    " is a retired term: ", shipped_term_version("gcdfo"),
+    " has deprecated or removed it. Choose a current term with `find_terms()`."
+  )
+
+  findings <- .ms_shared_term_findings(pkg)
+  expect_identical(findings$message, c(strict, retired))
+  expect_identical(findings$level, c("strict", "strict", "strict", "warning"))
+  expect_identical(findings$outcome, c("respelled", "respelled", "unlisted", "retired"))
+
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "Final validation failed with 3 unresolved review issues", fixed = TRUE)
+  for (message in strict) {
+    expect_match(refused$error, message, fixed = TRUE)
+  }
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_identical(semantic_issue_messages(warned), c(strict, retired))
+
+  # The same address written in full in each row is still one finding for
+  # each row: only a prefix is one line to correct.
+  expect_identical(term_problem("http://w3id.org/smn/Stock")$outcome, "respelled")
+})
+
+test_that("each short name of a list in one cell is judged", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg, list(c("skos:exactMatch", "", "smn:Stock|smn:NoSuchListed|gcdfo:NoSuchListed"))
+  )
+  expected <- c(
+    paste0(
+      mapping_set, " row 1 field object_id: smn:NoSuchListed (", smn_term("NoSuchListed"), ") ",
+      unlisted_detail("smn")
+    ),
+    paste0(
+      mapping_set, " row 1 field object_id: gcdfo:NoSuchListed (", gcdfo_term("NoSuchListed"), ") ",
+      unlisted_detail("gcdfo")
+    )
+  )
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "failed with 2 unresolved review issues", fixed = TRUE)
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_null(warned$error)
+  expect_identical(semantic_issue_messages(warned), expected)
+})
+
+test_that("a predicate in the SKOS namespace that is not a SKOS property is a warning in both modes", {
+  skos <- "http://www.w3.org/2004/02/skos/core#"
+  # The list is the 28 properties of SKOS, and the five that a message names
+  # are among them.
+  expect_length(.ms_skos_properties, 28L)
+  expect_identical(anyDuplicated(.ms_skos_properties), 0L)
+  expect_in(
+    c("exactMatch", "closeMatch", "broadMatch", "narrowMatch", "relatedMatch"),
+    .ms_skos_properties
+  )
+
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    list(
+      c("skos:totallySameMatch", "", "smn:Stock"),
+      c(paste0(skos, "totallySameMatch"), "", "smn:Stock"),
+      # A class of SKOS is not a property.
+      c("skos:Concept", "", "smn:Stock"),
+      # A real property in another letter case, and with `https://`.
+      c("skos:exactmatch", "", "smn:Stock"),
+      c("https://www.w3.org/2004/02/skos/core#closeMatch", "", "smn:Stock"),
+      c("skos:broadMatch|skos:nearlyMatch", "", "smn:Stock"),
+      # KNOWN GOOD. No set here declares `skos`: it is a built-in prefix. A
+      # property of SKOS that is not a mapping property is still a property.
+      c("skos:exactMatch", "", "smn:Stock"),
+      c(paste0(skos, "narrowMatch"), "", "smn:Stock"),
+      c("skos:related", "", "smn:Stock"),
+      # Not asked about: a predicate of another vocabulary, and a row that
+      # records a rejected candidate.
+      c("https://example.org/predicate/totallySameMatch", "", "smn:Stock"),
+      c("skos:noSuchNegated", "Not", "smn:Stock")
+    )
+  )
+  cell <- function(row, value) sprintf("%s row %d field predicate_id: %s", mapping_set, row, value)
+  none <- paste("is not a SKOS property: SKOS has no property of that name.", skos_mapping_properties)
+  respelled <- function(exact) {
+    sprintf(
+      "is not a SKOS property as SKOS writes it. Write it as %s. %s",
+      exact, skos_mapping_properties
+    )
+  }
+  expected <- c(
+    paste(cell(1L, paste0("skos:totallySameMatch (", skos, "totallySameMatch)")), none),
+    paste(cell(2L, paste0(skos, "totallySameMatch")), none),
+    paste(cell(3L, paste0("skos:Concept (", skos, "Concept)")), none),
+    paste(cell(4L, paste0("skos:exactmatch (", skos, "exactmatch)")), respelled("skos:exactMatch")),
+    paste(
+      cell(5L, "https://www.w3.org/2004/02/skos/core#closeMatch"),
+      respelled(paste0(skos, "closeMatch"))
+    ),
+    paste(cell(6L, paste0("skos:nearlyMatch (", skos, "nearlyMatch)")), none)
+  )
+  for (require_iris in c(FALSE, TRUE)) {
+    outcome <- validation_outcome(pkg, require_iris = require_iris)
+    expect_null(outcome$error, info = paste("require_iris =", require_iris))
+    expect_length(outcome$warnings, 1L)
+    expect_match(outcome$warnings, "reported 6 semantic issues", fixed = TRUE, info = paste("require_iris =", require_iris))
+    expect_identical(semantic_issue_messages(outcome), expected, info = paste("require_iris =", require_iris))
+  }
+  findings <- .ms_shared_term_findings(pkg)
+  expect_identical(unique(findings$level), "warning")
+  expect_identical(
+    findings$outcome,
+    c("unlisted", "unlisted", "unlisted", "respelled", "respelled", "unlisted")
+  )
+})
+
+test_that("validation changes no byte of a package that has a mapping set, and the dereference report requests no short name", {
+  pkg <- gold_standard_copy()
+  mapping_set <- write_term_fixture_mappings(
+    pkg,
+    list(
+      c("skos:totallySameMatch", "", "smn:NoSuchShortName"),
+      c("skos:exactMatch", "", smn_term("NoSuchFullAddress")),
+      c("skos:exactMatch", "", "old:Stock")
+    ),
+    curie_map = c(smn = "https://w3id.org/smn/", old = "http://w3id.org/smn/")
+  )
+  files <- function() {
+    paths <- list.files(pkg, recursive = TRUE, all.files = TRUE, full.names = TRUE)
+    stats::setNames(unname(tools::md5sum(paths)), paths)
+  }
+  before <- files()
+  expect_in(file.path(pkg, mapping_set), names(before))
+  expect_in(file.path(pkg, "metadata/semantic/mapping-sets.json"), names(before))
+
+  # The check ran, and found the three things that it reads short names for.
+  refused <- validation_outcome(pkg, require_iris = TRUE)
+  expect_match(refused$error, "failed with 3 unresolved review issues", fixed = TRUE)
+  expect_match(refused$error, "smn:NoSuchShortName (", fixed = TRUE)
+  expect_match(refused$error, "curie_map prefix old: http://w3id.org/smn/", fixed = TRUE)
+  warned <- validation_outcome(pkg, require_iris = FALSE)
+  expect_length(semantic_issue_messages(warned), 4L)
+  expect_identical(files(), before)
+
+  # `verify_sdp_semantic_iris()` requests the full addresses of the set and
+  # nothing else of it: no short name, and no address that one stands for.
+  requested_of <- function(path) {
+    requested <- character()
+    report <- file.path(withr::local_tempdir(), "dereference.csv")
+    verify_sdp_semantic_iris(
+      path, report_path = report, sleep_fn = function(seconds) NULL,
+      requester = function(iri) {
+        requested <<- c(requested, iri)
+        list(status = 200L, final_url = iri)
+      }
+    )
+    requested
+  }
+  without_set <- requested_of(gold_standard_copy())
+  expect_gt(length(without_set), 10L)
+  requested <- requested_of(pkg)
+  expect_setequal(
+    setdiff(requested, without_set),
+    c(
+      "https://example.org/subject/S-0001", "https://example.org/subject/S-0002",
+      "https://example.org/subject/S-0003", smn_term("NoSuchFullAddress")
+    )
+  )
+  expect_in(without_set, requested)
+  expect_false(any(grepl("NoSuchShortName|totallySameMatch|skos|w3id.org/smn/Stock", requested)))
+  expect_identical(files(), before)
 })
 
 test_that("a ledger in another form is reported as not checked, and is never a refusal", {
@@ -824,15 +1266,15 @@ test_that("a ledger in another form is reported as not checked, and is never a r
   )
   for (require_iris in c(FALSE, TRUE)) {
     outcome <- validation_outcome(pkg, require_iris = require_iris)
-    expect_null(outcome$error, info = require_iris)
+    expect_null(outcome$error, info = paste("require_iris =", require_iris))
     expect_length(outcome$warnings, 1L)
     expect_match(
       outcome$warnings,
       "The reviewed semantic selections were not checked against the smn and gcdfo term lists: Reviewed semantic selections need",
-      fixed = TRUE, info = require_iris
+      fixed = TRUE, info = paste("require_iris =", require_iris)
     )
     # The reason is the reader's own, with no wrapper in front of it.
-    expect_match(outcome$warnings, "decision.* and .*iri.* in ", info = require_iris)
+    expect_match(outcome$warnings, "decision.* and .*iri.* in ", info = paste("require_iris =", require_iris))
     expect_no_match(outcome$warnings, "In index", fixed = TRUE)
   }
   # The dereference report keeps its own behaviour for the same file: it stops.
@@ -1095,12 +1537,12 @@ test_that("a vocabulary evidence file that cannot be read is reported as not che
   write_stray_byte(evidence, "cafe", offset = 3L)
   for (require_iris in c(FALSE, TRUE)) {
     outcome <- validation_outcome(pkg, require_iris = require_iris)
-    expect_null(outcome$error, info = require_iris)
+    expect_null(outcome$error, info = paste("require_iris =", require_iris))
     expect_length(outcome$warnings, 1L)
     expect_match(
       outcome$warnings,
       "metadata/semantic_vocabulary.csv was not checked against the smn and gcdfo term lists: ",
-      fixed = TRUE, info = require_iris
+      fixed = TRUE, info = paste("require_iris =", require_iris)
     )
   }
   # The other sources are still judged.
