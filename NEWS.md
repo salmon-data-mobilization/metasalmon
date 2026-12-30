@@ -14,6 +14,21 @@ metasalmon (development version)
 
   metasalmonpy makes the same change under B-463.
 
+* **`create_sdp()` reads a date that is held as text for the temporal coverage** (hub item B-607, found by a fuzz of both packages on 2026-12-30). A text column such as `obs_date` with "2001-05-06" gave no `temporal_start` and `temporal_end` at all, because the first attempt to read it stopped on every input and the error was caught. The coverage now reads a `Date` or date-time column, and a text column whose values are spelled `2001-05-06`, `05/06/2001` (month first), `2001/05/06`, `06-May-2001` or `06-May-01`, with or without a time after the date. The help of `create_sdp()` says so.
+
+  - A day-first date such as "25/12/2001" gives no coverage. It gave 20 December of the year 25. `03/04/2001` is read month first, as before.
+  - A month name is matched against the English abbreviations in any letter case, whatever the locale of the session. "5-jun-2001" is 2001, where it was 2020.
+  - A column of numbers gives no coverage, whatever its name. Nothing changes here: a number never parsed.
+  - A table whose only time column is a year number still gets no coverage (hub item B-615). Set it with `set_sdp_dataset()`.
+
+  metasalmonpy makes the same change under B-606.
+
+* **`apply_salmon_dictionary()` reports text that it cannot read as a boolean** (hub item B-610). A column declared `boolean` that held "yes" and "no" came back all `NA`, with no warning and no error under `strict = TRUE`. Such a value is now named in the error, or in the warning that keeps the column as character under `strict = FALSE`, as for a number column. Text is read with the spellings that `readr::parse_logical()` accepts, so "1", "0", "t" and "f" are read now, and "TRUE", "FALSE", "T", "F", "true", "false", "True" and "False" as before. metasalmonpy: B-609.
+
+* **`suggest_semantics()` names the column that a `search_fn` left out** (hub item B-612). An answer with no `source`, `ontology`, `label` or `iri` column stopped in `order()` with "argument 3 is not a vector". metasalmonpy: B-611.
+
+* **`find_terms(NULL)` returns no rows, and a query of several values is refused by name** (hub item B-614). They stopped with "missing value where TRUE/FALSE needed" and "'length = 2' in coercion to 'logical(1)'". metasalmonpy: B-613.
+
 * **`validate_salmon_datapackage()` knows which `smn` and `gcdfo` terms exist** (hub item B-461). `https://w3id.org/smn/<name>` and `https://w3id.org/gcdfo/salmon#<name>` answer HTTP 200 for any name, so `verify_sdp_semantic_iris()` cannot tell a term from an invented one. The README of this package showed `https://w3id.org/smn/SpawnerAbundance`, which does not exist. Validation now compares every selected semantic IRI with a list of the two vocabularies' terms that ships with the package, and makes no request to do it. The list is built from smn 0.0.5, and from gcdfo 0.0.9 with its main branch at commit `8dbc76e`. A package that passed before can now be refused:
   - An IRI in either vocabulary that names no term in the list is a warning, and an error under `require_iris = TRUE`. The message names the cell, the IRI and the version that the list was built from. `write_eml_from_sdp()` and `publish_sdp_to_knb()` run strict validation, so they refuse it too.
   - Another spelling of a real term is treated the same: `http://` for `https://`, another letter case, `smn#Stock`, `gcdfo#ConservationUnit` for `gcdfo/salmon#ConservationUnit`, a trailing slash, a percent-encoded letter or the CURIE `smn:Stock`. The message gives the exact IRI to write. Where the term is retired, the message says so, and says where the term is now if the other vocabulary has it.

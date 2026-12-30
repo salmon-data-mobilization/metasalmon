@@ -154,6 +154,16 @@
       return(tibble::tibble())
     }
   }
+  # A candidate is ranked on these four columns and identified by two of them,
+  # so a `search_fn` that leaves one out is told which (hub item B-612). It
+  # used to reach the `order()` below, which said "argument 3 is not a vector".
+  absent <- setdiff(c("source", "ontology", "label", "iri"), names(res))
+  if (length(absent) > 0) {
+    cli::cli_abort(c(
+      "{.arg search_fn} returned candidates without the column{?s} {.field {absent}}.",
+      "i" = "Each candidate needs {.field iri}, {.field label}, {.field source} and {.field ontology}; {.fn find_terms} returns all four."
+    ))
+  }
   res <- res[
     !duplicated(.ms_semantic_candidate_identity(res, role = search_role)),
     ,

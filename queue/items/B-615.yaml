@@ -1,0 +1,13 @@
+id: B-615
+kind: defect
+title: 'A table whose only time column is a year number gets no temporal coverage from create_sdp(), in either package'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'Brett has decided whether a column of whole year numbers, such as year or brood_year, gives temporal coverage, and as which dates (1 January to 31 December of the first and last year is one answer). IN METASALMON AND METASALMONPY, create_sdp() then does that in both, tells a year column from a count by more than its name, and the help of create_sdp() says so. Tests cover a year column, a count column whose name holds year or survey, and a table with both. NEWS.md and CHANGELOG.md have entries.'

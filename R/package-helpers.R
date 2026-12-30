@@ -1452,6 +1452,17 @@ infer_salmon_datapackage_artifacts <- function(
 #' note points to the upstream record/resource URLs, licensing, and the
 #' repository `data-raw/` script used to derive the fuller example.
 #'
+#' The temporal coverage written to `metadata/dataset.csv` (`temporal_start`
+#' and `temporal_end`) is inferred from the columns whose name suggests a date
+#' or a time, leaving out administrative dates such as `process_date`. A
+#' `Date` or date-time column contributes its dates. A text column contributes
+#' the values spelled `2001-05-06`, `05/06/2001` (month first), `2001/05/06`,
+#' `06-May-2001` or `06-May-01`, with or without a time after the date; a
+#' day-first `25/12/2001` is not read, because `03/04/2001` could not be told
+#' from a month-first date. A column of numbers contributes nothing, so a
+#' table whose only time column is a year number gets no inferred coverage:
+#' set the two fields with [set_sdp_dataset()].
+#'
 #' @export
 #'
 #' @examples

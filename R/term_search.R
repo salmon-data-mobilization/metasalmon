@@ -326,6 +326,19 @@ find_terms <- function(query,
   } else {
     .ms_normalize_explicit_sources(sources)
   }
+  # `query` is one value. A missing one is no search, as it always was, and so
+  # is `NULL`, which used to stop with "argument is of length zero". A vector
+  # of several is refused by name: it used to stop with "'length = 2' in
+  # coercion to 'logical(1)'" (hub item B-614; metasalmonpy's half is B-613).
+  if (is.null(query)) {
+    return(.empty_terms(role))
+  }
+  if (!is.atomic(query) || length(query) != 1L) {
+    cli::cli_abort(c(
+      "{.arg query} must be one text value, not {.obj_type_friendly {query}}.",
+      "i" = "Call {.fn find_terms} once for each term."
+    ))
+  }
   if (length(sources) == 0 || is.na(query) || query == "") {
     return(.empty_terms(role))
   }
