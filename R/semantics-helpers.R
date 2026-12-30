@@ -88,12 +88,71 @@
   source_policy$sources
 }
 
+# The query for a measurement column's term as if it had no definition. It is
+# worked out from the target alone, because the review packet searches again
+# from a recorded target and has no dictionary row. The value type is not in a
+# target, so a number is assumed.
+.ms_measurement_name_query <- function(target) {
+  target <- .ms_semantic_add_missing_cols(target, c("column_name", "column_label"))
+  named <- .ms_semantic_discover_targets(
+    dict = tibble::tibble(
+      dataset_id = NA_character_,
+      table_id = NA_character_,
+      column_name = target$column_name[[1]],
+      column_label = target$column_label[[1]],
+      column_description = NA_character_,
+      column_role = "measurement",
+      value_type = "number",
+      term_iri = NA_character_
+    ),
+    codes = tibble::tibble(),
+    table_meta = tibble::tibble(),
+    dataset_meta = tibble::tibble()
+  )
+  if (nrow(named) == 0L) "" else named$search_query[[1]]
+}
+
+# One target's shortlist, from one search or two. A measurement column with a
+# definition is searched for the definition and for its name, and the shortlist
+# holds the best scores of both (hub item B-601). A given `query` is searched
+# alone.
 .ms_retrieve_semantic_target_candidates <- function(target,
                                                     sources,
                                                     max_per_role,
                                                     search_fn,
                                                     query = NULL,
                                                     retrieval_pass = 1L) {
+  found <- .ms_search_semantic_target(
+    target, sources, max_per_role, search_fn, query, retrieval_pass
+  )
+  basis <- if ("target_query_basis" %in% names(target) && NROW(target) > 0L) {
+    target$target_query_basis[[1]]
+  } else {
+    NA_character_
+  }
+  if (!is.null(query) || !identical(as.character(basis), "definition_and_name")) {
+    return(found)
+  }
+
+  name_query <- .ms_measurement_name_query(target)
+  if (!nzchar(name_query) ||
+        identical(tolower(name_query), tolower(trimws(target$search_query[[1]])))) {
+    return(found)
+  }
+  by_name <- .ms_search_semantic_target(
+    target, sources, max_per_role, search_fn, name_query, retrieval_pass
+  )
+  if (nrow(by_name) == 0L) return(found)
+  if (nrow(found) == 0L) return(by_name)
+  .ms_merge_semantic_target_candidates(found, by_name, max_per_role)
+}
+
+.ms_search_semantic_target <- function(target,
+                                       sources,
+                                       max_per_role,
+                                       search_fn,
+                                       query = NULL,
+                                       retrieval_pass = 1L) {
   target <- tibble::as_tibble(target)
   if (nrow(target) == 0) {
     return(tibble::tibble())
@@ -418,6 +477,10 @@
 #' `column_role == "measurement"` rows. Non-measurement coverage is lighter:
 #' only missing `term_iri` values are considered, focused on categorical rows
 #' and controlled low-cardinality attribute rows inferred through `codes.csv`.
+#' A measurement column with a definition is searched for its `term_iri` twice,
+#' once for the definition and once for the label or the name, and the best
+#' matches of both are kept. `retrieval_query` says which search found a
+#' suggestion.
 #' Identifier and temporal columns are skipped by default. When `codes`,
 #' `table_meta`, or `dataset_meta` are supplied, additional target rows are
 #' generated for `codes.csv`, `tables.csv`, and `dataset.csv` respectively.

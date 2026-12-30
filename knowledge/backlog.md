@@ -9355,7 +9355,7 @@ A person with a table of terms and definitions could not get it into a package, 
   | Name only, metasalmon | 18 | 0 | 18 |
   | Both, and the match with the best score, metasalmonpy | 14 | 6 | 20 |
 
-  Name only is worse than now for an abbreviated name, because a text such as "fl" or "er" matches inside unrelated labels. The names, the definitions and the right terms are the choice of the session, so the sizes are a guide and not a measurement of real data. Searching both sends twice the searches. Brett chooses.
+  Name only is worse than now for an abbreviated name, because a text such as "fl" or "er" matches inside unrelated labels. The names, the definitions and the right terms are the choice of the session, so the sizes are a guide and not a measurement of real data. Searching both sends twice the searches. The repairs, which are drafts for Brett to accept or refuse, search both for `term_iri` only, because the session did not measure the other fields. With them the right term came first for 20 of the 37 in metasalmonpy (14 readable, 6 abbreviated) and for 22 in metasalmon (15 and 7).
 - **B-603 and B-604.** The guides of both packages now have a loop over `set_sdp_column()` for this. A function would replace it. Its design waits for the answers to two questions on the issue: whether the table also holds units and codes, and whether it covers more than one data table.
 
 ### B-591 to B-597 — what the last reviews of B-583, B-475 and B-554 found on 2026-12-25
