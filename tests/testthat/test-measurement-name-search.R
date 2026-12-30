@@ -21,32 +21,50 @@ name_search <- function(name, description, label = name, role = "measurement", m
     search_fn = function(query, role, sources) {
       if (!identical(role, "variable")) return(tibble::tibble())
       calls <<- c(calls, query)
-      hit <- name_search_terms[vapply(
+      if (identical(query, "Nothing here")) return(tibble::tibble())
+      hit <- if (identical(query, "er")) "SpawnerAbundance" else name_search_terms[vapply(
         names(name_search_terms), grepl, logical(1), x = tolower(query), fixed = TRUE
       )]
       label <- if (length(hit) > 0) hit[[1]] else "Unrelated"
       tibble::tibble(
         label = label, iri = paste0("https://example.org/", label), source = "smn",
         ontology = "smn", role = role, match_type = "label", definition = "",
-        score = if (length(hit) > 0) 2 else 0.5
+        score = if (identical(query, "er")) 9 else if (length(hit) > 0) 2 else 0.5
       )
     }
   ))
   list(suggestions = attr(result, "semantic_suggestions"), calls = calls)
 }
 
-test_that("the best match of the two searches comes first", {
-  readable <- name_search("exploitation_rate", "Proportion of the run that was caught")
-  expect_identical(readable$calls, c("Proportion of the run that was caught", "exploitation rate"))
-  expect_identical(readable$suggestions$label, c("ExploitationRate", "Unrelated"))
+test_that("a name finds what a definition does not", {
+  definition <- "Proportion of the run that was caught"
+  found <- name_search("exploitation_rate", definition)
+  expect_identical(found$calls, c(definition, "exploitation rate"))
+  expect_identical(found$suggestions$label, c("ExploitationRate", "Unrelated"))
   # The target has one query, and each candidate says which search found it.
-  expect_identical(unique(readable$suggestions$search_query), "Proportion of the run that was caught")
-  expect_setequal(readable$suggestions$retrieval_query, readable$calls)
-  expect_identical(unique(readable$suggestions$retrieval_pass), 1L)
+  expect_identical(unique(found$suggestions$search_query), definition)
+  expect_identical(found$suggestions$retrieval_query, c("exploitation rate", definition))
+  expect_identical(unique(found$suggestions$retrieval_pass), 1L)
+})
 
-  abbreviated <- name_search("er", "Exploitation rate in all fisheries")
-  expect_identical(abbreviated$calls, c("Exploitation rate in all fisheries", "er"))
-  expect_identical(abbreviated$suggestions$label, c("ExploitationRate", "Unrelated"))
+test_that("a short name inside another word is not a match", {
+  # "er" is in "SpawnerAbundance", with a better score than the right term.
+  found <- name_search("er", "Exploitation rate in all fisheries")
+  expect_identical(found$calls, c("Exploitation rate in all fisheries", "er"))
+  expect_identical(found$suggestions$label, "ExploitationRate")
+
+  empty <- name_search("er", "Nothing here")
+  expect_identical(empty$calls, c("Nothing here", "er"))
+  expect_equal(NROW(empty$suggestions), 0)
+})
+
+test_that("a match shares a whole word, singular or plural", {
+  shares <- metasalmon:::.ms_shares_a_word
+  expect_false(shares("m", "Abundance"))
+  expect_false(shares("esc", "Escapement"))
+  expect_identical(shares("spawners", c("Spawner abundance", NA)), c(TRUE, FALSE))
+  expect_true(shares("recruit abundance", "RecruitAbundance"))
+  expect_identical(shares("m", character()), logical())
 })
 
 test_that("the label is used before the name, and the cap covers both searches", {

@@ -112,10 +112,25 @@
   if (nrow(named) == 0L) "" else named$search_query[[1]]
 }
 
+# Whether a word of the query is a word of each label, singular or plural. A
+# search can match a short name inside another word, such as "m" in "Abundance"
+# or "esc" in "Escapement", and that match says nothing.
+.ms_shares_a_word <- function(query, labels) {
+  words <- function(x) {
+    x <- as.character(x)
+    x[is.na(x)] <- ""
+    x <- tolower(gsub("([a-z0-9])([A-Z])", "\\1 \\2", x, perl = TRUE))
+    found <- regmatches(x, gregexpr("[a-z0-9]+", x, perl = TRUE))
+    lapply(found, function(word) ifelse(nchar(word) > 3, sub("s$", "", word), word))
+  }
+  wanted <- words(query)[[1]]
+  vapply(words(labels), function(label) any(wanted %in% label), logical(1))
+}
+
 # One target's shortlist, from one search or two. A measurement column with a
 # definition is searched for the definition and for its name, and the shortlist
-# holds the best scores of both (hub item B-601). A given `query` is searched
-# alone.
+# holds the best scores of both (hub item B-601). A match for the name counts
+# only when its label has a word of the name. A given `query` is searched alone.
 .ms_retrieve_semantic_target_candidates <- function(target,
                                                     sources,
                                                     max_per_role,
@@ -139,8 +154,13 @@
         identical(tolower(name_query), tolower(trimws(target$search_query[[1]])))) {
     return(found)
   }
+  search_name <- function(query, role, sources) {
+    answer <- search_fn(query, role = role, sources = sources)
+    if (!inherits(answer, "data.frame") || !"label" %in% names(answer)) return(answer)
+    answer[.ms_shares_a_word(query, answer$label), , drop = FALSE]
+  }
   by_name <- .ms_search_semantic_target(
-    target, sources, max_per_role, search_fn, name_query, retrieval_pass
+    target, sources, max_per_role, search_name, name_query, retrieval_pass
   )
   if (nrow(by_name) == 0L) return(found)
   if (nrow(found) == 0L) return(by_name)
