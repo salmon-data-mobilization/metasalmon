@@ -30,8 +30,8 @@ The migration itself needs no internet connection and no LLM. The complete
 worked example below runs offline in a few seconds, and the console output shown
 beside it is real output from that example. Code chunks are not executed when
 this page is built, so you can copy them and run them yourself. Two later
-sections — term search and term requests — do reach the network, and are marked
-where they appear.
+steps do reach the network, and are marked where they appear: term search, and
+the check of a method against the published vocabularies.
 
 If you are starting a brand-new package, you do not need this guide at all —
 `create_sdp()` already writes the new shape. Read the section
@@ -487,9 +487,13 @@ schema declares.
 validate_salmon_datapackage(legacy_path, require_iris = FALSE)
 ```
 
-Run this after every migration. It is also worth knowing that a package still
-carrying a `metadata/methods.csv` is now refused by the surfaces that consume
-method metadata — EML export, KNB publication, and observation-structure
+Run this after every migration. If you then edit the metadata CSVs by hand, as
+some examples on this page do,
+[rewrite the package](post-review-package-publication.html#run-strict-final-validation)
+before strict validation, so that `datapackage.json` agrees with them.
+
+It is also worth knowing that a package still carrying a `metadata/methods.csv`
+is now refused by the surfaces that consume method metadata — EML export, KNB publication, and observation-structure
 validation — with an error pointing back at `migrate_sdp_methods()`.
 
 ## When the Migration Stops
@@ -618,34 +622,23 @@ inconsistently, with no way to correct all the copies at once. The IRI is the
 link; the definition lives at the other end of it.
 
 So if your registry described a method that has no shared term yet, the fix is
-to **request the term** rather than to keep a local copy of the definition. The
-package has a workflow for exactly this. It reaches GitHub, so it needs a
-network connection and the credentials from the
-[Setup and Credentials](setup.html) guide.
+to **request the term** rather than to keep a local copy of the definition.
 
 The migration *reports* the registry rows rather than relocating their labels,
-and that report is the input here — the migrated dictionary no longer carries
-the registry's fields, so reading it back would find nothing to request.
+and that report is what you request from. `detect_semantic_term_gaps()` cannot
+help here: it reads search results for the package's own fields, and the
+migrated package no longer holds the registry's labels.
 
 ```{r, purl = FALSE}
 # `report$registry` is what migrate_sdp_methods() returned above.
-reviewed_dict <- read_salmon_datapackage(legacy_path)$dictionary
-
-gaps <- detect_semantic_term_gaps(reviewed_dict)
-
-requests <- render_ontology_term_request(gaps, scope = "auto", ask = FALSE)
-
-# Review every draft, then preview the issues without submitting them:
-requests |>
-  dplyr::filter(request_scope %in% c("smn", "gcdfo")) |>
-  submit_term_request_issues(dry_run = TRUE)
+report$registry[c("method_label", "method_description")]
 ```
 
-Your old `method_label` becomes the proposed label and your `method_description`
-becomes the proposed definition, which is usually most of a good term request
-already. Route it by scope: terms that other organizations would also use go to
-the shared salmon-domain ontology, and DFO-specific operational terms go to the
-DFO salmon ontology.
+Open one term request for each method. Your old `method_label` becomes the
+proposed label and your `method_description` becomes the proposed definition,
+which is usually most of a good term request already. Route it by scope: terms
+that other organizations would also use go to the shared salmon-domain ontology,
+and DFO-specific operational terms go to the DFO salmon ontology.
 
 - shared cross-organization/domain terms ->
   <https://github.com/salmon-data-mobilization/salmon-domain-ontology/issues/new/choose>
