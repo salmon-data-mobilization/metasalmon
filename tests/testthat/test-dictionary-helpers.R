@@ -1624,13 +1624,14 @@ test_that("a waterbody column is searched as a place without a word such as rive
   # Discovery writes "waterbody" as "water body" before it looks for the words
   # of a place, and it looked for "waterbody", so only another word of a place
   # in the description made the column one.
+  names <- c("waterbody", "WATERBODY", "waterBody")
   dict <- tibble::tibble(
     dataset_id = "d1",
-    table_id = "t1",
-    column_name = c("WATERBODY", "waterbody_name", "tag_colour"),
+    table_id = rep(c("t1", "t2"), each = 5),
+    column_name = rep(c(names, "waterbody_name", "tag_colour"), 2),
     column_label = column_name,
-    column_description = c(NA, "Name of the waterbody.", "Colour of the tag."),
-    column_role = c("categorical", "attribute", "attribute"),
+    column_description = rep(c(NA, NA, NA, "Name of the waterbody.", "Colour of the tag."), 2),
+    column_role = rep(c("categorical", "attribute"), each = 5),
     value_type = "string",
     term_iri = NA_character_
   )
@@ -1643,9 +1644,9 @@ test_that("a waterbody column is searched as a place without a word such as rive
   result <- suggest_semantics(NULL, dict, search_fn = fake_search)
 
   targets <- attr(result, "semantic_targets")
-  expect_identical(targets$column_name, c("WATERBODY", "waterbody_name"))
-  expect_identical(targets$search_role, c("entity", "entity"))
-  expect_identical(targets$search_query, c("water body", "water body"))
+  expect_identical(targets$column_name, rep(c(names, "waterbody_name"), 2))
+  expect_identical(targets$search_role, rep("entity", 8))
+  expect_identical(targets$search_query, rep("water body", 8))
   expect_identical(unique(searched), "entity: water body")
 })
 
