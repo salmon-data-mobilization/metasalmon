@@ -86,7 +86,12 @@ test_that("the spellings of a date in text are read, and no other", {
   }
   expect_identical(fuzz_text_date(c(NA, "2001-05-06", NA)), "2001-05-06")
   expect_identical(fuzz_text_date(character()), character())
-  expect_identical(format(metasalmon:::.ms_temporal_coverage_text_dates("0001-01-01"), "%Y"), "1")
+  # The Date itself: `%Y` of the year 1 is "1" on Linux and "0001" on macOS
+  # (R/platform-time.R), so a rendering of it cannot be compared here.
+  expect_identical(
+    metasalmon:::.ms_temporal_coverage_text_dates("0001-01-01"),
+    as.Date("0001-01-01")
+  )
 })
 
 test_that("a month name is read whatever the locale", {
