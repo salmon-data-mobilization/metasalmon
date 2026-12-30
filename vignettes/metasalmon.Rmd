@@ -172,7 +172,7 @@ if (length(repeated) > 0) {
   stop("More than one definition for: ", toString(repeated))
 }
 
-table <- "spawners"
+table <- "escapement"
 dictionary <- read_salmon_datapackage(pkg_path)$dictionary
 columns <- dictionary$column_name[dictionary$table_id == table]
 
