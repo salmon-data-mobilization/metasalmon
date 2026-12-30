@@ -172,15 +172,15 @@ if (length(repeated) > 0) {
   stop("More than one definition for: ", toString(repeated))
 }
 
-table <- "escapement"
+table_id <- "escapement"
 dictionary <- read_salmon_datapackage(pkg_path)$dictionary
-columns <- dictionary$column_name[dictionary$table_id == table]
+columns <- dictionary$column_name[dictionary$table_id == table_id]
 
 for (i in which(definitions$term %in% columns)) {
   set_sdp_column(
     pkg_path,
     definitions$term[[i]],
-    table = table,
+    table = table_id,
     column_description = definitions$definition[[i]],
     quiet = TRUE
   )
