@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'Brett rules which package is right for a categorical column with no row in codes.csv. If metasalmon is, metasalmonpy stops searching such a column, and a test covers it. If metasalmonpy is, an item on metasalmon takes the change. If both stay, a numbered PARITY.md row records the difference and names the matching row for knowledge/parity-deviations.md.'
+retires_when: 'Brett rules which package is right for a categorical column with no row in codes.csv. If metasalmon is, metasalmonpy stops searching such a column, and a test covers it. If metasalmonpy is, an item on metasalmon takes the change. If both stay, row 70 of PARITY.md and of knowledge/parity-deviations.md records the ruling. If one side moves, both rows say which.'
