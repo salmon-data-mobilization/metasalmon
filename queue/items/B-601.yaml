@@ -1,0 +1,13 @@
+id: B-601
+kind: defect
+title: 'metasalmon searches for a measurement column with its definition only, so a good name with a long definition finds the wrong term'
+state: needs_brett
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a readable description, name or label can each find the term of a measurement column, by the rule that Brett chooses. A test with a readable name and a long definition, and one with an abbreviated name and a clear definition, both offer the right term, and one of them fails without the change. NEWS.md has an entry. THE OTHER HALF: B-602.'

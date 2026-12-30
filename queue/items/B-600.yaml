@@ -1,0 +1,13 @@
+id: B-600
+kind: defect
+title: 'metasalmonpy searches a categorical column that has no code list, and metasalmon does not'
+state: needs_brett
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'Brett rules which package is right for a categorical column with no row in codes.csv. If metasalmon is, metasalmonpy stops searching such a column, and a test covers it. If metasalmonpy is, an item on metasalmon takes the change. If both stay, a numbered PARITY.md row records the difference and names the matching row for knowledge/parity-deviations.md.'

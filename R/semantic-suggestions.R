@@ -779,7 +779,7 @@
     if (grepl("\\b(method|protocol|procedure|gear|enumeration)\\b", query_text, perl = TRUE)) {
       return("method")
     }
-    if (grepl("\\b(watershed|waterbody|river|stream|location|site|area|conservation unit|management unit)\\b", query_text, perl = TRUE)) {
+    if (grepl("\\b(watershed|water body|river|stream|location|site|area|conservation unit|management unit)\\b", query_text, perl = TRUE)) {
       return("entity")
     }
     if (grepl("\\b(stage|classification|class|type|status|context|origin|accuracy|precision|reliability|index)\\b", query_text, perl = TRUE)) {
@@ -829,7 +829,7 @@
       if (grepl("\\bspecies\\b|\\btaxon\\b", all_text, perl = TRUE)) return("species")
       if (grepl("\\bpopulation\\b", all_text, perl = TRUE)) return("population")
       if (grepl("\\bwatershed\\b", all_text, perl = TRUE)) return("watershed")
-      if (grepl("\\bwaterbody\\b|\\briver\\b|\\bstream\\b", all_text, perl = TRUE)) return("water body")
+      if (grepl("\\bwater body\\b|\\briver\\b|\\bstream\\b", all_text, perl = TRUE)) return("water body")
       if (grepl("\\bsite\\b|\\blocation\\b", all_text, perl = TRUE)) return("site")
       if (grepl("\\barea\\b", all_text, perl = TRUE)) {
         if (context_has(ctx, "waterbody|watershed|river|stream")) return("water body")
@@ -902,7 +902,7 @@
       return(FALSE)
     }
 
-    grepl("\\b(watershed|waterbody|river|stream|location|site)\\b", query_text, perl = TRUE)
+    grepl("\\b(watershed|water body|river|stream|location|site)\\b", query_text, perl = TRUE)
   }
   same_table_column_names <- function(row, dict) {
     if (nrow(dict) == 0 || !all(c("dataset_id", "table_id", "column_name") %in% names(dict))) {
