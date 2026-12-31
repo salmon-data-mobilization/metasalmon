@@ -269,13 +269,16 @@
 #
 # The expected values come from the builders that write the descriptor
 # (`R/metadata-write.R`), so this compares the file with what a rewrite would
-# put in it. It follows `validate_descriptor()` in the specification's
+# put in it. A rewrite never writes `unit_label` or `column_role` into a field
+# entry, and those are compared with their cells where a person put them there.
+# It follows `validate_descriptor()` in the specification's
 # `scripts/validate_package.py`: identity, license, contributors, one resource
 # per metadata file and per table, and each table's key and fields. An optional
 # annotation that a table or field entry leaves out is not a disagreement, and
-# neither is a key that no CSV column holds. A contact's organization that the
-# descriptor leaves out is one, and so is a table that `tables.csv` does not
-# declare: that script accepts both.
+# neither is a key that no CSV column holds, except in a field entry: the
+# specification says which keys that one may have. A contact's organization that
+# the descriptor leaves out is a disagreement, and so is a table that
+# `tables.csv` does not declare: that script accepts both.
 #
 # A disagreement is a "strict" finding because the rule is about a PUBLISHED
 # descriptor. The CSVs are canonical and documented as editable by hand, and
@@ -341,6 +344,17 @@
     return(if (length(value) == 0L) "" else NA_character_)
   }
   .ms_scalar_text(value)
+}
+
+# A value of the parsed descriptor that holds nothing: a null, or one text that
+# is empty when the white space around it goes. An array or an object holds
+# something, also when it is empty, as metasalmonpy reads it.
+.ms_descriptor_blank <- function(value) {
+  if (is.null(value)) {
+    return(TRUE)
+  }
+  is.atomic(value) && length(value) == 1L &&
+    (is.na(value) || !nzchar(trimws(as.character(value))))
 }
 
 .ms_descriptor_same <- function(actual, expected) {
@@ -507,13 +521,24 @@
     add("does not list the columns of metadata/column_dictionary.csv in its order.")
     return(messages)
   }
+  core <- c("name", "title", "type", "description", "constraints")
+  optional <- .ms_descriptor_optional_field_keys()
   for (index in seq_along(fields)) {
     field <- fields[[index]]
-    entry <- .ms_descriptor_field_entry(rows[index, , drop = FALSE])
-    carried <- intersect(names(field), names(.ms_descriptor_field_keys()))
-    differs <- purrr::keep(
-      c("title", "type", "description", carried),
-      ~ !.ms_descriptor_same(field[[.x]], entry[[.x]])
+    row <- rows[index, , drop = FALSE]
+    column <- .ms_scalar_text(rows$column_name[[index]])
+    entry <- .ms_descriptor_field_entry(row)
+    differs <- c(
+      purrr::keep(
+        c("title", "type", "description"),
+        ~ !.ms_descriptor_same(field[[.x]], entry[[.x]])
+      ),
+      # A carried key holds the value of its cell, and a blank cell is carried
+      # blank. A key with a null value is carried too.
+      purrr::keep(
+        intersect(optional, names(field)),
+        ~ !.ms_descriptor_same(field[[.x]], .ms_meta_cell(row, .x))
+      )
     )
     constraints <- field[["constraints"]]
     required <- is.list(constraints) && isTRUE(constraints[["required"]])
@@ -523,7 +548,34 @@
     if (length(differs) > 0L) {
       add(
         "field '%s' does not match metadata/column_dictionary.csv: %s.",
-        .ms_scalar_text(rows$column_name[[index]]), paste(differs, collapse = ", ")
+        column, paste(differs, collapse = ", ")
+      )
+    }
+    unknown <- setdiff(names(field), c(core, optional))
+    if (length(unknown) > 0L) {
+      # The two places where sdp-0.2.0 had the method of a column. The rewrite
+      # that every one of these findings advises drops both.
+      custom <- field[["custom"]]
+      methods <- list(
+        field[["method_iri"]],
+        if (is.list(custom)) custom[["iAdopt:methodIri"]]
+      )
+      # The keys are a person's text, so they are arguments and not the format.
+      add(
+        paste0(
+          "field '%s' has a key that a field entry may not have: %s. ",
+          "Besides %s, it may have only %s.%s"
+        ),
+        column, paste(unknown, collapse = ", "), paste(core, collapse = ", "),
+        paste(optional, collapse = ", "),
+        if (all(purrr::map_lgl(methods, .ms_descriptor_blank))) {
+          ""
+        } else {
+          paste(
+            " Run migrate_sdp_methods() before a rewrite, which would lose the",
+            "method: it moves the method to metadata/tables.csv."
+          )
+        }
       )
     }
   }

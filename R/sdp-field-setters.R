@@ -916,7 +916,9 @@ print.ms_metadata_review <- function(x, ...) {
 # Which descriptor keys one metadata field mirrors. A field with no entry has
 # no descriptor twin and needs no patch -- `observation_unit_iri` is the
 # clearest case: strict validation requires it and `datapackage.json` has
-# nowhere to put it.
+# nowhere to put it. A field entry has some keys only where a person added them
+# (`unit_label`, `column_role`), and `.ms_descriptor_sync_metadata_row()`
+# patches those only where it finds them.
 .ms_descriptor_mirrored_fields <- function(file_name) {
   switch(
     file_name,
@@ -946,9 +948,17 @@ print.ms_metadata_review <- function(x, ...) {
     return(NULL)
   }
   mirrored <- intersect(fields, .ms_descriptor_mirrored_fields(file_name))
-  if (length(mirrored) == 0L) {
+  # Strict validation compares these too, so one that a person added follows its
+  # cell. Where the entry has none, the file is left as it is.
+  added_by_hand <- if (identical(file_name, "column_dictionary.csv")) {
+    intersect(setdiff(fields, mirrored), .ms_descriptor_optional_field_keys())
+  } else {
+    character()
+  }
+  if (length(mirrored) == 0L && length(added_by_hand) == 0L) {
     return(NULL)
   }
+  changed <- length(mirrored) > 0L
 
   if (identical(file_name, "dataset.csv")) {
     return(.ms_descriptor_apply_dataset_meta(descriptor, frame[row, , drop = FALSE]))
@@ -959,6 +969,10 @@ print.ms_metadata_review <- function(x, ...) {
   # B-526; see `.ms_descriptor_is_data_table()`).
   table_id <- .ms_scalar_text(frame$table_id[[row]])
   descriptor$resources <- lapply(descriptor[["resources"]], function(resource) {
+    # An entry that is not a JSON object names no table, and stays as it is.
+    if (!is.list(resource)) {
+      return(resource)
+    }
     if (!identical(.ms_scalar_text(resource[["name"]] %||% ""), table_id)) {
       return(resource)
     }
@@ -971,6 +985,10 @@ print.ms_metadata_review <- function(x, ...) {
     }
     column_name <- .ms_scalar_text(frame$column_name[[row]])
     schema$fields <- lapply(schema[["fields"]], function(field) {
+      # The same for an entry of `fields`, which then names no column.
+      if (!is.list(field)) {
+        return(field)
+      }
       if (!identical(.ms_scalar_text(field[["name"]] %||% ""), column_name)) {
         return(field)
       }
@@ -988,12 +1006,18 @@ print.ms_metadata_review <- function(x, ...) {
         descriptor_key <- .ms_descriptor_field_keys()[[key]]
         field[[descriptor_key]] <- rebuilt[[descriptor_key]]
       }
+      for (key in intersect(added_by_hand, names(field))) {
+        changed <<- TRUE
+        value <- .ms_meta_cell(frame[row, , drop = FALSE], key)
+        # Assigning `NULL` removes the key, as the writer leaves out a blank cell.
+        field[[key]] <- if (!is.na(value) && value != "") value
+      }
       field
     })
     resource$schema <- schema
     resource
   })
-  descriptor
+  if (changed) descriptor else NULL
 }
 
 # The engine every `set_sdp_*()` wrapper delegates to. One logical edit changes
