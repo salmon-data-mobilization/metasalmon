@@ -22,8 +22,6 @@
 #'   - `dict`: normalized dictionary with `required` column.
 #'   - `issues`: tibble of structural issues (empty if none).
 #'   - `missing_terms`: tibble of measurement rows missing `term_iri`.
-#' @importFrom dplyr filter mutate select coalesce
-#' @importFrom tools toTitleCase
 #' @examples
 #' dictionary <- system.file(
 #'   "extdata", "column_dictionary.csv", package = "metasalmon"
