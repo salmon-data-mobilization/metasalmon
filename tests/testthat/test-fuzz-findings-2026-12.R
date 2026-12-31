@@ -9,6 +9,8 @@
 # - B-607: temporal coverage never read an ISO date held as text, read a
 #   day-first date as the year 25, and read a month name in the session's
 #   locale (metasalmonpy: B-606, where a number was read as a date too).
+# - B-615: a column of year numbers sets the start and the end date of a table
+#   that has no date, by Brett's ruling of 2026-12-30 (metasalmonpy: B-622).
 # - B-610: apply_salmon_dictionary() turned text that is no boolean into NA
 #   without a condition (metasalmonpy: B-609).
 # - B-612: a `search_fn` that leaves out a candidate column stopped in
@@ -37,7 +39,6 @@ test_that("a number in a column named like a date gives no temporal coverage", {
   expect_identical(fuzz_coverage(tibble::tibble(survey_depth = c(-110.3, 5))), none)
   expect_identical(fuzz_coverage(tibble::tibble(survey_count = c(1200, 1500))), none)
   expect_identical(fuzz_coverage(tibble::tibble(yearly_catch = c(1500L, 2100L))), none)
-  expect_identical(fuzz_coverage(tibble::tibble(year = c(1999L, 2001L))), none)
   expect_identical(fuzz_coverage(tibble::tibble(survey = c(TRUE, FALSE))), none)
 })
 
@@ -147,6 +148,55 @@ test_that("create_sdp() writes the coverage of a text date column", {
   )
   expect_identical(dataset$temporal_start, "2001-05-06")
   expect_identical(dataset$temporal_end, "2003-01-02")
+})
+
+# ---------------------------------------------------------------------------
+# B-615. A column of year numbers can set the start and the end date
+# ---------------------------------------------------------------------------
+
+fuzz_year_coverage <- function(name, values = c(1990L, 2010L)) {
+  df <- tibble::tibble(x = values)
+  names(df) <- name
+  fuzz_coverage(df)
+}
+
+test_that("a year column gives the first day of its first year and the last day of its last", {
+  # Brett, 2026-12-30: "a column of year numbers can set start and end date."
+  for (name in c("year", "Year", "BROOD_YEAR", "brood_yr", "broodYear", "broodyear", "RETURN_YR", "years")) {
+    expect_identical(fuzz_year_coverage(name), c("1990-01-01", "2010-12-31"), info = name)
+  }
+  expect_identical(fuzz_year_coverage("year", c(1999, NA, 2001)), c("1999-01-01", "2001-12-31"))
+  expect_identical(fuzz_year_coverage("year", c("1999", "2001")), c("1999-01-01", "2001-12-31"))
+})
+
+test_that("a column that only looks like years gives no temporal coverage", {
+  none <- c(NA_character_, NA_character_)
+  # The name does not say year, says more than year, or is administrative.
+  for (name in c("BY", "yearly_catch", "catch", "survey_count", "year_id", "process_year", "elevation_m")) {
+    expect_identical(fuzz_year_coverage(name), none, info = name)
+  }
+  # The values are not all years.
+  expect_identical(fuzz_year_coverage("year", c(1700L, 2001L)), none)
+  expect_identical(fuzz_year_coverage("year", c(1999.5, 2001)), none)
+  expect_identical(fuzz_year_coverage("year", c(NA_integer_, NA_integer_)), none)
+})
+
+test_that("a table with a date keeps the coverage of its dates", {
+  # A year column beside dates can be a brood year that reaches outside them.
+  df <- tibble::tibble(
+    year = c(1990L, 2010L),
+    obs_date = c("2001-05-06", "2003-01-02")
+  )
+  expect_identical(fuzz_coverage(df), c("2001-05-06", "2003-01-02"))
+  # The fall-back is for each table: a second table with only years counts.
+  meta <- metasalmon:::infer_dataset_metadata_from_resources(
+    list(a = tibble::tibble(year = c(1990L, 2010L)), b = df["obs_date"]),
+    "d"
+  )
+  expect_identical(
+    c(as.character(meta$temporal_start[[1]]), as.character(meta$temporal_end[[1]])),
+    c("1990-01-01", "2010-12-31")
+  )
 })
 
 # ---------------------------------------------------------------------------

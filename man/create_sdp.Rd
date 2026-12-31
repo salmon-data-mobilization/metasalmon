@@ -205,9 +205,12 @@ or a time, leaving out administrative dates such as \code{process_date}. A
 the values spelled \code{2001-05-06}, \code{05/06/2001} (month first), \code{2001/05/06},
 \code{06-May-2001} or \code{06-May-01}, with or without a time after the date; a
 day-first \code{25/12/2001} is not read, because \code{03/04/2001} could not be told
-from a month-first date. A column of numbers contributes nothing, so a
-table whose only time column is a year number gets no inferred coverage:
-set the two fields with \code{\link[=set_sdp_dataset]{set_sdp_dataset()}}.
+from a month-first date. A table with no date to read falls back on its
+year columns: 1 January of the earliest year to 31 December of the latest.
+A year column has a name that says year (\code{year}, \code{brood_year},
+\code{RETURN_YR}), values that are all whole numbers from 1800 to 2500, and the
+role \code{temporal}. Any other column of numbers contributes nothing. Correct
+the two fields with \code{\link[=set_sdp_dataset]{set_sdp_dataset()}}.
 }
 \examples{
 data_path <- system.file("extdata", "nuseds-fraser-coho-sample.csv", package = "metasalmon")

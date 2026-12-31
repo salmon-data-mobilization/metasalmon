@@ -18,10 +18,10 @@ metasalmon (development version)
 
   - A day-first date such as "25/12/2001" gives no coverage. It gave 20 December of the year 25. `03/04/2001` is read month first, as before.
   - A month name is matched against the English abbreviations in any letter case, whatever the locale of the session. "5-jun-2001" is 2001, where it was 2020.
-  - A column of numbers gives no coverage, whatever its name. Nothing changes here: a number never parsed.
-  - A table whose only time column is a year number still gets no coverage (hub item B-615). Set it with `set_sdp_dataset()`.
+  - A column of numbers gives no date, whatever its name. Nothing changes here: a number never parsed.
+  - **A table whose only time column is a year number now gets a coverage** (hub item B-615, ruled by Brett on 2026-12-30). A table with no date to read takes 1 January of its earliest year and 31 December of its latest. A year column has a name that says year (`year`, `brood_year`, `RETURN_YR`, `broodyear`), values that are all whole numbers from 1800 to 2500, and the role `temporal`. `yearly_catch`, `year_id` and `process_year` give nothing. A table that has a date keeps the coverage of its dates.
 
-  metasalmonpy makes the same change under B-606.
+  metasalmonpy makes the same changes under B-606 and B-622.
 
 * **`apply_salmon_dictionary()` reports text that it cannot read as a boolean** (hub item B-610). A column declared `boolean` that held "yes" and "no" came back all `NA`, with no warning and no error under `strict = TRUE`. Such a value is now named in the error, or in the warning that keeps the column as character under `strict = FALSE`, as for a number column. Text is read with the spellings that `readr::parse_logical()` accepts, so "1", "0", "t" and "f" are read now, and "TRUE", "FALSE", "T", "F", "true", "false", "True" and "False" as before. metasalmonpy: B-609.
 

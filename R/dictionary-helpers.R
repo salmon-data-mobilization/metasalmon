@@ -645,12 +645,51 @@ infer_codes_from_resources <- function(resources, dataset_id = "dataset-1") {
   dates[!is.na(dates)]
 }
 
+# The first and last day of the years in a column of year numbers. Brett ruled
+# on 2026-12-30 that a column of year numbers can set the start and the end of
+# the temporal coverage (hub item B-615). A year column meets three tests, the
+# same three in metasalmonpy's `metadata._year_column_dates()`:
+# - its name says year: a word of it is `year`, `years`, `yr` or `yrs`, or
+#   ends in `year`, as in `brood_year`, `RETURN_YR` and `broodyear`.
+#   `yearly_catch` does not say year;
+# - every present value is year-shaped, a whole number from 1800 to 2500;
+# - `infer_column_role()` types it `temporal`, which leaves out an identifier
+#   such as `year_id`.
+# The earliest year gives its 1 January and the latest its 31 December, because
+# a year of data runs to the end of that year. An administrative column such as
+# `process_year` gives nothing, as an administrative date gives nothing.
+.ms_year_column_dates <- function(name, col) {
+  none <- as.Date(character())
+  if (is.null(col) || inherits(col, c("Date", "POSIXt"))) {
+    return(none)
+  }
+  if (.ms_is_administrative_date_column(name)) {
+    return(none)
+  }
+  words <- .ms_name_words(.ms_name_tokens(name))
+  says_year <- words %in% c("year", "years", "yr", "yrs") | endsWith(words, "year")
+  if (!any(says_year)) {
+    return(none)
+  }
+  if (!.ms_values_look_yearish(col) ||
+      !identical(infer_column_role(name, col), "temporal")) {
+    return(none)
+  }
+  years <- as.integer(trimws(as.character(col[!is.na(col)])))
+  years <- years[!is.na(years)]
+  as.Date(c(
+    sprintf("%04d-01-01", min(years)),
+    sprintf("%04d-12-31", max(years))
+  ))
+}
+
 infer_dataset_metadata_from_resources <- function(resources, dataset_id = "dataset-1") {
   # The dates one column contributes to temporal coverage. A date or date-time
   # column contributes its dates and a text column the dates its values are
-  # spelled as. A column of numbers contributes nothing, whatever it is called:
+  # spelled as. A column of numbers contributes no date, whatever it is called:
   # `survey_count` and `yearly_catch` match the name test below, and a number
-  # is not a date (hub items B-606 and B-607).
+  # is not a date (hub items B-606 and B-607). A column of year numbers is read
+  # by `.ms_year_column_dates()`, for a table that has no date.
   parse_date_values <- function(x) {
     if (inherits(x, "Date")) {
       return(x)
@@ -681,6 +720,19 @@ infer_dataset_metadata_from_resources <- function(resources, dataset_id = "datas
           function(col) parse_date_values(df[[col]])
         )
       )
+      dates <- dates[!is.na(dates)]
+      if (length(dates) == 0) {
+        # A table with no date to read falls back on its year columns (hub
+        # item B-615). Dates come first where there are any: they say when the
+        # observations were made, and a year column beside them may be a brood
+        # year or a return year that reaches outside them.
+        dates <- unlist(
+          lapply(
+            names(df),
+            function(col) .ms_year_column_dates(col, df[[col]])
+          )
+        )
+      }
       dates
     }),
     recursive = TRUE
