@@ -1,0 +1,13 @@
+id: B-516
+kind: defect
+title: 'The validator of the specification does not compare the table title and the temporal coverage of datapackage.json with the metadata CSVs'
+state: icebox
+claimable: false
+repo: smn-data-pkg
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [S-01]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-DATA-PKG, scripts/validate_package.py refuses a package whose data resource has another title than table_label in metadata/tables.csv, and one whose temporal.start or temporal.end differs from temporal_start or temporal_end in metadata/dataset.csv. The entries datapackage_consistent_with_csv_metadata__table_label and __temporal_start leave conformance/known-gaps.json. Both example packages still pass. CHANGELOG.md has an entry.'

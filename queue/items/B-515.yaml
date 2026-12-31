@@ -1,0 +1,13 @@
+id: B-515
+kind: defect
+title: 'metasalmonpy accepts a field of datapackage.json that disagrees with the dictionary in unit_label or column_role, or that has a key of its own'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [S-01]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, strict validation refuses a field entry of datapackage.json that carries unit_label or column_role with another value than its cell in column_dictionary.csv, and one that has a key that is no column of the dictionary, with the rule id datapackage_consistent_with_csv_metadata. The two entries leave the known gaps in tests/test_sdp_conformance.py, and each case of the conformance set is refused. The package that write_salmon_datapackage() writes still passes. CHANGELOG.md has an entry. THE OTHER HALF: B-514.'

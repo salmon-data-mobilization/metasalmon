@@ -1,0 +1,13 @@
+id: B-511
+kind: defect
+title: 'metasalmonpy puts a measurement method first where a term search asks for a property'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: [B-507]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a term that is a method has no property role in the role_hints of find_terms(), so find_terms("fork length", role="property") on smn and gcdfo gives smn:forkLength first and no method with the property hint. A test on a small ontology excerpt fails without the change. A real property whose text names a method, if the current modules have one, keeps its role, and a test names it. CHANGELOG.md has an entry. B-468 owns the ranking of escapement and is not changed here. THE OTHER HALF: B-510.'

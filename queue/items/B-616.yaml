@@ -1,0 +1,13 @@
+id: B-616
+kind: defect
+title: 'infer_dictionary() of metasalmonpy types text as date or datetime that apply_salmon_dictionary() then refuses'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a text column that infer_dictionary() types date or datetime is one that apply_salmon_dictionary() converts with that dictionary: a column that mixes 2001-05-06 with 2001-05-06 12:00:00, or a space with a T before the time, and a column that holds a text such as 2020-02-30, which is no calendar day. Either the inference types such a column string, as metasalmon does, or the conversion reads what the inference read. Tests cover each case. CHANGELOG.md has an entry.'

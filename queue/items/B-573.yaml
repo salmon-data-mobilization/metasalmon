@@ -1,0 +1,13 @@
+id: B-573
+kind: defect
+title: 'validate_semantics() of metasalmonpy stops when every column name is a number'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, validate_semantics() gives the same missing terms for a frame that pandas.read_csv() types as for the same frame as text, when every column_name or every column_description is a number. The label, the definition and the notes are text. A test covers both columns, and fails without the change. CHANGELOG.md has an entry. metasalmon does not have the fault.'

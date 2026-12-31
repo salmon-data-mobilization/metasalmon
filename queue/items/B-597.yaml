@@ -1,0 +1,13 @@
+id: B-597
+kind: defect
+title: 'One wrong smn or gcdfo prefix in a mapping set gives one finding for each row, with advice to correct the spelling of the term'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-554]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a mapping set that declares the prefix smn as https://w3id.org/smn/terms# gives one finding that names the prefix, the address that it has and the address of the vocabulary, and not one finding for each mapping. An invented term behind a right prefix still gives its own finding. A test with three rows covers both, and fails without the change. NEWS.md has an entry.'

@@ -199,7 +199,7 @@
       tmpdir = dirname(path)
     )
     tryCatch(
-      writeBin(writes[[index]], stages[[index]]),
+      .ms_write_bytes(writes[[index]], stages[[index]]),
       error = function(error) {
         .ms_sdp_extension_abort(
           "Could not stage SDP metadata file {.file {path}}: {conditionMessage(error)}"
@@ -286,15 +286,37 @@
 # `na = ""` is the SDP metadata convention; the package writer's data
 # resources pass `.ms_csv_na_token()` instead (see the round-trip rationale at
 # its call site in `write_salmon_datapackage()`).
+#
+# With one thread, because `readr::write_csv()` is not safe with more. A thread
+# that converts text marked as latin1 uses the memory of R at the same time as
+# the others, and rows get the text of other rows without an error.
+# *Retires when:* `vroom::vroom_write()` converts text before it starts threads.
 .ms_sdp_extension_csv_bytes <- function(rows, na = "") {
-  temporary <- tempfile(fileext = ".csv")
-  on.exit(unlink(temporary), add = TRUE)
-  readr::write_csv(rows, temporary, na = na)
-  readBin(temporary, what = "raw", n = file.info(temporary)$size)
+  .ms_rendered_bytes(function(con) {
+    readr::write_csv(rows, con, na = na, num_threads = 1)
+  })
+}
+
+# The bytes that `write` gives to a connection. In memory, and not through a
+# temporary file: on a full disk that file is cut short, and nobody says so.
+.ms_rendered_bytes <- function(write) {
+  con <- rawConnection(raw(), open = "wb")
+  on.exit(close(con), add = TRUE)
+  write(con)
+  rawConnectionValue(con)
+}
+
+# `writeBin()` that fails on a full disk. By itself it gives a warning there, and
+# leaves a file that is cut short, which would then replace a good one.
+.ms_write_bytes <- function(bytes, file) {
+  writeBin(bytes, file)
+  if (!identical(file.size(file), as.double(length(bytes)))) {
+    cli::cli_abort("Only a part of the file could be written. The disk may be full.")
+  }
 }
 
 # Render a character vector to the bytes `writeLines(useBytes = TRUE)` would
-# have written. Through the real writer into a staging file rather than
+# have written. Through the real writer rather than
 # `charToRaw(paste(...))`, because the caller's lines can interpolate user text
 # of unknown encoding and `paste()` would re-encode it: the guarantee wanted
 # here is byte-identity with the writer these files used before the rewrite
@@ -303,10 +325,7 @@
 # byte-identity in a comment instead, because its content is a fixed ASCII
 # literal.)
 .ms_sdp_extension_text_bytes <- function(lines) {
-  temporary <- tempfile(fileext = ".txt")
-  on.exit(unlink(temporary), add = TRUE)
-  writeLines(lines, con = temporary, useBytes = TRUE)
-  readBin(temporary, what = "raw", n = file.info(temporary)$size)
+  .ms_rendered_bytes(function(con) writeLines(lines, con, useBytes = TRUE))
 }
 
 .ms_sdp_extension_json_bytes <- function(value) {

@@ -1,0 +1,13 @@
+id: B-535
+kind: defect
+title: 'metasalmon checks the grain of a large table slowly, and calls a wrong required_when_observed empty'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the grain check of a table with 40,000 rows and one row for each dimension value takes less than twice the time of one with 20,000 rows, with the same messages as before. A required_when_observed cell such as maybe in observation_components.csv gives the message that the value must be TRUE or FALSE, and the message shows the value. A test covers the second.'

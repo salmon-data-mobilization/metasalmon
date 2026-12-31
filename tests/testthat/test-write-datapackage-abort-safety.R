@@ -116,9 +116,9 @@ test_that("an abort while rendering a data resource leaves the previous package 
 test_that("with prune = TRUE, an input-dependent abort still leaves the package and sidecars intact", {
   # `prune = TRUE` accepted more deletion, not earlier deletion: the caller
   # asked to replace everything *with a successfully written package*. The
-  # wipe must therefore run only after every input-dependent computation has
-  # succeeded. (The residual prune window -- pure filesystem failure between
-  # wipe and install -- is documented at `.ms_commit_package_write()`.)
+  # deletion must therefore run only after every input-dependent computation has
+  # succeeded. (A failure of the file system during the install is tested in
+  # `test-sdp-rule-dispatch.R`, under B-494.)
   path <- withr::local_tempdir()
   fixture <- .abort_safety_fixture()
   .write_abort_safety_package(path, fixture)

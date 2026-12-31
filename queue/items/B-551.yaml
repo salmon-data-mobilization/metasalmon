@@ -1,0 +1,13 @@
+id: B-551
+kind: defect
+title: 'metasalmon searches for a natural-origin term when a column only says that the spawners are natural'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a column whose name, label and description say natural and name no origin gives no constraint search for an origin, so suggest_semantics() does not offer smn:NaturalOrigin for NATURAL_SPAWNERS_TOTAL or NATURAL_ADULT_SPAWNERS in the bundled dictionaries. A column that says natural-origin or natural origin still does. A test covers both, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-552.'

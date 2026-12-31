@@ -148,10 +148,11 @@ edh_build_hnap_xml <- function(dataset_meta,
   }
 
   deterministic_uuid <- function(x) {
-    tmp <- tempfile(fileext = ".txt")
-    on.exit(unlink(tmp), add = TRUE)
-    writeLines(enc2utf8(x), tmp, useBytes = TRUE)
-    hash <- unname(tools::md5sum(tmp))
+    # The line end is that of a text file, as in the identifiers given so far.
+    line_end <- if (.Platform$OS.type == "windows") "\r\n" else "\n"
+    hash <- digest::digest(
+      charToRaw(paste0(enc2utf8(x), line_end)), algo = "md5", serialize = FALSE
+    )
     substr(hash, 13, 13) <- "5"
     variant_hex <- c("8", "9", "a", "b")
     variant_idx <- (strtoi(substr(hash, 17, 17), base = 16L) %% 4L) + 1L
@@ -1104,7 +1105,10 @@ edh_build_hnap_xml <- function(dataset_meta,
   xml_text <- as.character(root)
 
   if (!is.null(output_path)) {
-    dir.create(dirname(output_path), recursive = TRUE, showWarnings = FALSE)
+    # `.ms_edh_hnap_xml_bytes()` gives a connection.
+    if (!inherits(output_path, "connection")) {
+      dir.create(dirname(output_path), recursive = TRUE, showWarnings = FALSE)
+    }
     xml2::write_xml(root, output_path, options = "format")
   }
 
@@ -1118,15 +1122,14 @@ edh_build_hnap_xml <- function(dataset_meta,
 # create-owned sidecars for abort points, and it used to run AFTER the existing
 # file had been unlinked.
 #
-# Through the real builder into a staging file rather than off the returned
+# Through the real builder into a connection rather than off the returned
 # `xml` string: `as.character(root)` is not `write_xml(root, options =
 # "format")`, and changing these bytes is an observable behaviour change this
 # fix must not smuggle in.
 .ms_edh_hnap_xml_bytes <- function(dataset_meta, ...) {
-  temporary <- tempfile(fileext = ".xml")
-  on.exit(unlink(temporary), add = TRUE)
-  edh_build_hnap_xml(dataset_meta, output_path = temporary, ...)
-  readBin(temporary, what = "raw", n = file.info(temporary)$size)
+  .ms_rendered_bytes(function(con) {
+    edh_build_hnap_xml(dataset_meta, output_path = con, ...)
+  })
 }
 
 #' Deprecated alias for [edh_build_hnap_xml()]

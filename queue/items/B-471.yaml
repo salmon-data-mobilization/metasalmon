@@ -9,4 +9,4 @@ severity: P4
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, .smn_resource_kind() names a kind for a term typed owl:DatatypeProperty, so smn:broodYear, smn:catchYear and smn:returnYear do not come back with NA there. A test pins it, and it fails on the present code. THE METASALMONPY HALF IS B-472, and each names the other.'
+retires_when: 'IN METASALMON, .smn_resource_kind() names a kind for a term typed owl:DatatypeProperty, so smn:broodYear, smn:catchYear and smn:returnYear do not come back with NA there. A test pins it, and it fails on the present code. find_terms() with role = "variable" on smn and gcdfo finds the year term first for "brood year", "catch year" and "return year", and a test pins that too. THE METASALMONPY HALF IS B-472, and each names the other.'

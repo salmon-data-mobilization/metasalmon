@@ -1397,7 +1397,7 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
     tmpdir = dirname(path)
   )
   on.exit(unlink(temporary), add = TRUE)
-  writeBin(bytes, temporary)
+  .ms_write_bytes(bytes, temporary)
   if (!file.rename(temporary, path)) {
     .ms_sssom_abort("Could not atomically write {.file {path}}.")
   }

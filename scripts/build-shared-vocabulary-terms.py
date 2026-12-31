@@ -23,9 +23,16 @@ Run it from the repository root, with uv (the header above pins rdflib):
 
     uv run scripts/build-shared-vocabulary-terms.py            # write both files
     uv run scripts/build-shared-vocabulary-terms.py --check    # compare, write nothing
+    uv run scripts/build-shared-vocabulary-terms.py --latest   # is the list out of date?
 
-Each source is read from GitHub at its pinned commit. `--clone smn=DIR` and
-`--clone gcdfo=DIR` read from a local clone instead, with `git show`.
+Each source is read from GitHub at its pinned commit. `--latest` does not use the
+pins: it reads the served file and the modules on the main branch of each
+repository, and it fails when the list does not have one of their current terms, or
+calls a term current that none of those files declares as current. `find_terms()` already
+offers a new term, and strict validation refuses it; a term retired there passes
+validation with no warning. `.github/workflows/term-list-freshness.yaml` runs
+`--latest` each week. `--clone smn=DIR` and `--clone gcdfo=DIR` read from a local
+clone instead, with `git show`. With `--latest`, that is the clone's own `main` branch.
 
 WHAT IS IN THE LIST
 -------------------
@@ -84,9 +91,11 @@ the source before you copy that value into the pin. Then run the script with
 
 EXIT STATUS
 -----------
-0 when the files were written, or when `--check` found them current. 1 when a
-source differs from its pin, when a term has no kind or no label, or when
-`--check` found a difference.
+0 when the files were written, when `--check` found them current, or when
+`--latest` found that the list and both main branches have the same current terms.
+1 when a source differs from its pin, when a term has no kind or no label, when
+`--check` found a difference, when `--latest` found a term that is current in only
+one of the two, or when `--latest` could not read a source.
 
 *Retires when* both sites answer 404 for a name that the vocabulary does not
 declare, and validation asks them instead.
@@ -125,6 +134,11 @@ VOCABULARIES = {
         "version": "0.0.5",
         "namespace": "https://w3id.org/smn/",
         "repository": "salmon-data-mobilization/salmon-domain-ontology",
+        # The file that `--latest` reads on main. The path of the pinned file
+        # has a release number in it. smn's CI refuses a pull request whose
+        # docs/smn.ttl is not what its modules give, so this file has the terms
+        # of the modules that find_terms() reads.
+        "served": "docs/smn.ttl",
         "sources": [
             ("current", SMN, "docs/releases/0.0.5/smn.ttl",
              "8380c7a818ba82672d6ce5dbe16840299912fc557360734e00f3fb5a5194c087"),
@@ -150,6 +164,7 @@ VOCABULARIES = {
         "version": "0.0.9+main." + GCDFO[:7],
         "namespace": "https://w3id.org/gcdfo/salmon#",
         "repository": "dfo-pacific-science/dfo-salmon-ontology",
+        "served": "docs/gcdfo.ttl",
         "sources": [
             ("current", GCDFO, "docs/gcdfo.ttl",
              "ff7e4f7180ebff3784c85faae7587c8d53f9b0ef5e46d45b3964354bf43f74d8"),
@@ -352,15 +367,41 @@ def build(clones: dict[str, str], reader=read_source) -> dict[str, bytes]:
     }
 
 
+def latest_differences(clones: dict[str, str]) -> tuple[list[str], list[str]]:
+    """The terms that are current on the main branches only, and in the list only."""
+    with (EXTDATA / TERMS_FILE).open(encoding="utf-8", newline="") as file:
+        listed = {row["iri"] for row in csv.DictReader(file) if row["retired"] == "FALSE"}
+    current = set()
+    for name, vocabulary in VOCABULARIES.items():
+        modules = [path for role, _, path, _ in vocabulary["sources"] if role == "module"]
+        for path in [vocabulary["served"], *modules]:
+            try:
+                data = read_source(vocabulary["repository"], "main", path, clones.get(name))
+                declared, _ = terms_of(data, vocabulary["namespace"], path)
+            except (OSError, BuildError) as error:
+                raise BuildError(f"{vocabulary['repository']} {path} at main: {error}") from error
+            if not declared:
+                raise BuildError(f"{vocabulary['repository']} {path} at main: no term was found")
+            current |= {iri for iri, (_, _, deprecated) in declared.items() if not deprecated}
+    return sorted(current - listed), sorted(listed - current)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
         "--check", action="store_true",
         help="compare with the committed files and write nothing",
     )
+    mode.add_argument(
+        "--latest", action="store_true",
+        help="fail when the list and the main branches do not have the same current terms, "
+        "and write nothing",
+    )
     parser.add_argument(
         "--clone", action="append", default=[], metavar="VOCABULARY=DIR",
-        help="read a vocabulary's sources from a local clone, with `git show`",
+        help="read a vocabulary from a local clone, with `git show`: the pinned sources, "
+        "or the clone's main branch with --latest",
     )
     arguments = parser.parse_args(argv)
     clones = {}
@@ -370,6 +411,32 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"--clone takes smn=DIR or gcdfo=DIR, and got {clone!r}")
         clones[name] = directory
     try:
+        if arguments.latest:
+            new, retired = latest_differences(clones)
+            if new or retired:
+                message = "build-shared-vocabulary-terms: the list is out of date."
+                if new:
+                    message += (
+                        " It lacks these current terms, or calls them retired:\n  "
+                        + "\n  ".join(new)
+                    )
+                if retired:
+                    message += (
+                        ("\n" if new else " ")
+                        + "It calls these terms current, and their ontology has retired or "
+                        "removed them:\n  " + "\n  ".join(retired)
+                    )
+                print(
+                    message
+                    + "\nBuild it again: do the steps under TO MOVE THE LIST TO A NEW RELEASE, "
+                    "at the top of scripts/build-shared-vocabulary-terms.py. Then metasalmonpy "
+                    f"must copy both files, {TERMS_FILE} and {MANIFEST_FILE}, from "
+                    "inst/extdata/ to its data/.",
+                    file=sys.stderr,
+                )
+                return 1
+            print("The list and both main branches have the same current terms.")
+            return 0
         files = build(clones)
     except BuildError as error:
         print(f"build-shared-vocabulary-terms: {error}", file=sys.stderr)

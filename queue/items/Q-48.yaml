@@ -1,7 +1,7 @@
 id: Q-48
 kind: question
 title: How taxonomic assignment is modelled in smn and gcdfo, split out of Q-06 as a three-part bundle
-state: needs_brett
+state: done
 claimable: false
 repo: salmon-domain-ontology
 venue: claude-science

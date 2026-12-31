@@ -1,0 +1,13 @@
+id: B-553
+kind: defect
+title: 'validate_semantics() of metasalmon stops with a type error on a dictionary read with read_csv() when every constraint is blank'
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, validate_semantics() gives the same result for a dictionary read with readr::read_csv() or read.csv() as for its path, when constraint_iri or column_description is blank in every row. A test does this for each dictionary in inst/extdata/, and fails without the change. NEWS.md has an entry. metasalmonpy does not have the fault.'

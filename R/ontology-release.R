@@ -223,7 +223,7 @@
     if (identical(status, 200L)) {
       temp <- tempfile(tmpdir = dirname(dest), fileext = ".part")
       on.exit(unlink(temp, force = TRUE), add = TRUE)
-      writeBin(httr::content(res, as = "raw"), temp)
+      .ms_write_bytes(httr::content(res, as = "raw"), temp)
       if (!file.rename(temp, dest)) {
         cli::cli_abort(
           "Failed to store the downloaded release file at {.path {dest}}.",

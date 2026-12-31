@@ -1,0 +1,13 @@
+id: B-505
+kind: defect
+title: 'No data file matches the WoRMS and NCBI numbers of the nine salmon species'
+state: icebox
+claimable: false
+repo: salmon-domain-ontology
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'The repository publishes one data file that gives, for each of the nine species in the PSC coded-wire-tag format (Chinook, coho, steelhead, sockeye, chum, pink, masu, cutthroat and Atlantic salmon), the scientific name, the WoRMS number and the NCBI number, each checked against the source on a stated date. A test fails on a missing or repeated number. The commons card pacific-salmonid-taxonomic-authorities, which has seven of the nine today, points to the file. From Q48.'

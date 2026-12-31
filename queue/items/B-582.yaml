@@ -1,0 +1,13 @@
+id: B-582
+kind: defect
+title: 'The smn reader of metasalmonpy reads some rare forms of Turtle wrongly'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-509, B-581]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the reader of the smn modules gives the same index as rdflib for a module with an address that holds a semicolon, a name with an escaped character such as smn:Run\#2 or smn:a\,b, a prefix that is declared again with another address further down, and a blank line or a comment on its own line inside a term. A label keeps a no-break space at its end, as in metasalmon. Tests cover each of these, and fail without the change. CHANGELOG.md has an entry.'

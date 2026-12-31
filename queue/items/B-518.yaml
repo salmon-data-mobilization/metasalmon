@@ -1,0 +1,13 @@
+id: B-518
+kind: defect
+title: 'Both example packages of the specification fail the strict check of metasalmon and metasalmonpy, and one breaks the method rule that it teaches'
+state: ready
+claimable: false
+repo: smn-data-pkg
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-DATA-PKG, metasalmonpy validates examples/minimal-example with require_iris=True without an error, and names only the blank observation unit of the mixed-grain example, whose README says why it is blank. Both dictionaries use the http form of the QUDT unit addresses. The codes of the mixed-grain example name methods. Its reviewed-selections ledger has the columns iri and decision, which both packages read. The dead link of the minimal example is repaired. CHANGELOG.md has an entry.'

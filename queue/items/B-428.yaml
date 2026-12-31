@@ -1,0 +1,13 @@
+id: B-428
+kind: defect
+title: 'The check of an aggregated measurement accepts only smn''s own counting methods, although a group summary may use any agency''s method'
+state: icebox
+claimable: false
+repo: salmon-domain-ontology
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/questions.md
+retires_when: 'smn:AggregatedMeasurementShape in ontology/shapes/method-shapes.ttl accepts a value that is a sosa:Procedure, or that reaches one through skos:broader, in any agency''s list (Brett, 2026-12-24, Q74 decision 10). It reads sosa:usedProcedure, and still reads smn:basedOn for old data. The message no longer says that every aggregate is a count. scripts/verify_method_shapes.py holds cases that pass (an smn counting method, a length method, a DFO method with the DFO file loaded) and cases that fail (a value that is not a method, a method list, a missing method).'

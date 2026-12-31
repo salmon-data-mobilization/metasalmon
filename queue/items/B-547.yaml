@@ -1,0 +1,13 @@
+id: B-547
+kind: defect
+title: 'metasalmonpy drops the fraction of a second from a date and time when it writes a table, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, writing a table gives the warning that B-546 adds to metasalmon, for the same values. A test fails without the change, and CHANGELOG.md has an entry. THE OTHER HALF: B-546.'

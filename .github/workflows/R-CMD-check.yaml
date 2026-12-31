@@ -112,3 +112,39 @@ jobs:
 
       - name: R CMD check
         run: Rscript -e 'rcmdcheck::rcmdcheck(args = "--no-manual", error_on = "warning", check_dir = "check")'
+
+  # The suite again, on a disk that ignores case, as macOS and Windows have by
+  # default. The job above has a disk that respects case, where a package that loses
+  # a table on a Mac passes every test (hub items B-484 and B-488). It runs the tests
+  # only: `R CMD check` and the Theme A replay do not depend on the disk.
+  macos:
+    # An Intel machine. On 2026-12-25, 6 of 14 jobs on `macos-latest` got no machine,
+    # because GitHub had too few with Apple silicon, and failed after 15 minutes.
+    # *Retires when:* GitHub has enough of them, or stops `macos-15-intel`.
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # As in the job above: no LLM provider.
+      OPENAI_API_KEY: ""
+      OPENROUTER_API_KEY: ""
+      METASALMON_LLM_API_KEY: ""
+      CHAPI_API_KEY: ""
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # On a disk that respects case, this job would say nothing new and stay green.
+      - name: The disk must ignore case
+        run: d=$(mktemp -d) && touch "$d/case" && test -e "$d/CASE"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::devtools
+
+      - name: Run full provider-isolated test suite
+        run: Rscript -e 'devtools::test(reporter = "summary", stop_on_failure = TRUE)'

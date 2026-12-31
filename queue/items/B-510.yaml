@@ -1,0 +1,13 @@
+id: B-510
+kind: defect
+title: 'metasalmon offers a measurement method where a term search asks for a property'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-503]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a term that is a method has no property role in the role_hints of find_terms(), so a search with role = "property" does not list it as one. A test on a small ontology excerpt fails without the change; its case is "fork length", where smn:forkLength stays first and no fork-length method carries the property hint. A real property whose text names a method, if the current modules have one, keeps its role, and a test names it. NEWS.md has an entry. B-467 owns the ranking of escapement and is not changed here. THE OTHER HALF: B-511.'

@@ -779,7 +779,7 @@
     if (grepl("\\b(method|protocol|procedure|gear|enumeration)\\b", query_text, perl = TRUE)) {
       return("method")
     }
-    if (grepl("\\b(watershed|waterbody|river|stream|location|site|area|conservation unit|management unit)\\b", query_text, perl = TRUE)) {
+    if (grepl("\\b(watershed|water body|river|stream|location|site|area|conservation unit|management unit)\\b", query_text, perl = TRUE)) {
       return("entity")
     }
     if (grepl("\\b(stage|classification|class|type|status|context|origin|accuracy|precision|reliability|index)\\b", query_text, perl = TRUE)) {
@@ -829,7 +829,7 @@
       if (grepl("\\bspecies\\b|\\btaxon\\b", all_text, perl = TRUE)) return("species")
       if (grepl("\\bpopulation\\b", all_text, perl = TRUE)) return("population")
       if (grepl("\\bwatershed\\b", all_text, perl = TRUE)) return("watershed")
-      if (grepl("\\bwaterbody\\b|\\briver\\b|\\bstream\\b", all_text, perl = TRUE)) return("water body")
+      if (grepl("\\bwater body\\b|\\briver\\b|\\bstream\\b", all_text, perl = TRUE)) return("water body")
       if (grepl("\\bsite\\b|\\blocation\\b", all_text, perl = TRUE)) return("site")
       if (grepl("\\barea\\b", all_text, perl = TRUE)) {
         if (context_has(ctx, "waterbody|watershed|river|stream")) return("water body")
@@ -902,7 +902,7 @@
       return(FALSE)
     }
 
-    grepl("\\b(watershed|waterbody|river|stream|location|site)\\b", query_text, perl = TRUE)
+    grepl("\\b(watershed|water body|river|stream|location|site)\\b", query_text, perl = TRUE)
   }
   same_table_column_names <- function(row, dict) {
     if (nrow(dict) == 0 || !all(c("dataset_id", "table_id", "column_name") %in% names(dict))) {
@@ -1006,6 +1006,17 @@
           target_label = row$column_label[[1]],
           target_description = row$column_description[[1]],
           search_query = role_query,
+          # Searched for its definition and for its name (hub item B-601).
+          target_query_basis = if (
+            identical(row$column_role[[1]], "measurement") &&
+              identical(col_name, "term_iri") &&
+              nzchar(strip_review_placeholder(row$column_description[[1]])) &&
+              !is_review_placeholder(row$column_description[[1]])
+          ) {
+            "definition_and_name"
+          } else {
+            NA_character_
+          },
           column_label = row$column_label[[1]],
           column_description = row$column_description[[1]],
           code_label = NA_character_,
