@@ -1,0 +1,13 @@
+id: B-661
+kind: defect
+title: 'write_sdp_sssom() of metasalmon writes only the first value of a header field that has several, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_sssom() loses no value of a mapping set that a person built in memory. A field of SSSOM that is a list, such as creator_label, gives the same bytes for c("Ann", "Bob") as for "Ann|Bob". For a field that takes one value, several values stop the call before a file changes, and the message names the field. The bytes for a set with one value do not change. Tests cover both kinds of field and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-662.'
