@@ -132,6 +132,7 @@ test_that("the shared IRI predicate is not compiled under PCRE", {
   for (fn in c(
     ".ms_absolute_iri_shape",
     ".ms_sssom_is_unambiguous_uri",
+    ".ms_sssom_is_curie_shape",
     ".ms_sssom_validate_reference"
   )) {
     body_text <- paste(deparse(body(get(fn, envir = ns))), collapse = " ")
