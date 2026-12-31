@@ -1,0 +1,13 @@
+id: B-626
+kind: defect
+title: 'metasalmonpy accepts a number, a date or TRUE whose cell has a line break inside its quotes, and metasalmon refuses it'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, validate_salmon_datapackage() refuses a cell of an integer, number, boolean, date or datetime column that has a line break after its value inside the quotes, and names the column, as metasalmon does. read_salmon_datapackage() then gives the column as text. A code_value of such a column in metadata/codes.csv is refused in the same way. A cell with only spaces, tabs or line breaks is still a missing value, and a space or a tab beside a value still changes nothing. A test covers the five types and a code, and fails without the change. CHANGELOG.md has an entry. metasalmon does this already.'

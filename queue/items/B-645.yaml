@@ -1,0 +1,13 @@
+id: B-645
+kind: defect
+title: 'validate_semantics() of metasalmon proposes the type skos_concept for every missing term, whatever the column measures, and the maintainer must decide what the type column holds'
+state: needs_brett
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, term_type in missing_terms of validate_semantics() holds what the maintainer decided: blank in each row, as suggested_parent_iri is, or the term_type that the dictionary gives the column, and skos_concept where it gives none. The help says what the column means. deduplicate_proposed_terms() accepts the value. A test covers a column with owl_class and one with no type, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-646.'

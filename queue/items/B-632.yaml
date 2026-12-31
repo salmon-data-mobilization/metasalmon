@@ -1,0 +1,13 @@
+id: B-632
+kind: defect
+title: 'find_terms() of metasalmon stops with a base R error when the search word is a factor or a date'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, find_terms() searches a factor of one value as its label, and a Date as its text, such as 2026-01-02. It searches a POSIXct as its text, or refuses it with a message that names the argument query. A missing factor, Date or POSIXct still returns no rows. This is so with expand_query = TRUE and FALSE. A test covers the three kinds, and fails without the change. NEWS.md has an entry.'
