@@ -1,0 +1,14 @@
+id: B-607
+kind: defect
+title: 'create_sdp() of metasalmon never reads a date held as ISO text for the temporal coverage, and reads a day-first date as the year 25'
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, infer_dataset_metadata_from_resources() reads 2001-05-06 held as text, with or without a time after it. A day-first 25/12/2001 gives no coverage and not the year 25. A month name is matched against the English abbreviations whatever the locale, and 5-jun-2001 is 2001. A number column gives no coverage. The help of create_sdp() says which spellings are read. Tests cover each, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-606.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmon/pull/349, merged.
