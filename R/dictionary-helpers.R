@@ -864,28 +864,6 @@ infer_value_type <- function(col) {
   c("string", "integer", "number", "boolean", "date", "datetime")
 }
 
-# `value_type` -> readr collector, for reading a data resource with the types
-# the dictionary declares instead of letting readr guess them.
-#
-# `col_double()` for "integer" as well as "number": `col_integer()` silently
-# NAs values past 2^31, and `.ms_canonical_value_tokens()` renders integrally
-# either way.
-.ms_value_type_col_spec <- function(value_type) {
-  value_type <- tolower(trimws(as.character(value_type %||% "")))
-  if (length(value_type) != 1L || is.na(value_type)) {
-    return(readr::col_character())
-  }
-  switch(
-    value_type,
-    integer  = readr::col_double(),
-    number   = readr::col_double(),
-    boolean  = readr::col_logical(),
-    date     = readr::col_date(),
-    datetime = readr::col_datetime(),
-    readr::col_character()
-  )
-}
-
 # One canonical text key per value, so a parsed data column and a raw
 # `codes.csv` token compare symmetrically. Without this, `"0.10"` read back as
 # a double stringifies to `"0.1"` and `100000` to `"1e+05"`, and a package
@@ -1176,30 +1154,6 @@ infer_value_type <- function(col) {
 .ms_double_spacing <- function(value) {
   magnitude <- pmax(abs(value), .Machine$double.xmin)
   2^(floor(log2(magnitude)) - 52L)
-}
-
-.ms_datetime_tokens_lossy <- function(tokens, values = NULL) {
-  precision <- .ms_datetime_token_precision(tokens)
-  # The canonical key renders six fractional digits, so anything finer is lost
-  # regardless of magnitude.
-  if (any(precision > 6L)) {
-    return(TRUE)
-  }
-  if (is.null(values)) {
-    return(FALSE)
-  }
-  seconds <- suppressWarnings(as.numeric(values))
-  carried <- precision > 0L & is.finite(seconds)
-  any(carried & 10^(-precision) < .ms_double_spacing(seconds))
-}
-
-# Non-empty tokens that will not parse. Needed because holding datetime columns
-# as text to preserve the token also bypasses readr's problem reporting.
-.ms_datetime_tokens_unparseable <- function(tokens) {
-  tokens <- as.character(tokens)
-  present <- !is.na(tokens) & nzchar(trimws(tokens))
-  parsed <- suppressWarnings(readr::parse_datetime(tokens))
-  present & is.na(parsed)
 }
 
 .ms_format_datetime_token <- function(value) {
@@ -1942,6 +1896,9 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
 #' reports mismatches. Returns a transformed tibble ready for analysis or
 #' packaging.
 #'
+#' This writes nothing to a package, so it does not load definitions into
+#' `metadata/column_dictionary.csv`: use [set_sdp_column()] for that.
+#'
 #' A value that is not in its column's code list has no factor level, so it
 #' becomes `NA`. Each such value is named in a warning, whatever `strict` is.
 #' Blank strings are treated as missing and are not reported.
@@ -1951,7 +1908,11 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
 #' Independent declared type coercion still applies.
 #'
 #' @param df A data frame or tibble to transform
-#' @param dict A validated dictionary tibble
+#' @param dict An SDP column dictionary, with one row per column of the data and
+#'   the fields `dataset_id`, `table_id`, `column_name`, `column_label`,
+#'   `column_description`, `column_role`, `value_type` and `required`.
+#'   [infer_dictionary()] makes one, and [create_sdp()] writes one. A table that
+#'   has only terms and definitions is not one.
 #' @param codes Optional tibble with code lists (columns: `dataset_id`,
 #'   `table_id`, `column_name`, `code_value`, `code_label`, etc.)
 #' @param strict Logical; if `TRUE` (default), errors on type coercion

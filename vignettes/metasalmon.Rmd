@@ -165,6 +165,44 @@ validation while saying nothing.) The four setters are `set_sdp_dataset()`,
 `set_sdp_table()`, `set_sdp_column()` and `set_sdp_code()`; each keeps
 `datapackage.json` in step in the same write.
 
+If you already have a data dictionary with one row per column, a term and its
+definition, copy each definition to the column of the same name:
+
+```{r, purl = FALSE}
+# columns: term, definition
+definitions <- readr::read_csv("data-dictionary.csv", show_col_types = FALSE)
+definitions <- unique(definitions[c("term", "definition")])
+definitions <- definitions[stats::complete.cases(definitions), ]
+
+repeated <- unique(definitions$term[duplicated(definitions$term)])
+if (length(repeated) > 0) {
+  stop("More than one definition for: ", toString(repeated))
+}
+
+table_id <- "escapement"
+dictionary <- read_salmon_datapackage(pkg_path)$dictionary
+columns <- dictionary$column_name[dictionary$table_id == table_id]
+
+for (i in which(definitions$term %in% columns)) {
+  set_sdp_column(
+    pkg_path,
+    definitions$term[[i]],
+    table = table_id,
+    column_description = definitions$definition[[i]],
+    quiet = TRUE
+  )
+}
+
+setdiff(columns, definitions$term) # columns without a definition
+setdiff(definitions$term, columns) # terms that name no column
+```
+
+The names must match exactly, including upper and lower case. This replaces a
+description that is already there, and leaves your term decisions alone. Run it
+again after `create_sdp(..., overwrite = TRUE)`, which starts the descriptions
+afresh. `apply_salmon_dictionary()` is not for this: it renames, types and
+labels a data frame from a finished SDP dictionary, and never changes a package.
+
 When `review_metadata()` reports nothing, strict validation passes:
 
 ```{r, purl = FALSE}
