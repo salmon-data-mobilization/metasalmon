@@ -1,6 +1,6 @@
 id: B-593
 kind: defect
-title: 'metasalmonpy refuses the last whole numbers below a power of ten, such as 9999999999999998, although it holds them exactly'
+title: 'metasalmonpy refuses some whole numbers that it holds exactly or wrote itself, such as 9999999999999998 and 1e23'
 state: icebox
 claimable: false
 repo: metasalmonpy
@@ -10,4 +10,4 @@ severity: P3
 blocked_by: [B-584]
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, a number column that holds 9999999999999998 or 9.999999999999998e15 passes validate_salmon_datapackage(), and read_salmon_datapackage() gives the number back. 9007199254740993 is still refused. A test covers the three texts, and fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-592.'
+retires_when: 'IN METASALMONPY, a number column that holds 9999999999999998 passes validate_salmon_datapackage(), and read_salmon_datapackage() gives the number back. So does each whole number that write_salmon_datapackage() wrote, such as 1e23, 1e28 and 1.2345678901234567e30. The writer gives a whole number of 20 digits or more an exponent, as in 1e+23, because metasalmon accepts that text, and refuses the plain text of each number from 23 digits. 9007199254740993 is still refused. A test writes and reads 1,000 whole numbers of 16 to 40 digits, and fails without the change. CHANGELOG.md has an entry, and row 36 of PARITY.md says what the writer does. THE OTHER HALVES: B-592 for the check, B-594 for the writer.'

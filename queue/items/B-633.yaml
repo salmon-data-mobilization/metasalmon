@@ -1,0 +1,13 @@
+id: B-633
+kind: defect
+title: 'metasalmon writes, reads and validates a data file that is not UTF-8 and says nothing, and metasalmonpy refuses the package'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() and create_sdp() stop before they change a file when a text or factor column, or a column name, of the data has text that is not UTF-8. The message names the table and the column, and the row for a value. read_salmon_datapackage() and validate_salmon_datapackage() stop for such a data file and name the file, the column and the row, as metasalmonpy does, also when the column has no code list. Text that R marks as latin1 is still written as UTF-8. Tests cover an attribute column, a categorical column and a column name, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-544.'

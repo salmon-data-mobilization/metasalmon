@@ -1,0 +1,13 @@
+id: B-630
+kind: defect
+title: 'metasalmonpy reads an unquoted value such as "Gear: terms" in the header of a mapping set, and metasalmon refuses the file as invalid YAML'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_sssom_mapping_set() refuses an unquoted value in the header of a mapping set that ends in a colon, or has a colon with a space or a tab after it, as metasalmon does: an address in curie_map, a field such as mapping_set_title and an entry of a list. It also refuses "DFO: Pacific Region" on the line below a field other than curie_map, where it now keeps "Pacific Region" only. The message shows the line and says to put the value in quotes. The same values in quotes, and https://example.org/a without quotes, are still read. Tests cover these, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-629.'

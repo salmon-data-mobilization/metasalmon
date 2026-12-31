@@ -1123,8 +1123,10 @@ it strips, so it computes what R's `.ms_review_decision_iri()` computes.
 trailing newline, is not twinned, because its premise does not hold there:
 measured on one file, readr 2.2.0 keeps a quoted trailing newline and
 metasalmonpy's `read_sdp_csv()` strips it. That reader difference is not among
-the mismatches `PARITY.md` row 23 names. It is **B-257**, which records that
-which side is right is open.
+the mismatches `PARITY.md` row 23 names. It was **B-257**, which
+recorded that which side is right was open. **This one is closed.** `B-257`
+landed as metasalmonpy pull request **#141** on 2026-12-30: the reader keeps the
+newline now, as readr does, and a test pins it.
 `PARITY.md` did not change.
 
 **The development version after 0.5.0 adds to what the port owes (2026-09-25):

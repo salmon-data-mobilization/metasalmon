@@ -1,0 +1,13 @@
+id: B-629
+kind: defect
+title: 'metasalmon reads the text "DFO: Pacific Region" in a list in the header of a mapping set, or on the line below a field, as "Pacific Region", and the rest is lost without a message'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_sssom_mapping_set() stops where a field other than curie_map holds a name and a value in place of a text: an entry of a list such as "- DFO: Pacific Region" under creator_label, or "DFO: Pacific Region" on the line below comment. The message names the field and says to put the text in quotes. The same text in quotes is read as it is written. So no part of a value is left out in silence. Tests cover both forms with and without quotes, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-630.'
