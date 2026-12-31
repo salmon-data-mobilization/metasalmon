@@ -1,7 +1,7 @@
 id: B-531
 kind: defect
 title: 'The small NuSEDS sample of metasalmonpy calls natural spawners natural-origin fish'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: [B-530]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, data/column_dictionary.csv is the copy of the file that B-530 corrects in metasalmon, byte for byte. CHANGELOG.md has an entry. THE OTHER PARTS: B-530 and B-532.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/150. Merge it on the same day as metasalmon 351.

@@ -26,7 +26,9 @@ write_salmon_datapackage(
 
 \item{dict}{Dictionary tibble with column definitions}
 
-\item{codes}{Optional tibble with code lists}
+\item{codes}{Optional tibble with code lists. A dictionary with a
+\code{categorical} column needs one: \code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}} refuses a
+package that has such a column and no \code{metadata/codes.csv}.}
 
 \item{path}{Character; directory path where package will be written}
 

@@ -3011,6 +3011,51 @@ test_that("validate_salmon_datapackage catches datapackage route hints without W
   )
 })
 
+test_that("the route hints of datapackage.json are read from resources by its whole name", {
+  # Hub item B-526. The check for a composite route reads the hint fields of
+  # `datapackage.json` and of each entry of its `resources`. It read
+  # `datapackage$resources`, which answered for a `resourcesNote` that a
+  # person added, so a note about another dataset made validation refuse the
+  # package.
+  hints_of <- function(descriptor) {
+    path <- withr::local_tempfile(fileext = ".json")
+    jsonlite::write_json(descriptor, path, auto_unbox = TRUE)
+    .ms_collect_composite_hint_values(
+      dataset_meta = NULL, table_meta = NULL, datapackage_path = path,
+      hint_fields = "route"
+    )
+  }
+  entry <- list(name = "t", route = "cu_composite")
+  # POSITIVE CONTROL: the hint of an entry of `resources` is found, and named
+  # by the `name` of the entry.
+  expect_identical(
+    hints_of(list(resources = list(entry))),
+    tibble::tibble(source = "datapackage_resource:t", field = "route", value = "cu_composite")
+  )
+  expect_identical(nrow(hints_of(list(resourcesNote = list(entry)))), 0L)
+  # `nameNote` is not the name of the entry.
+  expect_identical(
+    hints_of(list(resources = list(list(nameNote = "t", route = "cu_composite"))))$source,
+    "datapackage_resource:<unnamed_resource>"
+  )
+
+  # In validation, for a file with no `resources`: the note does not make the
+  # package a composite one.
+  pkg_path <- .ms_write_composite_guardrail_fixture()
+  datapackage_path <- file.path(pkg_path, "datapackage.json")
+  datapackage <- jsonlite::read_json(datapackage_path, simplifyVector = FALSE)
+  datapackage <- datapackage[names(datapackage) != "resources"]
+  datapackage$resourcesNote <- list(entry)
+  jsonlite::write_json(
+    datapackage, datapackage_path,
+    pretty = TRUE, auto_unbox = TRUE, null = "null"
+  )
+  result <- suppressWarnings(
+    suppressMessages(validate_salmon_datapackage(pkg_path, require_iris = FALSE))
+  )
+  expect_equal(nrow(result$issues), 0)
+})
+
 test_that("write_salmon_datapackage scopes the descriptor schema to its own dataset", {
   # `dplyr::filter(.data$dataset_id == dataset_id)` with a same-named local is
   # a data-mask no-op, so another dataset's columns leaked into
