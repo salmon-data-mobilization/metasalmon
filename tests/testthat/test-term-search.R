@@ -494,7 +494,7 @@ test_that("an smn method has no property hint, and the relation with 'procedure'
   hints <- stats::setNames(strsplit(index$role_hints, "|", fixed = TRUE), index$iri)
   methods <- c("https://w3id.org/smn/EnumerationMethod", .ms_test_smn_length_methods)
 
-  # The excerpt was read: each of its ten terms is there.
+  # The excerpt was read: each of its eleven terms is there.
   expect_setequal(
     index$iri,
     c(
@@ -582,6 +582,8 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   }
   concept <- "http://www.w3.org/2004/02/skos/core#Concept"
   procedure <- "http://www.w3.org/ns/sosa/Procedure"
+  property <- "http://www.w3.org/ns/sosa/Property"
+  observable_property <- "http://www.w3.org/ns/sosa/ObservableProperty"
 
   # Without the type, the word "length" gives the property role as before.
   expect_true(flags(concept)$is_property)
@@ -593,20 +595,45 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   expect_true(typed$is_method)
   expect_true(typed$is_constraint)
   expect_false(flags(paste(concept, toupper(procedure), sep = " | "))$is_property)
-  expect_false(flags(c(concept, procedure))$is_property)
+  # Each type is read, and not only the last one of the list.
+  expect_false(flags(paste(procedure, concept, sep = " | "))$is_property)
+  expect_false(flags(c(procedure, concept))$is_property)
 
-  # A term that is also typed sosa:Property keeps the property role.
-  both <- flags(paste(procedure, "http://www.w3.org/ns/sosa/Property", sep = " | "))
-  expect_true(both$is_property)
-  expect_true(both$is_method)
+  # A term that is also typed as a property keeps the property role. smn
+  # follows the 2017 SOSA Recommendation, where the class of a property is
+  # sosa:ObservableProperty. sosa:Property is only in a later draft.
+  for (property_class in c(property, observable_property)) {
+    both <- flags(paste(procedure, property_class, sep = " | "))
+    expect_true(both$is_property, info = property_class)
+    expect_true(both$is_method, info = property_class)
+  }
 
   # The whole name at the end of one address is matched: a longer name, or the
   # name of another vocabulary, is not sosa:Procedure.
   expect_true(flags(paste0(procedure, "Step"))$is_property)
   expect_true(flags("http://example.org/notsosa/Procedure")$is_property)
+  # The same holds for the two property classes. owl:ObjectProperty ends with
+  # "Property" and is not one of them, and neither is a class with one of the
+  # two names in another vocabulary.
+  for (other_class in c(
+    "http://www.w3.org/2002/07/owl#ObjectProperty",
+    "http://example.org/notsosa/Property",
+    "http://example.org/notsosa/ObservableProperty"
+  )) {
+    expect_false(
+      flags(paste(procedure, other_class, sep = " | "))$is_property,
+      info = other_class
+    )
+  }
 
-  # Only the types are read. sosa:Procedure as a parent removes no role.
+  # Only the types are read. sosa:Procedure as a parent removes no role, and
+  # sosa:Property as a parent keeps none for a term typed sosa:Procedure.
   expect_true(flags(concept, parent_iris = procedure)$is_property)
+  typed_with_parent <- flags(
+    paste(concept, procedure, sep = " | "),
+    parent_iris = property
+  )
+  expect_false(typed_with_parent$is_property)
 })
 
 test_that("SMN module parsing preserves module identity from named cache paths", {

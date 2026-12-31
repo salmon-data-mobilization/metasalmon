@@ -203,12 +203,21 @@
   # A method is not the property that it measures, although "Fork-length field
   # method" has the word "length". Only the types decide this: the relation
   # smn:usesObservationProcedure has the word "procedure" and is a property.
+  # A term that is also typed as a property keeps the role. The class of a
+  # property is sosa:ObservableProperty in the 2017 SOSA Recommendation, which
+  # smn follows (its module alignment-main says so), and sosa:Property is only
+  # in a later draft. Both are accepted. Each is matched as a whole name at the
+  # end of one type address, so owl:ObjectProperty is neither.
   # Retires when: the property role no longer comes from the words of a term.
   types <- tolower(trimws(unlist(
     strsplit(paste(type_iris, collapse = "|"), "|", fixed = TRUE)
   )))
-  if (any(endsWith(types, "/sosa/procedure")) &&
-      !any(endsWith(types, "/sosa/property"))) {
+  is_typed_procedure <- any(endsWith(types, "/sosa/procedure"))
+  is_typed_property <- any(
+    endsWith(types, "/sosa/property") |
+      endsWith(types, "/sosa/observableproperty")
+  )
+  if (is_typed_procedure && !is_typed_property) {
     is_property <- FALSE
   }
   is_method <- grepl("method|procedure|protocol|enumeration", subject_text)
