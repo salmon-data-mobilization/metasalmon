@@ -598,6 +598,9 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   # Each type is read, and not only the last one of the list.
   expect_false(flags(paste(procedure, concept, sep = " | "))$is_property)
   expect_false(flags(c(procedure, concept))$is_property)
+  # The types can also come as a vector with one address in each value. Each
+  # value is read, and not only the first one.
+  expect_false(flags(c(concept, procedure))$is_property)
 
   # A term that is also typed as a property keeps the property role. smn
   # follows the 2017 SOSA Recommendation, where the class of a property is
@@ -614,11 +617,15 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   expect_true(flags("http://example.org/notsosa/Procedure")$is_property)
   # The same holds for the two property classes. owl:ObjectProperty ends with
   # "Property" and is not one of them, and neither is a class with one of the
-  # two names in another vocabulary.
+  # two names in another vocabulary. A longer name is not one of them either:
+  # an address of SOSA that only starts with the name of a property class is
+  # the address of another class.
   for (other_class in c(
     "http://www.w3.org/2002/07/owl#ObjectProperty",
     "http://example.org/notsosa/Property",
-    "http://example.org/notsosa/ObservableProperty"
+    "http://example.org/notsosa/ObservableProperty",
+    paste0(property, "Collection"),
+    paste0(observable_property, "Collection")
   )) {
     expect_false(
       flags(paste(procedure, other_class, sep = " | "))$is_property,
@@ -627,13 +634,17 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   }
 
   # Only the types are read. sosa:Procedure as a parent removes no role, and
-  # sosa:Property as a parent keeps none for a term typed sosa:Procedure.
+  # a property class as a parent keeps none for a term typed sosa:Procedure.
+  # Both property classes are tried, because the exception names both and a
+  # parent must not count for either of them.
   expect_true(flags(concept, parent_iris = procedure)$is_property)
-  typed_with_parent <- flags(
-    paste(concept, procedure, sep = " | "),
-    parent_iris = property
-  )
-  expect_false(typed_with_parent$is_property)
+  for (parent_class in c(property, observable_property)) {
+    typed_with_parent <- flags(
+      paste(concept, procedure, sep = " | "),
+      parent_iris = parent_class
+    )
+    expect_false(typed_with_parent$is_property, info = parent_class)
+  }
 })
 
 test_that("SMN module parsing preserves module identity from named cache paths", {
