@@ -1,8 +1,8 @@
 id: B-672
 kind: defect
 title: 'metasalmon reads wrong rows and says nothing where a cell with no quotes has a carriage return'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
