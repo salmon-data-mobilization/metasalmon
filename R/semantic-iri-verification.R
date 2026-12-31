@@ -56,7 +56,22 @@
   }
   cells <- lapply(intersect(fields, names(rows)), function(field) {
     values <- as.character(rows[[field]])
-    filled <- which(keep & !is.na(values) & nzchar(trimws(values)))
+    # Only the kept rows are trimmed. `trimws()` stops on text that is not
+    # UTF-8, so one such byte in the IRI of a rejected ledger row stopped the
+    # collection, and the accepted rows of that ledger were not compared with
+    # the term lists (hub item B-522).
+    filled <- which(keep & !is.na(values))
+    # A kept row with such a byte still stops the collection: an IRI that
+    # cannot be read is not compared with anything. The stop names the cell.
+    # R's own message, "input string 1 is invalid UTF-8", counts in the kept
+    # rows and not in the rows of the file. `enc2utf8()` makes this the test
+    # that `trimws()` applies: text that is marked as Latin-1 is translated
+    # and not refused.
+    not_utf8 <- filled[!validUTF8(enc2utf8(values[filled]))]
+    if (length(not_utf8) > 0L) {
+      .ms_stop_semantic_iri_not_utf8(rows, not_utf8, field, source, id_fields)
+    }
+    filled <- filled[nzchar(trimws(values[filled]))]
     parts <- if (is.null(separator) || field %in% scalar_fields) {
       as.list(values[filled])
     } else {
@@ -75,6 +90,29 @@
   }
   cells$named <- rep(list(named), nrow(cells))
   cells
+}
+
+# Stop on IRI cells whose text is not UTF-8. Each cell is named as the other
+# validation messages name one: the file, the row of the file with the columns
+# that identify it, and the field. A column that identifies the row can hold
+# such a byte too, and then the row is named by its number alone. The text is
+# the user's, so it is escaped for cli.
+.ms_stop_semantic_iri_not_utf8 <- function(rows, at, field, source, id_fields) {
+  places <- vapply(at, function(row) {
+    place <- tryCatch(
+      .ms_validation_row_context(rows, row, id_fields),
+      error = function(cnd) NA_character_
+    )
+    if (is.na(place) || !validUTF8(place)) {
+      place <- sprintf("row %s", row)
+    }
+    sprintf("%s %s field %s", source, place, field)
+  }, character(1))
+  cli::cli_abort(c(
+    "{length(places)} IRI cell{?s} hold{?s/} text that is not UTF-8, so {?it/they} cannot be read.",
+    .ms_cli_bullets(places, "x"),
+    "i" = "Save the file as UTF-8, or correct the text of the cell."
+  ))
 }
 
 # The IRIs of one CSV file, or no rows when the package does not have the file.
@@ -251,11 +289,15 @@
 }
 
 # The literal HTTP(S) IRIs of the package's SSSOM mapping sets. `validate` is
-# FALSE only for a caller that has just validated them.
-.ms_sdp_sssom_iri_cells <- function(path, validate = TRUE) {
+# FALSE only for a caller that has just validated them. With `curies`, the
+# CURIEs too, for the term check of validation (hub item B-554): each cell then
+# has the address that its set gives it, the prefix and the address of the
+# prefix (`.ms_sssom_expand_references()`), and `set`, the path of the set.
+.ms_sdp_sssom_iri_cells <- function(path, validate = TRUE, curies = FALSE) {
   # A reviewed SSSOM set is package semantics too. Read only manifest-bound
   # files, verify their hashes, and retain literal HTTP values; CURIE expansion
-  # would produce a different identifier from the one the package carries.
+  # would produce a different identifier from the one the package carries, so
+  # the dereference report never asks for it.
   # The field list retires when the SSSOM profile exposes semantic-reference
   # roles directly; author, license and issue URLs are not term selections.
   manifest_path <- file.path(path, "metadata/semantic/mapping-sets.json")
@@ -272,7 +314,8 @@
     "predicate_type", "object_type"
   )
   cells <- lapply(manifest$mapping_sets, function(entry) {
-    mappings <- read_sssom_mapping_set(file.path(path, entry$path))$mappings
+    mapping_set <- read_sssom_mapping_set(file.path(path, entry$path))
+    mappings <- mapping_set$mappings
     # A `Not` row records a reviewed, rejected candidate, so the whole row is
     # skipped, as a non-accepted ledger row is; an IRI a positive row also
     # carries is still collected from that row (hub B-450).
@@ -281,8 +324,17 @@
       id_fields = character(), keep = !.ms_sssom_negated_rows(mappings)
     )
     # A CURIE in these fields is SSSOM's own notation for an IRI that the set's
-    # `curie_map` spells, and it is neither expanded nor judged.
-    found[grepl("^https?://", found$iri, ignore.case = TRUE), , drop = FALSE]
+    # `curie_map` spells. It is not an address to request.
+    literal <- grepl("^https?://", found$iri, ignore.case = TRUE)
+    if (!curies) {
+      return(found[literal, , drop = FALSE])
+    }
+    expanded <- .ms_sssom_expand_references(found$iri, mapping_set$metadata$curie_map)
+    # An HTTP(S) value is judged as it is written, as before B-554.
+    expanded$address[literal] <- found$iri[literal]
+    found <- dplyr::bind_cols(found, expanded)
+    found$set <- rep(entry$path, nrow(found))
+    found[literal | !is.na(found$prefix), , drop = FALSE]
   })
   dplyr::bind_rows(.ms_no_semantic_iri_cells(), cells)
 }

@@ -34,7 +34,9 @@
 #' @param table_meta Tibble with table-level metadata (one row per table). The
 #'   function stops where a table in `resources` has more than one row here.
 #' @param dict Dictionary tibble with column definitions
-#' @param codes Optional tibble with code lists
+#' @param codes Optional tibble with code lists. A dictionary with a
+#'   `categorical` column needs one: [validate_salmon_datapackage()] refuses a
+#'   package that has such a column and no `metadata/codes.csv`.
 #' @param path Character; directory path where package will be written
 #' @param format Character; resource format: `"csv"` (default, only format supported)
 #' @param overwrite Logical; if `FALSE` (default), errors when `path` is a
@@ -1567,8 +1569,13 @@ write_salmon_datapackage <- function(
     problem <- .ms_move_entry(entry, from, to)
     # An old entry that another program has deleted since is no failure.
     if (nzchar(problem) && (from != path || entry %in% entries(from))) {
+      # A file name is bytes, and cli stops on text that is not valid in the
+      # session's encoding before it shows anything. Such a byte is shown as
+      # `<xx>`; the reason R gives names the same file, so it needs the same.
+      shown <- iconv(entry, "", "UTF-8", sub = "byte")
+      problem <- iconv(problem, "", "UTF-8", sub = "byte")
       cli::cli_abort(c(
-        "Could not move {.file {entry}}, so {.code prune = TRUE} deleted nothing.",
+        "Could not move {.file {shown}}, so {.code prune = TRUE} deleted nothing.",
         "x" = "{problem}",
         "i" = "Close the programs that use it and make sure that you can change it, or write the package to a new folder."
       ))
@@ -2469,80 +2476,107 @@ read_salmon_datapackage <- function(path) {
 
     datapackage <- jsonlite::read_json(json_path, simplifyVector = FALSE)
 
-    package_id <- datapackage$id %||% datapackage$name %||% NA_character_
-    package_license <- datapackage$license %||% NA_character_
-    if (!is.null(datapackage$licenses) && length(datapackage$licenses) > 0) {
-      package_license <- datapackage$licenses[[1]]$name %||%
-        datapackage$licenses[[1]]$title %||%
-        datapackage$licenses[[1]]$path %||%
+    # EVERY KEY OF THE PARSED DESCRIPTOR IS READ BY ITS WHOLE NAME, with `[[`:
+    # the keys of the descriptor, of the first entry of `licenses`, of
+    # `temporal`, of a contributor (`.ms_descriptor_provenance()`), of a
+    # resource, of its schema and of a field. `$` on a list also answers for the
+    # one longer name that starts with the text. It read `licenses` for
+    # `license`, so an empty `licenses` left the dataset with no row, and
+    # `temporalCoverage` for `temporal`, so the schema.org text "1990/2020"
+    # there stopped the read. In the same way `titleX` was read as the title,
+    # `resourcesX` as the tables and, inside `temporal`, `startDate` as `start`
+    # (hub item B-526). `[[` on a list gives NULL for a name that is not there,
+    # as `$` does.
+    package_id <- datapackage[["id"]] %||% datapackage[["name"]] %||% NA_character_
+    package_license <- datapackage[["license"]] %||% NA_character_
+    licenses <- datapackage[["licenses"]]
+    if (!is.null(licenses) && length(licenses) > 0) {
+      first_license <- licenses[[1]]
+      package_license <- first_license[["name"]] %||%
+        first_license[["title"]] %||%
+        first_license[["path"]] %||%
         package_license
+    }
+    # A `temporal` that is not a JSON object, such as the text "1990/2020",
+    # stops the read, and the message says which key it is. R's own message
+    # was "$ operator is invalid for atomic vectors". metasalmonpy stops there
+    # too, with these words, so the two agree. An array has no `start` and no
+    # `end` in either package, and gives no temporal dates.
+    temporal <- datapackage[["temporal"]]
+    if (!is.null(temporal) && !is.list(temporal)) {
+      cli::cli_abort(
+        "{.file datapackage.json} has {.field temporal} that is not a JSON object."
+      )
     }
     provenance <- .ms_descriptor_provenance(datapackage)
 
     dataset_meta <- tibble::tibble(
       dataset_id = package_id,
-      title = if (is.null(datapackage$title)) NA_character_ else datapackage$title,
-      description = if (is.null(datapackage$description)) NA_character_ else datapackage$description,
-      creator = provenance$creator %||% datapackage$creator %||% NA_character_,
+      title = datapackage[["title"]] %||% NA_character_,
+      description = datapackage[["description"]] %||% NA_character_,
+      creator = provenance$creator %||% datapackage[["creator"]] %||% NA_character_,
       contact_name = provenance$contact_name %||% NA_character_,
       contact_email = provenance$contact_email %||% NA_character_,
       license = package_license,
-      temporal_start = if (is.null(datapackage$temporal) || is.null(datapackage$temporal$start)) NA_character_ else datapackage$temporal$start,
-      temporal_end = if (is.null(datapackage$temporal) || is.null(datapackage$temporal$end)) NA_character_ else datapackage$temporal$end
+      temporal_start = temporal[["start"]] %||% NA_character_,
+      temporal_end = temporal[["end"]] %||% NA_character_
     )
     dataset_meta <- .ms_normalize_dataset_meta(dataset_meta)
 
     table_meta_rows <- list()
     dict_rows <- list()
 
-    resources_json <- purrr::keep(datapackage$resources %||% list(), function(resource) {
-      resource_path <- resource$path %||% ""
+    resources_json <- purrr::keep(datapackage[["resources"]] %||% list(), function(resource) {
+      resource_path <- resource[["path"]] %||% ""
       !startsWith(resource_path, "metadata/")
     })
     for (resource in resources_json) {
-      resource_name <- resource$name
-      file_name <- resource$path %||% NA_character_
+      resource_name <- resource[["name"]]
+      file_name <- resource[["path"]] %||% NA_character_
+      schema <- resource[["schema"]]
+      primary_key <- schema[["primaryKey"]]
 
       table_meta_rows[[length(table_meta_rows) + 1]] <- list(
         dataset_id = package_id,
         table_id = resource_name,
         file_name = file_name,
-        table_label = resource$title %||% resource_name,
-        description = resource$description %||% NA_character_,
+        table_label = resource[["title"]] %||% resource_name,
+        description = resource[["description"]] %||% NA_character_,
         observation_unit = NA_character_,
         observation_unit_iri = NA_character_,
-        primary_key = if (!is.null(resource$schema$primaryKey)) paste(unlist(resource$schema$primaryKey), collapse = ",") else NA_character_
+        primary_key = if (!is.null(primary_key)) paste(unlist(primary_key), collapse = ",") else NA_character_
       )
 
-      if (!is.null(resource$schema) && !is.null(resource$schema$fields)) {
-        for (field in resource$schema$fields) {
+      if (!is.null(schema) && !is.null(schema[["fields"]])) {
+        for (field in schema[["fields"]]) {
           required <- NA
-          if (!is.null(field$constraints) && !is.null(field$constraints$required)) {
-            required <- isTRUE(field$constraints$required)
+          constraints <- field[["constraints"]]
+          if (!is.null(constraints) && !is.null(constraints[["required"]])) {
+            required <- isTRUE(constraints[["required"]])
           }
-          custom <- field$custom %||% list()
+          custom <- field[["custom"]] %||% list()
 
           dict_rows[[length(dict_rows) + 1]] <- list(
             dataset_id = package_id,
             table_id = resource_name,
-            column_name = field$name %||% NA_character_,
-            column_label = field$title %||% field$name %||% NA_character_,
-            column_description = field$description %||% NA_character_,
-            column_role = custom[["sdp:columnRole"]] %||% field$column_role %||% NA_character_,
-            value_type = field$type %||% "string",
-            unit_label = custom[["sdp:unitLabel"]] %||% field$unit_label %||% NA_character_,
-            unit_iri = custom[["sdp:unitIri"]] %||% field$unit_iri %||% NA_character_,
-            term_iri = custom[["sdp:termIri"]] %||% field$term_iri %||% NA_character_,
-            term_type = custom[["sdp:termType"]] %||% field$term_type %||% NA_character_,
+            column_name = field[["name"]] %||% NA_character_,
+            column_label = field[["title"]] %||% field[["name"]] %||% NA_character_,
+            column_description = field[["description"]] %||% NA_character_,
+            column_role = custom[["sdp:columnRole"]] %||% field[["column_role"]] %||% NA_character_,
+            value_type = field[["type"]] %||% "string",
+            unit_label = custom[["sdp:unitLabel"]] %||% field[["unit_label"]] %||% NA_character_,
+            unit_iri = custom[["sdp:unitIri"]] %||% field[["unit_iri"]] %||% NA_character_,
+            term_iri = custom[["sdp:termIri"]] %||% field[["term_iri"]] %||% NA_character_,
+            term_type = custom[["sdp:termType"]] %||% field[["term_type"]] %||% NA_character_,
             required = required,
-            property_iri = custom[["iAdopt:propertyIri"]] %||% field$property_iri %||% NA_character_,
-            entity_iri = custom[["iAdopt:entityIri"]] %||% field$entity_iri %||% NA_character_,
-            constraint_iri = custom[["iAdopt:constraintIri"]] %||% field$constraint_iri %||% NA_character_,
+            property_iri = custom[["iAdopt:propertyIri"]] %||% field[["property_iri"]] %||% NA_character_,
+            entity_iri = custom[["iAdopt:entityIri"]] %||% field[["entity_iri"]] %||% NA_character_,
+            constraint_iri = custom[["iAdopt:constraintIri"]] %||% field[["constraint_iri"]] %||% NA_character_,
             # The legacy iAdopt:methodIri key is deliberately NOT read here:
             # migrate_sdp_methods() reads old descriptors directly, so a
             # descriptor-only sdp-0.2.0 package keeps its method binding
             # until migration relocates it to tables.csv.
-            statistical_modifier_iri = custom[["iAdopt:statisticalModifierIri"]] %||% field$statistical_modifier_iri %||% NA_character_
+            statistical_modifier_iri = custom[["iAdopt:statisticalModifierIri"]] %||% field[["statistical_modifier_iri"]] %||% NA_character_
           )
         }
       }
@@ -3080,17 +3114,29 @@ read_salmon_datapackage <- function(path) {
 #' ships, and makes no request to do it. The IRIs are the ones
 #' [verify_sdp_semantic_iris()] requests: the `*_iri` fields of the metadata
 #' CSVs, the accepted rows of the reviewed-selections ledger and the IRIs of
-#' the reviewed SSSOM mapping sets.
+#' the reviewed SSSOM mapping sets. A short name (CURIE) in a mapping set, such
+#' as `smn:Stock`, is compared too, although [verify_sdp_semantic_iris()] does
+#' not request it. Validation reads it as the address that the `curie_map` of
+#' its set, or a built-in prefix of SSSOM, gives it, and the message shows
+#' both.
 #'
 #' An `smn` or `gcdfo` IRI that names no term in the list is a warning, and an
 #' error under `require_iris = TRUE`. The message names the cell, the IRI and
 #' the version of the vocabulary that the list was built from. Another
 #' spelling of a real term is treated the same, such as `http://` for
 #' `https://`, another letter case, `gcdfo#ConservationUnit` for
-#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock`, and its message
-#' gives the exact IRI to write. A term that its vocabulary has deprecated or
-#' removed is a warning in both modes, because it was a term when the package
-#' was written.
+#' `gcdfo/salmon#ConservationUnit` or the CURIE `smn:Stock` in a metadata CSV,
+#' and its message gives the exact IRI to write. A term that its vocabulary has
+#' deprecated or removed is a warning in both modes, because it was a term when
+#' the package was written.
+#'
+#' Where the `curie_map` of a mapping set gives a prefix another spelling of
+#' the address of a vocabulary's terms, such as `http://w3id.org/smn/`, or
+#' that address without its last character, such as `https://w3id.org/smn`,
+#' validation reports the prefix once, with the address to write, and not each
+#' short name. That is a warning, and an error under `require_iris = TRUE`. A
+#' `predicate_id` in the SKOS namespace that is not a property of SKOS, such as
+#' `skos:totallySameMatch`, is a warning in both modes.
 #'
 #' The fields of the section above are the exception: a table's `method_iri`,
 #' the `term_iri` of a code in a `sosa:usedProcedure` column, and a
@@ -3103,9 +3149,9 @@ read_salmon_datapackage <- function(path) {
 #' Not compared: the address of an ontology itself, of a version of it (three
 #' numbers, such as `https://w3id.org/smn/0.0.5`) or of a path below its
 #' namespace (such as `https://w3id.org/smn/modules/01-entity-systematics`),
-#' and a CURIE in an SSSOM mapping set. The reviewed-selections ledger and
-#' `metadata/semantic_vocabulary.csv` are not compared when they cannot be
-#' read, and a warning says so.
+#' and a row of an SSSOM mapping set with the `predicate_modifier` `Not`. The
+#' reviewed-selections ledger and `metadata/semantic_vocabulary.csv` are not
+#' compared when they cannot be read, and a warning says so.
 #'
 #' The list is a snapshot, and
 #' `system.file("extdata", "shared-vocabulary-terms.json", package = "metasalmon")`
@@ -4162,8 +4208,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   present <- !is.na(tokens) & nzchar(trimws(tokens))
   parser <- switch(
     value_type,
-    integer  = readr::parse_double,
-    number   = readr::parse_double,
+    integer  = .ms_read_number_text,
+    number   = .ms_read_number_text,
     boolean  = readr::parse_logical,
     date     = readr::parse_date,
     datetime = readr::parse_datetime,
@@ -4181,9 +4227,9 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
 
   if (value_type %in% c("integer", "number")) {
-    # Decided by an actual round trip -- token versus the shortest rendering of
-    # the double it produced -- not by digit or exponent thresholds, which
-    # misclassify in both directions at the boundaries.
+    # Decided by an actual round trip -- token versus the texts of the double
+    # it produced -- not by digit or exponent thresholds, which misclassify in
+    # both directions at the boundaries.
     lossy <- .ms_numeric_tokens_lossy(tokens, tokens, present)
     if (any(lossy)) {
       return(list(reason = "beyond exact numeric precision", offenders = tokens[lossy]))
@@ -4431,20 +4477,22 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   "CC-BY-4.0, MIT, Open Government Licence - Canada, or the URL of the license text"
 }
 
+# The creator and the contact of a parsed descriptor. Each key is read by its
+# whole name, with `[[`, as in `read_salmon_datapackage()`.
 .ms_descriptor_provenance <- function(datapackage) {
-  contributors <- datapackage$contributors %||% list()
+  contributors <- datapackage[["contributors"]] %||% list()
   creator <- NULL
   contact_name <- NULL
   contact_email <- NULL
 
   for (contributor in contributors) {
-    role <- contributor$role %||% NA_character_
+    role <- contributor[["role"]] %||% NA_character_
     if (identical(role, "creator") && is.null(creator)) {
-      creator <- contributor$title %||% contributor$name %||% NULL
+      creator <- contributor[["title"]] %||% contributor[["name"]] %||% NULL
     }
     if (identical(role, "contact") && is.null(contact_name)) {
-      contact_name <- contributor$title %||% contributor$name %||% NULL
-      contact_email <- contributor$email %||% NULL
+      contact_name <- contributor[["title"]] %||% contributor[["name"]] %||% NULL
+      contact_email <- contributor[["email"]] %||% NULL
     }
   }
 
@@ -4549,8 +4597,12 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
       )
     })
 
-    resource_values <- purrr::map_dfr(datapackage$resources %||% list(), function(resource) {
-      resource_name <- resource$name %||% "<unnamed_resource>"
+    # `datapackage` is the parsed file, so `resources` and the `name` of an
+    # entry are read by their whole names, with `[[`, as the hint fields are
+    # (hub item B-526). With `$`, the entries of a `resourcesNote` that a
+    # person added were searched for route hints.
+    resource_values <- purrr::map_dfr(datapackage[["resources"]] %||% list(), function(resource) {
+      resource_name <- resource[["name"]] %||% "<unnamed_resource>"
       purrr::map_dfr(all_fields, function(field_name) {
         if (is.null(resource[[field_name]])) {
           return(tibble::tibble(source = character(), field = character(), value = character()))

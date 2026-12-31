@@ -177,7 +177,13 @@
       column <- procedure$column_name[[1]]
       data <- pkg$resources[[table_id]]
       observed <- .ms_eml_present_values(data[[measure]])
-      code_values <- unique(as.character(data[[column]][observed]))
+      # The column arrives typed, and `metadata/codes.csv` holds text. The
+      # same rendering as the structure check, which accepted these codes:
+      # `as.character()` of the double 100000 is "1e+05", so the method of
+      # the code 100000 was left out of the export without a message.
+      code_values <- unique(
+        .ms_sdp_observation_typed_character(data[[column]][observed])
+      )
       code_values <- code_values[.ms_eml_present_values(code_values)]
       if (length(code_values) == 0L || nrow(codes) == 0L) {
         next

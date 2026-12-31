@@ -185,7 +185,12 @@ collation_sensitive_fns <- c(
   ".ms_semantic_iri_cell_places",
   ".ms_shared_term_problems",
   ".ms_shared_term_note",
-  ".ms_shared_term_findings"
+  ".ms_shared_term_findings",
+  # B-554: the short names of a mapping set and its SKOS predicates are
+  # findings too, in the order of the cells.
+  ".ms_sssom_expand_references",
+  ".ms_shared_term_respelled_place",
+  ".ms_skos_predicate_problems"
 )
 
 # Functions whose *name* claims they produce canonical bytes, a hash, or a PID.
