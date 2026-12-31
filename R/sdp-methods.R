@@ -26,7 +26,7 @@
   }
   rows <- tryCatch(
     readr::read_csv(
-      target,
+      .ms_csv_input(target),
       col_types = readr::cols(.default = readr::col_character()),
       na = "",
       show_col_types = FALSE,

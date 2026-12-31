@@ -26,9 +26,18 @@ the function falls back to reconstructing metadata from \code{datapackage.json}
 for backwards compatibility with older \code{metasalmon} outputs.
 }
 \details{
-The metadata CSV files must be UTF-8. The function stops on text that is
-not, and names the file, the column and the row. Save the file as UTF-8: in
-Excel, that is the file type "CSV UTF-8 (Comma delimited)".
+The metadata CSV files and the data files must be UTF-8. The function stops
+on text that is not, and names the file, the column and the row. Save the
+file as UTF-8: in Excel, that is the file type "CSV UTF-8 (Comma delimited)".
+
+A data file is read from the path that its \code{file_name} gives. Where no file
+is there and the \code{file_name} does not start with \verb{data/}, has no \code{..} part
+and is not an absolute path, the file of that
+name in \verb{data/} is read, where \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}} puts it: the
+\code{file_name} \code{sites.csv} is read from \code{data/sites.csv}. Where both files are
+there, the one that \code{file_name} names is read. \code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}}
+still refuses a package whose \code{file_name} does not give the path of the
+file. A read and a write of the package repair it.
 
 \code{resources} has one table for each \code{table_id}. The function warns where
 \code{tables.csv} has more than one row with one \code{table_id}: the table then holds
@@ -40,6 +49,17 @@ read. \code{validate_salmon_datapackage()} refuses both. The function stops wher
 In a data file with one column, each line below the header is a row, and an
 empty line is a row with a missing value. That is also true for an empty
 line at the end of the file.
+
+The last line of a data file or of a metadata CSV file is a row, also where
+the line has no line end and fewer cells than the header. The cells that it
+does not have are missing values, and the function warns as for each other
+row with too few cells. Such a line is still left out, with no warning, in
+a packed file such as \code{.csv.gz}, in a file whose size is a multiple of
+131,071 bytes, and in a file with a name in the header that has a line
+break in it or white space beside its quotes. A file with a quote in the
+header that is open or in the middle of a name is also read as before. In a
+file with old Mac line ends (a carriage return alone) and one line feed at
+its end, the last line is left out even when it has all its cells.
 }
 \examples{
 # Read the bundled example package without a network call.
