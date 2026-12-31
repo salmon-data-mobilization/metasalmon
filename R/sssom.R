@@ -1326,10 +1326,9 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 # `name` say in a message what the value belongs to. A missing value is
 # dropped, or kept where `keep_na` is `TRUE`, as a column needs.
 .ms_sssom_in_memory_values <- function(value, kind, name, keep_na = FALSE) {
-  # A plain list is its values. Its class is taken off first, because an
-  # element of a list that has a class can have that class again.
+  # A plain list is its values.
   if (.ms_sssom_is_plain_list(value)) {
-    items <- lapply(unclass(value), .ms_sssom_in_memory_values, kind = kind, name = name)
+    items <- lapply(value, .ms_sssom_in_memory_values, kind = kind, name = name)
     return(as.character(unlist(items, use.names = FALSE)))
   }
   values <- if (!is.data.frame(value) && !is.function(value) && !is.language(value)) {
@@ -1348,13 +1347,18 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
   if (!is.character(values) || length(values) != length(value)) {
     .ms_sssom_abort("SSSOM {kind} {.field {name}} must hold text, numbers or dates.")
   }
-  # Text with no mark is UTF-8, as the reader takes the text of a file. It gets
-  # that mark before the conversion: in a C locale `enc2utf8()` changes a byte
-  # of text with no mark into the text `<e9>`, and the check would not see it.
-  # So text marked latin1 gives the same bytes in each locale, and text that is
-  # not UTF-8 stops with its place.
+  # Text with no mark is in the encoding of the session, and `enc2utf8()`
+  # converts it: `read.csv()` gives such text in a latin1 or CP1252 session.
+  # A C locale has no encoding of its own. There `enc2utf8()` changes a byte of
+  # text with no mark into the text `<e9>`, and the check would not see it, so
+  # the text is UTF-8, as the reader takes the text of a file, and gets that
+  # mark first. Text marked latin1 then gives the same bytes in each locale,
+  # and text that is not UTF-8 stops with its place. The test is of the name:
+  # an ASCII locale with another name still gives the text `<e9>`.
   values <- as.vector(values)
-  Encoding(values[Encoding(values) == "unknown"]) <- "UTF-8"
+  if (Sys.getlocale("LC_CTYPE") %in% c("C", "POSIX")) {
+    Encoding(values[Encoding(values) == "unknown"]) <- "UTF-8"
+  }
   values <- enc2utf8(values)
   if (!all(validUTF8(values))) {
     .ms_sssom_abort("SSSOM {kind} {.field {name}} holds text that is not valid UTF-8.")
@@ -1972,16 +1976,20 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
   stage <- normalizePath(stage, winslash = "/", mustWork = TRUE)
   staged_paths <- file.path(stage, "metadata", "semantic", basename(managed_paths))
   Map(.ms_sssom_atomic_write, c(bytes, list(manifest_bytes)), staged_paths)
+  # The stop below shows this function as its call, and not the handler.
+  call <- environment()
   tryCatch(
-    # No line breaks in the message, so that a path in it stays in one piece.
-    rlang::with_options(cli.condition_width = Inf, validate_sdp_sssom(stage)),
+    validate_sdp_sssom(stage),
     error = function(error) {
+      # cli makes the text of a message when it is read, so the width is set
+      # here: with no line break, a path with a space stays in one piece.
+      reason <- rlang::with_options(cli.condition_width = Inf, conditionMessage(error))
       # The message names the place that the file would have in the package.
-      reason <- gsub(stage, root, conditionMessage(error), fixed = TRUE)
+      reason <- gsub(stage, root, reason, fixed = TRUE)
       .ms_sssom_abort(c(
         "The SSSOM mapping sets cannot be written, and no file was changed.",
         "x" = "{reason}"
-      ))
+      ), call = call)
     }
   )
 

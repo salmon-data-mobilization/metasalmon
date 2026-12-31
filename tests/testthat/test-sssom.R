@@ -2767,6 +2767,12 @@ sssom_test_expect_stop_unchanged <- function(mapping_set, pattern, info = NULL) 
     testthat::expect_s3_class(error, "rlang_error")
     message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
     testthat::expect_match(message, pattern, info = label)
+    # A file of the package that the message names is under the root of this
+    # package, and not in the temporary copy or under other text.
+    if (grepl("/metadata/semantic/", message, fixed = TRUE)) {
+      in_package <- paste0(normalizePath(sdp, winslash = "/"), "/metadata/semantic/")
+      testthat::expect_match(message, in_package, fixed = TRUE, info = label)
+    }
     testthat::expect_identical(sssom_test_package_state(sdp), before, info = label)
   }
   invisible(message)
@@ -2838,7 +2844,9 @@ test_that("a header field that the reader refuses in a file stops before a file 
     list("mapping_set_title", new.env(), no_text),
     list("mapping_set_title", quote(title), no_text),
     list("creator_label", data.frame(name = c("Ann", "Bob")), no_text),
-    list("mapping_set_title", rawToChar(as.raw(c(0x63, 0xe9))), " holds text that is not valid UTF-8"),
+    # The text has the UTF-8 mark: with no mark it is text of the session,
+    # which is valid in a latin1 session.
+    list("mapping_set_title", `Encoding<-`(rawToChar(as.raw(c(0x63, 0xe9))), "UTF-8"), " holds text that is not valid UTF-8"),
     list("foo", "x", "^Embedded metadata in .* contains unsupported SSSOM fields: foo"),
     list("license", NULL, "^Embedded metadata in .* is missing required fields: license")
   )
@@ -2984,7 +2992,7 @@ test_that("a mapping table that the reader refuses in a file stops before a file
     list("comment", tibble::tibble(note = c("x", "y")), one_for_each_row),
     list("comment", matrix("x", nrow = 2L, ncol = 2L), one_for_each_row),
     list("comment", list(quote(x), "y"), "mapping column comment must hold text, numbers or dates"),
-    list("comment", c("x", rawToChar(as.raw(c(0x63, 0xe9)))), "column comment holds text that is not valid UTF-8"),
+    list("comment", c("x", `Encoding<-`(rawToChar(as.raw(c(0x63, 0xe9))), "UTF-8")), "column comment holds text that is not valid UTF-8"),
     # The writer left such a column out and said nothing.
     list("component_id", "smn:SpawnerStageContext", paste0("mapping table in", in_memory, "contains unsupported columns: component_id")),
     list("predicate_id", NULL, "missing required columns: predicate_id")
@@ -2995,17 +3003,11 @@ test_that("a mapping table that the reader refuses in a file stops before a file
   }
 })
 
-test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in a C locale (B-661)", {
-  withr::local_locale(c(LC_CTYPE = "C"))
-  utf8 <- "https://example.org/Ren\u00e9/"
-  latin1 <- iconv(utf8, from = "UTF-8", to = "latin1")
-  expect_identical(Encoding(latin1), "latin1")
-  # The UTF-8 bytes with no mark, as `readLines()` gives them in this locale.
-  no_mark <- `Encoding<-`(utf8, "unknown")
-  base <- sssom_test_in_memory_set()
-  # Each place that takes a value, one at a time: R joins text marked latin1
-  # with text marked UTF-8 correctly, so one place would hide another.
-  places <- list(
+# Each place of a set that takes a value, as a function that puts a text there.
+# The places are one at a time: R joins text marked latin1 with text marked
+# UTF-8 correctly, so one place would hide another.
+sssom_test_text_places <- function(base) {
+  list(
     one_value = function(text) sssom_test_with_field(base, "mapping_set_title", text),
     several_values = function(text) sssom_test_with_field(base, "creator_label", c(text, "Bob")),
     text_column = function(text) sssom_test_with_column(base, "subject_label", text),
@@ -3017,6 +3019,16 @@ test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in
       mapping_set
     }
   )
+}
+
+test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in a C locale (B-661)", {
+  withr::local_locale(c(LC_CTYPE = "C"))
+  utf8 <- "https://example.org/Ren\u00e9/"
+  latin1 <- iconv(utf8, from = "UTF-8", to = "latin1")
+  expect_identical(Encoding(latin1), "latin1")
+  # The UTF-8 bytes with no mark, as `readLines()` gives them in this locale.
+  no_mark <- `Encoding<-`(utf8, "unknown")
+  places <- sssom_test_text_places(sssom_test_in_memory_set())
   for (place in names(places)) {
     expected <- sssom_test_in_memory_written(places[[place]](utf8))$bytes
     for (text in c(latin1, no_mark)) {
@@ -3028,6 +3040,36 @@ test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in
     # Text that is not UTF-8 stops in this locale too.
     not_utf8 <- places[[place]](rawToChar(as.raw(c(0x63, 0xe9))))
     sssom_test_expect_stop_unchanged(not_utf8, "holds text that is not valid UTF-8", place)
+  }
+})
+
+test_that("text with no mark in a latin1 or CP1252 session is written as UTF-8 (B-661)", {
+  # Such a locale is not on each computer, and its name is not the same on
+  # each: the first name that the system takes is used.
+  previous <- Sys.getlocale("LC_CTYPE")
+  withr::defer(Sys.setlocale("LC_CTYPE", previous))
+  locales <- c("en_US.ISO-8859-1", "en_US.ISO8859-1", "en_US.iso88591", "en_US.CP1252", "English_United States.1252")
+  for (locale in locales) {
+    if (nzchar(suppressWarnings(Sys.setlocale("LC_CTYPE", locale)))) {
+      break
+    }
+  }
+  # The text `Ren<e9>` of the session with no mark, as `read.csv()` gives it.
+  native <- rawToChar(as.raw(c(0x52, 0x65, 0x6e, 0xe9)))
+  utf8 <- "Ren\u00e9"
+  skip_if_not(
+    identical(charToRaw(enc2utf8(native)), charToRaw(utf8)),
+    "a session with a latin1 or CP1252 locale"
+  )
+  expect_identical(Encoding(native), "unknown")
+  # In an expansion the text is a part of an IRI.
+  iri <- function(text) paste0("https://example.org/", text, "/")
+  places <- sssom_test_text_places(sssom_test_in_memory_set())
+  for (place in names(places)) {
+    expected <- sssom_test_in_memory_written(places[[place]](iri(utf8)))
+    written <- expect_no_error(sssom_test_in_memory_written(places[[place]](iri(native))))
+    expect_identical(written$bytes, expected$bytes, info = place)
+    expect_true(grepl("Ren\xc3\xa9", written$text, fixed = TRUE, useBytes = TRUE), info = place)
   }
 })
 
@@ -3052,6 +3094,25 @@ test_that("write_sdp_sssom reads the new files back before it changes a file (B-
     expect_no_match(message, "sssom-stage-", fixed = TRUE)
   }
   expect_match(message, "/metadata/semantic/set.sssom.tsv' is not valid YAML", fixed = TRUE)
+  # The stop shows the function that was called, and not the handler in it.
+  sdp <- withr::local_tempdir()
+  error <- expect_error(write_sdp_sssom(sdp, cases[[1]][[1]]), "no file was changed")
+  expect_identical(rlang::call_name(conditionCall(error)), "write_sdp_sssom")
+  # A temporary copy in a folder whose name has a space, as on Windows for a
+  # profile folder such as `C:/Users/Ann Lee`: cli breaks a line at a space,
+  # and the message still names the file in the package. `tempfile()` is
+  # replaced in a copy of the function only. testthat sets the width of a
+  # message to no limit, so the width of a usual session is set here.
+  spaced <- file.path(withr::local_tempdir(), "Users", "Ann Lee", "sssom-stage-1")
+  writer <- write_sdp_sssom
+  environment(writer) <- rlang::env(environment(writer), tempfile = function(...) spaced)
+  withr::local_options(cli.condition_width = 80)
+  error <- expect_error(writer(sdp, cases[[4]][[1]]), "no file was changed")
+  message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+  in_package <- paste0(normalizePath(sdp, winslash = "/"), "/metadata/semantic/set.sssom.tsv' is not valid YAML")
+  expect_match(message, in_package, fixed = TRUE)
+  expect_no_match(message, "sssom-stage-", fixed = TRUE)
+  expect_identical(list.files(sdp), character())
   # Files that are there stop a call with `overwrite = FALSE` first.
   sdp <- withr::local_tempdir()
   write_sdp_sssom(sdp, mapping_sets = base)
@@ -3080,4 +3141,10 @@ test_that("a message names a set in memory as the object, and the reader names t
   sssom_test_write_raw(source, sssom_test_text(extra_metadata = "# foo: x"))
   error <- expect_error(read_sssom_mapping_set(source), "unsupported SSSOM fields")
   expect_no_match(conditionMessage(error), "in memory", fixed = TRUE)
+  # So does a fault that the validation finds in the file.
+  bad_file <- sub("license: https://creativecommons.org/licenses/by/4.0/", "license: not a URI", sssom_test_text(), fixed = TRUE)
+  sssom_test_write_raw(source, bad_file)
+  error <- expect_error(read_sssom_mapping_set(source), "must be an absolute URI")
+  message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+  expect_match(message, paste0("'", normalizePath(source, winslash = "/"), "'"), fixed = TRUE)
 })
