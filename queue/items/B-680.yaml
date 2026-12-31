@@ -1,6 +1,6 @@
 id: B-680
 kind: defect
-title: 'suggest_semantics() of metasalmon searches for a count when a column of whole numbers is an age'
+title: 'suggest_semantics() of metasalmon searches for a count when a number column that is a rate, a ratio or an age has a fish in its description'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, a measurement column of whole numbers whose name or label says age, such as fish_age or ocean_age, is not searched as a count: the queries of term_iri, property_iri and unit_iri are made as for the same column with value_type number, and smn:Abundance is not the first suggestion. A column of whole numbers that counts fish, such as spawners, is searched as before. Tests cover each case, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-681.'
+retires_when: 'IN METASALMON, a measurement column that says rate, ratio, proportion, percent, density, per, age, index or factor, and has no count word, is not searched as a count, whatever organism its description names and whether its values are whole or not. So the queries of term_iri, property_iri and unit_iri of fish_age, survival_rate, sex_ratio, condition_factor and fish_density in the backlog are not count, and smn:Abundance is not their first suggestion. spawners, smolts, spawner_count and total_catch have the queries that they had. Tests cover each case, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-681.'
