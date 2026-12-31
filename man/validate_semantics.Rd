@@ -38,7 +38,10 @@ Ensures structural requirements, adds a \code{required} column if missing,
 runs \code{validate_dictionary()}, and reports measurement rows missing
 \code{term_iri}. Also flags non-canonical Salmon ontology IRIs so source
 boundaries stay explicit (\code{smn} under \verb{https://w3id.org/smn/}, \code{gcdfo}
-under \verb{https://w3id.org/gcdfo/salmon#}). In non-strict mode
+under \verb{https://w3id.org/gcdfo/salmon#}), and the \code{https} form of a QUDT IRI:
+QUDT names its terms with \code{http}, such as \verb{http://qudt.org/vocab/unit/INDIV},
+and the \code{https} address opens the same page but is a different IRI. A
+non-canonical IRI is an issue in the result, never an error. In non-strict mode
 (\code{require_iris = FALSE}), semantic gaps emit warnings but do not fail
 the overall call.
 }

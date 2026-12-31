@@ -132,7 +132,7 @@ closure <- write_sdp_semantic_closure("path/to/sdp")
 closure <- write_sdp_semantic_closure(
   "path/to/sdp",
   evidence = tibble::tibble(
-    iri = "https://qudt.org/vocab/unit/INDIV",
+    iri = "http://qudt.org/vocab/unit/INDIV",
     label = "Individual",
     definition = "A counting unit denoting one organism.",
     source = "qudt",

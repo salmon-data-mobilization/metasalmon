@@ -459,7 +459,7 @@ closure_evidence <- tibble::tribble(
 closure_evidence <- dplyr::bind_rows(
   closure_evidence,
   tibble::tibble(
-    iri = "https://qudt.org/vocab/unit/INDIV",
+    iri = "http://qudt.org/vocab/unit/INDIV",
     label = "Individual",
     definition = paste(
       "A counting unit denoting one organism, used to express abundance as a",

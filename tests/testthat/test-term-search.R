@@ -481,6 +481,81 @@ test_that("search_smn indexes the shared root ontology for canonical population 
   expect_true("https://w3id.org/smn/NaturalOrigin" %in% res_constraint$iri)
 })
 
+test_that("an answer that is not the vocabulary is a source that did not answer, and is not cached", {
+  # Hub item B-524. An address of smn or gcdfo can answer HTTP 200 with a
+  # document that holds none of the vocabulary's terms. It was cached as an
+  # index of no terms, and `find_terms()` reported `status = "success"`,
+  # `count = 0` and no warning: an ontology gap that is not one. metasalmonpy
+  # already refused an empty index.
+  queries <- c(smn = "enumeration method", gcdfo = "aerial survey count")
+  for (source in names(queries)) {
+    answers <- answers_that_are_not(source)
+    served <- NULL
+    asked <- 0L
+    local_mocked_bindings(
+      .smn_index_cache = new.env(parent = emptyenv()),
+      .gcdfo_index_cache = new.env(parent = emptyenv()),
+      # Every address answers with the same file. smn's Turtle modules then
+      # parse to nothing, so smn is read from the RDF/XML at its root.
+      fetch_salmon_ontology = function(...) {
+        asked <<- asked + 1L
+        served
+      }
+    )
+    search <- function() {
+      warnings <- character()
+      result <- withCallingHandlers(
+        find_terms(queries[[source]], sources = source, expand_query = FALSE),
+        warning = function(cnd) {
+          warnings <<- c(warnings, cli::ansi_strip(conditionMessage(cnd)))
+          invokeRestart("muffleWarning")
+        }
+      )
+      list(result = result, diagnostics = attr(result, "diagnostics"), warnings = warnings)
+    }
+    said <- c(
+      "only the ontology header" = sprintf("the document that answered declares no term of the %s vocabulary", source),
+      "a web page" = sprintf("the document that answered declares no term of the %s vocabulary", source),
+      "the other vocabulary" = sprintf("the document that answered is another ontology \\(.*\\), and not the %s vocabulary", source)
+    )
+    expect_setequal(names(answers$files), names(said))
+    for (answer in names(said)) {
+      info <- paste(source, answer)
+      served <- answers$files[[answer]]
+      before <- asked
+      first <- search()
+      expect_identical(nrow(first$result), 0L, info = info)
+      expect_identical(first$diagnostics$status, "error", info = info)
+      expect_identical(first$diagnostics$count, 0L, info = info)
+      expect_match(first$diagnostics$error, said[[answer]], info = info)
+      expect_length(first$warnings, 1L)
+      expect_match(first$warnings, "Vocabulary lookup was incomplete", fixed = TRUE, info = info)
+      expect_match(first$warnings, "did not answer", fixed = TRUE, info = info)
+      expect_match(first$warnings, source, fixed = TRUE, info = info)
+      # Nothing was cached: the second search asks the address again.
+      after_first <- asked
+      expect_gt(after_first, before)
+      expect_identical(search()$diagnostics$status, "error", info = info)
+      expect_identical(asked - after_first, after_first - before, info = info)
+    }
+    # The third answer does hold a term that the query names, so it was not
+    # refused for want of a match.
+    expect_true(any(grepl(answers$restated, readLines(answers$files[["the other vocabulary"]]), fixed = TRUE)))
+
+    # POSITIVE CONTROL: the same addresses with the vocabulary. The term is
+    # found with no warning, and the index is cached, so the second search
+    # does not ask.
+    served <- test_path("fixtures", "shared-vocabularies", paste0(source, ".owl"))
+    found <- search()
+    expect_identical(found$warnings, character(), info = source)
+    expect_identical(found$diagnostics$status, "success", info = source)
+    expect_true(answers$restated %in% found$result$iri, info = source)
+    after_found <- asked
+    expect_identical(search()$diagnostics$status, "success", info = source)
+    expect_identical(asked, after_found, info = source)
+  }
+})
+
 test_that("find_terms does not short-circuit on lexical-poor local count hits", {
   smn_rows <- tibble::tibble(
     label = "Observed rate or abundance",
