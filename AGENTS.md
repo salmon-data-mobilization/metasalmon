@@ -246,8 +246,8 @@ log. Add a `NEWS.md` entry for any observable behaviour change. `knowledge/`,
 `notes/` (only the CI-wired `notes/evidence/theme-a/`) and `docs/` (pkgdown
 output; `docs/AGENTS.html`, `docs/CLAUDE.html` and `docs/plans/` are
 git-ignored) are excluded from `R CMD build`. Some tests skip without optional
-deps (`pdftools`, `readxl`, `openxlsx`, `frictionless`) or network
-(`w3id.org`), so a green offline run is not full coverage.
+deps (`pdftools`, `readxl`, `openxlsx`) or network (`w3id.org`), so a green
+offline run is not full coverage.
 
 ## Conventions & gotchas
 

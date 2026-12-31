@@ -224,7 +224,8 @@ test_that("edh_build_iso19139_xml remains a deprecated compatibility alias", {
   out <- tempfile(fileext = ".xml")
   expect_warning(
     edh_build_iso19139_xml(dataset_meta, output_path = out),
-    "deprecated"
+    paste0("deprecated and will be removed in metasalmon ", .ms_legacy_removal_release()),
+    fixed = TRUE
   )
   expect_true(file.exists(out))
 })
