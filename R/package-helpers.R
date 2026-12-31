@@ -1535,6 +1535,8 @@ create_sdp <- function(
   legacy_profile_names <- intersect(c("edh_profile", "EDH_Profile", "EDH_profile"), dot_names)
   legacy_path_names <- intersect("edh_xml_path", dot_names)
   legacy_requested_xml <- FALSE
+  # Read by the two warnings below (hub item B-624).
+  release <- .ms_legacy_removal_release()
 
   if (length(legacy_profile_names) > 1L) {
     cli::cli_abort(
@@ -1559,7 +1561,6 @@ create_sdp <- function(
     }
 
     legacy_requested_xml <- TRUE
-    release <- .ms_legacy_removal_release()
     cli::cli_warn(c(
       "Argument {.code {legacy_name}} is deprecated and will be removed in metasalmon {release}.",
       "i" = "Use {.code include_edh_xml = TRUE}; the DFO EDH HNAP XML is now the only supported export."
@@ -1568,7 +1569,6 @@ create_sdp <- function(
 
   if (length(legacy_path_names) > 0L) {
     legacy_requested_xml <- TRUE
-    release <- .ms_legacy_removal_release()
     cli::cli_warn(c(
       "Argument {.code edh_xml_path} is deprecated and ignored, and will be removed in metasalmon {release}.",
       "i" = "EDH XML now always writes to {.file metadata/metadata-edh-hnap.xml}."

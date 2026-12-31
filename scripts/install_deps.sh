@@ -65,8 +65,13 @@ fi
 # R packages. The default repository serves binaries for this Ubuntu release,
 # which takes minutes where building from source takes much longer. R has to
 # name itself in the user agent for the binaries to be served.
+# A release with no code name gets CRAN itself, which builds from source.
 . /etc/os-release
-REPO="${METASALMON_CRAN_REPO:-https://packagemanager.posit.co/cran/__linux__/${VERSION_CODENAME}/latest}"
+DEFAULT_REPO="https://cloud.r-project.org"
+if [ -n "${VERSION_CODENAME:-}" ]; then
+  DEFAULT_REPO="https://packagemanager.posit.co/cran/__linux__/${VERSION_CODENAME}/latest"
+fi
+REPO="${METASALMON_CRAN_REPO:-$DEFAULT_REPO}"
 case "$REPO" in
   https://*) ;;
   *)
