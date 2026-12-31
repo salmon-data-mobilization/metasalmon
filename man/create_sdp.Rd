@@ -149,7 +149,8 @@ in place. Requires \code{overwrite = TRUE}. See \code{\link[=write_salmon_datapa
 compatibility: \code{edh_profile}, \code{EDH_Profile}, and \code{EDH_profile} all enable
 EDH XML export and must be \code{"dfo_edh_hnap"} when supplied.
 \code{edh_xml_path} is ignored with a warning because XML now always writes to
-the default metadata path. Any other extra arguments error.}
+the default metadata path. All four will be removed in metasalmon 0.7.0;
+use \code{include_edh_xml = TRUE}. Any other extra arguments error.}
 }
 \value{
 Invisibly returns the package path.
