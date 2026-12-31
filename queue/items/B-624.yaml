@@ -1,0 +1,13 @@
+id: B-624
+kind: defect
+title: 'Remove the older deprecated entry points from metasalmon in 0.7.0: edh_build_iso19139_xml(), the legacy EDH arguments of create_sdp() and two ignored arguments of validate_semantics()'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S16
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'RULED 2026-12-31 (Brett): they go in 0.7.0, with the model call (B-329), and not before. IN METASALMON, edh_build_iso19139_xml() is no longer exported, create_sdp() refuses edh_profile, EDH_Profile, EDH_profile and edh_xml_path as it refuses any other unknown argument, and validate_semantics() has no entity_defaults or vocab_priority. Their tests, help pages and the _pkgdown.yml entry go with them, .ms_legacy_removal_release() goes, NEWS.md states the break, and row 71 of knowledge/parity-deviations.md retires with B-625. NOT CLAIMABLE: the release is Brett''s, as B-329 says. THE OTHER HALF: B-625.'
