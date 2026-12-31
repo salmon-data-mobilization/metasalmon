@@ -1,0 +1,13 @@
+id: B-660
+kind: defect
+title: 'metasalmon changes or drops text of a mapping set header in four rare YAML forms that metasalmonpy refuses or keeps'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-629]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_sssom_mapping_set() loses no text in four forms. It stops for a header with a second `---` line that has fields below it, and for a curie_map whose prefix holds a map or a list. It gives a value such as `*nowhere` as it is, or stops and names the field. A U+0085 inside a value reads back as it was written, or the writer of both packages puts it in an escape. Tests cover the four forms and fail without the change. NEWS.md has an entry. A difference that stays has a row in the parity register.'

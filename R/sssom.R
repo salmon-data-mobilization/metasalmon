@@ -452,6 +452,88 @@
   )
 }
 
+# The first YAML map in the value of one metadata slot, described for the
+# message of the caller, or `NULL` when the value holds no map. A slot other
+# than `curie_map` holds text only, but YAML reads unquoted text with `: ` in
+# it, or with `:` at its end, as a name and a value: `- DFO: Pacific Region`
+# is a map with the name `DFO`. `.ms_sssom_yaml_slot_values()` then kept the
+# value and lost the name with no message (hub item B-629), so the caller
+# stops on a name found here.
+#
+# With `seq = identity` yaml returns a list as an unnamed R list and a map as
+# a named one, so a non-empty list with names is a map, whatever its names
+# and its values are. The search goes into each item in the order of the
+# file, at any depth. An empty map (`{}`) has no name to report and is left
+# to the "one non-empty value" check.
+#
+# The search is a loop with its own stack and does not call itself: a list
+# nested some thousands deep is then read as before, where one R call for
+# each level stopped with the base R error "node stack overflow". `lists`
+# holds the list that is open at each depth, with the value in a list of one
+# item at depth 1, and `at` holds the place of the next item to look at in
+# each of them.
+.ms_sssom_yaml_slot_map_name <- function(value) {
+  lists <- list(list(value))
+  at <- 1L
+  depth <- 1L
+  while (depth > 0L) {
+    node <- lists[[depth]]
+    index <- at[[depth]]
+    # Each item of this list was looked at: go on in the list around it.
+    if (index > length(node)) {
+      depth <- depth - 1L
+      next
+    }
+    at[[depth]] <- index + 1L
+    item <- node[[index]]
+    # A scalar, also one marked as "no value", is not a list and holds no
+    # map. An empty list or map holds nothing.
+    if (!is.list(item) || length(item) == 0L) {
+      next
+    }
+    if (!is.null(names(item))) {
+      return(.ms_sssom_yaml_map_name_report(item))
+    }
+    # A list without names: its items come next, before the items after it.
+    depth <- depth + 1L
+    lists[[depth]] <- item
+    at[[depth]] <- 1L
+  }
+  NULL
+}
+
+# What the message says about one map in a text slot: `name`, the first name
+# of the map, `example`, the quoted text that the author most likely meant,
+# and `no_value`, whether nothing follows that name.
+#
+# The name is text from the file of another person and can be of any length
+# and hold any character. So it is cut to `limit` characters, with `...` in
+# place of the rest, and the example is made from the cut name. The example
+# is quoted as the writer of this package quotes a value (the JSON string,
+# which escapes each character below U+0020), and DEL and the C1 control
+# characters (U+007F to U+009F) are escaped here in the same way, because a
+# terminal obeys them and cli shows the example as it is.
+#
+# LEFT OPEN: the example is a guess, because YAML does not keep the text of
+# the file. A name with "no value" after it is most often text with a colon
+# at its end (`Smith:`), but `{Ann, Bob}`, `? Ann`, `{a:b}` and `Smith: ~`
+# give the same map, so the caller gives that example as a condition. For a
+# name that is itself a map or a list (`? {a: b}`) yaml gives a name made
+# from its content. The read stops correctly in each of these forms.
+.ms_sssom_yaml_map_name_report <- function(map, limit = 60L) {
+  name <- names(map)[[1]]
+  shown <- name
+  if (nchar(name, type = "chars") > limit) {
+    shown <- paste0(substr(name, 1L, limit), "...")
+  }
+  no_value <- inherits(map[[1]], "ms_sssom_yaml_null")
+  example <- .ms_sssom_json_scalar(paste0(shown, if (no_value) ":" else ": ..."))
+  for (code in 0x7f:0x9f) {
+    example <- gsub(intToUtf8(code), sprintf("\\u%04x", code), example, fixed = TRUE)
+  }
+  list(name = shown, example = example, no_value = no_value)
+}
+
 .ms_sssom_parse_metadata <- function(comment_lines, path) {
   yaml_lines <- sub("^# ?", "", comment_lines)
   yaml_text <- paste(yaml_lines, collapse = "\n")
@@ -503,6 +585,24 @@
   }
 
   for (name in setdiff(names(metadata), "curie_map")) {
+    # A map in a text slot is refused before its values are read, because
+    # reading them drops the name. `map$name` and `map$example` are text from
+    # the file: they reach cli as interpolated values of a literal template,
+    # never as a template, so braces in them are shown and not evaluated.
+    map <- .ms_sssom_yaml_slot_map_name(metadata[[name]])
+    if (!is.null(map)) {
+      .ms_sssom_abort(c(
+        "SSSOM metadata field {.field {name}} in {.file {path}} holds text only, but YAML read {.val {map$name}} as the name of a value.",
+        "i" = "YAML reads text that has a colon and a space in it, or a colon at its end, as a name and a value.",
+        # With no value after the name, YAML does not say which text the
+        # file had, so the example is given as a condition.
+        "i" = if (map$no_value) {
+          "Put the whole text of the entry in quotes. If it was this name with a colon at its end, write {.code {map$example}}."
+        } else {
+          "Put the text in quotes, for example {.code {map$example}}."
+        }
+      ))
+    }
     values <- .ms_sssom_yaml_slot_values(metadata[[name]])
     # Multivalued SSSOM/TSV metadata uses the same vertical-bar encoding as
     # propagated multivalued cells. A slot with no value at all, such as a
