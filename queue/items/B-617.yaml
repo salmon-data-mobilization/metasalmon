@@ -1,0 +1,13 @@
+id: B-617
+kind: defect
+title: 'A column of a type with no SDP value type is written without a refusal: complex and raw columns are written blank by metasalmon'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, create_sdp() and write_salmon_datapackage() refuse a complex or raw column by name, as they refuse a list column (B-545), or write its values as text; they do not write blank fields for values that are present. IN METASALMONPY, a complex column and a column of bytes are refused or written in the same way, and not as the Python text (1+2j) and b''x''. Tests cover each. NEWS.md and CHANGELOG.md have entries.'

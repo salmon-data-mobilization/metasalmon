@@ -190,6 +190,8 @@
 #' best-effort and return an empty tibble on failure.
 #'
 #' @param query Character search string (e.g., `"spawner count"`, `"temperature"`).
+#'   One value: a missing value or `NULL` returns no rows, and a vector of
+#'   several is an error, so call `find_terms()` once for each term.
 #' @param role Optional I-ADOPT role hint for ranking and source selection. One of:
 #'   `"variable"` (compound term), `"property"` (characteristic),
 #'   `"entity"` (thing measured), `"constraint"` (qualifier),
@@ -325,6 +327,20 @@ find_terms <- function(query,
     sources_for_role(role)
   } else {
     .ms_normalize_explicit_sources(sources)
+  }
+  # `query` is one value. A missing one is no search, as it always was, and so
+  # is `NULL`, which used to stop with "missing value where TRUE/FALSE
+  # needed". A vector of several is refused by name: it used to stop with
+  # "'length = 2' in coercion to 'logical(1)'" (hub item B-614; metasalmonpy's
+  # half is B-613).
+  if (is.null(query)) {
+    return(.empty_terms(role))
+  }
+  if (!is.atomic(query) || length(query) != 1L) {
+    cli::cli_abort(c(
+      "{.arg query} must be one text value, not {.obj_type_friendly {query}}.",
+      "i" = "Call {.fn find_terms} once for each term."
+    ))
   }
   if (length(sources) == 0 || is.na(query) || query == "") {
     return(.empty_terms(role))

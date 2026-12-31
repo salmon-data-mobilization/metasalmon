@@ -569,45 +569,137 @@ infer_codes_from_resources <- function(resources, dataset_id = "dataset-1") {
     min(lats) >= lat_window[[1]] && max(lats) <= lat_window[[2]]
 }
 
-infer_dataset_metadata_from_resources <- function(resources, dataset_id = "dataset-1") {
-  parse_date_values <- function(x) {
-    try_parse <- function(values, format = NULL) {
-      parsed <- tryCatch(
-        suppressWarnings(as.Date(values, format = format)),
-        error = function(e) as.Date(rep(NA_character_, length(values)))
-      )
-      parsed[!is.na(parsed)]
+# The calendar dates the text values of one column start with, for temporal
+# coverage. Five spellings are read, each anchored at the start of the value
+# and each with a year that cannot be mistaken for a day: `2001-05-06`,
+# `05/06/2001` (month first), `2001/05/06`, `06-May-2001` and `06-May-01`. A
+# value in any other spelling, or one that names no real calendar day,
+# contributes nothing, and what follows the date (a time, a zone) is ignored.
+#
+# This replaces three readings that were wrong (hub items B-606 and B-607):
+# - `as.Date(values, format = NULL)` raises "invalid 'format' argument" for
+#   every input, and the error was swallowed, so ISO dates held as text, the
+#   commonest spelling there is, never gave any coverage;
+# - `%Y/%m/%d` read the day-first `25/12/2001` as the year 25, because
+#   `strptime()` takes "25" for a year and stops at the first two digits of
+#   "2001"; a day-first date is now left alone, since `03/04/2001` cannot be
+#   told from a month-first one;
+# - `%d-%b-%y` read `5-jun-2001` as 2020, and `%b` is the month in the
+#   session's locale, so the same file gave different coverage on two machines.
+#
+# Month names are matched against the twelve English abbreviations in any
+# letter case, whatever the locale. A two-digit year is 1969 to 2068, the
+# POSIX reading `%y` gave. metasalmonpy's `metadata._text_date()` is the same
+# rule.
+.ms_temporal_coverage_text_dates <- function(values) {
+  none <- as.Date(character())
+  values <- as.character(values)
+  values <- values[!is.na(values)]
+  if (length(values) == 0) {
+    return(none)
+  }
+  values <- sub("^[ \t\r\n]+", "", values, useBytes = TRUE)
+  month_names <- c(
+    "jan", "feb", "mar", "apr", "may", "jun",
+    "jul", "aug", "sep", "oct", "nov", "dec"
+  )
+  spellings <- list(
+    list(pattern = "^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})(?![0-9])", year = 1L, month = 2L, day = 3L),
+    list(pattern = "^([0-9]{1,2})/([0-9]{1,2})/([0-9]{4})(?![0-9])", year = 3L, month = 1L, day = 2L),
+    list(pattern = "^([0-9]{4})/([0-9]{1,2})/([0-9]{1,2})(?![0-9])", year = 1L, month = 2L, day = 3L),
+    list(pattern = "^([0-9]{1,2})-([A-Za-z]{3})-([0-9]{4})(?![0-9])", year = 3L, month = 2L, day = 1L, month_name = TRUE),
+    list(pattern = "^([0-9]{1,2})-([A-Za-z]{3})-([0-9]{2})(?![0-9])", year = 3L, month = 2L, day = 1L, month_name = TRUE, short_year = TRUE)
+  )
+  dates <- vector("list", length(spellings))
+  for (i in seq_along(spellings)) {
+    spelling <- spellings[[i]]
+    found <- regmatches(
+      values,
+      regexec(spelling$pattern, values, perl = TRUE, useBytes = TRUE)
+    )
+    found <- found[lengths(found) == 4L]
+    if (length(found) == 0) {
+      next
     }
+    parts <- do.call(rbind, found)
+    year <- as.integer(parts[, spelling$year + 1L])
+    if (isTRUE(spelling$short_year)) {
+      year <- year + ifelse(year >= 69L, 1900L, 2000L)
+    }
+    month <- if (isTRUE(spelling$month_name)) {
+      match(tolower(parts[, spelling$month + 1L]), month_names)
+    } else {
+      as.integer(parts[, spelling$month + 1L])
+    }
+    day <- as.integer(parts[, spelling$day + 1L])
+    text <- rep(NA_character_, length(year))
+    real <- !is.na(month) & year >= 1L
+    text[real] <- sprintf("%04d-%02d-%02d", year[real], month[real], day[real])
+    # A day that does not exist (30 February, month 13) parses to NA here.
+    dates[[i]] <- as.Date(text, format = "%Y-%m-%d")
+  }
+  dates <- do.call(c, dates[!vapply(dates, is.null, logical(1))])
+  if (is.null(dates)) {
+    return(none)
+  }
+  dates[!is.na(dates)]
+}
 
-    if (is.null(x) || length(x) == 0) {
-      return(as.Date(character()))
-    }
+# The first and last day of the years in a column of year numbers. Brett ruled
+# on 2026-12-30 that a column of year numbers can set the start and the end of
+# the temporal coverage (hub item B-615). A year column meets three tests, the
+# same three in metasalmonpy's `metadata._year_column_dates()`:
+# - its name says year: a word of it is `year`, `years`, `yr` or `yrs`, or
+#   ends in `year`, as in `brood_year`, `RETURN_YR` and `broodyear`.
+#   `yearly_catch` does not say year;
+# - every present value is year-shaped, a whole number from 1800 to 2500;
+# - `infer_column_role()` types it `temporal`, which leaves out an identifier
+#   such as `year_id`.
+# The earliest year gives its 1 January and the latest its 31 December, because
+# a year of data runs to the end of that year. An administrative column such as
+# `process_year` gives nothing, as an administrative date gives nothing.
+.ms_year_column_dates <- function(name, col) {
+  none <- as.Date(character())
+  if (is.null(col) || inherits(col, c("Date", "POSIXt"))) {
+    return(none)
+  }
+  if (.ms_is_administrative_date_column(name)) {
+    return(none)
+  }
+  words <- .ms_name_words(.ms_name_tokens(name))
+  says_year <- words %in% c("year", "years", "yr", "yrs") | endsWith(words, "year")
+  if (!any(says_year)) {
+    return(none)
+  }
+  if (!.ms_values_look_yearish(col) ||
+      !identical(infer_column_role(name, col), "temporal")) {
+    return(none)
+  }
+  years <- as.integer(trimws(as.character(col[!is.na(col)])))
+  years <- years[!is.na(years)]
+  as.Date(c(
+    sprintf("%04d-01-01", min(years)),
+    sprintf("%04d-12-31", max(years))
+  ))
+}
+
+infer_dataset_metadata_from_resources <- function(resources, dataset_id = "dataset-1") {
+  # The dates one column contributes to temporal coverage. A date or date-time
+  # column contributes its dates and a text column the dates its values are
+  # spelled as. A column of numbers contributes no date, whatever it is called:
+  # `survey_count` and `yearly_catch` match the name test below, and a number
+  # is not a date (hub items B-606 and B-607). A column of year numbers is read
+  # by `.ms_year_column_dates()`, for a table that has no date.
+  parse_date_values <- function(x) {
     if (inherits(x, "Date")) {
       return(x)
     }
     if (inherits(x, "POSIXt")) {
       return(as.Date(x))
     }
-
-    vals <- suppressWarnings(as.character(stats::na.omit(x)))
-    if (length(vals) == 0) {
-      return(as.Date(character()))
+    if (is.character(x) || is.factor(x)) {
+      return(.ms_temporal_coverage_text_dates(x))
     }
-
-    parse_attempts <- list(
-      try_parse(vals),
-      try_parse(vals, "%m/%d/%Y"),
-      try_parse(vals, "%Y/%m/%d"),
-      try_parse(vals, "%d-%b-%y"),
-      try_parse(vals, "%d-%b-%Y")
-    )
-
-    for (parsed in parse_attempts) {
-      if (length(parsed) > 0) {
-        return(parsed)
-      }
-    }
-
     as.Date(character())
   }
 
@@ -628,6 +720,19 @@ infer_dataset_metadata_from_resources <- function(resources, dataset_id = "datas
           function(col) parse_date_values(df[[col]])
         )
       )
+      dates <- dates[!is.na(dates)]
+      if (length(dates) == 0) {
+        # A table with no date to read falls back on its year columns (hub
+        # item B-615). Dates come first where there are any: they say when the
+        # observations were made, and a year column beside them may be a brood
+        # year or a return year that reaches outside them.
+        dates <- unlist(
+          lapply(
+            names(df),
+            function(col) .ms_year_column_dates(col, df[[col]])
+          )
+        )
+      }
       dates
     }),
     recursive = TRUE
@@ -1991,7 +2096,7 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
   } else if (value_type == "number") {
     as.numeric(col)
   } else if (value_type == "boolean") {
-    as.logical(col)
+    .ms_apply_dictionary_boolean(col)
   } else if (value_type == "date") {
     if (inherits(col, "Date")) col else as.Date(col)
   } else if (value_type == "datetime") {
@@ -2000,6 +2105,28 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
     # string - keep as is or convert to character
     as.character(col)
   }
+}
+
+# The `boolean` conversion. `as.logical()` reads eight spellings of text and
+# turns every other value into NA without a condition, so a column of "yes"
+# and "no" came back all missing, with no warning and no error under
+# `strict = TRUE` (hub item B-610). Text is now read with the spellings
+# `readr::parse_logical()` accepts, which this package's own reader accepts
+# for a `boolean` column and which metasalmonpy reads (B-609). A present value
+# that is none of them raises the warning `as.numeric()` raises for text that
+# is no number, and the caller turns either into the same failure report.
+.ms_apply_dictionary_boolean <- function(col) {
+  if (!is.character(col) && !is.factor(col)) {
+    return(as.logical(col))
+  }
+  text <- trimws(as.character(col))
+  out <- rep(NA, length(text))
+  out[text %in% c("T", "t", "TRUE", "true", "True", "1")] <- TRUE
+  out[text %in% c("F", "f", "FALSE", "false", "False", "0")] <- FALSE
+  if (any(.ms_apply_dictionary_present(text) & is.na(out))) {
+    warning("NAs introduced by coercion", call. = FALSE)
+  }
+  out
 }
 
 # TRUE for a value that is present: not NA and not blank. A blank string is a
