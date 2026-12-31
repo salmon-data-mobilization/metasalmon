@@ -98,7 +98,6 @@ if (nrow(proposed_terms) > warn_threshold) {
 
   # Step 1: Remove exact duplicates by term_label (keep first occurrence)
   df <- df[!duplicated(df$label_normalized), ]
-  n_after_exact_dedup <- nrow(df)
 
   # Step 2: Collapse age-stratified variants
   # Group by age_base_label and keep only the base term

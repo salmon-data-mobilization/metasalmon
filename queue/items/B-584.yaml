@@ -1,8 +1,8 @@
 id: B-584
 kind: defect
 title: 'metasalmonpy refuses a package from metasalmon when a number column holds a number that readr writes with 17 digits, such as 1.4748'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1

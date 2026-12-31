@@ -1,0 +1,13 @@
+id: B-586
+kind: defect
+title: 'metasalmonpy writes a column of lists or dicts as Python text and reports success'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-545]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage() and create_sdp() stop before they write a table whose column holds lists, dicts, complex numbers or bytes, and name the table and the column, as metasalmon does for a list column (B-545). Tests cover the four, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-545.'

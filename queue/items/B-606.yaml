@@ -1,0 +1,14 @@
+id: B-606
+kind: defect
+title: 'create_sdp() of metasalmonpy reads a number or a time of day as a date of the temporal coverage, and stops on a negative number'
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the temporal coverage that infer_dataset_metadata_from_resources() infers reads a date or datetime column and the five spellings of a date in text that metasalmon reads (B-607), and nothing else. A number column gives no coverage whatever its name, a time of day gives none, a negative number does not stop create_sdp(), and text with two UTC offsets is read. The docstring of create_sdp() says which spellings are read. Tests cover each, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-607.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/148, merged.

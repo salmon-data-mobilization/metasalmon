@@ -1,0 +1,14 @@
+id: B-598
+kind: defect
+title: 'metasalmonpy searches a controlled column with its whole description, or with the MISSING DESCRIPTION text, and always as a variable'
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, suggest_semantics() gives each controlled column that has a code list, and each attribute column, the query and the search role that metasalmon gives it, WATERBODY included (B-599). A placeholder text is never a query. A test compares the targets with a file that metasalmon wrote, another runs create_sdp() on new data, and both fail without the change. CHANGELOG.md has an entry.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/144, merged.

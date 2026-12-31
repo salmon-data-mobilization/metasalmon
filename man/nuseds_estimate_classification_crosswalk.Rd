@@ -19,9 +19,9 @@ released gcdfo Hyatt (1997) estimate-type concepts
 Two families of values deliberately map to no Type concept, and the
 distinction is recorded here rather than forced:
 \itemize{
-\item \verb{NO SURVEY THIS YEAR} is an absence-of-observation marker, not an
-estimate type -- assigning any Hyatt type would assert a survey quality
-for a survey that did not happen. It maps to \code{NA} with a note.
+\item \verb{NO SURVEY THIS YEAR} and \verb{NO SURVEY} are absence-of-observation markers,
+not estimate types -- assigning any Hyatt type would assert a survey
+quality for a survey that did not happen. They map to \code{NA} with a note.
 \item \verb{RELATIVE: CONSTANT MULTI-YEAR METHODS} / \verb{RELATIVE: VARYING MULTI-YEAR METHODS} are real classifications with no released concept of their own;
 they link at scheme level (\code{gcdfo:EstimateType}), the same convention
 \code{\link[=nuseds_estimate_method_crosswalk]{nuseds_estimate_method_crosswalk()}} uses for \verb{Cumulative CPUE}.

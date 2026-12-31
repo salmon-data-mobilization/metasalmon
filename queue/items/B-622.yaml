@@ -1,0 +1,14 @@
+id: B-622
+kind: defect
+title: 'A table whose only time column is a year number gets no temporal coverage from create_sdp() of metasalmonpy, the mirror half of B-615'
+state: done
+claimable: true
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'RULED 2026-12-30 (Brett): a column of year numbers can set the start and the end date. IN METASALMONPY, a table with no date to read takes its temporal coverage from its year columns, by the three tests of B-615 and with the same two dates: 1 January of the earliest year to 31 December of the latest. A table with a date keeps the coverage of its dates. The docstring of create_sdp() says so. Tests cover each case of B-615, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-615.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/148, merged.
