@@ -1,0 +1,13 @@
+id: B-681
+kind: defect
+title: 'suggest_semantics() of metasalmonpy searches for a count when a column of whole numbers is an age'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a measurement column of whole numbers whose name or label says age, such as fish_age or ocean_age, is not searched as a count: the queries of term_iri, property_iri and unit_iri are made as for the same column with value_type number, and smn:Abundance is not the first suggestion. A column of whole numbers that counts fish, such as spawners, is searched as before. Tests cover each case, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-680.'

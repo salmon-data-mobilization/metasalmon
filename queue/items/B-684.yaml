@@ -1,0 +1,13 @@
+id: B-684
+kind: defect
+title: 'metasalmon offers a concept scheme of smn, such as smn:SalmonOriginScheme, as the constraint of a column'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, an smn term that is a skos:ConceptScheme has no constraint hint, so find_terms(role = "constraint") and suggest_semantics() do not list it. The concepts of the scheme keep the hint. Say in the entry whether a statistical modifier keeps the constraint hint, and why. Tests cover each case, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-685.'

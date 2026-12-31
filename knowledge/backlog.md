@@ -9363,6 +9363,17 @@ Brett asked for a fuzz of both packages, which is a test with many random inputs
 
 What the fuzz did not reach: the functions that need the network other than `find_terms()` on smn and gcdfo, the EML, KNB and Darwin Core writers, and the model call.
 
+### B-680 to B-686 — seven older faults, found by the reviews of B-514 and B-647
+
+**Measured 2026-12-31** on metasalmon `30bfd027` and metasalmonpy `c6f6063`. None was made by the change under review.
+
+- **B-680 and B-681.** `suggest_semantics()` for a measurement column `fish_age` of whole numbers, with the description "Age of the fish in years", searches for `count` in `term_iri`, `property_iri` and `unit_iri`. With smn and gcdfo as the sources, the first suggestion for `term_iri` and for `property_iri` is `smn:Abundance`. `ocean_age` does the same. Both packages take each measurement column of whole numbers for a count. The draft has the `REVIEW:` marker, so a person sees it.
+- **B-682 and B-683.** A field entry of an sdp-0.2.0 `datapackage.json` with `custom.iAdopt:methodIri` = `https://example.org/A` and `method_iri` = `https://example.org/B`. `migrate_sdp_methods()` writes A to `tables.csv`, removes both keys and says nothing about B. Two carriers in two files that disagree do stop it. With a blank text in the first key, it moves nothing, and the entry keeps B. Where `custom` is a text or a number, metasalmon stops with "subscript out of bounds", and where the method is `[]`, with "argument is of length zero". metasalmonpy finishes in each of these, and for `[]` it writes the text `[]` as the method of the table.
+- **B-684 and B-685.** `smn:MethodScheme` and `smn:SalmonOriginScheme` have the constraint hint, because of the words in their labels and definitions. In metasalmon, a constraint search for "origin" gives `smn:SalmonOriginScheme` 11.05 and `smn:NaturalOrigin` 10.65. In metasalmonpy, a search for "salmon origin" gives the scheme and `smn:SalmonOrigin` the same score, 5.35. A scheme is a list of concepts and constrains nothing. The statistical modifiers of smn have the constraint hint too, and that can be right.
+- **B-686.** A row of codes for the column `gear`, which has no row in the dictionary: metasalmonpy stops with "TypeError: boolean value of NA is ambiguous".
+
+B-476 has one more case: strict validation of a package with structure files stops with "subscript out of bounds" where an entry of `resources` is a text, a number or a boolean. metasalmonpy reports it.
+
 ### B-672 to B-679 — what the work on B-514, B-605, B-623 and B-651 found on 2026-12-31
 
 This session ran each case itself, on metasalmon `a48fe9b8` or the branch of B-514, and on the branches of B-515 and B-650 in metasalmonpy, with readr 2.2.0, vroom 1.7.1 and pandas 3. None of these faults comes from those branches.
