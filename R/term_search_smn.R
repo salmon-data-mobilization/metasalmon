@@ -96,24 +96,114 @@
   paste0(base, local)
 }
 
-.smn_literal_values <- function(text) {
-  pieces <- gregexpr('"[^"]+"(?:@[A-Za-z-]+)?', text, perl = TRUE)
-  vals <- regmatches(text, pieces)[[1]]
-  if (length(vals) == 0) {
-    return(character())
-  }
-  vals <- sub('^"', "", vals)
-  vals <- sub('"(@[A-Za-z-]+)?$', "", vals)
-  vals
+# The characters that the escapes of a Turtle text stand for.
+#
+# The search works with bytes, as the search of `.smn_set_texts_aside()` does:
+# with character positions its time grows with the square of the size of one
+# text that holds a non-ASCII character. A backslash is ASCII, so each match
+# starts at a character. A match can end inside one, when a backslash comes
+# before a non-ASCII character. The other bytes of that character follow the
+# match, so the character is whole again when the texts are marked as UTF-8.
+.smn_unescape <- function(texts) {
+  escapes <- gregexpr(
+    "(?s)\\\\(?:u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8}|.)",
+    texts,
+    perl = TRUE,
+    useBytes = TRUE
+  )
+  named <- c(t = "\t", b = "\b", n = "\n", r = "\r", f = "\f")
+  regmatches(texts, escapes) <- lapply(regmatches(texts, escapes), function(found) {
+    is_code <- nchar(found, type = "bytes") > 2L
+    number <- strtoi(substring(found[is_code], 3L), 16L)
+    # A number that is no character that a text can hold stays as it is written:
+    # zero, half of a surrogate pair, a number above the last character, and
+    # U+FFFE and U+FFFF, which stop `tolower()`. `strtoi()` gives NA above 2^31.
+    is_character <- !is.na(number) & number > 0L & number <= 0x10FFFFL &
+      !(number >= 0xD800L & number <= 0xDFFFL) & !number %in% c(0xFFFEL, 0xFFFFL)
+    found[is_code][is_character] <- intToUtf8(number[is_character], multiple = TRUE)
+    name <- substring(found[!is_code], 2L)
+    found[!is_code] <- ifelse(name %in% names(named), named[name], name)
+    found
+  })
+  Encoding(texts) <- "UTF-8"
+  texts
+}
+
+# Take the quoted texts out of a Turtle document, and its comments.
+#
+# A text may hold the semicolon, the comma, the full stop, the blank line and
+# the `#` that the reader splits a document at. Each text is replaced by its
+# number in quotes, so that the reader splits at the punctuation of Turtle only,
+# and `.smn_literal_values()` puts the text back. The pattern takes an address
+# whole, because an address may hold a `#` that starts no comment. So may a
+# name, as `smn:Run\#2`, and a name may hold an apostrophe, as `smn:O\'Neil`.
+# There a backslash comes first, and it stays as it is written with its
+# character, so that the character starts no comment and no text. The
+# quantifiers are possessive, so that a long text does not use up the stack of
+# the regex engine.
+#
+# The search works with bytes, because with character positions its time grows
+# with the square of the size of a module that holds a non-ASCII character.
+# Each delimiter is ASCII, so no match starts or ends inside a character, and
+# the pieces and the text are marked as UTF-8 again.
+.smn_set_texts_aside <- function(text) {
+  found <- gregexpr(
+    paste0(
+      '(?s)"""[^"\\\\]*+(?:(?:\\\\.|"(?!""))[^"\\\\]*+)*+"""',
+      "|'''[^'\\\\]*+(?:(?:\\\\.|'(?!''))[^'\\\\]*+)*+'''",
+      '|"[^"\\\\\\n]*+(?:\\\\.[^"\\\\\\n]*+)*+"',
+      "|'[^'\\\\\\n]*+(?:\\\\.[^'\\\\\\n]*+)*+'",
+      # An address holds no control character, no space and none of <>"{}|^`.
+      '|<[^\\x00-\\x20<>"{}|^`]*+>',
+      # A backslash outside a text and an address, with the character after it.
+      # `.` is one byte here, so the other bytes of that character come too. No
+      # result depends on them: they only keep the piece a valid string.
+      "|\\\\.[\\x80-\\xBF]*+",
+      "|#[^\\n]*+"
+    ),
+    text,
+    perl = TRUE,
+    useBytes = TRUE
+  )
+  pieces <- regmatches(text, found)[[1]]
+  Encoding(pieces) <- "UTF-8"
+  is_long <- startsWith(pieces, '"""') | startsWith(pieces, "'''")
+  is_text <- startsWith(pieces, '"') | startsWith(pieces, "'")
+  is_kept <- startsWith(pieces, "<") | startsWith(pieces, "\\")
+  quotes <- ifelse(is_long[is_text], 3L, 1L)
+  texts <- substring(pieces[is_text], quotes + 1L, nchar(pieces[is_text]) - quotes)
+  # Only the white space of Turtle is folded: a no-break space stays.
+  texts <- trimws(gsub("[ \t\r\n]+", " ", .smn_unescape(texts), perl = TRUE), whitespace = " ")
+
+  pieces[!is_text & !is_kept] <- ""
+  pieces[is_text] <- sprintf('"%d"', seq_along(texts) - 1L)
+  regmatches(text, found) <- list(pieces)
+  Encoding(text) <- "UTF-8"
+  list(text = text, texts = texts)
+}
+
+# The quoted texts of a predicate value chunk, without a language tag. `texts`
+# holds the texts that `.smn_set_texts_aside()` took out of the module.
+.smn_literal_values <- function(chunk, texts) {
+  numbers <- regmatches(chunk, gregexpr('"[0-9]+"', chunk))[[1]]
+  values <- texts[as.integer(gsub('"', "", numbers, fixed = TRUE)) + 1L]
+  values[nzchar(values)]
 }
 
 # The value of an `owl:deprecated` chunk, written `true` or `"true"^^xsd:boolean`.
-.smn_boolean_values <- function(text) {
-  regmatches(text, regexpr("^\"?(true|false|1|0)\\b", text)) |>
-    sub(pattern = '^"', replacement = "")
+.smn_boolean_values <- function(chunk, texts) {
+  value <- c(.smn_literal_values(chunk, texts), chunk)[[1]]
+  regmatches(value, regexpr("^(true|false|1|0)\\b", value))
 }
 
+# The addresses of a predicate value chunk, each one written in full.
+#
+# The datatype of a text, as in `"7"^^xsd:string`, is not a value of the
+# predicate. So the number of a text goes out with its datatype before the
+# addresses are read. The datatype is a short name or an address between angle
+# brackets, and white space may stand on each side of `^^`.
 .smn_term_values <- function(text, prefixes) {
+  text <- gsub('"[0-9]+"\\s*\\^\\^\\s*(?:<[^>]*>|[^\\s,;]+)', " ", text, perl = TRUE)
   pieces <- gregexpr('(<[^>]+>|[A-Za-z][A-Za-z0-9_-]*:[^\\s,;]+)', text, perl = TRUE)
   vals <- regmatches(text, pieces)[[1]]
   if (length(vals) == 0) {
@@ -263,9 +353,12 @@
     }
 
     text <- paste(readLines(path, warn = FALSE, encoding = "UTF-8"), collapse = "\n")
-    prefixes <- .smn_ttl_prefixes(text)
-    stripped <- gsub("(?m)^\\s*#.*$", "", text, perl = TRUE)
-    stripped <- gsub("(?m)^\\s*@prefix\\s+.*$", "", stripped, perl = TRUE)
+    aside <- .smn_set_texts_aside(text)
+    texts <- aside$texts
+    # Read here, so that a line inside a text that looks like a declaration is
+    # not one.
+    prefixes <- .smn_ttl_prefixes(aside$text)
+    stripped <- gsub("(?m)^\\s*@prefix\\s+.*$", "", aside$text, perl = TRUE)
     blocks <- strsplit(stripped, "\\n\\s*\\n+", perl = TRUE)[[1]]
     blocks <- trimws(blocks)
     blocks <- blocks[nzchar(blocks)]
@@ -301,14 +394,14 @@
       rest <- trimws(sub("^\\S+\\s+", "", collapsed, perl = TRUE))
       type_iris <- unique(unlist(lapply(.smn_predicate_chunks(rest, "a"), .smn_term_values, prefixes = prefixes), use.names = FALSE))
       labels <- unique(c(
-        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:label"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "skos:prefLabel"), .smn_literal_values), use.names = FALSE)
+        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:label"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "skos:prefLabel"), .smn_literal_values, texts = texts), use.names = FALSE)
       ))
-      alt_labels <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:altLabel"), .smn_literal_values), use.names = FALSE))
+      alt_labels <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:altLabel"), .smn_literal_values, texts = texts), use.names = FALSE))
       definition <- unique(c(
-        unlist(lapply(.smn_predicate_chunks(rest, "iao:0000115"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "skos:definition"), .smn_literal_values), use.names = FALSE),
-        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:comment"), .smn_literal_values), use.names = FALSE)
+        unlist(lapply(.smn_predicate_chunks(rest, "iao:0000115"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "skos:definition"), .smn_literal_values, texts = texts), use.names = FALSE),
+        unlist(lapply(.smn_predicate_chunks(rest, "rdfs:comment"), .smn_literal_values, texts = texts), use.names = FALSE)
       ))
       in_scheme <- unique(unlist(lapply(.smn_predicate_chunks(rest, "skos:inScheme"), .smn_term_values, prefixes = prefixes), use.names = FALSE))
       parents <- unique(c(
@@ -329,7 +422,7 @@
         parents = parents,
         module_name = module_name,
         search_module = module_name,
-        deprecated = unique(unlist(lapply(.smn_predicate_chunks(rest, "owl:deprecated"), .smn_boolean_values), use.names = FALSE)),
+        deprecated = unique(unlist(lapply(.smn_predicate_chunks(rest, "owl:deprecated"), .smn_boolean_values, texts = texts), use.names = FALSE)),
         replaced_by = unique(c(
           unlist(lapply(.smn_predicate_chunks(rest, "dcterms:isReplacedBy"), .smn_term_values, prefixes = prefixes), use.names = FALSE),
           unlist(lapply(.smn_predicate_chunks(rest, "iao:0100001"), .smn_term_values, prefixes = prefixes), use.names = FALSE)

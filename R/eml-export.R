@@ -177,7 +177,13 @@
       column <- procedure$column_name[[1]]
       data <- pkg$resources[[table_id]]
       observed <- .ms_eml_present_values(data[[measure]])
-      code_values <- unique(as.character(data[[column]][observed]))
+      # The column arrives typed, and `metadata/codes.csv` holds text. The
+      # same rendering as the structure check, which accepted these codes:
+      # `as.character()` of the double 100000 is "1e+05", so the method of
+      # the code 100000 was left out of the export without a message.
+      code_values <- unique(
+        .ms_sdp_observation_typed_character(data[[column]][observed])
+      )
       code_values <- code_values[.ms_eml_present_values(code_values)]
       if (length(code_values) == 0L || nrow(codes) == 0L) {
         next
@@ -1872,16 +1878,20 @@
 }
 
 .ms_eml_read_raw_csv_tokens <- function(path, table_id) {
-  raw <- readr::read_csv(
-    path,
-    col_types = readr::cols(.default = readr::col_character()),
-    na = character(),
-    trim_ws = FALSE,
-    name_repair = "minimal",
-    locale = readr::locale(encoding = "UTF-8"),
-    progress = FALSE,
-    show_col_types = FALSE
-  )
+  read <- function(...) {
+    readr::read_csv(
+      path,
+      col_types = readr::cols(.default = readr::col_character()),
+      na = character(),
+      trim_ws = FALSE,
+      name_repair = "minimal",
+      locale = readr::locale(encoding = "UTF-8"),
+      progress = FALSE,
+      show_col_types = FALSE,
+      ...
+    )
+  }
+  raw <- read()
   parse_problems <- readr::problems(raw)
   if (nrow(parse_problems) > 0L) {
     first <- parse_problems[1, , drop = FALSE]
@@ -1890,7 +1900,9 @@
       "x" = "The first parse problem is at row {first$row[[1]]}, column {first$col[[1]]}: {first$expected[[1]]}."
     ))
   }
-  raw
+  # The same rows as `.ms_read_resource_csv()` gives, which this is compared
+  # with: an empty line is a row in a table with one column (B-540).
+  .ms_one_column_rows(raw, read, path)
 }
 
 .ms_eml_validate_raw_table <- function(raw, parsed, table_id) {
