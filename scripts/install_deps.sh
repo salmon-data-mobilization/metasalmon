@@ -31,14 +31,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 echo "Installing R and dependencies for metasalmon..."
 
-# System packages: R, the libraries that the R packages link to, pandoc and
-# qpdf for the package check, and `locales` for the two test files that need
-# en_US.UTF-8. `apt-get update` comes first: without it apt finds no
-# candidate for r-base-core.
+# System packages: R, the libraries that the R packages link to, qpdf for the
+# package check, and `locales` for the two test files that need en_US.UTF-8.
+# `apt-get update` comes first: without it apt finds no candidate for
+# r-base-core.
 SYSTEM_PACKAGES=(
-  ca-certificates r-base-core r-base-dev locales pandoc qpdf
+  ca-certificates r-base-core r-base-dev locales qpdf
   libcurl4-openssl-dev libssl-dev libxml2-dev libfontconfig1-dev
-  libharfbuzz-dev libfribidi-dev libfreetype6-dev libpng-dev libtiff5-dev
+  libharfbuzz-dev libfribidi-dev libfreetype-dev libpng-dev libtiff-dev
   libjpeg-dev libpoppler-cpp-dev libgit2-dev libuv1-dev
 )
 MISSING_PACKAGES=()
@@ -47,6 +47,11 @@ for pkg in "${SYSTEM_PACKAGES[@]}"; do
     MISSING_PACKAGES+=("$pkg")
   fi
 done
+# pandoc builds the vignettes. A container can have one that apt did not
+# install, so ask the command itself and not the package list.
+if ! pandoc --version > /dev/null 2>&1; then
+  MISSING_PACKAGES+=(pandoc)
+fi
 if [ "${#MISSING_PACKAGES[@]}" -gt 0 ]; then
   echo "Installing system packages: ${MISSING_PACKAGES[*]}"
   apt-get update -qq
