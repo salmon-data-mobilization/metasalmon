@@ -3701,6 +3701,11 @@ test_that("readr reads the file as it is where a line end gives no more rows (B-
   }
   writeBin(c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3")), file)
   expect_identical(.ms_csv_input(file), c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3\n")))
+  # A file that Excel saves as "CSV UTF-8" has that mark, and its first name
+  # can be in quotes. The quote directly after the mark opens a cell that
+  # closes, so that line is a plain list of cells, and the file gets its row.
+  writeBin(c(as.raw(marks[[1]]), charToRaw("\"a\",b\n1,2\n3")), file)
+  expect_identical(.ms_csv_input(file), c(as.raw(marks[[1]]), charToRaw("\"a\",b\n1,2\n3\n")))
   # A file that readr cannot count is the file, so that the reader gives the
   # error of readr: a header line that is longer than the buffer of readr.
   wide <- paste0(paste(sprintf("c%05d", 1:20000), collapse = ","), "\n", strrep("1,", 19999), "1\n2,3")
@@ -3767,6 +3772,18 @@ test_that("readr counts the rows of the bytes of a file, and never of its path (
     expect_identical(.ms_csv_input(file), file, info = paste(as.raw(bytes), collapse = " "))
     expect_length(inputs, 0L)
   }
+  # No count where a line of white space is above a line with a quote that
+  # does not close. That line of white space is no line with text, so the
+  # line with the quote is the one to judge. If the white space were judged,
+  # it would be a plain cell, and readr would get these files with a line end
+  # after them. The real function reads none of them here, for the same cause
+  # as above.
+  for (text in c(" \n\"a", "\t\n\"a,b\n1,2\n3")) {
+    inputs <- list()
+    writeBin(charToRaw(text), file)
+    expect_identical(.ms_csv_input(file), file, info = text)
+    expect_length(inputs, 0L)
+  }
 })
 
 test_that("a byte order mark makes no other copy of the file (B-649)", {
@@ -3781,8 +3798,11 @@ test_that("a byte order mark makes no other copy of the file (B-649)", {
   before <- gc(reset = TRUE)
   expect_identical(.ms_csv_input(file), file)
   after <- gc()
-  # In bytes: a Vcell is 8 bytes. The peak has the bytes and both inputs.
-  peak <- (after[["Vcells", 5L]] - before[["Vcells", 1L]]) * 8
+  # In bytes: a Vcell is 8 bytes. The peak has the bytes and both inputs,
+  # because R collects no garbage between them for a file as small as this one.
+  # The columns are read by name: where R has a limit on its vector heap, as on
+  # macOS or with R_MAX_VSIZE, the fifth column is that limit and not the peak.
+  peak <- (after[["Vcells", "max used"]] - before[["Vcells", "used"]]) * 8
   expect_lt(peak, 6 * file.size(file))
 })
 
