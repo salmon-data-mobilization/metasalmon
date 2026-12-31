@@ -595,11 +595,10 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   expect_true(typed$is_method)
   expect_true(typed$is_constraint)
   expect_false(flags(paste(concept, toupper(procedure), sep = " | "))$is_property)
-  # Each type is read, and not only the last one of the list.
+  # Each type is read, and not only the first or the last one of the list. The
+  # function also takes a vector of types, although no caller gives one today.
   expect_false(flags(paste(procedure, concept, sep = " | "))$is_property)
   expect_false(flags(c(procedure, concept))$is_property)
-  # The types can also come as a vector with one address in each value. Each
-  # value is read, and not only the first one.
   expect_false(flags(c(concept, procedure))$is_property)
 
   # A term that is also typed as a property keeps the property role. smn
@@ -618,8 +617,8 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   # The same holds for the two property classes. owl:ObjectProperty ends with
   # "Property" and is not one of them, and neither is a class with one of the
   # two names in another vocabulary. A longer name is not one of them either:
-  # an address of SOSA that only starts with the name of a property class is
-  # the address of another class.
+  # a SOSA class whose name only starts with the name of a property class is
+  # another class.
   for (other_class in c(
     "http://www.w3.org/2002/07/owl#ObjectProperty",
     "http://example.org/notsosa/Property",
