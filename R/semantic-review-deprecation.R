@@ -42,6 +42,15 @@
   "0.7.0"
 }
 
+# The older deprecated entry points leave in the same breaking release (hub
+# item B-624): `edh_build_iso19139_xml()`, the four legacy EDH arguments of
+# `create_sdp()`, and `entity_defaults` and `vocab_priority` of
+# `validate_semantics()`. Their warnings read the number from here, so the two
+# sets of warnings cannot name different releases.
+.ms_legacy_removal_release <- function() {
+  .ms_llm_deprecation_removal_release()
+}
+
 # Enter a deprecation scope. Returns the depth the caller found, which is 0
 # for a top-level call; the caller hands it back to `.ms_llm_deprecation_exit()`
 # on its `on.exit`.

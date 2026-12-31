@@ -45,7 +45,8 @@ identifiers.}
 Invisible list with elements \code{xml} (string) and \code{path}.
 }
 \description{
-Deprecated alias for \code{\link[=edh_build_hnap_xml]{edh_build_hnap_xml()}}
+Use \code{\link[=edh_build_hnap_xml]{edh_build_hnap_xml()}} instead. This alias warns on every call and will
+be removed in metasalmon 0.7.0.
 }
 \examples{
 dataset <- readr::read_csv(
