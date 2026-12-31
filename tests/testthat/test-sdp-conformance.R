@@ -72,9 +72,15 @@ conformance_refusal <- function(root) {
 conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
   env <- environment()
   # `helper-shared-vocabularies.R` fills the vocabulary cache, so nothing here
-  # reads the network. A fetch is an error and not a slow pass.
+  # reads the network, and a fetch must not be a slow pass. The error of the
+  # mock does not make it a failure: validation takes that error for an outage
+  # and reports the term as not checked, under the rule that asked, and that can
+  # be the verdict a case expects. So each fetch is recorded here and reported
+  # below as a problem of its own.
+  fetched <- character()
   testthat::local_mocked_bindings(
-    .ms_fetch_vocabulary_rdfxml = function(...) {
+    .ms_fetch_vocabulary_rdfxml = function(vocabulary, ...) {
+      fetched <<- c(fetched, vocabulary)
       stop("the conformance test tried to fetch a vocabulary")
     },
     .env = env
@@ -90,6 +96,8 @@ conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
     } else if (is.null(refusal)) {
       paste("passed, and it breaks", case$rule)
     } else if (!identical(refusal$sdp_rule_ids, case$rule)) {
+      # The final review gives an empty vector when no finding names a rule,
+      # which `%||%` does not replace, so the length is asked.
       named <- refusal$sdp_rule_ids
       paste0(
         "refused under ", paste(if (length(named) > 0L) named else "no rule", collapse = ", "),
@@ -104,6 +112,12 @@ conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
   unknown <- setdiff(names(gaps), ids)
   if (length(unknown) > 0L) {
     problems <- c(problems, paste0(unknown, ": a known gap, and not a case"))
+  }
+  # One text for a vocabulary, however many packages asked for it.
+  if (length(fetched) > 0L) {
+    problems <- c(
+      problems, paste0(unique(fetched), ": fetched, and the suite reads its extract")
+    )
   }
   problems %||% character()
 }
@@ -215,10 +229,13 @@ test_that("a known gap that has closed, or that is not a case, is reported", {
   )
 })
 
-test_that("a refusal under the rule and one more, and one from the final review without a rule, are reported", {
+test_that("a refusal under one rule more, and a final review refusal under none, are reported", {
   conformance <- read_conformance_set()
   methods <- conformance_case(conformance, "methods_are_sosa_procedures")
   title <- conformance_case(conformance, "datapackage_consistent_with_csv_metadata")
+  # The first package has the files of the method case and of the title case, so
+  # its refusal names both rules, and the expected rule with one more is not the
+  # expected verdict.
   both <- conformance
   both$cases[[methods]]$changed_files <- c(
     conformance$cases[[methods]]$changed_files, conformance$cases[[title]]$changed_files
@@ -226,19 +243,48 @@ test_that("a refusal under the rule and one more, and one from the final review 
   both$cases <- both$cases[methods]
   expect_match(
     conformance_problems(both, gaps = list()),
-    "^methods_are_sosa_procedures: refused under datapackage_consistent_with_csv_metadata, methods_are_sosa_procedures, not "
+    paste0(
+      "^methods_are_sosa_procedures: refused under ",
+      "datapackage_consistent_with_csv_metadata, methods_are_sosa_procedures, not "
+    )
   )
 
+  # The second has a blank observation_unit_iri, which only the final review
+  # refuses, and under no rule: its refusal carries an empty vector of rule ids,
+  # where the structural refusal above carries none at all.
   blank_unit <- conformance
   blank_unit$cases[[methods]]$changed_files <- list(
     "metadata/tables.csv" = lapply(
       conformance$good$files[["metadata/tables.csv"]],
-      function(line) sub(",https://w3id.org/smn/Stock,survey_id,", ",,survey_id,", line, fixed = TRUE)
+      function(line) {
+        sub(",https://w3id.org/smn/Stock,survey_id,", ",,survey_id,", line, fixed = TRUE)
+      }
     )
   )
   blank_unit$cases <- blank_unit$cases[methods]
   expect_match(
     conformance_problems(blank_unit, gaps = list()),
     "^methods_are_sosa_procedures: refused under no rule, not "
+  )
+})
+
+test_that("a fetch of a vocabulary is reported", {
+  # The smn cache without its extract, for this test only. Every test file that
+  # runs in this process reads the same cache, so the way back is registered
+  # before the extract is taken out, and it runs when the test ends, whether the
+  # test passed, failed or stopped. A cache that was empty stays empty.
+  cache <- .ms_vocabulary_graph_caches[["smn"]]
+  kept <- as.list(cache, all.names = TRUE)
+  withr::defer(list2env(kept, envir = cache))
+  rm(list = ls(cache, all.names = TRUE), envir = cache)
+  # This case alone, because its refusal hides the fetch: validation cannot read
+  # smn, reports the modifier as not checked under the rule that asked, and that
+  # rule is the one the case expects. Only the record of the fetch shows it.
+  conformance <- read_conformance_set()
+  modifier <- conformance_case(conformance, "statistical_modifier_is_variable_identity")
+  conformance$cases <- conformance$cases[modifier]
+  expect_identical(
+    conformance_problems(conformance, gaps = list()),
+    "smn: fetched, and the suite reads its extract"
   )
 })
