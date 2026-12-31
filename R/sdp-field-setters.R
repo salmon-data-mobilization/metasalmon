@@ -914,10 +914,11 @@ print.ms_metadata_review <- function(x, ...) {
 }
 
 # Which descriptor keys one metadata field mirrors. A field with no entry has
-# no descriptor twin and needs no patch -- `observation_unit_iri` is the
-# clearest case: strict validation requires it and `datapackage.json` has
-# nowhere to put it. A field entry has some keys only where a person added them
-# (`unit_label`, `column_role`), and `.ms_descriptor_sync_metadata_row()`
+# no descriptor twin and needs no patch -- `observation_unit_iri` of
+# `tables.csv` is the clearest case: strict validation requires it and
+# `datapackage.json` has nowhere to put it. Two columns of
+# `column_dictionary.csv`, `unit_label` and `column_role`, are in a field entry
+# only where a person added them, and `.ms_descriptor_sync_metadata_row()`
 # patches those only where it finds them.
 .ms_descriptor_mirrored_fields <- function(file_name) {
   switch(
