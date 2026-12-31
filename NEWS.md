@@ -1,6 +1,10 @@
 metasalmon (development version)
 --------------------------------
 
+* **`suggest_semantics()` searches a `WATERBODY` column as a place** (hub item B-599). A column named `waterbody`, `WATERBODY` or `waterBody` whose label and description had no other word for a place, such as "river", was searched as a variable, and as an attribute column it was not searched at all. It is now searched for an entity, as `water_body` and `stream_name` are. metasalmonpy makes the same change under B-598.
+
+* `vignette("metasalmon")` shows how to load definitions from a table of terms and definitions, and the help of `apply_salmon_dictionary()` says that it needs an SDP dictionary and never changes a package.
+
 * **`validate_salmon_datapackage()` checks every rule the specification declares** (hub item B-48). It now runs one check for each rule id in the bundled `sdp.rules.yaml`. Three of the 14 rules had no check, and four were checked in part. The condition of an error from a rule carries the rule's id in its `sdp_rule_ids` field, and some messages name it too. A package that passed before can now be refused:
   - A dictionary with a `categorical` column needs a `metadata/codes.csv`.
   - A `codes.csv` row needs a `code_value`, or a `vocabulary_iri`. `create_sdp()` wrote rows with neither for blank text, up to 0.6.3: delete such a row.

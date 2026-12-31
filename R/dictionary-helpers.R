@@ -1791,6 +1791,9 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
 #' reports mismatches. Returns a transformed tibble ready for analysis or
 #' packaging.
 #'
+#' This writes nothing to a package, so it does not load definitions into
+#' `metadata/column_dictionary.csv`: use [set_sdp_column()] for that.
+#'
 #' A value that is not in its column's code list has no factor level, so it
 #' becomes `NA`. Each such value is named in a warning, whatever `strict` is.
 #' Blank strings are treated as missing and are not reported.
@@ -1800,7 +1803,11 @@ validate_dictionary <- function(dict, require_iris = FALSE) {
 #' Independent declared type coercion still applies.
 #'
 #' @param df A data frame or tibble to transform
-#' @param dict A validated dictionary tibble
+#' @param dict An SDP column dictionary, with one row per column of the data and
+#'   the fields `dataset_id`, `table_id`, `column_name`, `column_label`,
+#'   `column_description`, `column_role`, `value_type` and `required`.
+#'   [infer_dictionary()] makes one, and [create_sdp()] writes one. A table that
+#'   has only terms and definitions is not one.
 #' @param codes Optional tibble with code lists (columns: `dataset_id`,
 #'   `table_id`, `column_name`, `code_value`, `code_label`, etc.)
 #' @param strict Logical; if `TRUE` (default), errors on type coercion
