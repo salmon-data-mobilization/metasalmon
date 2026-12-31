@@ -16,17 +16,16 @@
 # closes the gap. A gap here that metasalmonpy does not have is a parity
 # deviation and needs its row in both registers.
 #
-# No hub item asks for these two yet; S-01 is the nearest one. The review of
-# B-48 recorded the second (`.hub/workpads/B-48.md`).
+# Hub item B-514 asks for these two, and B-515 for the same two in metasalmonpy.
 conformance_known_gaps <- list(
   datapackage_consistent_with_csv_metadata__unit_label = paste(
     "A field entry of datapackage.json is compared on the keys that",
     "write_salmon_datapackage() writes, and it does not write unit_label or",
-    "column_role. Retires when a carried one must equal its dictionary cell."
+    "column_role. Retires with B-514: a carried one must equal its dictionary cell."
   ),
   datapackage_consistent_with_csv_metadata__unknown_field_key = paste(
     "A key of a field entry that is no column of the dictionary is ignored.",
-    "Retires when it is refused, as SPECIFICATION.md asks."
+    "Retires with B-514, which refuses it, as SPECIFICATION.md asks."
   )
 )
 
@@ -128,6 +127,11 @@ test_that("the conformance set covers the rules this package vendors", {
   expect_setequal(
     vapply(conformance$cases, function(case) case$rule, character(1)), declared
   )
+  # The comparison below reads every case as one that must be refused.
+  expect_identical(conformance$good$verdict, "accept")
+  expect_identical(
+    unique(vapply(conformance$cases, function(case) case$verdict, character(1))), "refuse"
+  )
 })
 
 test_that("strict validation gives the verdicts the specification expects", {
@@ -156,14 +160,18 @@ test_that("a refused good package, another rule and a refusal without a rule are
   conformance <- read_conformance_set()
   broken_good <- conformance
   broken_good$good$files[["metadata/codes.csv"]] <- NULL
-  expect_match(conformance_problems(broken_good)[[1]], "^good: refused")
+  # Only the good package and the one changed case are needed here, so no known
+  # gap is a case.
+  broken_good$cases <- list()
+  expect_match(conformance_problems(broken_good, gaps = list()), "^good: refused")
 
   order <- conformance_case(conformance, "observation_component_order")
   paths <- conformance_case(conformance, "table_file_paths_exist")
   another <- conformance
   another$cases[[order]]$changed_files <- conformance$cases[[paths]]$changed_files
+  another$cases <- another$cases[order]
   expect_match(
-    conformance_problems(another),
+    conformance_problems(another, gaps = list()),
     "^observation_component_order: refused under table_file_paths_exist"
   )
 
@@ -174,8 +182,10 @@ test_that("a refused good package, another rule and a refusal without a rule are
       function(line) sub(",survey_id,", ",no_such_column,", line, fixed = TRUE)
     )
   )
+  no_rule$cases <- no_rule$cases[order]
   expect_match(
-    conformance_problems(no_rule), "^observation_component_order: refused under no rule"
+    conformance_problems(no_rule, gaps = list()),
+    "^observation_component_order: refused under no rule"
   )
 })
 
