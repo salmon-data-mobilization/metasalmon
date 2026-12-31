@@ -40,7 +40,7 @@ Suggests:
     testthat (>= 3.2.1),
     knitr,
     rmarkdown,
-    withr,
+    withr (>= 2.5.0),
     pdftools,
     readxl,
     openxlsx,
