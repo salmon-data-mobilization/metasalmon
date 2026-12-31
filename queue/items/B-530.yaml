@@ -1,8 +1,8 @@
 id: B-530
 kind: defect
 title: 'The small NuSEDS sample of metasalmon calls natural spawners natural-origin fish'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
