@@ -1,8 +1,8 @@
 id: B-580
 kind: defect
 title: 'read_salmon_datapackage() of metasalmon does not find a data file whose file_name has no folder, and a rewrite with prune = TRUE then deletes it'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
