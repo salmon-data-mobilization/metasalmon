@@ -1,0 +1,13 @@
+id: B-679
+kind: defect
+title: 'the check of a semantic bundle in metasalmon finds no evidence for an age constraint in a column named fish_age, and metasalmonpy finds it'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the maintainer has ruled whether the words of a column name, such as age in fish_age or mean in meanWeight, are evidence for a constraint or a statistical modifier. The bundle validators then give the answer of the ruling for both columns, and target_query_context of a measurement column is the same in the two packages. A test fails without the change. The side that moves has an entry in NEWS.md or CHANGELOG.md. Or a row with one number in knowledge/parity-deviations.md and in PARITY.md records the difference and its reason.'

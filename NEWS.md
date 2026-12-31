@@ -6,17 +6,35 @@ metasalmon (development version)
 
 * **A term search for a property no longer offers a measurement method** (hub item B-510). `find_terms()` gave the role hint `property` to each smn term whose name has a word such as "length". So `find_terms("fork length", role = "property", sources = c("smn", "gcdfo"))` listed five length methods, four of them at places 2 to 5, each with the hints `property|constraint|method`. An smn term with the type `sosa:Procedure` now has no `property` hint, unless it also has the type `sosa:ObservableProperty` or `sosa:Property`. The same search now gives `smn:forkLength` first and no method.
 
-  - Five terms change: `smn:FishLengthMeasurementMethod`, `smn:FishForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementFieldMethod` and `smn:ForkLengthMeasurementLabMethod`. Their hints are now `constraint|method`. This was measured on smn at commit `38a58ad` (155 terms), on its releases 0.0.3 to 0.0.5, which a `release` pin reads, and on the single file at its root (151 terms), which a search reads when it cannot read the modules (hub item B-527, below). No other term and no other role changes.
+  - Five terms change: `smn:FishLengthMeasurementMethod`, `smn:FishForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementFieldMethod` and `smn:ForkLengthMeasurementLabMethod`. Their hints are now `method`, because B-647 (the next entry) also removes `constraint`. This was measured on smn at commit `38a58ad` (155 terms), on its releases 0.0.3 to 0.0.5, which a `release` pin reads, and on the single file at its root (151 terms), which a search reads when it cannot read the modules (hub item B-527, below). This change touches no other term and no other role.
   - The types decide, and not the words. `smn:usesObservationProcedure` is a relation with "procedure" in its name, and it keeps its hints `property|method`.
   - A term that is a method and a property by its types keeps both hints. The class of a property is `sosa:ObservableProperty` in the 2017 SOSA Recommendation, which smn follows, and `sosa:Property` is only in a later draft. Both are read. No term of smn or gcdfo has both types in these files.
   - No gcdfo term changes. No gcdfo method had the `property` hint, and no property search listed one.
-  - Measured with 205 queries on those files: a property search listed one of the five terms for 188 queries, and first for 12, such as "length measurement method". Now no property search lists one. A search for a constraint or for a method gives the same terms in the same order with the same scores.
+  - Measured with 205 queries on those files: a property search listed one of the five terms for 188 queries, and first for 12, such as "length measurement method". Now no property search lists one. This change leaves a search for a constraint or for a method as it was, with the same scores. B-647 changes the search for a constraint.
   - A property search stops at smn when the label of an smn term matches the query. For 10 of the 205 queries only a method matched, so those searches now go on to the next source. With smn and gcdfo as the sources, 7 of them list gcdfo terms that they did not list before, and in one two gcdfo terms have a higher score. With the default sources of a property search, these ten searches now also ask qudt, nvs, ols and zooma for the query as you typed it, and seven of them asked only smn before.
   - `suggest_semantics()` reads the same search. For a column `fork_length` with the description "Fork length of the fish" it suggested `smn:FishForkLengthMeasurementMethod` first for `property_iri`, then `smn:FishLengthMeasurementType` and `smn:ForkLengthMeasurementMethod`. It now suggests `smn:FishLengthMeasurementType`, `smn:forkLength` and `smn:ForkLengthMeasurement`.
-  - The role check of the semantic review refused these five terms in a property slot before, and it still does. Only its message changes: it now names the hints `constraint, method`.
+  - The role check of the semantic review refused these five terms in a property slot before, and it still does. Only its message changes: it now names the hint `method`.
   - smn releases 0.0.1 and 0.0.2 do not give these terms the type `sosa:Procedure`. A search pinned to one of them is unchanged, and still lists them as properties.
 
   metasalmonpy makes the same change under B-511.
+
+* **A term search for a constraint no longer offers a measurement method** (hub item B-647). A method says how a value was made, and a constraint limits what the value is about. `find_terms()` gave the role hint `constraint` to each term of the smn module of controlled vocabularies, so `suggest_semantics()` suggested three methods for the `constraint_iri` of a column `fork_length`. An smn term with the type `sosa:Procedure` now has no `constraint` hint.
+
+  - Six terms change, and their only hint is now `method`: the five length methods of B-510, above, and `smn:EnumerationMethod`. The result is the same for smn at commit `38a58ad` and for its releases 0.0.3 to 0.0.5. No gcdfo term changes.
+  - A search for a constraint loses only these terms, and the other terms keep their order. `smn:NaturalOrigin` is still found. A search for a method, and the suggestions for the codes of a method column, are the same.
+  - The places of the methods go to the next terms of the search, and these are not always useful. For `fork_length` they are `smn:JuvenileFreshwaterResidenceDuration` and `smn:SockeyeSeaRiverTypeLifeHistory`, with a lower score. `create_sdp()` drafts no constraint for such a column, as before.
+
+  metasalmonpy still offers the methods (B-648).
+
+* **`suggest_semantics()` records how it made the query of each column** (hub item B-623). The `target_query_basis` of a suggestion for a column was `NA`, except where it is `definition_and_name`. It now has the value that metasalmonpy records:
+
+  - `column_context`: the description or the header of the column, as it is.
+  - `role_shaping`: a text that the package chose for the role, such as "natural origin" or "spawner abundance".
+  - `aggregation_evidence`: a statistical modifier that the column names, such as "mean".
+  - `unit_label`, `unit_header`, `unit_suffix`, `paired_unit` and `count_like_fallback`: where the unit comes from.
+  - `controlled_non_measurement`: a column that is no measurement. Its `target_query_context` is now the query.
+
+  The queries and the suggestions do not change. A test compares 384 targets with those of metasalmonpy. `semantic_suggestions.csv` and a semantic review packet have the new values, so a packet that you write again for the same package has another `packet_id`.
 
 * **The older deprecated functions and arguments now say when they go** (hub item B-624). `edh_build_iso19139_xml()` has warned since 0.0.22. So have the `edh_profile`, `EDH_Profile`, `EDH_profile` and `edh_xml_path` arguments of `create_sdp()`. The `entity_defaults` and `vocab_priority` arguments of `validate_semantics()` have warned since 0.0.20. Each warning and help page now says that it will be removed in metasalmon 0.7.0. Nothing else about them changes.
   - Use `edh_build_hnap_xml()` for the function, and `include_edh_xml = TRUE` for the arguments of `create_sdp()`.

@@ -1,7 +1,7 @@
 id: B-650
 kind: defect
 title: 'metasalmonpy moves every value one column to the left where each row of a CSV file has one cell more than the header, and says nothing'
-state: review
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,4 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, read_sdp_csv() gives each value of a data file and of a metadata CSV under its own column where the rows have more cells than the header, such as a comma at the end of each row. Where the cells with no column are all empty, they are left out and the file is read. Where one has a value, the read stops, and the message names the file and the row. So does a later row that is longer. A read and a rewrite loses no column. Tests cover one and two cells more, in each row and in one row, and tables.csv, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-651.'
-# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmonpy/pull/160, waits for the maintainer.
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmonpy/pull/160, merged.
