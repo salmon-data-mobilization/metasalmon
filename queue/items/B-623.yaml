@@ -1,4 +1,4 @@
-id: B-622
+id: B-623
 kind: defect
 title: 'the target_query_basis of a measurement column says how the query was made in metasalmonpy, and is NA in metasalmon'
 state: ready
