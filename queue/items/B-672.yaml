@@ -1,0 +1,13 @@
+id: B-672
+kind: defect
+title: 'metasalmon reads wrong rows and says nothing where a cell with no quotes has a carriage return'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_salmon_datapackage() gives each row of a CSV file right where a cell with no quotes has a carriage return, on a computer with any number of cores. A test reads 20,000 such rows and compares each cell, and it fails without the change on a computer with two or more cores. Another test shows that the reader uses one thread, so that a computer with one core sees the fault too. NEWS.md has an entry. THE OTHER HALF: B-673.'
