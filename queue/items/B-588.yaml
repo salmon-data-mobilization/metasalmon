@@ -1,8 +1,8 @@
 id: B-588
 kind: defect
 title: 'write_salmon_datapackage() of metasalmon can still replace a data file that was not read, where the writer chooses the path'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1

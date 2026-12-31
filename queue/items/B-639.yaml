@@ -1,0 +1,13 @@
+id: B-639
+kind: defect
+title: 'validate_semantics() of metasalmonpy gives a list of missing terms without columns when nothing is missing, and writes the proposed labels differently from metasalmon'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, missing_terms of validate_semantics() has the columns term_label, term_definition, term_type, suggested_parent_iri and notes also when it has no row. term_label has the same text as in metasalmon: mean_FL gives Mean FL, DNA_count gives DNA Count and catch_of_age_2 gives Catch of Age 2. Tests cover the empty result and these three labels, and fail without the change. CHANGELOG.md has an entry. metasalmon does not have the fault.'

@@ -1,0 +1,13 @@
+id: B-637
+kind: defect
+title: 'metasalmon calls every gcdfo estimate type a Hyatt estimate type, also one that does not come from Hyatt'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the message for a method IRI under gcdfo:EstimateType says that the term is one of the gcdfo estimate types, which classify the quality of an estimate and not how it was made. It does not name Hyatt. The outcome stays unreachable for EstimateType, Type1 to Type6 and UnrankedIndexQuality. A test covers UnrankedIndexQuality and the text, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-638.'

@@ -1,0 +1,13 @@
+id: B-628
+kind: defect
+title: 'A rewrite of metasalmonpy loses track of the old data files when tables.csv is not UTF-8, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-544]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage() with overwrite=True reads each table_id and file_name of the old metadata/tables.csv also when a label or a description in it is not UTF-8, as metasalmon does. So it removes the data file of a table that the call no longer lists and names it in a warning, it keeps the file_name of a table that the call has no data for, and it stops where that file_name would change. Tests cover the three with a tables.csv saved as Windows-1252, and fail without the change. CHANGELOG.md has an entry. metasalmon does this already.'

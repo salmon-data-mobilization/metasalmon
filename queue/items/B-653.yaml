@@ -1,0 +1,13 @@
+id: B-653
+kind: defect
+title: 'In a session with no UTF-8 locale, such as a scheduled job, metasalmon writes good UTF-8 text from read.csv() as Rivi<c3><a8>re'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-633]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() and create_sdp() write text with valid UTF-8 bytes and no encoding mark as it is, in the data files and in the metadata, also where the session has the C locale. Rivière from read.csv() is then Rivière in data/t.csv, or the call stops before it changes a file and names the table and the column. A test sets LC_CTYPE to C and fails without the change. NEWS.md has an entry. metasalmonpy has no such case. B-529 has the SSSOM files.'

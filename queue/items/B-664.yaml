@@ -1,0 +1,13 @@
+id: B-664
+kind: defect
+title: 'metasalmonpy reads a row of a data file that has fewer cells than the header, and a cell with a NUL byte, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_salmon_datapackage() warns for a row with fewer cells than the header, and names the file and the row. It stops for a CSV file with a NUL byte, as metasalmon does after B-663, and for a quote that does not close with a message that names the file. Tests cover each case and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-663.'

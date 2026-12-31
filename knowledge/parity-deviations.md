@@ -165,11 +165,11 @@ merged 2026-12-23 as `7dac24f`.
 **The repairs of 24 and 25 December 2026 owe metasalmonpy their halves (2026-12-25).** Each fault was measured in both packages. metasalmon is repaired first, because a queue item covers one repository. These are the pairs, with the metasalmonpy item second:
 
 - A damaged package that a rewrite made worse: B-538 and **B-539**, B-540 and **B-541**, B-542 and **B-585**, B-543 and **B-544**, B-545 and **B-586**, B-546 and **B-547**.
-- A number that readr writes with 17 digits: B-583 and **B-584**.
+- A number that readr writes with 17 digits: B-583 and **B-584**. **This one is closed.** `B-584` landed as metasalmonpy pull request **#151** on 2026-12-31.
 - An invented term that a mapping set writes as a short name: B-554 and **B-555**.
-- A vocabulary file that declares no term: B-524 and **B-525**.
-- Help texts that do not say what the checks do: B-527 and **B-528**. The second item also has a fault that only metasalmonpy has, the roles of smn terms.
-- The one smn parent that is proposed for each column: B-559 and **B-560**.
+- A vocabulary file that declares no term: B-524 and **B-525**. **This one is closed.** `B-525` landed as metasalmonpy pull request **#153** on 2026-12-31.
+- Help texts that do not say what the checks do: B-527 and **B-528**. The second item also has a fault that only metasalmonpy has, the roles of smn terms. **This one is closed.** `B-528` landed as metasalmonpy pull request **#153** on 2026-12-31.
+- The one smn parent that is proposed for each column: B-559 and **B-560**. **This one is closed.** `B-560` landed as metasalmonpy pull request **#155** on 2026-12-31.
 
 Until the second item of a pair lands, its fault is only in metasalmonpy, from the metasalmon release that has the first item. The queue has the state of each item. **No new numbered row**: these are owed ports, not chosen differences.
 
@@ -1127,8 +1127,10 @@ it strips, so it computes what R's `.ms_review_decision_iri()` computes.
 trailing newline, is not twinned, because its premise does not hold there:
 measured on one file, readr 2.2.0 keeps a quoted trailing newline and
 metasalmonpy's `read_sdp_csv()` strips it. That reader difference is not among
-the mismatches `PARITY.md` row 23 names. It is **B-257**, which records that
-which side is right is open.
+the mismatches `PARITY.md` row 23 names. It was **B-257**, which
+recorded that which side is right was open. **This one is closed.** `B-257`
+landed as metasalmonpy pull request **#141** on 2026-12-30: the reader keeps the
+newline now, as readr does, and a test pins it.
 `PARITY.md` did not change.
 
 **The development version after 0.5.0 adds to what the port owes (2026-09-25):

@@ -386,6 +386,266 @@ test_that("SMN module role hints classify concepts by their identity, not incide
   expect_false(in_river_phase$is_entity)
 })
 
+# Hub item B-510. The text below is copied from smn at 38a58ad: the method
+# concepts of module 07, two length properties and one length measurement of
+# module 02, and the relation of the module alignment-research.
+.ms_test_smn_method_excerpt <- function(dir) {
+  prefixes <- c(
+    "@prefix smn: <https://w3id.org/smn/> .",
+    "@prefix sosa: <http://www.w3.org/ns/sosa/> .",
+    "@prefix skos: <http://www.w3.org/2004/02/skos/core#> .",
+    "@prefix owl: <http://www.w3.org/2002/07/owl#> .",
+    "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .",
+    "@prefix iao: <http://purl.obolibrary.org/obo/IAO_> .",
+    ""
+  )
+  modules <- list(
+    "02-observation-measurement" = c(
+      "smn:FishLength a owl:Class ;",
+      '  rdfs:label "Fish length"@en ;',
+      "  rdfs:subClassOf smn:MorphologicalCharacteristic ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:forkLength a owl:Class ;",
+      '  rdfs:label "Fork length"@en ;',
+      "  rdfs:subClassOf smn:FishLength ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:ForkLengthMeasurement a owl:Class ;",
+      '  rdfs:label "Fork-length measurement"@en ;',
+      "  rdfs:subClassOf smn:FishLengthMeasurementType ,",
+      "    [ a owl:Restriction ;",
+      "      owl:onProperty sosa:observedProperty ;",
+      "      owl:someValuesFrom smn:forkLength ] ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> ."
+    ),
+    "07-controlled-vocabularies" = c(
+      "smn:MethodScheme a skos:ConceptScheme ;",
+      '  skos:prefLabel "Method scheme"@en ;',
+      "  skos:hasTopConcept smn:EnumerationMethod, smn:FishLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:EnumerationMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Enumeration method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:topConceptOf smn:MethodScheme ;",
+      '  skos:definition "A method used to enumerate or count salmon in the field."@en ;',
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:FishLengthMeasurementMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Fish length measurement method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:topConceptOf smn:MethodScheme ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:FishForkLengthMeasurementMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Fish fork-length measurement method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:broader smn:FishLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:ForkLengthMeasurementMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Fork-length measurement method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:broader smn:FishForkLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:ForkLengthMeasurementFieldMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Fork-length field method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:broader smn:ForkLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:ForkLengthMeasurementLabMethod a skos:Concept, sosa:Procedure ;",
+      '  skos:prefLabel "Fork-length lab method"@en ;',
+      "  skos:inScheme smn:MethodScheme ;",
+      "  skos:broader smn:ForkLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> ."
+    ),
+    "alignment-research" = c(
+      "smn:usesObservationProcedure a owl:ObjectProperty ;",
+      '  rdfs:label "uses observation procedure"@en ;',
+      '  iao:0000115 "Relates a survey event to the procedure/protocol used to execute it."@en ;',
+      "  rdfs:subPropertyOf <http://www.w3.org/ns/sosa/usedProcedure> ;",
+      "  rdfs:domain smn:SurveyEvent ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> ."
+    )
+  )
+  paths <- vapply(names(modules), function(module) {
+    path <- file.path(dir, paste0(module, ".ttl"))
+    writeLines(c(prefixes, modules[[module]]), path)
+    path
+  }, character(1))
+  # The module reader takes the module of a term from the name of its path.
+  stats::setNames(paths, paste0("https://w3id.org/smn/modules/", names(modules)))
+}
+
+.ms_test_smn_length_methods <- paste0(
+  "https://w3id.org/smn/",
+  c(
+    "FishLengthMeasurementMethod", "FishForkLengthMeasurementMethod",
+    "ForkLengthMeasurementMethod", "ForkLengthMeasurementFieldMethod",
+    "ForkLengthMeasurementLabMethod"
+  )
+)
+
+test_that("an smn method has no property hint, and the relation with 'procedure' in its name keeps it (B-510)", {
+  index <- .parse_smn_ttl_modules(.ms_test_smn_method_excerpt(withr::local_tempdir()))
+  hints <- stats::setNames(strsplit(index$role_hints, "|", fixed = TRUE), index$iri)
+  methods <- c("https://w3id.org/smn/EnumerationMethod", .ms_test_smn_length_methods)
+
+  # The excerpt was read: each of its eleven terms is there.
+  expect_setequal(
+    index$iri,
+    c(
+      methods,
+      paste0(
+        "https://w3id.org/smn/",
+        c(
+          "FishLength", "forkLength", "ForkLengthMeasurement", "MethodScheme",
+          "usesObservationProcedure"
+        )
+      )
+    )
+  )
+
+  for (iri in methods) {
+    expect_false("property" %in% hints[[iri]], info = iri)
+    expect_false(index$is_property[index$iri == iri], info = iri)
+    # No other role changes: each is still a method and a module 07 constraint.
+    expect_true(all(c("constraint", "method") %in% hints[[iri]]), info = iri)
+  }
+
+  # The property that the methods measure keeps its role, and so does the
+  # measurement, which has no type sosa:Procedure.
+  expect_identical(hints[["https://w3id.org/smn/forkLength"]], "property")
+  expect_identical(hints[["https://w3id.org/smn/FishLength"]], "property")
+  expect_identical(
+    hints[["https://w3id.org/smn/ForkLengthMeasurement"]],
+    c("variable", "property")
+  )
+
+  # smn:usesObservationProcedure is an owl:ObjectProperty whose label and
+  # address have the word "procedure". The types decide, not the words, so it
+  # keeps the property role next to the method role.
+  expect_identical(
+    hints[["https://w3id.org/smn/usesObservationProcedure"]],
+    c("property", "method")
+  )
+})
+
+test_that("find_terms('fork length', role = 'property') lists smn:forkLength first and no method (B-510)", {
+  smn_index <- .parse_smn_ttl_modules(.ms_test_smn_method_excerpt(withr::local_tempdir()))
+  search <- function(query, role) {
+    with_mocked_bindings(
+      .smn_term_index = function(refresh = FALSE) smn_index,
+      .gcdfo_term_index = function(refresh = FALSE) smn_index[0, , drop = FALSE],
+      .safe_json = function(...) stop("the network must not be read"),
+      find_terms(query, role = role, sources = c("smn", "gcdfo"))
+    )
+  }
+
+  property <- search("fork length", "property")
+  expect_identical(property$iri[[1]], "https://w3id.org/smn/forkLength")
+  expect_length(intersect(property$iri, .ms_test_smn_length_methods), 0L)
+  # No row that a property search lists is a method.
+  expect_false(any(grepl("method", property$role_hints, fixed = TRUE)))
+  # The other fork-length terms are still offered.
+  expect_true("https://w3id.org/smn/ForkLengthMeasurement" %in% property$iri)
+
+  # The methods are still found where a method is asked for, with the same
+  # hints for each.
+  method <- search("fork length", "method")
+  expect_true(all(.ms_test_smn_length_methods %in% method$iri))
+  expect_setequal(
+    method$role_hints[method$iri %in% .ms_test_smn_length_methods],
+    "constraint|method"
+  )
+  constraint <- search("fork length", "constraint")
+  expect_true(all(.ms_test_smn_length_methods %in% constraint$iri))
+})
+
+test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", {
+  flags <- function(type_iris, label = "Fork-length field method",
+                    iri = "https://w3id.org/smn/ForkLengthMeasurementFieldMethod",
+                    parent_iris = "") {
+    .smn_role_flags(
+      label = label,
+      definition = "",
+      resource_kind = "Concept",
+      module_name = "07-controlled-vocabularies",
+      in_scheme = "https://w3id.org/smn/MethodScheme",
+      parent_iris = parent_iris,
+      type_iris = type_iris,
+      iri = iri
+    )
+  }
+  concept <- "http://www.w3.org/2004/02/skos/core#Concept"
+  procedure <- "http://www.w3.org/ns/sosa/Procedure"
+  property <- "http://www.w3.org/ns/sosa/Property"
+  observable_property <- "http://www.w3.org/ns/sosa/ObservableProperty"
+
+  # Without the type, the word "length" gives the property role as before.
+  expect_true(flags(concept)$is_property)
+
+  # With the type, the term is a method and not a property. The index joins
+  # the types with " | ", and the letter case of an address is ignored.
+  typed <- flags(paste(concept, procedure, sep = " | "))
+  expect_false(typed$is_property)
+  expect_true(typed$is_method)
+  expect_true(typed$is_constraint)
+  expect_false(flags(paste(concept, toupper(procedure), sep = " | "))$is_property)
+  # Each type is read, and not only the first or the last one of the list. The
+  # function also takes a vector of types, although no caller gives one today.
+  expect_false(flags(paste(procedure, concept, sep = " | "))$is_property)
+  expect_false(flags(c(procedure, concept))$is_property)
+  expect_false(flags(c(concept, procedure))$is_property)
+
+  # A term that is also typed as a property keeps the property role. smn
+  # follows the 2017 SOSA Recommendation, where the class of a property is
+  # sosa:ObservableProperty. sosa:Property is only in a later draft.
+  for (property_class in c(property, observable_property)) {
+    both <- flags(paste(procedure, property_class, sep = " | "))
+    expect_true(both$is_property, info = property_class)
+    expect_true(both$is_method, info = property_class)
+  }
+
+  # The whole name at the end of one address is matched: a longer name, or the
+  # name of another vocabulary, is not sosa:Procedure.
+  expect_true(flags(paste0(procedure, "Step"))$is_property)
+  expect_true(flags("http://example.org/notsosa/Procedure")$is_property)
+  # The same holds for the two property classes. owl:ObjectProperty ends with
+  # "Property" and is not one of them, and neither is a class with one of the
+  # two names in another vocabulary. A longer name is not one of them either:
+  # a SOSA class whose name only starts with the name of a property class is
+  # another class.
+  for (other_class in c(
+    "http://www.w3.org/2002/07/owl#ObjectProperty",
+    "http://example.org/notsosa/Property",
+    "http://example.org/notsosa/ObservableProperty",
+    paste0(property, "Collection"),
+    paste0(observable_property, "Collection")
+  )) {
+    expect_false(
+      flags(paste(procedure, other_class, sep = " | "))$is_property,
+      info = other_class
+    )
+  }
+
+  # Only the types are read. sosa:Procedure as a parent removes no role, and
+  # a property class as a parent keeps none for a term typed sosa:Procedure.
+  # Both property classes are tried, because the exception names both and a
+  # parent must not count for either of them.
+  expect_true(flags(concept, parent_iris = procedure)$is_property)
+  for (parent_class in c(property, observable_property)) {
+    typed_with_parent <- flags(
+      paste(concept, procedure, sep = " | "),
+      parent_iris = parent_class
+    )
+    expect_false(typed_with_parent$is_property, info = parent_class)
+  }
+})
+
 test_that("SMN module parsing preserves module identity from named cache paths", {
   fixture_dir <- withr::local_tempdir()
   fixture <- file.path(fixture_dir, "salmon-ontology.ttl")
