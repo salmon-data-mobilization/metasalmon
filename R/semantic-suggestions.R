@@ -1057,8 +1057,8 @@
             role_query$basis
           },
           # The context of a column that is no measurement is its query, as in
-          # metasalmonpy. A measurement column records none, and there the two
-          # packages differ on purpose (hub item B-623): metasalmonpy records
+          # metasalmonpy. A measurement column records none, as before, and
+          # there the two packages differ (hub item B-679): metasalmonpy records
           # the base query of the column, and the bundle validators read this
           # column as evidence (`.ms_semantic_bundle_validator_evidence()`).
           # The base query splits a header into words, so `fish_age` becomes
@@ -1066,8 +1066,7 @@
           # does not give. To record it would change what the validators
           # answer for an accepted constraint or statistical modifier, and
           # only measurement columns reach those validators.
-          # Retires when: a ruling says which answer of the validators is the
-          # right one, and both packages record the same context.
+          # Retires when: B-679 is done, and both packages give one answer.
           target_query_context = if (is_measurement) NA_character_ else role_query$query,
           column_label = row$column_label[[1]],
           column_description = row$column_description[[1]],

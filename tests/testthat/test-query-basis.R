@@ -279,8 +279,9 @@ test_that("the column targets have the role, the query and the basis that metasa
   # left out of the comparison of the query. Their descriptions start with the
   # words "Missing" and "Review:", which metasalmonpy reads as a placeholder
   # and so searches the header, and which are prose that metasalmon searches.
-  # That is a fault of metasalmonpy with its own hub item, and no difference
-  # of the basis, which is compared for these targets too. The two columns
+  # That is a fault of metasalmonpy (hub item B-678). The basis is compared for
+  # these targets too: it agrees, because both columns have a `term_iri`, and
+  # only a target for `term_iri` can have another basis. The two columns
   # have eight targets, and the query differs for six of them: the statistical
   # modifier of each is "mean" in both packages.
   # Retires when: metasalmonpy reads these two descriptions as prose and
@@ -303,9 +304,9 @@ test_that("the column targets have the role, the query and the basis that metasa
   compare("context", rows = controlled)
   expect_identical(ours$context[controlled], ours$query[controlled])
   # For a measurement column metasalmonpy records the base query of the column
-  # and metasalmon records nothing, on purpose: the bundle validators read the
-  # context as evidence, and the base query has the words of a header that the
-  # header as it is does not show them (`fish_age` becomes "fish age"). The
+  # and metasalmon records nothing (hub item B-679): the bundle validators read
+  # the context as evidence, and the base query has the words of a header that
+  # the header as it is does not show them (`fish_age` becomes "fish age"). The
   # comment at `target_query_context` in `.ms_semantic_discover_targets()` has
   # the reason and what retires the difference.
   expect_true(all(is.na(ours$context[!controlled])))
