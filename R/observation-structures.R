@@ -385,8 +385,9 @@
 # validators expect instead; character input is untouched, so genuinely
 # malformed text still fails its pattern.
 #
-# This helper is retired when `value_type` stops having temporal members, or
-# when the validators stop comparing typed columns against lexical patterns.
+# This helper is retired when `value_type` stops having temporal and numeric
+# members, or when the validators stop comparing typed columns against lexical
+# patterns and against the text in `metadata/codes.csv`.
 .ms_sdp_observation_typed_character <- function(values) {
   # Year rendered by R/platform-time.R rather than strftime: glibc leaves `%Y`
   # unpadded, and the lexical patterns these strings are matched against below
@@ -402,7 +403,97 @@
     text[is.na(values)] <- NA_character_
     return(text)
   }
+  # A number is rendered as the token `metadata/codes.csv` holds.
+  # `as.character()` of the double 100000 is "1e+05", so a `sosa:usedProcedure`
+  # column of numbers had its code 100000 reported as unregistered, and an
+  # `integer` component holding 100000 failed the integer pattern (hub B-477).
+  # `.ms_sdp_observation_number_tokens()` says which text each number gets.
+  #
+  # `integer64` keeps `as.character()`: only bit64's own method knows what its
+  # bits mean, and `as.numeric()` would round it past 2^53.
+  if (is.numeric(values) && !inherits(values, "integer64")) {
+    # Render each distinct value once, so a long column of few codes costs the
+    # same as a short one. `as.numeric()` first: an integer vector gets the
+    # same tokens as the doubles of the same value, and names are dropped.
+    numbers <- as.numeric(values)
+    distinct <- unique(numbers)
+    tokens <- .ms_sdp_observation_number_tokens(distinct)
+    return(tokens[match(numbers, distinct)])
+  }
   as.character(values)
+}
+
+# Plain decimal text of finite numbers at `digits` significant digits.
+#
+# `sprintf()` rounds the binary value correctly and reads neither `OutDec` nor
+# `scipen`. "%g" drops trailing zeros and writes an exponent for a number below
+# 0.0001 or with more integer digits than `digits`; the exponent is taken away
+# here by moving the decimal point in the text, so no arithmetic touches the
+# digits.
+.ms_sdp_observation_plain_number <- function(numbers, digits) {
+  text <- sprintf(paste0("%.", digits, "g"), numbers)
+  scientific <- grepl("e", text, fixed = TRUE)
+  if (!any(scientific)) {
+    return(text)
+  }
+  mantissa <- sub("e.*$", "", text[scientific])
+  exponent <- as.integer(sub("^.*e", "", text[scientific]))
+  figures <- gsub("[-.]", "", mantissa)
+  # "%g" writes a positive exponent only when it is at least `digits`, so all
+  # the figures are in the integer part and the rest of it is zeros.
+  body <- ifelse(
+    exponent < 0L,
+    paste0("0.", strrep("0", pmax(-exponent - 1L, 0L)), figures),
+    paste0(figures, strrep("0", pmax(exponent - nchar(figures) + 1L, 0L)))
+  )
+  text[scientific] <- paste0(ifelse(startsWith(mantissa, "-"), "-", ""), body)
+  text
+}
+
+# One text for each number, to compare a typed data column with the text in
+# `metadata/codes.csv`, and to show the number in a message.
+#
+# Below 1e16 it is the shortest plain decimal that reads back as this double:
+# 15 significant digits, else 16, else 17. `.ms_nearest_double()` is the
+# reader, as it is for the data file, and it reads one double from a text. So
+# the token is the text that the data file held when that was the shortest
+# one, and two doubles that differ never get one token. Ordinary data costs
+# one rendering and one read.
+#
+# From 1e16 it is the one text without an exponent that the reader accepts for
+# a whole number that large: the plain form of `.ms_shortest_round_trip()`
+# (`.ms_numeric_tokens_lossy()`). That is every digit where R writes the
+# number that way (2^70 is 1180591620717411303424), and the shortest digits
+# with zeros where R writes an exponent (1e23 is 100000000000000000000000, and
+# not 99999999999999991611392, which a data file cannot hold as a number).
+# metasalmonpy gives every digit, up to 28.
+#
+# -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
+#
+# `.ms_format_number_token()` stays the renderer of every other comparison,
+# where both sides go through it. It is not used here, because it asks
+# `as.numeric()` whether a text reads back, and returns its last text
+# unchecked.
+.ms_sdp_observation_number_tokens <- function(numbers) {
+  tokens <- rep(NA_character_, length(numbers))
+  known <- !is.na(numbers)
+  tokens[known & numbers == Inf] <- "Inf"
+  tokens[known & numbers == -Inf] <- "-Inf"
+  tokens[known & numbers == 0] <- "0"
+  finite <- is.finite(numbers) & numbers != 0
+  large <- finite & abs(numbers) >= 1e16
+  tokens[large] <- .ms_normalize_decimal_token(
+    .ms_shortest_round_trip(numbers[large])
+  )
+  rows <- which(finite & !large)
+  for (digits in 15:17) {
+    if (length(rows) == 0L) {
+      break
+    }
+    tokens[rows] <- .ms_sdp_observation_plain_number(numbers[rows], digits)
+    rows <- rows[.ms_nearest_double(tokens[rows]) != numbers[rows]]
+  }
+  tokens
 }
 
 # Parse an ISO-8601 instant of the exact shape the validators accept.
@@ -433,16 +524,30 @@
 
 .ms_sdp_observation_normalize_typed_values <- function(values, value_type,
                                                        column_name) {
-  text <- .ms_sdp_observation_typed_character(values)
-  blank <- .ms_sdp_extension_is_blank(text)
-  normalized <- text
-  normalized[blank] <- ""
+  value_type <- tolower(trimws(as.character(value_type[[1]])))
+  # A numeric column under a numeric type is already parsed, so its doubles are
+  # compared as they are, which is what metasalmonpy does. Text in between
+  # would cost one rendering and one parse for each distinct value of a measure
+  # column, to arrive at the same doubles.
+  numbers <- NULL
+  if (value_type %in% c("integer", "number") && is.numeric(values) &&
+      !inherits(values, "integer64")) {
+    numbers <- as.numeric(values)
+    # NaN is missing too, as it already is to `.ms_sdp_extension_is_blank()`,
+    # which the callers apply to the column to find the observed rows.
+    blank <- is.na(numbers)
+    normalized <- rep("", length(numbers))
+  } else {
+    text <- .ms_sdp_observation_typed_character(values)
+    blank <- .ms_sdp_extension_is_blank(text)
+    normalized <- text
+    normalized[blank] <- ""
+  }
   present <- which(!blank)
   if (length(present) == 0L) {
     return(normalized)
   }
 
-  value_type <- tolower(trimws(as.character(value_type[[1]])))
   fail_type <- function() {
     .ms_sdp_extension_abort(c(
       "Observation component values do not match their dictionary {.field value_type}.",
@@ -450,8 +555,13 @@
     ))
   }
   if (identical(value_type, "integer")) {
-    valid <- grepl("^[+-]?[0-9]+$", text[present])
-    parsed <- suppressWarnings(as.numeric(text[present]))
+    if (is.null(numbers)) {
+      valid <- grepl("^[+-]?[0-9]+$", text[present])
+      parsed <- .ms_read_number_text(text[present], as.numeric)
+    } else {
+      valid <- TRUE
+      parsed <- numbers[present]
+    }
     if (any(!valid) || any(!is.finite(parsed)) || any(parsed != floor(parsed))) {
       fail_type()
     }
@@ -462,16 +572,29 @@
       digits = 22
     )
   } else if (identical(value_type, "number")) {
-    parsed <- suppressWarnings(as.numeric(text[present]))
+    parsed <- if (is.null(numbers)) {
+      .ms_read_number_text(text[present], as.numeric)
+    } else {
+      numbers[present]
+    }
     if (any(!is.finite(parsed))) {
       fail_type()
     }
     # Numeric equality, not source lexical form, determines grain/invariance.
+    # `decimal.mark` is given, so the text does not follow
+    # `getOption("OutDec")`: `.ms_sdp_observation_cast_typed_values()` reads
+    # this text back as a number, and "40,5" is not one.
     normalized[present] <- vapply(parsed, function(value) {
       if (identical(value, 0) || identical(value, -0)) {
         return("0")
       }
-      format(value, scientific = FALSE, trim = TRUE, digits = 17)
+      format(
+        value,
+        scientific = FALSE,
+        trim = TRUE,
+        digits = 17,
+        decimal.mark = "."
+      )
     }, character(1))
   } else if (identical(value_type, "boolean")) {
     parsed <- toupper(trimws(text[present]))
@@ -524,7 +647,7 @@
   blank <- normalized == ""
   value_type <- tolower(trimws(as.character(value_type[[1]])))
   if (identical(value_type, "integer")) {
-    parsed <- suppressWarnings(as.numeric(normalized))
+    parsed <- .ms_read_number_text(normalized, as.numeric)
     parsed[blank] <- NA_real_
     if (all(
       is.na(parsed) |
@@ -535,7 +658,7 @@
     return(parsed)
   }
   if (identical(value_type, "number")) {
-    parsed <- suppressWarnings(as.numeric(normalized))
+    parsed <- .ms_read_number_text(normalized, as.numeric)
     parsed[blank] <- NA_real_
     return(parsed)
   }
