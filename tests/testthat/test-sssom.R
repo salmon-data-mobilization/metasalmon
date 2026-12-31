@@ -871,10 +871,21 @@ test_that("SSSOM metadata refuses YAML node tags and keeps exclamation text", {
       extra_metadata = "# mapping_set_title: {'x !a': ', !b', k: v}"
     )
   )
-  expect_identical(
-    read_sssom_mapping_set(quoted_flow_path)$metadata$mapping_set_title,
-    ", !b|v"
+  # The read still stops, because a text field holds no map (hub item B-629;
+  # this was read as `, !b|v`), but for that reason and not for a tag.
+  quoted_flow_message <- tryCatch(
+    {
+      read_sssom_mapping_set(quoted_flow_path)
+      ""
+    },
+    error = function(error) gsub("[[:space:]]+", " ", conditionMessage(error))
   )
+  expect_false(grepl("explicit YAML tags", quoted_flow_message, fixed = TRUE))
+  expect_true(grepl(
+    "YAML read \"x !a\" as the name of a value",
+    quoted_flow_message,
+    fixed = TRUE
+  ))
 
   block_path <- file.path(root, "block-text.sssom.tsv")
   sssom_test_write_raw(
@@ -1623,6 +1634,432 @@ test_that("a value that yaml reads by its first characters is written back as te
   expect_identical(reread$mapping_set_title, "No\u00ebl Dupont")
   expect_identical(reread$creator_label, "On\u00e9sime|~\u00e9tude|<<")
   expect_true(isTRUE(validate_sdp_sssom(written$sdp)))
+})
+
+# The message of the error that reading `extra_metadata` stops with, on one
+# line: cli wraps a message at the width of the console, so a phrase is
+# looked for after each run of white space becomes one space. No error gives
+# "", so each expectation on the text fails.
+sssom_test_metadata_error <- function(extra_metadata) {
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, sssom_test_text(extra_metadata = extra_metadata))
+  message <- tryCatch(
+    {
+      read_sssom_mapping_set(source)
+      ""
+    },
+    error = function(error) conditionMessage(error)
+  )
+  gsub("[[:space:]]+", " ", message)
+}
+
+# What the message for a name and a value in a text field must say (hub item
+# B-629): the file, the field, the name that YAML found, why YAML found a
+# name, and the remedy with an example made from that name. `name` and
+# `example` are given as the message shows them. `no_value` says that nothing
+# follows the name in the file: YAML then does not say which text the file
+# had, and the example is given as a condition.
+expect_sssom_map_name_error <- function(extra_metadata, field, name, example,
+                                        no_value = FALSE) {
+  message <- sssom_test_metadata_error(extra_metadata)
+  info <- paste(extra_metadata, collapse = " / ")
+  expect_true(grepl("set.sssom.tsv", message, fixed = TRUE), info = info)
+  expect_true(
+    grepl(paste0("field ", field, " in "), message, fixed = TRUE),
+    info = info
+  )
+  expect_true(
+    grepl(
+      paste0("holds text only, but YAML read \"", name, "\" as the name of a value"),
+      message,
+      fixed = TRUE
+    ),
+    info = info
+  )
+  expect_true(
+    grepl(
+      "YAML reads text that has a colon and a space in it, or a colon at its end, as a name and a value.",
+      message,
+      fixed = TRUE
+    ),
+    info = info
+  )
+  remedy <- if (no_value) {
+    "Put the whole text of the entry in quotes. If it was this name with a colon at its end, write `"
+  } else {
+    "Put the text in quotes, for example `"
+  }
+  expect_true(
+    grepl(paste0(remedy, example, "`."), message, fixed = TRUE),
+    info = info
+  )
+  invisible(message)
+}
+
+test_that("an item of a list with a colon and a space in it is not read without its name", {
+  # The first form of hub item B-629: this was read as `Pacific Region`.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - DFO: Pacific Region"),
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("a later item of a list with a colon and a space in it stops the read", {
+  # This was read as `Ann|Pacific Region`.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - Ann", "#   - DFO: Pacific Region"),
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("an indented value with a colon and a space in it is not read without its name", {
+  # The second form of hub item B-629: this was read as `Pacific Region`.
+  expect_sssom_map_name_error(
+    c("# comment:", "#   DFO: Pacific Region"),
+    field = "comment", name = "DFO", example = "\"DFO: ...\""
+  )
+  # Two such lines were read as `Pacific Region|Vancouver`.
+  expect_sssom_map_name_error(
+    c("# comment:", "#   DFO: Pacific Region", "#   PSC: Vancouver"),
+    field = "comment", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("an item of a list with a colon at its end says what is wrong", {
+  # This stopped with "must contain one non-empty value", which did not say
+  # that YAML read the text as a name.
+  message <- expect_sssom_map_name_error(
+    c("# creator_label:", "#   - Smith:"),
+    field = "creator_label", name = "Smith", example = "\"Smith:\"",
+    no_value = TRUE
+  )
+  expect_false(grepl("must contain one non-empty value", message, fixed = TRUE))
+  # YAML gives the same map for other text with no colon at its end, so the
+  # message does not say that the file had `Ann:` or `a:b:`.
+  expect_sssom_map_name_error(
+    "# creator_label: {Ann, Bob}",
+    field = "creator_label", name = "Ann", example = "\"Ann:\"",
+    no_value = TRUE
+  )
+  expect_sssom_map_name_error(
+    "# creator_label: {a:b}",
+    field = "creator_label", name = "a:b", example = "\"a:b:\"",
+    no_value = TRUE
+  )
+})
+
+test_that("a flow map in a text field of SSSOM metadata stops the read", {
+  # Each of these was read as `Pacific Region`.
+  expect_sssom_map_name_error(
+    "# creator_label: {DFO: Pacific Region}",
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+  expect_sssom_map_name_error(
+    "# creator_label: [DFO: Pacific Region]",
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("a map in a list in a list of SSSOM metadata stops the read", {
+  # This was read as `Ann|Pacific Region`.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - - Ann", "#     - DFO: Pacific Region"),
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("a name with a list or a map as its value in SSSOM metadata stops the read", {
+  # A map is a map whatever its values are. These were read as
+  # `Pacific Region` and as `c`.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - DFO:", "#       - Pacific Region"),
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+  expect_sssom_map_name_error(
+    c("# comment:", "#   a:", "#     b: c"),
+    field = "comment", name = "a", example = "\"a: ...\""
+  )
+})
+
+test_that("an empty name in SSSOM metadata stops the read", {
+  # A map is a map whatever its names are. This was read as `x`.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - \"\": x"),
+    field = "creator_label", name = "", example = "\": ...\""
+  )
+})
+
+test_that("a name outside ASCII in SSSOM metadata stops the read", {
+  # This was read as `R\u00e9gion du Pacifique`. The read stops in each
+  # session. The name is looked for in a UTF-8 session only: in another one
+  # cli shows a character outside ASCII as its code (`<U+00EA>`), which is a
+  # property of the session and not of the reader.
+  french <- c(
+    "# creator_label:",
+    "#   - P\u00eaches et Oc\u00e9ans Canada: R\u00e9gion du Pacifique"
+  )
+  for (extra in list(
+    french,
+    c("# creator_label:", "#   - yes\u00e9: x"),
+    c("# creator_label:", "#   - ~\u00e9: x")
+  )) {
+    expect_true(
+      grepl(
+        "field creator_label in .* holds text only, but YAML read ",
+        sssom_test_metadata_error(extra)
+      ),
+      info = paste(extra, collapse = " / ")
+    )
+  }
+  skip_if_not(l10n_info()[["UTF-8"]], "needs a UTF-8 session")
+  expect_sssom_map_name_error(
+    french,
+    field = "creator_label",
+    name = "P\u00eaches et Oc\u00e9ans Canada",
+    example = "\"P\u00eaches et Oc\u00e9ans Canada: ...\""
+  )
+  # yaml decides the type of a name from its first characters, so a name that
+  # starts as a boolean or as "no value" is looked at too.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - yes\u00e9: x"),
+    field = "creator_label", name = "yes\u00e9", example = "\"yes\u00e9: ...\""
+  )
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - ~\u00e9: x"),
+    field = "creator_label", name = "~\u00e9", example = "\"~\u00e9: ...\""
+  )
+})
+
+test_that("the first of two names in a list of SSSOM metadata is the one reported", {
+  # The search goes in the order of the file, so the message names the entry
+  # that the author meets first.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - PSC: Vancouver", "#   - DFO: Pacific Region"),
+    field = "creator_label", name = "PSC", example = "\"PSC: ...\""
+  )
+  # An item of a list in a list comes before the item after that list.
+  expect_sssom_map_name_error(
+    c(
+      "# creator_label:", "#   - - Ann", "#     - PSC: Vancouver",
+      "#   - DFO: Pacific Region"
+    ),
+    field = "creator_label", name = "PSC", example = "\"PSC: ...\""
+  )
+})
+
+test_that("a name after a list in a list, or as a third item, of SSSOM metadata stops the read", {
+  # The search goes on after a list in a list, and past the second item.
+  for (extra in list(
+    c("# creator_label:", "#   - [Ann, Bob]", "#   - DFO: Pacific Region"),
+    c("# creator_label:", "#   - [Ann]", "#   - [DFO: Pacific Region]"),
+    c("# creator_label:", "#   - Ann", "#   - Bob", "#   - DFO: Pacific Region")
+  )) {
+    expect_sssom_map_name_error(
+      extra,
+      field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+    )
+  }
+})
+
+test_that("a name in a required field of SSSOM metadata stops the read", {
+  # This was read as the address alone.
+  text <- sub(
+    "# license: https://creativecommons.org/licenses/by/4.0/",
+    "# license:\n#   CC BY: https://creativecommons.org/licenses/by/4.0/",
+    sssom_test_text(),
+    fixed = TRUE
+  )
+  expect_true(grepl("#   CC BY: ", text, fixed = TRUE))
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, text)
+  expect_error(read_sssom_mapping_set(source), "license.*holds text only")
+})
+
+test_that("the first name of a map in SSSOM metadata decides the remedy", {
+  expect_sssom_map_name_error(
+    c("# comment:", "#   a: b", "#   c:"),
+    field = "comment", name = "a", example = "\"a: ...\""
+  )
+  expect_sssom_map_name_error(
+    c("# comment:", "#   a:", "#   b: c"),
+    field = "comment", name = "a", example = "\"a:\"", no_value = TRUE
+  )
+})
+
+test_that("the example for a name with a quote or a backslash is valid quoted text", {
+  # The example is quoted as the writer quotes a value, so text that is
+  # copied from the message reads back as the text that the author meant.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - \"say \\\"hi\\\"\": y"),
+    field = "creator_label",
+    name = "say \\\"hi\\\"", example = "\"say \\\"hi\\\": ...\""
+  )
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - 'back\\slash': y"),
+    field = "creator_label",
+    name = "back\\\\slash", example = "\"back\\\\slash: ...\""
+  )
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, sssom_test_text(extra_metadata = c(
+    "# creator_label:", "#   - \"say \\\"hi\\\": ...\""
+  )))
+  expect_identical(
+    read_sssom_mapping_set(source)$metadata$creator_label,
+    "say \"hi\": ..."
+  )
+})
+
+test_that("a control character in a name of SSSOM metadata does not reach the console", {
+  # A terminal obeys ESC, DEL and the C1 control characters (U+009B starts a
+  # control sequence as ESC and `[` do), so the message holds none of them:
+  # the name and the example show each one as an escape.
+  for (name in c("\\x9b31mred", "a\\x7fb", "\\e[31mred", "a\\x85b", "a\\x9fb")) {
+    message <- sssom_test_metadata_error(
+      c("# creator_label:", paste0("#   - \"", name, "\": y"))
+    )
+    codes <- utf8ToInt(message)
+    expect_true(
+      grepl("as the name of a value", message, fixed = TRUE),
+      info = name
+    )
+    expect_false(any(codes < 32L | (codes >= 127L & codes <= 159L)), info = name)
+  }
+  message <- sssom_test_metadata_error(
+    c("# creator_label:", "#   - \"\\x9b31mred\": y")
+  )
+  expect_true(
+    grepl("for example `\"\\u009b31mred: ...\"`.", message, fixed = TRUE)
+  )
+})
+
+test_that("a long name in SSSOM metadata is cut in the message", {
+  # 60 characters are shown as they are.
+  at_limit <- strrep("abcdef", 10)
+  expect_sssom_map_name_error(
+    c("# creator_label:", paste0("#   - ", at_limit, ": y")),
+    field = "creator_label",
+    name = at_limit, example = paste0("\"", at_limit, ": ...\"")
+  )
+  # A longer name is cut to 60 characters and `...`, in both places.
+  cut <- paste0(at_limit, "...")
+  message <- expect_sssom_map_name_error(
+    c("# creator_label:", paste0("#   - ? ", at_limit, strrep("ghijklmnop", 600)), "#     : y"),
+    field = "creator_label",
+    name = cut, example = paste0("\"", cut, ": ...\"")
+  )
+  expect_false(grepl("ghijklmnop", message, fixed = TRUE))
+
+  # The limit counts characters and not bytes: 60 characters of two bytes
+  # each are not cut. A session that is not UTF-8 shows them as codes.
+  skip_if_not(l10n_info()[["UTF-8"]], "needs a UTF-8 session")
+  two_bytes <- strrep("\u00e9", 60)
+  expect_sssom_map_name_error(
+    c("# creator_label:", paste0("#   - ", two_bytes, ": y")),
+    field = "creator_label",
+    name = two_bytes, example = paste0("\"", two_bytes, ": ...\"")
+  )
+})
+
+test_that("a list nested thousands deep in SSSOM metadata reads as before", {
+  # The search for a name does not call itself for each level: with one R
+  # call a level this stopped with the base R error "node stack overflow".
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  depth <- 4000L
+  sssom_test_write_raw(source, sssom_test_text(extra_metadata = paste0(
+    "# creator_label: ", strrep("[", depth), "Ann", strrep("]", depth)
+  )))
+  expect_identical(read_sssom_mapping_set(source)$metadata$creator_label, "Ann")
+  # A name at that depth is still found.
+  expect_sssom_map_name_error(
+    paste0("# creator_label: ", strrep("[", depth), "DFO: Pacific Region", strrep("]", depth)),
+    field = "creator_label", name = "DFO", example = "\"DFO: ...\""
+  )
+})
+
+test_that("a name with braces in SSSOM metadata is shown and not evaluated", {
+  # The name is text from the file of another person. cli evaluates braces in
+  # a template as R code, so the name must reach it as data.
+  withr::local_envvar(METASALMON_B629_PROBE = "evaluated-by-cli")
+  name <- "{Sys.getenv('METASALMON_B629_PROBE')}"
+  message <- expect_sssom_map_name_error(
+    c("# creator_label:", paste0("#   - \"", name, "\": y")),
+    field = "creator_label", name = name, example = paste0("\"", name, ": ...\"")
+  )
+  expect_false(grepl("evaluated-by-cli", message, fixed = TRUE))
+  # A brace with no partner is a parse error in a cli template.
+  expect_sssom_map_name_error(
+    c("# creator_label:", "#   - \"rate{pct\": y"),
+    field = "creator_label", name = "rate{pct", example = "\"rate{pct: ...\""
+  )
+})
+
+test_that("quoted text with a colon in SSSOM metadata is read as written", {
+  text <- sssom_test_text(extra_metadata = c(
+    "# comment: \"DFO: Pacific Region\"",
+    "# creator_label:",
+    "#   - \"DFO: Pacific Region\"",
+    "#   - 'PSC: Vancouver'",
+    "#   - \"Smith:\"",
+    # A colon with no space after it, and not at the end, is plain text.
+    "#   - a:b",
+    "#   - 12:30"
+  ))
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, text)
+  metadata <- read_sssom_mapping_set(source)$metadata
+  expect_identical(metadata$comment, "DFO: Pacific Region")
+  expect_identical(
+    metadata$creator_label,
+    "DFO: Pacific Region|PSC: Vancouver|Smith:|a:b|12:30"
+  )
+
+  # The writer puts each value that YAML would read as a name in quotes, so
+  # the set that it writes reads back equal.
+  written <- sssom_test_written_text(text)
+  lines <- strsplit(written$text, "\n", fixed = TRUE)[[1]]
+  expect_true("#comment: \"DFO: Pacific Region\"" %in% lines)
+  at <- match("#creator_label:", lines)
+  expect_false(is.na(at))
+  expect_identical(
+    lines[at + 1:5],
+    c(
+      "#  - \"DFO: Pacific Region\"", "#  - \"PSC: Vancouver\"",
+      "#  - \"Smith:\"", "#  - a:b", "#  - \"12:30\""
+    )
+  )
+  reread <- read_sssom_mapping_set(written$path)$metadata
+  expect_identical(reread$comment, metadata$comment)
+  expect_identical(reread$creator_label, metadata$creator_label)
+  expect_true(isTRUE(validate_sdp_sssom(written$sdp)))
+})
+
+test_that("a list in a list and an empty collection in SSSOM metadata read as before", {
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  # A list in a list has no name to lose: its items are the values.
+  for (extra in list(
+    c("# creator_label:", "#   - [Ann, Bob]"),
+    c("# creator_label:", "#   - - Ann", "#     - Bob")
+  )) {
+    sssom_test_write_raw(source, sssom_test_text(extra_metadata = extra))
+    expect_identical(
+      read_sssom_mapping_set(source)$metadata$creator_label,
+      "Ann|Bob",
+      info = paste(extra, collapse = " / ")
+    )
+  }
+  # An empty map or list has no name to report: it is an empty value.
+  for (extra in list(
+    "# creator_label: {}",
+    "# creator_label: []",
+    c("# creator_label:", "#   - {}")
+  )) {
+    sssom_test_write_raw(source, sssom_test_text(extra_metadata = extra))
+    expect_error(
+      read_sssom_mapping_set(source),
+      "creator_label.*must contain one non-empty value",
+      info = paste(extra, collapse = " / ")
+    )
+  }
 })
 
 test_that("a curie_map prefix named null keeps its name", {
