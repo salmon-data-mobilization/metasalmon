@@ -1,8 +1,8 @@
 id: B-544
 kind: defect
 title: 'metasalmonpy stops on a file of a package that is not UTF-8 with a bare error that names no file'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1

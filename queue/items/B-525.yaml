@@ -1,8 +1,8 @@
 id: B-525
 kind: defect
 title: 'metasalmonpy reads a vocabulary file that declares no term as the vocabulary, so it refuses a valid method'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S9

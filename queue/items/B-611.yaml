@@ -1,7 +1,7 @@
 id: B-611
 kind: defect
 title: 'suggest_semantics() of metasalmonpy raises KeyError when a search_fn leaves out a candidate column'
-state: review
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, suggest_semantics() with a search_fn whose answer has no source, ontology, label or iri column stops with a message that names the column and the four that are needed. An answer with no score column still works. A test fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-612.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/148, merged.

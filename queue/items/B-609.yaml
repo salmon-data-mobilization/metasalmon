@@ -1,7 +1,7 @@
 id: B-609
 kind: defect
 title: 'apply_salmon_dictionary() of metasalmonpy turns the text FALSE into True, and a missing boolean into False or True'
-state: review
+state: done
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, apply_salmon_dictionary() reads a column declared boolean with the spellings the package reader accepts for one. The text FALSE is False, a missing or blank value stays missing, a nullable boolean column with pd.NA is kept, and a present value that is no boolean is named in the error under strict and kept as text without it. Tests cover each, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-610.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmonpy/pull/148, merged.
