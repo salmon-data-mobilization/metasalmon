@@ -1,0 +1,13 @@
+id: B-643
+kind: defect
+title: 'No test checks that the copied conformance set is the file at the commit that its manifest names'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [S-01]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a test that runs on each pull request downloads the conformance set at the commit in tests/testthat/fixtures/sdp-conformance/manifest.json from the repository that the manifest names, and compares its SHA-256 with the copy. It fails on other bytes and on HTTP 404, and skips only when the network or GitHub fails, as the test of the SDP bundle does. The pull request shows that the test fails for a changed set with a corrected hash in the manifest. The comment in test-sdp-conformance.R that says a person compares the bytes is gone. NEWS.md has an entry if a user can see the change. metasalmonpy needs no copy of the test, because its parity job compares both files with metasalmon.'

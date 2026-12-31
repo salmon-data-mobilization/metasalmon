@@ -1,0 +1,13 @@
+id: B-648
+kind: defect
+title: 'suggest_semantics() of metasalmonpy offers a measurement method as the constraint of a length column'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-511]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, suggest_semantics() offers no term that smn types as sosa:Procedure for constraint_iri, so a column with the name fork_length gets no measurement method there. A constraint such as smn:NaturalOrigin is still offered, and a method is still offered for the methods of a code list. The hints that find_terms() returns say the same. A test on a small excerpt of smn fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-647.'
