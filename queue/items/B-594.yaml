@@ -1,8 +1,8 @@
 id: B-594
 kind: defect
 title: 'write_salmon_datapackage() of metasalmon writes some whole numbers of 17 to 19 digits with zeros in place of the last digits, and validation then refuses the package'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
