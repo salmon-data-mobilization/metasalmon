@@ -207,6 +207,8 @@ metasalmon (development version)
 
 * **`validate_salmon_datapackage()` checks the short names of an SSSOM mapping set** (hub item B-554). It compared only a full address in a mapping set with the list of `smn` and `gcdfo` terms, so `smn:NoSuchTerm` passed where `https://w3id.org/smn/NoSuchTerm` was refused. A short name (CURIE) is now read as the address that the `curie_map` of its set, or a built-in prefix of SSSOM, gives it: an invented term is a warning and an error under `require_iris = TRUE`, a retired term is a warning, and so is a `predicate_id` that SKOS does not have, such as `skos:totallySameMatch`. So a package that passed can now be refused under `require_iris = TRUE`. Correct the short name that the message shows, or the address of the prefix in `curie_map` where the message names the prefix. Then write every mapping set of the package again in one call, `write_sdp_sssom(path, mapping_sets = c("a.sssom.tsv", "b.sssom.tsv"), overwrite = TRUE)`: a set that the call does not name leaves `mapping-sets.json`, and validation no longer reads it. metasalmonpy has the same fault, recorded as hub item B-555.
 
+* **The small NuSEDS sample no longer calls natural spawners natural-origin fish** (hub item B-530). In `inst/extdata/column_dictionary.csv`, `NATURAL_SPAWNERS_TOTAL` was described as natural-origin spawners and had the constraint `smn:NaturalOrigin`. NuSEDS counts natural spawners apart from artificial spawners such as hatchery broodstock, so the word says where a fish spawns, and not where it was born. The description says so now, and `constraint_iri` is blank. If you copied this row for your own data, check the same two cells.
+
 metasalmon 0.6.3
 ----------------
 
