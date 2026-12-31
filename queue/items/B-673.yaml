@@ -1,0 +1,13 @@
+id: B-673
+kind: defect
+title: 'metasalmonpy takes a carriage return in a cell with no quotes for the end of the row, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_salmon_datapackage() does not make two rows of one where a cell with no quotes has a carriage return and the lines of the file end with a line feed. It gives the cell as it is, as metasalmon does with one thread, or it stops, and the message names the file and the row. A file whose lines end with a carriage return only is read as today. Tests cover the three, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-672.'

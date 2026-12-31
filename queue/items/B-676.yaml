@@ -1,0 +1,13 @@
+id: B-676
+kind: defect
+title: 'metasalmon suggests SpawnerAbundance first for a column that is defined with the label of another spawner term'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, suggest_semantics() for a column whose definition is the label of an smn or gcdfo variable gives that term first, also where the label has a word for a count of fish. A test has a column trend with the definition Spawner abundance trend, gets gcdfo:SpawnerAbundanceTrend first, and fails without the change. Suggestions for the other columns of the test sets do not change, or each change is shown. NEWS.md has an entry. THE OTHER HALF: B-677.'
