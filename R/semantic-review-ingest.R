@@ -376,7 +376,7 @@
   if (!file.exists(assessments)) {
     cli::cli_abort("Assessment file {.path {assessments}} does not exist.")
   }
-  rows <- tibble::as_tibble(.ms_read_metadata_csv(assessments))
+  rows <- tibble::as_tibble(.ms_read_metadata_csv(assessments, valid_utf8 = FALSE))
   list(rows = rows, path = assessments)
 }
 
@@ -767,7 +767,9 @@
   if (!file.exists(path)) {
     return(NULL)
   }
-  .ms_llm_normalize_assessment_rows(tibble::as_tibble(.ms_read_metadata_csv(path)))
+  .ms_llm_normalize_assessment_rows(
+    tibble::as_tibble(.ms_read_metadata_csv(path, valid_utf8 = FALSE))
+  )
 }
 
 .ms_semantic_review_read_findings <- function(review_dir) {
@@ -776,7 +778,7 @@
   if (!file.exists(path)) {
     return(.ms_semantic_review_empty_findings())
   }
-  found <- tibble::as_tibble(.ms_read_metadata_csv(path))
+  found <- tibble::as_tibble(.ms_read_metadata_csv(path, valid_utf8 = FALSE))
   if (nrow(found) == 0L) {
     return(.ms_semantic_review_empty_findings())
   }
@@ -798,7 +800,7 @@
   suggestions_path <- file.path(path, "semantic_suggestions.csv")
   merged <- tibble::as_tibble(merged)
   existing <- if (file.exists(suggestions_path) && !dir.exists(suggestions_path)) {
-    tibble::as_tibble(.ms_read_metadata_csv(suggestions_path))
+    tibble::as_tibble(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE))
   } else {
     tibble::tibble()
   }

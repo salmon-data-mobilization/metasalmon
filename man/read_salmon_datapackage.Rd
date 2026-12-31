@@ -25,6 +25,22 @@ are present, those are treated as the source of truth. If they are missing,
 the function falls back to reconstructing metadata from \code{datapackage.json}
 for backwards compatibility with older \code{metasalmon} outputs.
 }
+\details{
+The metadata CSV files must be UTF-8. The function stops on text that is
+not, and names the file, the column and the row. Save the file as UTF-8: in
+Excel, that is the file type "CSV UTF-8 (Comma delimited)".
+
+\code{resources} has one table for each \code{table_id}. The function warns where
+\code{tables.csv} has more than one row with one \code{table_id}: the table then holds
+the rows of the last of their files, and not those of the others. It also
+warns where a row has a \code{file_name} and no \code{table_id}: that file is not
+read. \code{validate_salmon_datapackage()} refuses both. The function stops where
+\code{tables.csv} has rows and no \code{table_id} column, or no \code{file_name} column.
+
+In a data file with one column, each line below the header is a row, and an
+empty line is a row with a missing value. That is also true for an empty
+line at the end of the file.
+}
 \examples{
 # Read the bundled example package without a network call.
 example_path <- system.file("extdata", package = "metasalmon")

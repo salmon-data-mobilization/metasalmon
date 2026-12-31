@@ -124,7 +124,7 @@
   if (!file.exists(file)) {
     return(.ms_no_semantic_iri_cells())
   }
-  rows <- .ms_read_metadata_csv(file)
+  rows <- .ms_read_metadata_csv(file, valid_utf8 = FALSE)
   if (accepted_only) {
     if (!all(c("decision", "iri") %in% names(rows))) {
       cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {file}}.")

@@ -656,7 +656,7 @@ apply_sdp_semantics <- function(path, review, quiet = FALSE) {
   # the package rather than only in the user's script.
   suggestions_path <- file.path(path, "semantic_suggestions.csv")
   if (file.exists(suggestions_path) && !dir.exists(suggestions_path)) {
-    suggestions <- tibble::as_tibble(.ms_read_metadata_csv(suggestions_path))
+    suggestions <- tibble::as_tibble(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE))
     if (all(c("target_sdp_file", "target_row_key", "target_sdp_field", "iri") %in% names(suggestions))) {
       # Existing decisions are PRESERVED, not reset. Blanking the column first
       # made the file a record of the last review object rather than of the
