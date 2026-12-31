@@ -1,8 +1,8 @@
 id: B-663
 kind: defect
 title: 'metasalmon reads a part of a damaged data file, and its warning names no file and no row'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1

@@ -1,7 +1,7 @@
 id: B-605
 kind: defect
 title: 'metasalmonpy scores an smn label that holds one word of a query above a gcdfo label that is the same as the query'
-state: ready
+state: claimed
 claimable: true
 repo: metasalmonpy
 venue: claude-code
