@@ -1,7 +1,7 @@
 id: B-662
 kind: defect
 title: 'write_sdp_sssom() of metasalmonpy writes a header field with several values as the text of a Python list'
-state: claimed
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, write_sdp_sssom() writes a header field that is a list in SSSOM, such as creator_label, with the same bytes for [''Ann'', ''Bob''] as for ''Ann|Bob'', and with the same bytes as metasalmon. For a field that takes one value, a list or a tuple stops the call before a file changes, and the message names the field. Tests cover both kinds of field and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-661.'
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmonpy/pull/159, waits for the maintainer.

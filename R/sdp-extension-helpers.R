@@ -345,7 +345,7 @@
   path <- .ms_sdp_extension_assert_safe_file(root, relative_path)
   rows <- tryCatch(
     readr::read_csv(
-      path,
+      .ms_csv_input(path),
       col_types = column_types,
       na = "",
       trim_ws = FALSE,

@@ -1,8 +1,8 @@
 id: B-591
 kind: defect
 title: 'create_sdp() of metasalmon writes the spatial extent with decimal commas when the R option OutDec is a comma'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1
