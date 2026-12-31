@@ -4136,6 +4136,347 @@ test_that("numbers that readr writes are read back as the same numbers", {
   }
 })
 
+# A small package with one table `t`, for the tests of the text of a number.
+number_text_package <- function(path, data, value_types, codes = NULL,
+                                dataset_meta = NULL) {
+  dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+  for (column in names(value_types)) {
+    dict$value_type[dict$column_name == column] <- value_types[[column]]
+  }
+  if (!is.null(codes)) {
+    dict$column_role[dict$column_name %in% codes$column_name] <- "categorical"
+    codes <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = codes$column_name,
+      code_value = codes$code_value, code_label = paste("code", seq_len(nrow(codes)))
+    )
+  }
+  # The placeholders and the missing IRIs of a new package are warnings.
+  suppressWarnings(suppressMessages(write_salmon_datapackage(
+    resources = list(t = data),
+    dataset_meta = dataset_meta %||%
+      tibble::tibble(dataset_id = "d", title = "Numbers", description = "The text of a number"),
+    table_meta = tibble::tibble(
+      dataset_id = "d", table_id = "t", file_name = "data/t.csv",
+      table_label = "t", description = "One table"
+    ),
+    dict = dict,
+    codes = codes,
+    path = path,
+    overwrite = TRUE
+  )))
+  invisible(path)
+}
+
+# The cells of one column of a CSV file, as the file has them.
+number_text_cells <- function(path, file, column) {
+  readr::read_csv(
+    file.path(path, file),
+    col_types = readr::cols(.default = readr::col_character()),
+    na = character()
+  )[[column]]
+}
+
+test_that("B-575: a numeric code_value is written as the plain text of the number", {
+  numbers <- c(0.0001, 1e15, 1.4748, 100000, 5e-5, 2, 0.1 + 0.2, 1e22, -0.5)
+  plain <- c(
+    "0.0001", "1000000000000000", "1.4748", "100000", "0.00005", "2",
+    "0.30000000000000004", "10000000000000000000000", "-0.5"
+  )
+  root <- withr::local_tempdir()
+  # `rate` is a number column, and `gear` is a text column that holds numbers.
+  number_text_package(
+    root,
+    data = tibble::tibble(id = seq_along(numbers), rate = numbers, gear = numbers),
+    value_types = c(rate = "number", gear = "string"),
+    codes = tibble::tibble(
+      column_name = rep(c("rate", "gear"), each = length(numbers)),
+      code_value = c(numbers, numbers)
+    )
+  )
+  # readr wrote `1e-4`, `1e15`, `1.4748000000000001`, `5e-5` and `1e22`.
+  expect_identical(
+    number_text_cells(root, "metadata/codes.csv", "code_value"),
+    c(plain, plain)
+  )
+  # A number in a text column has the same text in the data file, because the
+  # reader gives that text back.
+  expect_identical(number_text_cells(root, "data/t.csv", "gear"), plain)
+  # The placeholders of a new package are a warning.
+  result <- suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(root, require_iris = FALSE)
+  ))
+  expect_identical(nrow(result$issues), 0L)
+  pkg <- suppressMessages(read_salmon_datapackage(root))
+  expect_identical(pkg$resources$t$rate, numbers)
+  expect_identical(pkg$resources$t$gear, plain)
+  expect_identical(pkg$codes$code_value, c(plain, plain))
+  # The package in memory is valid by the same texts.
+  memory <- list(
+    dataset = pkg$dataset, tables = pkg$tables, dictionary = pkg$dictionary,
+    codes = pkg$codes,
+    resources = list(t = tibble::tibble(id = seq_along(numbers), rate = numbers, gear = numbers))
+  )
+  issues <- suppressWarnings(.ms_collect_package_validation_issues(memory))
+  expect_identical(nrow(issues), 0L)
+
+  # A second write gives the same bytes.
+  again <- withr::local_tempdir()
+  suppressWarnings(suppressMessages(write_salmon_datapackage(
+    pkg$resources, pkg$dataset, pkg$tables, pkg$dictionary, pkg$codes,
+    path = again, overwrite = TRUE
+  )))
+  for (file in c("data/t.csv", "metadata/codes.csv", "metadata/column_dictionary.csv")) {
+    expect_identical(
+      readBin(file.path(again, file), "raw", 1e6),
+      readBin(file.path(root, file), "raw", 1e6),
+      info = file
+    )
+  }
+
+  # Each other number in the metadata has its plain text too, and a table with
+  # no such column keeps the bytes that readr gives it.
+  titled <- withr::local_tempdir()
+  number_text_package(
+    titled,
+    data = tibble::tibble(id = 1:3, rate = c(0.5, 12.25, NA)),
+    value_types = c(rate = "number"),
+    dataset_meta = tibble::tibble(dataset_id = "d", title = 100000, description = "d")
+  )
+  expect_identical(number_text_cells(titled, "metadata/dataset.csv", "title"), "100000")
+  expect_identical(
+    readBin(file.path(titled, "data/t.csv"), "raw", 1e6),
+    charToRaw(readr::format_csv(tibble::tibble(id = 1:3, rate = c(0.5, 12.25, NA)), na = ""))
+  )
+})
+
+test_that("B-575: data named by R's text of a numeric table_id is still written", {
+  # The ids of the frames become their plain text, "100000", and a name of
+  # `resources` is a text that R made: "1e+05".
+  id <- 100000
+  expect_identical(as.character(id), "1e+05")
+  data <- tibble::tibble(n = 1:2)
+  dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+  dict$table_id <- id
+  written <- function(name, ids = id) {
+    root <- withr::local_tempdir()
+    warned <- character()
+    withCallingHandlers(
+      suppressMessages(write_salmon_datapackage(
+        resources = stats::setNames(list(data), name),
+        dataset_meta = tibble::tibble(dataset_id = "d", title = "Ids", description = "A numeric id"),
+        table_meta = tibble::tibble(
+          dataset_id = "d", table_id = ids, file_name = "data/t.csv",
+          table_label = "t", description = "One table"
+        ),
+        dict = dict,
+        path = root,
+        overwrite = TRUE
+      )),
+      warning = function(w) {
+        warned <<- c(warned, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_false(any(grepl("No table metadata", warned)), info = name)
+    expect_identical(readLines(file.path(root, "data", "t.csv")), c("n", "1", "2"), info = name)
+    expect_identical(number_text_cells(root, "metadata/tables.csv", "table_id"), "100000")
+    resources <- jsonlite::read_json(file.path(root, "datapackage.json"))$resources
+    resource <- Filter(function(entry) identical(entry$path, "data/t.csv"), resources)[[1]]
+    expect_identical(resource$name, "100000", info = name)
+    expect_length(resource$schema$fields, 1L)
+  }
+  written("1e+05")
+  written("100000")
+  # A text id is no number: its own text is the name.
+  expect_identical(.ms_resource_names_of_ids(c("1e+05", "a"), c("100000", "a")), c("1e+05", "a"))
+  # The plain text is the name of another resource already.
+  expect_identical(
+    .ms_resource_names_of_ids(c("1e+05", "100000"), c(100000, 7)),
+    c("1e+05", "100000")
+  )
+  expect_identical(.ms_resource_names_of_ids(c("7", "1e+05"), c(100000, 7)), c("7", "100000"))
+})
+
+test_that("B-594: a whole number of 16 to 22 digits is written with a text that is read back", {
+  withr::local_seed(594)
+  # 1,000 whole numbers, 143 of each length but the last. readr writes
+  # 268991614435799424 as 268991614435799420, and the check refuses that text.
+  digits <- rep(16:22, length.out = 1000L)
+  tags <- floor(runif(1000L, 1, 10) * 10^(digits - 1))
+  tags[1:3] <- c(268991614435799424, 2^53, 1e22)
+  expect_true(all(tags >= 1e15 & tags <= 1e22))
+  expect_gt(length(unique(tags)), 990L)
+  small <- c(12.5, 100000, NA, 1.4748, rep(2, 996L))
+  root <- withr::local_tempdir()
+  number_text_package(
+    root,
+    data = tibble::tibble(id = seq_along(tags), tag = tags, small = small, mixed = c(tags[1:500], small[1:500])),
+    value_types = c(tag = "number", small = "number", mixed = "number")
+  )
+  # The placeholders of a new package are a warning.
+  result <- suppressWarnings(suppressMessages(
+    validate_salmon_datapackage(root, require_iris = FALSE)
+  ))
+  expect_identical(nrow(result$issues), 0L)
+  back <- suppressMessages(read_salmon_datapackage(root))$resources$t
+  expect_null(attr(back, "ms_value_type_mismatches"))
+  expect_identical(back$tag, tags)
+  expect_identical(back$mixed, c(tags[1:500], small[1:500]))
+  expect_identical(back$small, small)
+
+  # Each digit of the number, or an exponent.
+  written <- number_text_cells(root, "data/t.csv", "tag")
+  expect_identical(written[1:3], c("268991614435799424", "9007199254740992", "1e+22"))
+  expect_identical(written, .ms_shortest_round_trip(tags))
+  # Each other cell keeps the text that readr gives it, also in a column that
+  # has such a number, and a column with no such number keeps its bytes.
+  by_readr <- function(values) {
+    strsplit(readr::format_csv(tibble::tibble(v = values), na = ""), "\n", fixed = TRUE)[[1]][-1]
+  }
+  expect_identical(
+    number_text_cells(root, "data/t.csv", "mixed")[501:1000],
+    by_readr(small[1:500])
+  )
+  expect_identical(by_readr(small[1:4]), c("12.5", "100000", "", "1.4748000000000001"))
+  expect_identical(number_text_cells(root, "data/t.csv", "small"), by_readr(small))
+
+  # A text that is not the text of the number that R reads from it is still
+  # refused.
+  lines <- readLines(file.path(root, "data", "t.csv"))
+  lines[2] <- sub("268991614435799424", "268991614435799420", lines[2], fixed = TRUE)
+  lines[3] <- sub("9007199254740992", "90071992547409900", lines[3], fixed = TRUE)
+  writeLines(lines, file.path(root, "data", "t.csv"))
+  expect_error(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(root, require_iris = FALSE))),
+    "beyond exact numeric precision"
+  )
+})
+
+test_that("B-592: an unlisted code is shown with the text that the data file has", {
+  root <- withr::local_tempdir()
+  number_text_package(
+    root,
+    data = tibble::tibble(id = 1:6, rate = c(0.5, 0.005754, 1.4748, 2, 2, 0.5)),
+    value_types = c(rate = "number"),
+    codes = tibble::tibble(column_name = "rate", code_value = c("0.5", "2"))
+  )
+  # 0.0057540000000000004 is the shortest text of its number, which is the
+  # double above the one of 0.005754: the key that `as.numeric()` proved was
+  # `0.005754`. 1.4748000000000001 is the 17 digits of 1.4748, as readr writes
+  # it. The number 2 is there in two ways, and 0.50 is the code 0.5.
+  writeLines(
+    c(
+      "id,rate", "1,0.5", "2,0.0057540000000000004", "3,1.4748000000000001",
+      "4,2", "5,2.0", "6,0.50"
+    ),
+    file.path(root, "data", "t.csv")
+  )
+  codes_path <- file.path(root, "metadata", "codes.csv")
+  codes <- readLines(codes_path)
+  writeLines(codes[!grepl(",2,", codes, fixed = TRUE)], codes_path)
+  failure <- expect_error(
+    suppressWarnings(suppressMessages(validate_salmon_datapackage(root, require_iris = FALSE)))
+  )
+  message <- cli::ansi_strip(conditionMessage(failure))
+  expect_match(
+    message,
+    "has data values not listed in codes.csv: 0.0057540000000000004, 1.4748000000000001, 2, 2.0.",
+    fixed = TRUE
+  )
+  # The comparison is on the value: 0.50 in the file is the code 0.5.
+  expect_no_match(message, "0.50", fixed = TRUE)
+
+  # With no file the plain text of the number is shown.
+  pkg <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  issues <- suppressWarnings(.ms_collect_package_validation_issues(pkg))
+  expect_match(
+    issues$message[issues$issue_type == "codes"],
+    "not listed in codes.csv: 0.0057540000000000004, 1.4748, 2.",
+    fixed = TRUE
+  )
+  expect_identical(
+    issues$value[issues$issue_type == "codes"],
+    "0.0057540000000000004, 1.4748, 2"
+  )
+})
+
+test_that("B-591: no option of the session changes a byte that create_sdp() writes", {
+  sites <- tibble::tibble(
+    site_id = c("a", "b", "c"),
+    latitude = c(49.25, 50.5, 49.75),
+    longitude = c(-123.5, -122.25, -123.004),
+    count = c(100000, 1e15, 12),
+    rate = c(1e-5, 1.4748, 0.1 + 0.2),
+    seen = as.POSIXct(c("2024-01-31 10:00:10", "2024-02-01 00:00:00", NA), tz = "UTC")
+  )
+  # The warnings of a call, which are not the subject here but for one.
+  warned <- character()
+  written <- function(path) {
+    withCallingHandlers(
+      write_all(path),
+      warning = function(w) {
+        warned <<- c(warned, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+  }
+  write_all <- function(path) {
+    suppressMessages(create_sdp(
+      list(sites = sites),
+      path = path, dataset_id = "d", seed_semantics = FALSE,
+      check_updates = FALSE, overwrite = TRUE
+    ))
+    # A temporal start that is a time goes to `datapackage.json` through readr.
+    pkg <- suppressMessages(read_salmon_datapackage(path))
+    pkg$dataset$temporal_start <- as.POSIXct("2024-01-31 10:00:10", tz = "UTC")
+    suppressMessages(write_salmon_datapackage(
+      list(sites = sites), pkg$dataset, pkg$tables, pkg$dictionary,
+      path = path, overwrite = TRUE
+    ))
+    files <- sort(list.files(path, recursive = TRUE), method = "radix")
+    stats::setNames(
+      lapply(file.path(path, files), function(file) readBin(file, "raw", file.size(file))),
+      files
+    )
+  }
+  default <- written(file.path(withr::local_tempdir(), "pkg"))
+  dataset <- readr::read_csv(
+    I(rawToChar(default[["metadata/dataset.csv"]])),
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  expect_identical(dataset$spatial_extent, "lon=-123.5..-122.25, lat=49.25..50.5")
+
+  for (options in list(
+    list(OutDec = ","), list(scipen = -9), list(scipen = 100),
+    list(OutDec = ",", scipen = -9, digits = 3L)
+  )) {
+    withr::with_options(options, {
+      other <- written(file.path(withr::local_tempdir(), "pkg"))
+      expect_identical(other, default, info = paste(names(options), collapse = " "))
+    })
+  }
+
+  # vroom gave "NAs introduced by coercion" for each file under a comma.
+  expect_gt(length(warned), 0L)
+  expect_false(any(grepl("coercion", warned, fixed = TRUE)))
+
+  # The extent of a place near zero, and of one with many digits.
+  extent <- function(lon, lat) {
+    as.character(infer_dataset_metadata_from_resources(
+      list(t = tibble::tibble(lon = lon, lat = lat)), "d"
+    )$spatial_extent)
+  }
+  expect_identical(
+    extent(c(-0.00001, 100000), c(0.1 + 0.2, 49.12345678)),
+    "lon=-0.00001..100000, lat=0.30000000000000004..49.12345678"
+  )
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(
+    extent(c(-123.5, -122.25), c(49.25, 50.5)),
+    "lon=-123.5..-122.25, lat=49.25..50.5"
+  )
+})
+
 test_that("a symlinked metadata path is rejected before it is read", {
   # `.ms_package_managed_paths()` parses the previous tables.csv, so the
   # containment check has to run first or an external target is read — a FIFO

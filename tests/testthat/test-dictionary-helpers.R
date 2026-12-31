@@ -2741,8 +2741,8 @@ test_that("readr says which text is a number, and the value is the nearest doubl
     c(0x1.24c2e6ea85448p+5, 0x1.2d86ac868f5b3p-25, 0x1.357c299a88ea7p-80, NA, NA)
   )
   # What readr accepts and the plain grammar does not keeps the value that
-  # readr gives.
-  expect_identical(read(c("1d5", "1D5", "1e+", "1.5e-")), c(100000, 100000, 1, 1.5))
+  # readr gives. d and f as the exponent mark are the exception (hub B-592).
+  expect_identical(read(c("1l5", "1S5", "1e+", "1.5e-")), c(100000, 100000, 1, 1.5))
   # What readr refuses stays refused, also where the grammar or `as.numeric()`
   # would read it.
   expect_true(all(is.na(read(c("Inf", "NaN", "0x10", "1,000", "1e", "abc")))))
@@ -2766,8 +2766,159 @@ test_that("readr says which text is a number, and the value is the nearest doubl
   # The same texts as canonical keys.
   expect_identical(
     .ms_canonical_value_tokens(c("1d5", "1.50", "1e+"), "number"),
-    c("100000", "1.5", "1")
+    c("1d5", "1.5", "1")
   )
+})
+
+test_that("B-592: d or f as the exponent mark is no number", {
+  # readr and `as.numeric()` read "1d5" as 100000, and readr reads "1d400" and
+  # "1f400" as about 1e307 and "1d-400" as about 1e-307. metasalmonpy refuses
+  # each of them.
+  refused <- c("1d5", "1D5", "1d400", "1f400", "1F5", "1d-400", " 1.5d+2 ", "-.5f3")
+  expect_true(all(is.na(.ms_read_number_text(refused))))
+  expect_true(all(is.na(.ms_read_number_text(refused, as.numeric))))
+  for (value_type in c("number", "integer")) {
+    for (text in refused) {
+      outcome <- .ms_convert_declared_tokens(c("2", text), value_type)
+      expect_identical(outcome$reason, "unparseable as that type", info = text)
+      expect_identical(outcome$offenders, text, info = text)
+    }
+  }
+  # A number with e as the mark, and a text that has a d or an f and was no
+  # number before, are as they were.
+  expect_identical(.ms_read_number_text(c("1e5", "1E5", "15", "1.5")), c(100000, 100000, 15, 1.5))
+  expect_true(all(is.na(.ms_read_number_text(c("Inf", "inf", "1df", "d5", "0xdf")))))
+  expect_identical(.ms_read_number_text("0x1f", as.numeric), 31)
+})
+
+test_that("B-592: the last whole numbers below a power of ten are numbers", {
+  lossy <- function(tokens) {
+    .ms_numeric_tokens_lossy(tokens, tokens, rep(TRUE, length(tokens)))
+  }
+  # R holds each of these exactly. `floor(log10())` of the number is one too
+  # large, and they were refused for that.
+  accepted <- c(
+    "9999999999999998", "9999999999999996", "9.999999999999998e15",
+    "99999999999999984", "999999999999999868928", "-9999999999999998",
+    # The shortest text of a double just below a power of ten rounds up.
+    "100000000000000000000000", "1e23"
+  )
+  expect_identical(lossy(accepted), rep(FALSE, length(accepted)))
+  expect_identical(.ms_nearest_double("9999999999999998"), 9999999999999998)
+  for (value_type in c("number", "integer")) {
+    outcome <- .ms_convert_declared_tokens(accepted, value_type)
+    expect_null(outcome$reason, info = value_type)
+  }
+  # A text that is not the text of the number that R reads from it.
+  refused <- c(
+    "9007199254740993", "90071992547409900", "251479239496275140",
+    "0.12345678901234567", "9999999999999999", "99999999999999990",
+    "999999999999999900000"
+  )
+  expect_identical(lossy(refused), rep(TRUE, length(refused)))
+})
+
+test_that("B-592: the key of a number is a text that reads back as that number", {
+  key <- .ms_format_number_token
+  # `as.numeric()` reads "0.0318914348805075" as this double, and it is the
+  # double below. Python reads the text as that other double.
+  expect_identical(key(0.031891434880507497), "0.031891434880507497")
+  expect_false(.ms_nearest_double("0.0318914348805075") == 0.031891434880507497)
+  expect_identical(
+    key(c(0.1, 0.1 + 0.2, 100000, 1e-7, 1e15, 1234567890123456, -2.5, NA, NaN, Inf, -Inf, -0)),
+    c(
+      "0.1", "0.30000000000000004", "100000", "0.0000001", "1000000000000000",
+      "1234567890123456", "-2.5", NA, NA, "Inf", "-Inf", "0"
+    )
+  )
+  expect_identical(key(numeric()), character())
+  expect_identical(key(c(100000L, NA)), c("100000", NA))
+  # Each key reads back as its number, and is the text of
+  # `.ms_number_tokens()`.
+  withr::local_seed(592)
+  numbers <- c(runif(20000), sample(1e6, 20000, TRUE) / sample(1e6, 20000, TRUE))
+  keys <- key(numbers)
+  expect_identical(.ms_nearest_double(keys), numbers)
+  expect_identical(keys, .ms_number_tokens(numbers))
+  # One call for a column gives what one call for each value gives.
+  expect_identical(keys[1:200], vapply(numbers[1:200], key, character(1)))
+  # From 1e16 the key is every digit of the whole number, as it always was:
+  # the `packet_id` of the semantic review packet is a hash of it.
+  expect_identical(
+    key(c(1e16, 2^70, 1e22, 1e23, -1e23)),
+    c(
+      "10000000000000000", "1180591620717411303424",
+      "10000000000000000000000", "99999999999999991611392",
+      "-99999999999999991611392"
+    )
+  )
+  withr::local_options(OutDec = ",", scipen = -9, digits = 3L)
+  expect_identical(key(numbers), keys)
+  expect_identical(key(c(1e16, 1e23, 0.5)), c("10000000000000000", "99999999999999991611392", "0.5"))
+})
+
+test_that("B-577: a number in a text column is compared by its plain text", {
+  df <- data.frame(gear = c(100000, 3000000, 0.0001, 2, NA), n = 1:5)
+  dict <- suppressMessages(infer_dictionary(df, dataset_id = "d", table_id = "t"))
+  dict$value_type[dict$column_name == "gear"] <- "string"
+  codes <- tibble::tibble(
+    dataset_id = "d", table_id = "t", column_name = "gear",
+    code_value = c("100000", "3000000", "0.0001", "2"),
+    code_label = c("seine", "gillnet", "troll", "trap")
+  )
+  # `as.character()` made "1e+05", "3e+06" and "1e-04" of the first three, so
+  # they found no code and became missing.
+  expect_no_warning(applied <- suppressMessages(apply_salmon_dictionary(df, dict, codes)))
+  expect_identical(
+    as.character(applied$gear),
+    c("seine", "gillnet", "troll", "trap", NA)
+  )
+  # With no code list the column is the plain text.
+  expect_identical(
+    suppressMessages(apply_salmon_dictionary(df, dict))$gear,
+    c("100000", "3000000", "0.0001", "2", NA)
+  )
+  # A `code_value` column of numbers is compared by the same text.
+  codes$code_value <- c(100000, 3000000, 0.0001, 2)
+  expect_no_warning(applied <- suppressMessages(apply_salmon_dictionary(df, dict, codes)))
+  expect_identical(
+    as.character(applied$gear),
+    c("seine", "gillnet", "troll", "trap", NA)
+  )
+  # A code that is written another way in the code list is still reported and
+  # missing, and the message has the plain text.
+  codes$code_value <- c("1e5", "3000000", "0.0001", "2")
+  warned <- NULL
+  applied <- withCallingHandlers(
+    suppressMessages(apply_salmon_dictionary(df, dict, codes)),
+    warning = function(w) {
+      warned <<- cli::ansi_strip(conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_match(warned, "1 value not in its code list")
+  expect_match(warned, "\"100000\"", fixed = TRUE)
+  expect_no_match(warned, "e+05", fixed = TRUE)
+  expect_identical(as.character(applied$gear), c(NA, "gillnet", "troll", "trap", NA))
+
+  # The fallback "keeping as character" has the plain text too. 1e10 is too
+  # large for an integer.
+  dict$value_type[dict$column_name == "gear"] <- "integer"
+  kept <- suppressWarnings(suppressMessages(apply_salmon_dictionary(
+    data.frame(gear = c(1e10, 100000), n = 1:2), dict, strict = FALSE
+  )))
+  expect_identical(kept$gear, c("10000000000", "100000"))
+
+  # The validation of a package in memory compares the same text.
+  canon <- .ms_canonical_value_tokens
+  expect_identical(
+    canon(c(100000, 3000000, 0.0001, 1.4748, 1e15, NA), "string"),
+    c("100000", "3000000", "0.0001", "1.4748", "1000000000000000", NA)
+  )
+  expect_identical(canon(c(100000L, NA), "string"), c("100000", NA))
+  expect_identical(canon(c("1e+05", " a "), "string"), c("1e+05", "a"))
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(canon(c(100000, 0.5), "string"), c("100000", "0.5"))
 })
 
 test_that("a number written with 15, 16 or 17 digits is that number", {

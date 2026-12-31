@@ -436,7 +436,10 @@
     rows[[column]] <- enc2utf8(value)
   }
 
-  order_text <- trimws(as.character(rows$component_order))
+  # `.ms_apply_dictionary_text()`: a number has its plain text. Its
+  # `as.character()` text follows `scipen`, and is "1e+05" for 100000, so a
+  # whole number was refused (hub B-591).
+  order_text <- trimws(.ms_apply_dictionary_text(rows$component_order))
   component_order <- suppressWarnings(as.integer(order_text))
   if (any(
     is.na(component_order) |
@@ -449,7 +452,7 @@
   }
   rows$component_order <- component_order
 
-  related_text <- trimws(as.character(rows$related_component_order))
+  related_text <- trimws(.ms_apply_dictionary_text(rows$related_component_order))
   related_missing <- is.na(rows$related_component_order) | !nzchar(related_text)
   related_component_order <- rep(NA_integer_, nrow(rows))
   related_component_order[!related_missing] <- suppressWarnings(as.integer(

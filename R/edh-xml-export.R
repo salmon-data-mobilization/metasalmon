@@ -85,8 +85,13 @@ edh_build_hnap_xml <- function(dataset_meta,
       # platform, so a `temporal_start` of year 999 emitted
       # `<gml:beginPosition>999-01-01</gml:beginPosition>` -- not a valid
       # `xs:date`, and schema-invalid HNAP. See R/platform-time.R.
+      # A number has its plain text. `as.character()` of a number follows
+      # `scipen` and, with an exponent, `OutDec`: "-1,235e+02" is no number,
+      # and the bounding box was left out with no message (hub B-591).
       value <- if (inherits(value, c("POSIXct", "POSIXt", "Date"))) {
         .ms_iso_character(value)
+      } else if (.ms_is_plain_number(value)) {
+        .ms_number_tokens(as.numeric(value))
       } else {
         as.character(value)
       }
@@ -358,6 +363,13 @@ edh_build_hnap_xml <- function(dataset_meta,
   }
 
   add_bounding_box <- function(ex_extent) {
+    # Seven digits and a decimal point, as `format()` gives them with the
+    # default options. Without the two arguments the text follows
+    # `options(digits)` and `options(OutDec)`, and "-123,5" is no `gco:Decimal`
+    # (hub B-591).
+    decimal <- function(bound) {
+      format(bound, scientific = FALSE, trim = TRUE, digits = 7, decimal.mark = ".")
+    }
     west <- parse_numeric(
       meta("bbox_west", aliases = c("west_bound_longitude", "westBoundLongitude"))
     )
@@ -379,13 +391,13 @@ edh_build_hnap_xml <- function(dataset_meta,
     bbox <- xml2::xml_add_child(geo_el, "gmd:EX_GeographicBoundingBox")
 
     west_node <- xml2::xml_add_child(bbox, "gmd:westBoundLongitude")
-    xml2::xml_add_child(west_node, "gco:Decimal", format(west, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(west_node, "gco:Decimal", decimal(west))
     east_node <- xml2::xml_add_child(bbox, "gmd:eastBoundLongitude")
-    xml2::xml_add_child(east_node, "gco:Decimal", format(east, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(east_node, "gco:Decimal", decimal(east))
     south_node <- xml2::xml_add_child(bbox, "gmd:southBoundLatitude")
-    xml2::xml_add_child(south_node, "gco:Decimal", format(south, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(south_node, "gco:Decimal", decimal(south))
     north_node <- xml2::xml_add_child(bbox, "gmd:northBoundLatitude")
-    xml2::xml_add_child(north_node, "gco:Decimal", format(north, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(north_node, "gco:Decimal", decimal(north))
 
     invisible(bbox)
   }

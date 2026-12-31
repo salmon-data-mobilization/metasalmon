@@ -1374,3 +1374,40 @@ test_that("write_eml_from_sdp verifies reviewed vocabulary row snapshots", {
     "reviewed vocabulary snapshot hash"
   )
 })
+
+test_that("B-591: the numbers of an EML document do not follow the session", {
+  skip_if_not_installed("emld")
+  text_of <- function(value) {
+    root <- xml2::xml_new_root("r")
+    .ms_eml_add_text(root, "v", value)
+    xml2::xml_text(xml2::xml_find_first(root, "v"))
+  }
+  # `as.character()` gives "1e+05" for a file of 100000 bytes.
+  expect_identical(text_of(100000), "100000")
+  expect_identical(text_of(0.00001), "0.00001")
+  expect_identical(text_of(-123.456789), "-123.456789")
+  expect_identical(text_of(90L), "90")
+  expect_identical(text_of("1e+05"), "1e+05")
+
+  package_path <- make_eml_test_sdp(withr::local_tempdir(), count_values = c(100000, 12))
+  cat(
+    "geographic_coverage:\n  description: Lower Fraser\n  west: -123.456789\n",
+    "  east: -122.25\n  south: 49.25\n  north: 50.5\n",
+    sep = "",
+    file = file.path(package_path, "metadata", "eml-mapping.yml"),
+    append = TRUE
+  )
+  output_path <- file.path(package_path, "metadata", "eml.xml")
+  written <- function() {
+    write_eml_from_sdp(package_path, output_path = output_path, overwrite = TRUE)
+    readBin(output_path, "raw", file.size(output_path))
+  }
+  default <- written()
+  expect_match(rawToChar(default), "<westBoundingCoordinate>-123.456789</westBoundingCoordinate>", fixed = TRUE)
+  expect_match(rawToChar(default), "<size unit=\"byte\">[0-9]+</size>")
+  # Under this option the size was "9e+01", and the bound "-1.23456789e+02",
+  # which is no valid EML.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(text_of(100000), "100000")
+  expect_identical(written(), default)
+})

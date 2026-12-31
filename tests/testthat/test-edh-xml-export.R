@@ -340,3 +340,36 @@ test_that("write_edh_xml_from_sdp respects overwrite flag", {
     "overwrite = TRUE"
   )
 })
+
+test_that("B-591: the bounding box does not follow the session", {
+  dataset_meta <- tibble::tibble(
+    dataset_id = "bounds-1",
+    title = "Bounds",
+    description = "A bounding box with a decimal part",
+    creator = "DFO Science",
+    contact_name = "Data Steward",
+    contact_email = "steward@example.org",
+    bbox_west = -123.456789,
+    bbox_east = -122.25,
+    bbox_south = 49.25,
+    bbox_north = 50.5
+  )
+  bounds <- function() {
+    out <- withr::local_tempfile(fileext = ".xml")
+    suppressWarnings(suppressMessages(edh_build_hnap_xml(
+      dataset_meta,
+      output_path = out,
+      date_stamp = as.Date("2026-03-03"),
+      file_identifier = "11111111-2222-3333-4444-555555555555"
+    )))
+    xml <- xml2::read_xml(out)
+    xml2::xml_text(xml2::xml_find_all(xml, ".//gmd:EX_GeographicBoundingBox//gco:Decimal", xml2::xml_ns(xml)))
+  }
+  # Seven digits, as `format()` gives them with the default options.
+  default <- bounds()
+  expect_identical(default, c("-123.4568", "-122.25", "49.25", "50.5"))
+  # Under a decimal comma the first was "-123,4568", and with three digits
+  # "-123".
+  withr::local_options(OutDec = ",", digits = 3L, scipen = -9)
+  expect_identical(bounds(), default)
+})

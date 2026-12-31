@@ -735,7 +735,7 @@
     } else if (is.integer(col)) {
       as.character(col)
     } else if (is.numeric(col)) {
-      vapply(col, .ms_format_number_token, character(1))
+      .ms_format_number_token(col)
     } else if (is.list(col)) {
       vapply(col, function(x) if (is.null(x) || length(x) == 0L) NA_character_ else paste(as.character(x), collapse = "; "), character(1))
     } else {

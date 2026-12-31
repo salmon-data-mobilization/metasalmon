@@ -829,3 +829,32 @@ test_that("validate_salmon_datapackage refuses a corrupt decomposition artifact"
     "manifest"
   )
 })
+
+test_that("B-591: a component_order column of numbers does not follow the session", {
+  default_root <- withr::local_tempdir()
+  other_root <- withr::local_tempdir()
+  make_measurement_decomposition_test_sdp(default_root)
+  make_measurement_decomposition_test_sdp(other_root)
+  rows <- measurement_decomposition_test_rows()
+  rows$component_order <- as.numeric(rows$component_order)
+  rows$related_component_order <- as.numeric(rows$related_component_order)
+  write_sdp_measurement_decompositions(default_root, rows)
+  read_bytes <- function(root) {
+    lapply(
+      c(measurement_decomposition_test_csv_path(root), measurement_decomposition_test_manifest_path(root)),
+      measurement_decomposition_test_read_raw
+    )
+  }
+
+  # The text of the number 1 is "1e+00" here, and it was refused as no whole
+  # number.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_no_warning(write_sdp_measurement_decompositions(other_root, rows))
+  expect_identical(read_bytes(other_root), read_bytes(default_root))
+  # A number that is not whole is still refused.
+  rows$component_order[[1]] <- 1.5
+  expect_error(
+    write_sdp_measurement_decompositions(other_root, rows, overwrite = TRUE),
+    "positive whole numbers"
+  )
+})

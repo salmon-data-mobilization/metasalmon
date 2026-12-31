@@ -1908,8 +1908,11 @@
     # .ms_llm_escalate_unresolved_rejection().
     selected_index <- NA_integer_
   } else if (selected_index != trunc(selected_index)) {
+    # The text of the number is in the record file, so it does not follow the
+    # options of the session (hub B-591).
+    shown <- .ms_number_tokens(as.numeric(selected_index))
     cli::cli_abort(
-      "LLM assessment selected_candidate_index must be a whole number, not {format(selected_index, digits = 15)}."
+      "LLM assessment selected_candidate_index must be a whole number, not {shown}."
     )
   } else if (selected_index < 1 || selected_index > nrow(candidate_rows)) {
     decision <- "review"

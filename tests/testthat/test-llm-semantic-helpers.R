@@ -2506,3 +2506,20 @@ test_that("HTTP dates parse independently of LC_TIME", {
   # Malformed input still degrades to bounded backoff rather than erroring.
   expect_true(is.na(metasalmon:::.ms_parse_http_date("not a date")))
 })
+
+test_that("B-591: the text of a fractional index in the record does not follow the session", {
+  # The message goes to `llm_error` in `review/semantic-llm-assessments.csv`.
+  candidates <- data.frame(iri = c("https://example.org/a", "https://example.org/b"))
+  refuse <- function(index) {
+    cli::ansi_strip(conditionMessage(expect_error(
+      .ms_validate_llm_assessment(
+        list(decision = "accept", confidence = 0.9, selected_candidate_index = index),
+        candidates
+      )
+    )))
+  }
+  expect_match(refuse(1.5), "must be a whole number, not 1.5.", fixed = TRUE)
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_match(refuse(1.5), "must be a whole number, not 1.5.", fixed = TRUE)
+  expect_match(refuse(0.00001), "must be a whole number, not 0.00001.", fixed = TRUE)
+})

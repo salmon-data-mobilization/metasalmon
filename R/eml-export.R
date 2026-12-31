@@ -314,7 +314,11 @@
     return(invisible(NULL))
   }
   node <- xml2::xml_add_child(parent, name)
-  xml2::xml_set_text(node, as.character(value[[1]]))
+  # A number has its plain text. `as.character()` follows `scipen`, and makes
+  # "1e+05" of a file of 100000 bytes (hub B-591).
+  text <- value[[1]]
+  text <- if (.ms_is_plain_number(text)) .ms_number_tokens(as.numeric(text)) else as.character(text)
+  xml2::xml_set_text(node, text)
   if (!is.null(attrs) && length(attrs) > 0L) {
     xml2::xml_set_attrs(node, attrs)
   }
@@ -1654,22 +1658,22 @@
     .ms_eml_add_text(
       bounding,
       "westBoundingCoordinate",
-      as.character(mapping$geographic_coverage$west)
+      mapping$geographic_coverage$west
     )
     .ms_eml_add_text(
       bounding,
       "eastBoundingCoordinate",
-      as.character(mapping$geographic_coverage$east)
+      mapping$geographic_coverage$east
     )
     .ms_eml_add_text(
       bounding,
       "northBoundingCoordinate",
-      as.character(mapping$geographic_coverage$north)
+      mapping$geographic_coverage$north
     )
     .ms_eml_add_text(
       bounding,
       "southBoundingCoordinate",
-      as.character(mapping$geographic_coverage$south)
+      mapping$geographic_coverage$south
     )
   }
 
@@ -1822,7 +1826,7 @@
     unit <- xml2::xml_add_child(scale_node, "unit")
     .ms_eml_add_text(unit, "standardUnit", config$eml_unit)
     if (!is.null(config$precision)) {
-      .ms_eml_add_text(scale_node, "precision", as.character(config$precision))
+      .ms_eml_add_text(scale_node, "precision", config$precision)
     }
     numeric_domain <- xml2::xml_add_child(scale_node, "numericDomain")
     .ms_eml_add_text(numeric_domain, "numberType", config$number_type)
@@ -1840,7 +1844,7 @@
         .ms_eml_add_text(
           bounds,
           "minimum",
-          as.character(config$minimum),
+          config$minimum,
           attrs = c(exclusive = tolower(as.character(exclusive)))
         )
       }
@@ -1849,7 +1853,7 @@
         .ms_eml_add_text(
           bounds,
           "maximum",
-          as.character(config$maximum),
+          config$maximum,
           attrs = c(exclusive = tolower(as.character(exclusive)))
         )
       }
@@ -2347,7 +2351,7 @@
     .ms_eml_add_text(
       physical,
       "size",
-      as.character(object$size[[1]]),
+      object$size[[1]],
       attrs = c(unit = "byte")
     )
     .ms_eml_add_text(
@@ -2638,7 +2642,7 @@
     .ms_eml_add_text(
       physical,
       "size",
-      as.character(data_object$size[[1]]),
+      data_object$size[[1]],
       attrs = c(unit = "byte")
     )
     .ms_eml_add_text(

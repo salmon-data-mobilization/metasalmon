@@ -229,10 +229,16 @@
   if (!any(present)) {
     return(out)
   }
-  text <- readr::format_csv(
-    data.frame(value = x[present]),
-    col_names = FALSE,
-    na = ""
+  # With `OutDec = "."` for the call, as in `.ms_sdp_extension_csv_bytes()`:
+  # vroom 1.7.1 warns "NAs introduced by coercion" under a decimal comma
+  # (hub B-591). *Retires when:* vroom gives no such warning under the option.
+  text <- rlang::with_options(
+    OutDec = ".",
+    readr::format_csv(
+      data.frame(value = x[present]),
+      col_names = FALSE,
+      na = ""
+    )
   )
   lines <- strsplit(text, "\n", fixed = TRUE)[[1]]
   if (length(lines) != sum(present)) {
