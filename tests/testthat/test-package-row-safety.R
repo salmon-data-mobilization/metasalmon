@@ -3565,16 +3565,54 @@ test_that("the last row of a data file with no line end and too few cells is rea
   expect_identical(read_sites("site,kind,count\rA,x,1.5\rB,y,2\r"), list(rows = whole, warnings = 0L))
   expect_identical(read_sites("site,kind,count\rA,x,1.5\rB,y"), list(rows = short, warnings = 1L))
   expect_identical(read_sites("site,kind,count\rA,x,1.5\rB,y\r"), list(rows = short, warnings = 1L))
+  # A line feed in a quoted cell of such a file is no line end of the file.
+  # The last line is a row, as before where it has all its cells: a line
+  # feed after the file made readr leave it out, with no warning.
+  in_cell <- function(count) rows(c("A", "B"), c("first\nsecond", "y"), count)
+  expect_identical(
+    read_sites("site,kind,count\rA,\"first\nsecond\",1.5\rB,y,2"),
+    list(rows = in_cell(c(1.5, 2)), warnings = 0L)
+  )
+  expect_identical(
+    read_sites("site,kind,count\rA,\"first\nsecond\",1.5\rB,y"),
+    list(rows = in_cell(c(1.5, NA)), warnings = 1L)
+  )
+  # Also where the line feed is in the header, before each line end.
+  header <- withr::local_tempfile(fileext = ".csv")
+  writeBin(charToRaw("\"a\nb\",c\r1,2\r3,4"), header)
+  expect_identical(.ms_read_resource_csv(header, NULL)$c, c("2", "4"))
   # A quote that is open at the end of the file is read as before: no line
   # end that the file does not have becomes a part of the cell.
   expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,\"2"), list(rows = whole, warnings = 1L))
   expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,\"y"), list(rows = short, warnings = 1L))
-  # A last line with too many cells is read as it is with a line end: the
-  # cells after the last column are a part of the last cell, with a warning.
-  long <- read_sites("site,kind,count\nA,x,1.5\nB,y,2,3")
-  expect_identical(long, read_sites("site,kind,count\nA,x,1.5\nB,y,2,3\n"))
+  # A quote character in the middle of a cell is text, and opens no quote.
+  # So a quote is also open at the end where the file has two quote
+  # characters, and it is not open where the file has one.
+  pipe <- function(count) rows(c("A", "B"), c("5\" pipe", "y"), count)
+  expect_identical(
+    read_sites("site,kind,count\nA,5\" pipe,1.5\nB,y,\"2"),
+    list(rows = pipe(c(1.5, 2)), warnings = 1L)
+  )
+  expect_identical(
+    read_sites("site,kind,count\nA,5\" pipe,1.5\nB,\"y"),
+    list(rows = pipe(c(1.5, NA)), warnings = 1L)
+  )
+  expect_identical(
+    read_sites("site,kind,count\nA,5\" pipe,1.5\nB,y"),
+    list(rows = pipe(c(1.5, NA)), warnings = 1L)
+  )
+  # A last line with too many cells is read as before, because readr finds
+  # no more rows with a line end after it: the cell after the last column is
+  # left out, with no warning. With a line end it is a part of the last cell.
+  expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,2,3"), list(rows = whole, warnings = 0L))
+  long <- read_sites("site,kind,count\nA,x,1.5\nB,y,2,3\n")
   expect_identical(as.character(long$rows$count), c("1.5", "2,3"))
   expect_identical(long$warnings, 1L)
+  # A file with a quote character in its first line is read as before, so
+  # its short last line is left out.
+  quoted <- read_sites("site,\"kind\",count\nA,x,1.5\nB,y")
+  expect_identical(quoted, list(rows = rows("A", "x", 1.5), warnings = 0L))
+  expect_identical(read_sites("site,\"kind\",count\nB")$rows, whole[0, ])
   expect_identical(read_sites("site,kind,count")$rows, whole[0, ])
   expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,")$rows$count, c(1.5, NA))
 
@@ -3585,6 +3623,66 @@ test_that("the last row of a data file with no line end and too few cells is rea
   expect_identical(readLines(file), c("site,kind,count", "A,x,1.5", "B,y,"))
   again <- suppressMessages(read_salmon_datapackage(root))
   expect_identical(again$resources$sites, package$resources$sites)
+})
+
+test_that("readr reads the file as it is where a line end gives no more rows (B-649)", {
+  file <- withr::local_tempfile(fileext = ".csv")
+  input <- function(text) {
+    writeBin(charToRaw(text), file)
+    found <- .ms_csv_input(file)
+    if (is.character(found)) "the file" else rawToChar(found)
+  }
+  # The bytes with a line end, where readr then finds one more row. The line
+  # end is the one that gives the row: a carriage return in a file with
+  # carriage returns and no line feed.
+  expect_identical(input("a,b\n1,2\n3"), "a,b\n1,2\n3\n")
+  expect_identical(input("a,b\r\n1,2\r\n3"), "a,b\r\n1,2\r\n3\n")
+  expect_identical(input("a,b\r\n1,2\r\n3\r"), "a,b\r\n1,2\r\n3\r\n")
+  expect_identical(input("a,b\r1,2\r3"), "a,b\r1,2\r3\r")
+  expect_identical(input("a,b\r1,\"p\nq\"\r3"), "a,b\r1,\"p\nq\"\r3\r")
+  expect_identical(input("a,b\n5\" pipe,2\n3"), "a,b\n5\" pipe,2\n3\n")
+  expect_identical(input("a,b\n\"1\""), "a,b\n\"1\"\n")
+  # The file, where readr finds as many rows in it as it is: a last line with
+  # all its cells or more, a line end at the end, an open quote, white space
+  # as the last line of a file with one column, and no line below the header.
+  for (text in c(
+    "a,b\n1,2\n3,4", "a,b\n1,2\n3,4,5", "a,b\n1,2\n3\n", "a,b\r1,2\r3,4", "a,b\r1,2\r3\r",
+    "a,b\n1,2\n3,\"4", "a\n1\n ", "a\n1\n2", "a,b", "a,b\r"
+  )) {
+    expect_identical(input(text), "the file", info = text)
+  }
+  # A quote character in the first line with text: readr 2.2.0 ends the R
+  # session for a line end after some of these, so it must get the file and
+  # nothing else.
+  for (text in c(
+    "\"a", "\"a\r", "a \",\"\r\nb\"b1,", "\ra \"\ra,b ,\"\r", "a,\"b\"\n1", "\n \n\"a\",b\n1"
+  )) {
+    expect_identical(input(text), "the file", info = text)
+  }
+  # A byte order mark and an empty line above that line: readr drops the
+  # mark, so the line with the quote is the first line with text. A good
+  # header below a mark gets its row, and a mark alone is the file.
+  marks <- list(c(0xef, 0xbb, 0xbf), c(0xff, 0xfe), c(0xfe, 0xff), c(0xff, 0xfe, 0x00, 0x00), c(0x00, 0x00, 0xfe, 0xff))
+  for (mark in marks) {
+    writeBin(c(as.raw(mark), charToRaw("\n\"a")), file)
+    expect_identical(.ms_csv_input(file), file, info = paste(mark, collapse = " "))
+    writeBin(as.raw(mark), file)
+    expect_identical(.ms_csv_input(file), file, info = paste(mark, collapse = " "))
+  }
+  writeBin(c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3")), file)
+  expect_identical(.ms_csv_input(file), c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3\n")))
+  # A file that readr cannot count is the file, so that the reader gives the
+  # error of readr: a header line that is longer than the buffer of readr.
+  wide <- paste0(paste(sprintf("c%05d", 1:20000), collapse = ","), "\n", strrep("1,", 19999), "1\n2,3")
+  writeBin(charToRaw(wide), file)
+  expect_identical(.ms_csv_input(file), file)
+  expect_error(.ms_read_resource_csv(file, NULL), "connection buffer")
+  # The file can be removed after the count: readr holds nothing open.
+  writeBin(charToRaw("a,b\n1,2\n3"), file)
+  open_before <- nrow(showConnections(all = TRUE))
+  expect_type(.ms_csv_input(file), "raw")
+  expect_identical(nrow(showConnections(all = TRUE)), open_before)
+  expect_true(file.remove(file))
 })
 
 test_that("a file with one column and no line end has the same rows (B-649)", {
@@ -3660,6 +3758,19 @@ test_that("the last row of a metadata CSV with no line end and too few cells is 
   writeBin(charToRaw(paste(readLines(row_safety_cut_last_line(tables, 3L), warn = FALSE), collapse = "\r")), tables)
   package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
   expect_named(package$resources, c("other", "sites"))
+
+  # The same `tables.csv` with a line feed in a quoted cell of its first
+  # row. The line feed is no line end of the file, so the last table is
+  # read, as before, and a rewrite with `prune = TRUE` keeps its file.
+  root <- row_safety_sites_package()
+  tables <- file.path(root, "metadata", "tables.csv")
+  lines <- sub(",Other,", ",\"first line\nsecond line\",", readLines(tables), fixed = TRUE)
+  writeBin(charToRaw(paste(lines, collapse = "\r")), tables)
+  package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+  expect_identical(package$tables$table_label, c("first line\nsecond line", "Sites"))
+  expect_named(package$resources, c("other", "sites"))
+  suppressWarnings(suppressMessages(row_safety_rewrite(package, root, prune = TRUE)))
+  expect_identical(list.files(file.path(root, "data")), c("other.csv", "sites.csv"))
 
   # The other metadata CSVs: the last row is there, and the cells that the
   # line does not have are missing values.

@@ -58,11 +58,10 @@ allowed for a directory recognised as a package: one holding the shared
 package validation passes. Use \code{FALSE} for draft authoring output.}
 
 \item{prune}{Logical; if \code{FALSE} (default), only files this writer owns are
-replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
-\code{tables.csv}, \code{datapackage.json}, and the ownership sentinel. The file of
-a table that a previous write declared and this one does not is removed
-where \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} returned its rows, and stays on disk
-where it did not: see below. A table that
+replaced or removed: the \verb{metadata/} SDP CSVs, the \verb{data/} resources
+declared in \code{tables.csv}, \code{datapackage.json}, and the ownership sentinel.
+The file of a table that a previous write declared and this one does not
+is removed. A table that
 \code{table_meta} lists and \code{resources} has no data for keeps its own file, and
 the writer stops where its \code{file_name} is another one. Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
@@ -75,42 +74,8 @@ another dataset are left out with a warning. So is a \code{resources} entry you
 added that is not a table, because the SDP profile accepts only
 tables there. If \code{TRUE}, every entry in the directory that this call does
 not write is deleted, after the new package is in place. Requires
-\code{overwrite = TRUE}. The function does not delete a data file that
-\code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} does not read, unless this call writes that
-file itself. Such a file is one that \code{tables.csv} on disk lists in a row
-with no \code{table_id}, and whose rows the reader did not return. With
-\code{prune = FALSE} it stays on disk, and a message names it where the new
-\code{tables.csv} does not list it. With \code{prune = FALSE}, two more files stay
-and are named in the same way, because the reader did not return their
-rows: a file whose row in \code{tables.csv} has a \code{table_id} and a \code{file_name}
-that the reader does not find, such as \verb{data\\b.csv} on Linux and macOS,
-and a file whose rows a later row with the same \code{table_id} replaced. With
-\code{prune = TRUE} the function stops for a file of a row with no \code{table_id},
-and changes no file. It also
-stops where this call writes that file at a path that \code{table_meta} does
-not give: the writer chooses the path for a \code{file_name} that is blank or
-outside \verb{data/}, and for one whose text is not the path of the file on
-this system, such as \verb{data\\b.csv} on Linux and macOS. With
-\code{prune = FALSE} the function stops in the same way, and changes no file,
-where it would write a table at a path that it chose over a data file
-whose rows the reader did not return. That is also a file whose row in
-\code{tables.csv} has a \code{table_id} and a \code{file_name} that the reader does not
-find, and one whose rows a later row with the same \code{table_id} replaced.
-The reader stops for a \code{tables.csv} that is not UTF-8 and for a data file
-that is not UTF-8. So no file that such a \code{tables.csv} lists counts as
-read, and nor does such a data file. \code{prune = FALSE} keeps the files of
-that \code{tables.csv} and names them, and \code{prune = TRUE} stops for them.
-\code{prune = FALSE} also keeps and names a data file that is not UTF-8 where
-the new \code{tables.csv} does not list it. \code{prune = TRUE} deletes such a
-file where its row has a \code{table_id}, as it deletes each other file that
-this call does not write. For
-\code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
-\verb{data/<name>.csv}. A package in which \code{dataset.csv}, \code{tables.csv} or
-\code{column_dictionary.csv} is missing is read from \code{datapackage.json}. There
-such a file is one that a resource with a \code{path} and no \code{name} lists, or
-that a \code{tables.csv} that is still there lists, and whose rows the reader
-did not return. The one exception: \code{prune = TRUE} does not stop there
-for a row of \code{tables.csv} that has a \code{table_id}, and deletes its file.}
+\code{overwrite = TRUE}. The section on data files that were not read has the
+exceptions to both.}
 }
 \value{
 Invisibly returns the path to the created package
@@ -142,6 +107,46 @@ name, with a message, so that the package can also be read on Linux. With
 \code{prune = TRUE} no old folder stays, so the first table in \code{resources} with the
 folder gives its name.
 }
+\section{Data files that were not read}{
+
+A rewrite does not know the rows of a data file that
+\code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} did not give you. That is a file:
+\itemize{
+\item that \code{tables.csv} lists in a row with no \code{table_id}, or that a resource
+with no \code{name} lists, where the package is read from \code{datapackage.json};
+\item whose \code{file_name} the reader does not find, such as \verb{data\\b.csv} on Linux
+and macOS;
+\item whose rows a later row with the same \code{table_id} replaced;
+\item that is not UTF-8, or that a \code{tables.csv} that is not UTF-8 lists,
+because the reader stops for both;
+\item that \code{tables.csv} lists and \code{datapackage.json} does not, where the
+package is read from \code{datapackage.json}.
+}
+
+The package is read from \code{datapackage.json} where \code{dataset.csv},
+\code{tables.csv} or \code{column_dictionary.csv} is missing.
+
+With \code{prune = FALSE}, such a file stays on disk, and a message names it
+where the new \code{tables.csv} does not list it. Each file is tested by itself:
+where the reader stops for one data file, the other files of the package do
+not count as files that were not read.
+
+With \code{prune = FALSE}, the function also stops, and changes no file, where
+it would write a table over such a file at a path that you did not give.
+The writer chooses the path for a \code{file_name} that is blank or outside
+\verb{data/}, and for one whose text is not the path of the file on this system,
+such as \verb{data\\b.csv} on Linux and macOS. To replace the file, give its path
+as the \code{file_name}. For \code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
+\verb{data/<name>.csv}, so a table with the name of such a file replaces it.
+
+With \code{prune = TRUE}, the function stops, and changes no file, for a file
+whose row or resource has no id, and for the files of a \code{tables.csv} that
+is not UTF-8. It does not stop for a file that this call writes at a path
+that you gave. It deletes the others, as each file that this call does not
+write, and it writes a table over them also at a path that you did not
+give.
+}
+
 \examples{
 # Create a simple package
 resources <- list(main_table = mtcars)

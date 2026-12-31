@@ -31,7 +31,8 @@ on text that is not, and names the file, the column and the row. Save the
 file as UTF-8: in Excel, that is the file type "CSV UTF-8 (Comma delimited)".
 
 A data file is read from the path that its \code{file_name} gives. Where no file
-is there and the \code{file_name} does not start with \verb{data/}, the file of that
+is there and the \code{file_name} does not start with \verb{data/}, has no \code{..} part
+and is not an absolute path, the file of that
 name in \verb{data/} is read, where \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}} puts it: the
 \code{file_name} \code{sites.csv} is read from \code{data/sites.csv}. Where both files are
 there, the one that \code{file_name} names is read. \code{\link[=validate_salmon_datapackage]{validate_salmon_datapackage()}}
@@ -52,11 +53,9 @@ line at the end of the file.
 The last line of a data file or of a metadata CSV file is a row, also where
 the line has no line end and fewer cells than the header. The cells that it
 does not have are missing values, and the function warns as for each other
-row with too few cells. A last line with no line end and more cells than
-the header is read as with a line end: the cells after the last column are
-a part of the last cell, and the function warns. Two files are read as
-before, so that such a short last line is still left out: a packed file,
-such as \code{.csv.gz}, and a file with a quote that does not close.
+row with too few cells. Two files are read as before, so that such a short
+last line is still left out: a packed file, such as \code{.csv.gz}, and a file
+with a quote character in its first line, such as a column name in quotes.
 }
 \examples{
 # Read the bundled example package without a network call.

@@ -147,7 +147,8 @@ after the metadata is finalized.}
 \item{prune}{Logical; if \code{FALSE} (default), reviewed sidecars in an existing
 package directory are preserved and only files this writer owns are
 replaced. If \code{TRUE}, everything else is deleted, after the new package is
-in place. Requires \code{overwrite = TRUE}. See \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}}.}
+in place. Requires \code{overwrite = TRUE}. See \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}},
+also for the data files that \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} did not read.}
 
 \item{...}{Deprecated legacy EDH arguments accepted for backwards
 compatibility: \code{edh_profile}, \code{EDH_Profile}, and \code{EDH_profile} all enable

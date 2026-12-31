@@ -25,6 +25,43 @@
 #' `prune = TRUE` no old folder stays, so the first table in `resources` with the
 #' folder gives its name.
 #'
+#' @section Data files that were not read:
+#' A rewrite does not know the rows of a data file that
+#' [read_salmon_datapackage()] did not give you. That is a file:
+#'
+#' * that `tables.csv` lists in a row with no `table_id`, or that a resource
+#'   with no `name` lists, where the package is read from `datapackage.json`;
+#' * whose `file_name` the reader does not find, such as `data\b.csv` on Linux
+#'   and macOS;
+#' * whose rows a later row with the same `table_id` replaced;
+#' * that is not UTF-8, or that a `tables.csv` that is not UTF-8 lists,
+#'   because the reader stops for both;
+#' * that `tables.csv` lists and `datapackage.json` does not, where the
+#'   package is read from `datapackage.json`.
+#'
+#' The package is read from `datapackage.json` where `dataset.csv`,
+#' `tables.csv` or `column_dictionary.csv` is missing.
+#'
+#' With `prune = FALSE`, such a file stays on disk, and a message names it
+#' where the new `tables.csv` does not list it. Each file is tested by itself:
+#' where the reader stops for one data file, the other files of the package do
+#' not count as files that were not read.
+#'
+#' With `prune = FALSE`, the function also stops, and changes no file, where
+#' it would write a table over such a file at a path that you did not give.
+#' The writer chooses the path for a `file_name` that is blank or outside
+#' `data/`, and for one whose text is not the path of the file on this system,
+#' such as `data\b.csv` on Linux and macOS. To replace the file, give its path
+#' as the `file_name`. For [create_sdp()], the name of a table gives the path
+#' `data/<name>.csv`, so a table with the name of such a file replaces it.
+#'
+#' With `prune = TRUE`, the function stops, and changes no file, for a file
+#' whose row or resource has no id, and for the files of a `tables.csv` that
+#' is not UTF-8. It does not stop for a file that this call writes at a path
+#' that you gave. It deletes the others, as each file that this call does not
+#' write, and it writes a table over them also at a path that you did not
+#' give.
+#'
 #' @param resources Named list of data frames/tibbles (one per resource). The
 #'   name of each is its `table_id`. Each column must hold one value in each
 #'   row: the function stops for a list column, and for others that a CSV file
@@ -56,11 +93,10 @@
 #'   `datapackage.json` descriptor declaring the SDP Frictionless profile after
 #'   package validation passes. Use `FALSE` for draft authoring output.
 #' @param prune Logical; if `FALSE` (default), only files this writer owns are
-#'   replaced: the `metadata/` SDP CSVs, the `data/` resources declared in
-#'   `tables.csv`, `datapackage.json`, and the ownership sentinel. The file of
-#'   a table that a previous write declared and this one does not is removed
-#'   where [read_salmon_datapackage()] returned its rows, and stays on disk
-#'   where it did not: see below. A table that
+#'   replaced or removed: the `metadata/` SDP CSVs, the `data/` resources
+#'   declared in `tables.csv`, `datapackage.json`, and the ownership sentinel.
+#'   The file of a table that a previous write declared and this one does not
+#'   is removed. A table that
 #'   `table_meta` lists and `resources` has no data for keeps its own file, and
 #'   the writer stops where its `file_name` is another one. Everything else is
 #'   preserved — reviewed SSSOM mappings and measurement decompositions under
@@ -73,42 +109,8 @@
 #'   added that is not a table, because the SDP profile accepts only
 #'   tables there. If `TRUE`, every entry in the directory that this call does
 #'   not write is deleted, after the new package is in place. Requires
-#'   `overwrite = TRUE`. The function does not delete a data file that
-#'   [read_salmon_datapackage()] does not read, unless this call writes that
-#'   file itself. Such a file is one that `tables.csv` on disk lists in a row
-#'   with no `table_id`, and whose rows the reader did not return. With
-#'   `prune = FALSE` it stays on disk, and a message names it where the new
-#'   `tables.csv` does not list it. With `prune = FALSE`, two more files stay
-#'   and are named in the same way, because the reader did not return their
-#'   rows: a file whose row in `tables.csv` has a `table_id` and a `file_name`
-#'   that the reader does not find, such as `data\b.csv` on Linux and macOS,
-#'   and a file whose rows a later row with the same `table_id` replaced. With
-#'   `prune = TRUE` the function stops for a file of a row with no `table_id`,
-#'   and changes no file. It also
-#'   stops where this call writes that file at a path that `table_meta` does
-#'   not give: the writer chooses the path for a `file_name` that is blank or
-#'   outside `data/`, and for one whose text is not the path of the file on
-#'   this system, such as `data\b.csv` on Linux and macOS. With
-#'   `prune = FALSE` the function stops in the same way, and changes no file,
-#'   where it would write a table at a path that it chose over a data file
-#'   whose rows the reader did not return. That is also a file whose row in
-#'   `tables.csv` has a `table_id` and a `file_name` that the reader does not
-#'   find, and one whose rows a later row with the same `table_id` replaced.
-#'   The reader stops for a `tables.csv` that is not UTF-8 and for a data file
-#'   that is not UTF-8. So no file that such a `tables.csv` lists counts as
-#'   read, and nor does such a data file. `prune = FALSE` keeps the files of
-#'   that `tables.csv` and names them, and `prune = TRUE` stops for them.
-#'   `prune = FALSE` also keeps and names a data file that is not UTF-8 where
-#'   the new `tables.csv` does not list it. `prune = TRUE` deletes such a
-#'   file where its row has a `table_id`, as it deletes each other file that
-#'   this call does not write. For
-#'   [create_sdp()], the name of a table gives the path
-#'   `data/<name>.csv`. A package in which `dataset.csv`, `tables.csv` or
-#'   `column_dictionary.csv` is missing is read from `datapackage.json`. There
-#'   such a file is one that a resource with a `path` and no `name` lists, or
-#'   that a `tables.csv` that is still there lists, and whose rows the reader
-#'   did not return. The one exception: `prune = TRUE` does not stop there
-#'   for a row of `tables.csv` that has a `table_id`, and deletes its file.
+#'   `overwrite = TRUE`. The section on data files that were not read has the
+#'   exceptions to both.
 #'
 #' @return Invisibly returns the path to the created package
 #'
@@ -1513,7 +1515,9 @@ write_salmon_datapackage <- function(
 # The path that the reader opens for each of `file_names`, inside the package
 # at `path` (B-580). It is the text as it is where a file is there, or where
 # the text starts with `data/`. Else it is the file of that name in `data/`,
-# where the writer puts it, if one is there. This is the rule of metasalmonpy.
+# where the writer puts it, if one is there. This is the rule of metasalmonpy,
+# but for the texts of the next paragraph, which metasalmonpy also reads from
+# `data/`.
 #
 # A folder is no file here. A text with a `..` part, or one that starts at the
 # root of the file system, stays as it is: `data/../../x.csv` is not the file
@@ -2209,7 +2213,8 @@ infer_salmon_datapackage_artifacts <- function(
 #' @param prune Logical; if `FALSE` (default), reviewed sidecars in an existing
 #'   package directory are preserved and only files this writer owns are
 #'   replaced. If `TRUE`, everything else is deleted, after the new package is
-#'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()].
+#'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()],
+#'   also for the data files that [read_salmon_datapackage()] did not read.
 #' @param include_edh_xml Logical; when `TRUE`, writes an HNAP-aware EDH XML
 #'   metadata file to `metadata/metadata-edh-hnap.xml` using
 #'   `edh_build_hnap_xml()`. The default is `FALSE`. Because `create_sdp()`
@@ -2676,7 +2681,8 @@ create_sdp <- function(
 #' file as UTF-8: in Excel, that is the file type "CSV UTF-8 (Comma delimited)".
 #'
 #' A data file is read from the path that its `file_name` gives. Where no file
-#' is there and the `file_name` does not start with `data/`, the file of that
+#' is there and the `file_name` does not start with `data/`, has no `..` part
+#' and is not an absolute path, the file of that
 #' name in `data/` is read, where [write_salmon_datapackage()] puts it: the
 #' `file_name` `sites.csv` is read from `data/sites.csv`. Where both files are
 #' there, the one that `file_name` names is read. [validate_salmon_datapackage()]
@@ -2697,11 +2703,9 @@ create_sdp <- function(
 #' The last line of a data file or of a metadata CSV file is a row, also where
 #' the line has no line end and fewer cells than the header. The cells that it
 #' does not have are missing values, and the function warns as for each other
-#' row with too few cells. A last line with no line end and more cells than
-#' the header is read as with a line end: the cells after the last column are
-#' a part of the last cell, and the function warns. Two files are read as
-#' before, so that such a short last line is still left out: a packed file,
-#' such as `.csv.gz`, and a file with a quote that does not close.
+#' row with too few cells. Two files are read as before, so that such a short
+#' last line is still left out: a packed file, such as `.csv.gz`, and a file
+#' with a quote character in its first line, such as a column name in quotes.
 #'
 #' @param path Character; path to directory containing Salmon Data Package files
 #'
@@ -4770,20 +4774,32 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 # line end, the line is a row with missing values in the cells that it does
 # not have, and readr warns as for each other row with too few cells.
 #
-# The line end is the one of the file: a carriage return where the file has
-# those and no line feed, because readr leaves out the last line of such a
-# file before a line feed. Else it is a line feed.
+# readr says which line end that is, and no rule of readr is written here
+# again. readr counts the rows of the bytes as they are, with a line feed
+# after them, and with a carriage return after them where the last byte is
+# none. The first of the three with the most rows is read. So the reader
+# never has fewer rows than with the path, and a file is read in another way
+# only where readr then gives a row that it left out.
 #
-# A file that ends with a line end is read as before, for one look at its
-# last byte where that is a line feed. So is a file that readr unpacks first,
-# and one that is too long for one vector. So is a file with an odd number of
-# quote characters: a quote that is open at the end of the file would take
-# the added line end into its cell. A line whose cells are all there gives
-# the same row with the line end and without. A last line with more cells
-# than the header is read as it is where it has a line end: the cells after
-# the last column are a part of the last cell, and readr warns.
+# A file that ends with a line feed is read as before, for one look at its
+# last byte. So is a file that readr unpacks first, and one that is too long
+# for one vector. Each other file costs three passes of readr that find the
+# lines and read no cell: 0.6 s for a file of 63 MB and a million rows, which
+# readr reads in 0.7 s or more (measured 2026-12-31, readr 2.2.0).
 #
-# Can go when readr gives that last line as a row by itself.
+# A file with a quote character in its first line with text is read as
+# before too, where a byte order mark at the start of the file is no text.
+# readr 2.2.0 with vroom 1.7.1 ends the R session, or breaks its
+# memory, for some files with a quote that does not close in that line, and a
+# line end after the file makes more of them. No error comes that R can
+# catch. Measured 2026-12-31 on random files of up to 24 bytes: a line end
+# after the file did that to 1,247 of 12,000, each with a quote character in
+# that line. With this test it did so to none of them, and to none of 24,000
+# files with a header and random bytes below it. So such a file gets no row
+# here that readr leaves out. The test can go when readr stops with an error
+# for those files.
+#
+# All of it can go when readr gives that last line as a row by itself.
 .ms_csv_input <- function(file) {
   size <- file.size(file)
   if (is.na(size) || size == 0 || dir.exists(file)) {
@@ -4796,14 +4812,50 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     return(file)
   }
   bytes <- .ms_plain_file_bytes(file)
-  if (is.null(bytes) || sum(bytes == as.raw(0x22)) %% 2L == 1L) {
+  if (is.null(bytes)) {
     return(file)
   }
-  only_cr <- any(bytes == as.raw(0x0d)) && !any(bytes == as.raw(0x0a))
-  if (only_cr && bytes[[length(bytes)]] == as.raw(0x0d)) {
+  # A quote character in the first line with text: a line end after such a
+  # file can end the R session, so readr gets the file and no other input.
+  # The bytes of a byte order mark at the start of the file are no text,
+  # because readr drops a mark before it looks for that line. A mark has four
+  # bytes or fewer. A file with a mark and no text has no row to gain.
+  start <- bytes[seq_len(min(4L, length(bytes)))]
+  mark_bytes <- as.raw(c(0x00, 0xef, 0xbb, 0xbf, 0xfe, 0xff))
+  mark <- match(FALSE, start %in% mark_bytes, nomatch = length(start) + 1L) - 1L
+  text <- if (mark > 0L) bytes[-seq_len(mark)] else bytes
+  first_line <- grepRaw("[^ \t\r\n][^\r\n]*", text, value = TRUE)
+  if (length(first_line) == 0L || length(grepRaw("\"", first_line, fixed = TRUE)) > 0L) {
     return(file)
   }
-  c(bytes, as.raw(if (only_cr) 0x0d else 0x0a))
+  # The rows that readr finds in `input`. A lazy read finds the lines and
+  # reads no cell. It gets the bytes and never the path, because it keeps
+  # what it reads open. An input that readr cannot read counts as no input, so
+  # that the caller's read of the path gives the error.
+  rows <- function(input) {
+    tryCatch(
+      suppressMessages(suppressWarnings(nrow(readr::read_csv(
+        input,
+        col_types = readr::cols(.default = readr::col_character()),
+        name_repair = "minimal",
+        show_col_types = FALSE,
+        progress = FALSE,
+        lazy = TRUE
+      )))),
+      error = function(error) -1L
+    )
+  }
+  as_it_is <- rows(bytes)
+  # A carriage return after a carriage return would be an empty line, and no
+  # line of the file.
+  with_end <- list(c(bytes, as.raw(0x0a)))
+  if (bytes[[length(bytes)]] != as.raw(0x0d)) {
+    with_end <- c(with_end, list(c(bytes, as.raw(0x0d))))
+  }
+  # The first input with the most rows, where that is more than the file has
+  # as it is.
+  found <- vapply(with_end, rows, integer(1))
+  if (max(found) > as_it_is) with_end[[which.max(found)]] else file
 }
 
 # The bytes of the file at `file`, where they are the text that readr reads.
