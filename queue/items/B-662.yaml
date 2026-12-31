@@ -1,8 +1,8 @@
 id: B-662
 kind: defect
 title: 'write_sdp_sssom() of metasalmonpy writes a header field with several values as the text of a Python list'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S9
