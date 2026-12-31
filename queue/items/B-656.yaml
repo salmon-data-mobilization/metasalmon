@@ -1,0 +1,13 @@
+id: B-656
+kind: defect
+title: 'read_salmon_datapackage() of metasalmonpy looks in data/ for a file_name that has a .. part or starts with a slash, and can read a file that the row does not name'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-580]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_salmon_datapackage() looks for a file in data/ only for a file_name with no .. part that does not start with a slash or a drive letter. For ../b.csv it does not read b.csv beside metadata/, and it warns that the file is not found. For b.csv and sub/b.csv it reads data/b.csv and data/sub/b.csv as before. validate_salmon_datapackage() refuses each of these packages as before. A test fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-580.'

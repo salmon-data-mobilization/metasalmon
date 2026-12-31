@@ -1,0 +1,13 @@
+id: B-666
+kind: defect
+title: 'A rewrite of metasalmonpy with prune=False removes a data file that the reader could not read, and is silent about a file that it leaves'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-585]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage(prune=False) keeps a data file and names it where read_salmon_datapackage() stops for that file or for the package. Where a table is taken out that was read from a file_name with no folder, or from datapackage.json alone, or from a path with `..`, its file is removed with a message, or stays and is named. A table taken out of a normal package is still removed. Tests cover each case and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-665.'

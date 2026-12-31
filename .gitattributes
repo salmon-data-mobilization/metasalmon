@@ -5,3 +5,8 @@
 # Retires when the package stops shipping the files.
 inst/extdata/shared-vocabulary-terms.csv -text
 inst/extdata/shared-vocabulary-terms.json -text
+
+# The conformance set is compared with the SHA-256 in its manifest
+# (tests/testthat/test-sdp-conformance.R, hub stream S-01), so git must not
+# rewrite its line endings either. Retires when the suite stops vendoring it.
+tests/testthat/fixtures/sdp-conformance/*.json -text
