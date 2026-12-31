@@ -1,0 +1,13 @@
+id: B-640
+kind: defect
+title: 'The text of a term request that metasalmonpy writes for the DFO Salmon Ontology differs from the template and from metasalmon'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, render_ontology_term_request() gives the same request_title and request_body as metasalmon for the same gap row, for the scopes gcdfo, smn and profile and for a skipped row. The gcdfo body has the words of the issue template of the DFO Salmon Ontology for children terms and synonyms. A row with a column_label and no other label uses that label, and a row with no description says that the curator must give the definition. A test compares the gcdfo body and the sparse row with the text of metasalmon, and fails without the change. CHANGELOG.md has an entry. metasalmon does not have the fault.'

@@ -1,0 +1,13 @@
+id: B-631
+kind: defect
+title: 'An error of metasalmon about an empty value names the row below the one that has the fault'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the error for a required observation component that is empty where its measure is observed counts the rows of data and not the header line: for an empty survey_year in the second row of data it says data row(s) 2, as metasalmonpy does. validate_salmon_datapackage(), validate_sdp_observation_structures() and write_sdp_observation_structures() all give this number. The error of the EML writer for a row of data with too many fields counts in the same way. A test gives a table with an empty value in rows 2 and 3 of data and checks both numbers. Another test gives a row with too many fields. Both fail without the change. NEWS.md has an entry.'

@@ -1,0 +1,13 @@
+id: B-642
+kind: defect
+title: 'deduplicate_proposed_terms() of metasalmonpy loses the parent and the definition of a term when only the second of two rows with the same label has them'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-560]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, deduplicate_proposed_terms() gives the kept row of several rows with the same label the first suggested_parent_iri that is not blank, and the first term_definition that is not blank. When the rows name two different parents, dedup_notes names each of them, with the same text as in metasalmon. A test covers a parent in the second row, a definition in the second row and two different parents, and fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-641.'

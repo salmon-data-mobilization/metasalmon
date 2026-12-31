@@ -1,0 +1,13 @@
+id: B-635
+kind: defect
+title: 'When a vocabulary address once sends a wrong page, metasalmon can keep that page for the rest of the session and not read the vocabulary'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a 200 answer that is not the smn or gcdfo vocabulary leaves nothing in the session file cache. The next validation or find_terms() then sends no If-None-Match or If-Modified-Since from that answer, and reads the vocabulary as soon as the address gives it again. A good copy from earlier in the session stays, and a later request without a network still reads it, with the warning about a cached copy. Tests use a server that sends only Last-Modified, with a sign-in page and with the file of the other vocabulary, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-636.'

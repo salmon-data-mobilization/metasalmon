@@ -1,0 +1,13 @@
+id: B-644
+kind: defect
+title: 'The script of metasalmonpy that drafts a term request demands a parent term, although the curator of the ontology chooses it'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, python -m metasalmonpy.scripts.draft_new_term writes a draft without --parent-iri, and the line for the parent says that the curator decides, as render_ontology_term_request() does. With --parent-iri the draft has the given IRI. The README shows the option as optional. A test runs the script with and without it, and fails without the change. CHANGELOG.md has an entry. metasalmon has no such script.'
