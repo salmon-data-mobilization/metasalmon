@@ -1,6 +1,6 @@
 id: B-662
 kind: defect
-title: 'write_sdp_sssom() of metasalmonpy writes a header field with several values as the text of a Python list'
+title: 'write_sdp_sssom() of metasalmonpy writes a header field with several values as the text of a Python list and a missing one as None or nan, and can stop after it replaced the files of the package'
 state: review
 claimable: true
 repo: metasalmonpy
@@ -10,5 +10,5 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, write_sdp_sssom() writes a header field that is a list in SSSOM, such as creator_label, with the same bytes for [''Ann'', ''Bob''] as for ''Ann|Bob'', and with the same bytes as metasalmon. For a field that takes one value, a list or a tuple stops the call before a file changes, and the message names the field. Tests cover both kinds of field and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-661.'
+retires_when: 'IN METASALMONPY, write_sdp_sssom() treats a mapping set that a person built in memory as metasalmon does after B-661, with the same bytes. A field that SSSOM gives several values, such as creator_label, gives the same bytes for [''Ann'', ''Bob''] as for ''Ann|Bob''. These stop the call: a second value in a field that takes one, None, nan or an empty list, a field that is not in SSSOM, and a list in a cell of the mappings; the message names the field. The number 100000.0 is written as 100000. A call that stops leaves each file of the package as it was. Tests cover each case and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-661.'
 # 2026-12-31: https://github.com/salmon-data-mobilization/metasalmonpy/pull/159, waits for the maintainer.
