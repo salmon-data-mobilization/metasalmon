@@ -35,6 +35,11 @@
   )
 }
 
+# Every code a file-level refusal can carry. No code reads this list at run
+# time: `tests/testthat/test-semantic-review-error-code-guard.R` holds every
+# `.ms_semantic_review_abort()` call to it, in both directions, so a new
+# refusal adds its code here and a code that no refusal uses leaves.
+# metasalmonpy's `FILE_ERROR_CODES` is the same list.
 .ms_semantic_review_file_error_codes <- function() {
   c(
     "packet_version", "packet_integrity", "packet_unbound", "packet_mismatch", "header",

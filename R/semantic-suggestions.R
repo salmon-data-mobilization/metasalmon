@@ -770,7 +770,6 @@
     query_text <- expand_attribute_tokens(paste(desc_query, label_query, name_query, collapse = " "))
     if (!nzchar(query_text)) return("variable")
 
-    ctx <- table_context(row, dict)
     taxon_query <- extract_taxon_like_phrase(query_text)
 
     if (nzchar(taxon_query) && grepl("\\b(confirm|confirmed|identify|identified|species|taxon)\\b", query_text, perl = TRUE)) {
