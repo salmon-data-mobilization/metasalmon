@@ -1,8 +1,8 @@
 id: B-649
 kind: defect
 title: 'metasalmon loses the last row of a CSV file of a package where that line has no line end and too few cells, and says nothing'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1

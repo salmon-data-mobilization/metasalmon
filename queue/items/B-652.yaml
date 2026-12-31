@@ -1,8 +1,8 @@
 id: B-652
 kind: defect
 title: 'A rewrite of metasalmon with prune = FALSE removes a data file that the reader did not find, where the caller leaves its row out'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S1

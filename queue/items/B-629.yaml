@@ -1,8 +1,8 @@
 id: B-629
 kind: defect
 title: 'metasalmon reads the text "DFO: Pacific Region" in a list in the header of a mapping set, or on the line below a field, as "Pacific Region", and the rest is lost without a message'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
