@@ -472,9 +472,19 @@ write_salmon_datapackage <- function(
     table_id <- table_ids[match(resource_name, table_meta$table_id)]
     if (!is.na(owner) && .ms_would_replace(file_path, bytes) &&
         is.na(.ms_match_file(path, one_file, listed[names(listed) == table_id]))) {
+      # The table that keeps the file. A file can also stay with no table: a
+      # row of `table_meta` with no `table_id` lists it, or the reader did not
+      # read it.
+      keeper <- names(keep)[owner]
+      if (is.na(keeper) || !nzchar(keeper)) {
+        .ms_abort_kept_file_of_no_table(
+          path, resource_name, one_file,
+          rows = given_table_meta$file_name[!has_data & !nzchar(table_ids)]
+        )
+      }
       cli::cli_abort(c(
-        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {names(keep)[[owner]]}}, which this call lists and has no data for.",
-        "i" = "Give table {.val {resource_name}} another {.field file_name} under {.file data/}, or give the data of table {.val {names(keep)[[owner]]}} too, with a path of its own.",
+        "Table {.val {resource_name}} would be written to {.file {one_file}}, and that is the file of table {.val {keeper}}, which this call lists and has no data for.",
+        "i" = "Give table {.val {resource_name}} another {.field file_name} under {.file data/}, or give the data of table {.val {keeper}} too, with a path of its own.",
         "i" = "No file was changed."
       ))
     }
@@ -484,14 +494,19 @@ write_salmon_datapackage <- function(
     # id, where the reader finds no file at the text of the row, and where a
     # later row with the same id replaces its rows (B-588).
     #
+    # A file that `tables.csv` on disk does not list is not this call's to
+    # replace either, also where the reader holds it: the reader can take the
+    # tables from `datapackage.json`.
+    #
     # The reader also stops for a data file that is not UTF-8, so it gave
     # the rows of no such file (B-633). Only the file that would be replaced
     # is tested, because the test reads all of it.
     chosen_over <- resource_name %in% names(path_not_given) && !isTRUE(prune) &&
       .ms_would_replace(file_path, bytes)
-    refused <- chosen_over && .ms_is_held_file(path, one_file, on_disk$held) &&
-      isFALSE(.ms_file_is_utf8(file_path))
-    if (chosen_over && (refused || !.ms_is_held_file(path, one_file, on_disk$held))) {
+    held <- chosen_over && .ms_is_held_file(path, one_file, on_disk$held)
+    not_listed <- chosen_over && is.na(.ms_match_file(path, one_file, listed))
+    refused <- held && !not_listed && isFALSE(.ms_file_is_utf8(file_path))
+    if (chosen_over && (!held || not_listed || refused)) {
       source <- on_disk$source
       # The rows of the source that list the file, by their ids.
       owners <- names(on_disk$listed)[!is.na(.ms_match_file(path, on_disk$listed, one_file))]
@@ -499,12 +514,21 @@ write_salmon_datapackage <- function(
       no_id <- length(owners) == 0L &&
         !is.na(.ms_match_file(path, one_file, on_disk$listed))
       not_utf8 <- no_id && source == "tables.csv" && .ms_previous_not_utf8(path)
+      # The `tables.csv` on disk lists the file with a text that the reader
+      # opens and that the writer does not take for a path.
+      other_text <- held && !is.na(.ms_match_file(
+        path, one_file, if (source == "tables.csv") on_disk$listed else on_disk$not_asked
+      ))
       why <- path_not_given[[resource_name]]
       given <- given_texts[[resource_name]]
       cli::cli_abort(c(
         "Table {.val {resource_name}} would be written to {.file {one_file}}, and that would replace a file there whose rows this call does not have.",
         "i" = if (refused) {
           "The file there has bytes that are not valid UTF-8, so {.fn read_salmon_datapackage} stops for it."
+        } else if (other_text) {
+          "The {.file tables.csv} on disk lists that file with a {.field file_name} that the writer does not take for a path."
+        } else if (held) {
+          "The {.file tables.csv} on disk does not list that file, or cannot be read."
         } else if (length(owners) > 0L) {
           "The {.file {source}} on disk lists that file for table {.val {owners}}, and {.fn read_salmon_datapackage} does not hold its rows: it finds no file at the path as it is written there, or it holds another file for that id."
         } else if (not_utf8) {
@@ -1510,6 +1534,42 @@ write_salmon_datapackage <- function(
 # `files` without those that name a file that an earlier one names.
 .ms_each_file_once <- function(path, files) {
   files[.ms_match_file(path, files, files) == seq_along(files)]
+}
+
+# The stop of the writer for a table that would be written to `file`, where
+# that file stays as it is and no table with an id keeps it. `rows` is the
+# `file_name` of each row of `table_meta` with no `table_id` and no data, as
+# the caller gave it.
+.ms_abort_kept_file_of_no_table <- function(path, table_id, file, rows) {
+  on_disk <- .ms_previous_tables(path)
+  listed <- .ms_listed_file(path, .ms_named_paths(rows), on_disk)
+  if (!is.na(.ms_match_file(path, file, listed))) {
+    cli::cli_abort(c(
+      "Table {.val {table_id}} would be written to {.file {file}}, and a row of {.arg table_meta} with no {.field table_id} lists that file, so this call keeps the file as it is.",
+      "i" = "Give that row a {.field table_id}, or take it out of {.arg table_meta}. Or give table {.val {table_id}} another {.field file_name} under {.file data/}.",
+      "i" = "No file was changed."
+    ))
+  }
+  # The file stays because the reader does not read the file of a row with no
+  # id, and `table_meta` has such a row. The reader can still hold the file,
+  # where it takes another source.
+  held <- .ms_is_held_file(path, file, .ms_reader_files(path)$held)
+  cli::cli_abort(c(
+    if (held) {
+      "Table {.val {table_id}} would be written to {.file {file}}, and this call keeps that file as it is: the {.file tables.csv} on disk lists it in a row with no {.field table_id}, and {.arg table_meta} has a row with no {.field table_id} too."
+    } else {
+      "Table {.val {table_id}} would be written to {.file {file}}, and that is a file that {.fn read_salmon_datapackage} did not read, so this call does not have its rows."
+    },
+    "i" = if (held) {
+      "Give each row of {.arg table_meta} a {.field table_id}, or take the row with none out. Or give table {.val {table_id}} another {.field file_name} under {.file data/}."
+    } else {
+      paste0(
+        "Give table {.val {table_id}} another {.field file_name} under {.file data/}, or move the other file.",
+        if (length(rows) > 0L) " To replace the file, take each row with no {.field table_id} out of {.arg table_meta}."
+      )
+    },
+    "i" = "No file was changed."
+  ))
 }
 
 # `prune = TRUE` deletes each file that the call does not write, so it stops

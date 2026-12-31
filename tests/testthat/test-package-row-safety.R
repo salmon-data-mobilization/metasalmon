@@ -2831,6 +2831,132 @@ test_that("the writer asks whether the reader holds a file, and not whether tabl
   )
 })
 
+test_that("the writer does not choose the path of a file that tables.csv on disk does not list (B-588)", {
+  # The package has only `datapackage.json`, and the reader holds the rows of
+  # `data/b.csv`. No `tables.csv` lists that file, so 0.6.3 stopped here. Each
+  # of these calls wrote other rows over the file.
+  cases <- list(
+    list(table = "b", file_name = NA, why = "because the file_name of the table is blank"),
+    list(table = "b", file_name = "b.csv", why = "because the file_name of the table, `b.csv`, is outside 'data/'"),
+    list(table = "z", file_name = "exports/b.csv", why = "because the file_name of the table, `exports/b.csv`, is outside 'data/'")
+  )
+  for (case in cases) {
+    root <- row_safety_descriptor_only(name = "b")
+    package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+    expect_identical(package$resources$b$n, 2)
+    package$tables$table_id[2] <- case$table
+    package$tables$file_name[2] <- case$file_name
+    package$dictionary$table_id[package$dictionary$table_id == "b"] <- case$table
+    package$resources <- list(a = package$resources$a, data.frame(n = 99))
+    names(package$resources)[2] <- case$table
+    before <- row_safety_bytes(root)
+    said <- tryCatch(
+      {
+        suppressWarnings(suppressMessages(row_safety_rewrite(package, root)))
+        "no stop"
+      },
+      error = function(error) row_safety_one_line(conditionMessage(error))
+    )
+    info <- paste("table:", case$table, "file_name:", case$file_name)
+    expect_match(
+      said,
+      paste0("Table \"", case$table, "\" would be written to 'data/b.csv', and that would replace a file there whose rows this call does not have."),
+      fixed = TRUE, info = info
+    )
+    expect_match(said, "The 'tables.csv' on disk does not list that file, or cannot be read.", fixed = TRUE, info = info)
+    # The reader holds the rows, so the message does not say that it does not.
+    expect_no_match(said, "does not hold its rows", fixed = TRUE, info = info)
+    expect_match(said, case$why, fixed = TRUE, info = info)
+    expect_match(said, "No file was changed.", fixed = TRUE, info = info)
+    expect_identical(row_safety_bytes(root), before, info = info)
+  }
+
+  # With the path as the `file_name`, the caller asks for the file to be
+  # replaced.
+  root <- row_safety_descriptor_only(name = "b")
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  package$resources$b <- data.frame(n = 99)
+  expect_no_error(suppressWarnings(suppressMessages(row_safety_rewrite(package, root))))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "99"))
+
+  # A `tables.csv` that lists the file with a text that the reader opens and
+  # that the writer does not take for a path: the message says so.
+  root <- row_safety_package()
+  row_safety_edit_bytes(root, "metadata/tables.csv", "d,b,data/b.csv", "d,b,.//data/b.csv")
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_identical(package$resources$b$n, 2)
+  package$tables$file_name[2] <- NA
+  package$resources$b <- data.frame(n = 99)
+  before <- row_safety_bytes(root)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "would replace a file there")
+  expect_match(
+    row_safety_one_line(conditionMessage(error)),
+    "The 'tables.csv' on disk lists that file with a file_name that the writer does not take for a path.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+})
+
+test_that("a stop for a file that stays names no table with an empty id (B-588)", {
+  # The reader did not read `data/b.csv`, whose row has no `table_id`. The
+  # caller keeps that row and gives the file to a new table `z` with data.
+  made <- row_safety_new_table_b()
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(made$root)))
+  expect_named(package$resources, "a")
+  package$tables <- package$tables[c(1, 2, 1), ]
+  package$tables$table_id[3] <- "z"
+  package$tables$file_name[3] <- "data/b.csv"
+  package$dictionary <- package$dictionary[c(1, 1), ]
+  package$dictionary$table_id[2] <- "z"
+  package$resources$z <- data.frame(n = 99)
+  before <- row_safety_bytes(made$root)
+  error <- expect_error(suppressWarnings(suppressMessages(row_safety_rewrite(package, made$root))))
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_no_match(said, "table \"\"", fixed = TRUE)
+  expect_match(
+    said,
+    "Table \"z\" would be written to 'data/b.csv', and a row of `table_meta` with no table_id lists that file, so this call keeps the file as it is.",
+    fixed = TRUE
+  )
+  expect_match(said, "Give that row a table_id, or take it out of `table_meta`.", fixed = TRUE)
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(made$root), before)
+
+  # The row with no `table_id` lists no file now. The file of the row with
+  # none on disk stays too, and no row of `table_meta` lists it.
+  package$tables$file_name[2] <- NA
+  error <- expect_error(suppressWarnings(suppressMessages(row_safety_rewrite(package, made$root))))
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_no_match(said, "table \"\"", fixed = TRUE)
+  expect_match(
+    said,
+    "Table \"z\" would be written to 'data/b.csv', and that is a file that `read_salmon_datapackage()` did not read, so this call does not have its rows.",
+    fixed = TRUE
+  )
+  expect_match(said, "To replace the file, take each row with no table_id out of `table_meta`.", fixed = TRUE)
+  expect_identical(row_safety_bytes(made$root), before)
+
+  # The reader takes `datapackage.json`, which names the file, so it holds the
+  # rows. The `tables.csv` that it does not ask keeps the file for no table.
+  other <- row_safety_new_table_b()
+  unlink(file.path(other$root, "metadata", "column_dictionary.csv"))
+  held <- suppressWarnings(suppressMessages(read_salmon_datapackage(other$root)))
+  expect_identical(held$resources$b$n, 2)
+  error <- expect_error(suppressWarnings(suppressMessages(row_safety_rewrite(package, other$root))))
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_no_match(said, "did not read", fixed = TRUE)
+  expect_match(
+    said,
+    "Table \"z\" would be written to 'data/b.csv', and this call keeps that file as it is: the 'tables.csv' on disk lists it in a row with no table_id, and `table_meta` has a row with no table_id too.",
+    fixed = TRUE
+  )
+
+  # With the row taken out, the caller names the file, and it is replaced.
+  package$tables <- package$tables[c(1, 3), ]
+  expect_no_error(suppressWarnings(suppressMessages(row_safety_rewrite(package, made$root))))
+  expect_identical(readLines(file.path(made$root, "data", "b.csv")), c("n", "99"))
+})
+
 # A package of the tables `a`, `b` and `c`, with one row each. `from` in its
 # `tables.csv` becomes `to`, as bytes.
 row_safety_three_tables <- function(from = NULL, to = NULL, env = parent.frame()) {
