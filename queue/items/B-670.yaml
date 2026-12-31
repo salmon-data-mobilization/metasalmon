@@ -1,0 +1,13 @@
+id: B-670
+kind: defect
+title: 'write_salmon_datapackage() of metasalmonpy takes an old tables.csv that it cannot read for a package with no tables, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-650]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, write_salmon_datapackage() with overwrite=True over a package whose tables.csv cannot be read says so and names the file. With prune=True it stops and changes no file. With prune=False a data file that the new tables.csv does not list stays, and the warning names it. A missing tables.csv works as before. Tests cover the three, with a cell that has no column, and fail without the change. CHANGELOG.md has an entry. metasalmon reads such a file: B-651 has its fault.'
