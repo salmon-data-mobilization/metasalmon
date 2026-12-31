@@ -71,6 +71,14 @@ conformance_refusal <- function(root) {
 # Where strict validation and the expected verdicts disagree, one text each.
 conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
   env <- environment()
+  # `helper-shared-vocabularies.R` fills the vocabulary cache, so nothing here
+  # reads the network. A fetch is an error and not a slow pass.
+  testthat::local_mocked_bindings(
+    .ms_fetch_vocabulary_rdfxml = function(...) {
+      stop("the conformance test tried to fetch a vocabulary")
+    },
+    .env = env
+  )
   good <- conformance_refusal(write_conformance_package(conformance, env = env))
   problems <- if (!is.null(good)) {
     paste("good: refused, and it must pass:", conditionMessage(good))
@@ -82,8 +90,9 @@ conformance_problems <- function(conformance, gaps = conformance_known_gaps) {
     } else if (is.null(refusal)) {
       paste("passed, and it breaks", case$rule)
     } else if (!identical(refusal$sdp_rule_ids, case$rule)) {
+      named <- refusal$sdp_rule_ids
       paste0(
-        "refused under ", paste(refusal$sdp_rule_ids %||% "no rule", collapse = ", "),
+        "refused under ", paste(if (length(named) > 0L) named else "no rule", collapse = ", "),
         ", not ", case$rule, ": ", conditionMessage(refusal)
       )
     }
@@ -113,7 +122,10 @@ test_that("the conformance set is the one its manifest names", {
     ),
     manifest$files[["conformance/sdp-conformance.json"]]
   )
+  # The commit is checked by its shape only. That the copy is the file at that
+  # commit needs the network, so whoever renews the copy compares the bytes.
   expect_match(manifest$commit, "^[0-9a-f]{40}$")
+  expect_match(manifest$source, "^https://github\\.com/")
   expect_identical(read_conformance_set()$source, manifest$source)
 })
 
@@ -123,7 +135,7 @@ test_that("the conformance set covers the rules this package vendors", {
   declared <- .ms_sdp_rule_ids(schema)
   expect_true("methods_are_sosa_procedures" %in% declared)
   expect_identical(conformance$spec_version, schema$version)
-  expect_setequal(unlist(conformance$rules), declared)
+  expect_identical(unlist(conformance$rules), declared)
   expect_setequal(
     vapply(conformance$cases, function(case) case$rule, character(1)), declared
   )
@@ -200,5 +212,33 @@ test_that("a known gap that has closed, or that is not a case, is reported", {
       "table_file_paths_exist: refused now, so remove its known gap",
       "no_such_case: a known gap, and not a case"
     )
+  )
+})
+
+test_that("a refusal under the rule and one more, and one from the final review without a rule, are reported", {
+  conformance <- read_conformance_set()
+  methods <- conformance_case(conformance, "methods_are_sosa_procedures")
+  title <- conformance_case(conformance, "datapackage_consistent_with_csv_metadata")
+  both <- conformance
+  both$cases[[methods]]$changed_files <- c(
+    conformance$cases[[methods]]$changed_files, conformance$cases[[title]]$changed_files
+  )
+  both$cases <- both$cases[methods]
+  expect_match(
+    conformance_problems(both, gaps = list()),
+    "^methods_are_sosa_procedures: refused under datapackage_consistent_with_csv_metadata, methods_are_sosa_procedures, not "
+  )
+
+  blank_unit <- conformance
+  blank_unit$cases[[methods]]$changed_files <- list(
+    "metadata/tables.csv" = lapply(
+      conformance$good$files[["metadata/tables.csv"]],
+      function(line) sub(",https://w3id.org/smn/Stock,survey_id,", ",,survey_id,", line, fixed = TRUE)
+    )
+  )
+  blank_unit$cases <- blank_unit$cases[methods]
+  expect_match(
+    conformance_problems(blank_unit, gaps = list()),
+    "^methods_are_sosa_procedures: refused under no rule, not "
   )
 })
