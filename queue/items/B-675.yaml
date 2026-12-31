@@ -1,0 +1,13 @@
+id: B-675
+kind: defect
+title: 'metasalmonpy accepts a field entry of datapackage.json that the validator of the specification refuses, and stops with a bare error for a number in place of the resources'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-515]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, strict validation gives the answer of validate_package.py of smn-data-pkg for the seven cases of the backlog. Or PARITY.md says why not. metasalmon and metasalmonpy give one answer for each. set_sdp_column() does not stop with a TypeError where resources is no list: it names the file and the fault, as metasalmon does after B-674. Tests cover both, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-674.'

@@ -1,7 +1,7 @@
 id: B-605
 kind: defect
 title: 'metasalmonpy scores an smn label that holds one word of a query above a gcdfo label that is the same as the query'
-state: ready
+state: review
 claimable: true
 repo: metasalmonpy
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, a term whose label is the same as the query scores above a term whose label only holds a word of it, in smn and gcdfo alike. A test covers a column named rate with the definition "Ocean mortality rate", where OceanMortalityRate comes first, and it fails without the change. The three sets of test columns lose no right answer. metasalmon ranks this column correctly, so the change follows how it scores the match, or PARITY.md says why not. CHANGELOG.md has an entry.'
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmonpy/pull/161, waits for the maintainer.

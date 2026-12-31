@@ -1,7 +1,7 @@
 id: B-652
 kind: defect
 title: 'A rewrite of metasalmon with prune = FALSE removes a data file that the reader did not find, where the caller leaves its row out'
-state: claimed
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, write_salmon_datapackage() with prune = FALSE removes only a data file whose rows read_salmon_datapackage() holds. A file whose row has the file_name data\b.csv on Linux or macOS, and a file whose rows a later row with the same table_id replaced, stays on disk, and the message names it. A table that the reader gave and the caller takes out is still removed. Tests cover the three, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-585.'
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmon/pull/360, merged.

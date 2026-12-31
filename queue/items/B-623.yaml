@@ -1,7 +1,7 @@
 id: B-623
 kind: defect
 title: 'the target_query_basis of a measurement column says how the query was made in metasalmonpy, and is NA in metasalmon'
-state: ready
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'For one measurement column with each of its roles, the two packages give the same target_query_basis, and a test compares them. Or, if they stay different, a row with one number in knowledge/parity-deviations.md and in PARITY.md says so and gives the reason. The value definition_and_name of B-601 and B-602 stays the same in both. NEWS.md or CHANGELOG.md has an entry for the side that moves.'
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmon/pull/363 is open.

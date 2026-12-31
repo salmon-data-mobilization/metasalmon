@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, a result of find_terms() holds each IRI once, as metasalmon''s does: find_terms("count", role="unit") with the default sources has no repeated IRI. With sources smn and gcdfo the unit role returns what metasalmon returns, which is no rows, or the difference is recorded in PARITY.md and knowledge/parity-deviations.md with the reason. Tests cover both, and fail without the change. CHANGELOG.md has an entry.'
+retires_when: 'IN METASALMONPY, a result of find_terms() holds each IRI once, as metasalmon''s does: find_terms("count", role="unit") with the default sources has no repeated IRI. With sources smn and gcdfo the unit role returns what metasalmon returns, which is no rows, or the difference is recorded in PARITY.md and knowledge/parity-deviations.md with the reason. An entity query such as "Stock Management Unit" has no repeated IRI too, and its first word is searched only where metasalmon does that. Tests cover the three, and fail without the change. CHANGELOG.md has an entry.'
