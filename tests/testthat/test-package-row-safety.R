@@ -47,6 +47,11 @@ row_safety_prune_stop <- function(package, root) {
   )
 }
 
+# What a condition said, on one line.
+row_safety_one_line <- function(said) {
+  gsub("\\s+", " ", paste(said, collapse = " "))
+}
+
 # The bytes of every file under `root`, by its path.
 row_safety_bytes <- function(root) {
   files <- sort(list.files(root, recursive = TRUE, all.files = TRUE))
@@ -1709,11 +1714,12 @@ test_that("a file with one column and no empty line is read once (B-540)", {
   expect_identical(reads, 2L)
 })
 
-test_that("a data file with one column and a byte that is not UTF-8 is read and written as before (B-540)", {
+test_that("a data file with one column and a byte that is not UTF-8 stops the reader, and the row is counted with the empty lines (B-540, B-633)", {
   # `Rivi<e8>re`, as Excel saves it with the file type "CSV (Comma delimited)".
   # The second read of a file with one column stopped on the byte with
-  # `input string 2 is invalid UTF-8`. 0.6.3 read the file, and wrote it again
-  # with the same bytes.
+  # `input string 2 is invalid UTF-8`. The reader now stops by itself, and
+  # the row that it names is a row of the table that it would return: an empty
+  # line above it is a row with a missing value.
   name <- c(charToRaw("Rivi"), as.raw(0xE8), charToRaw("re"))
   root <- file.path(withr::local_tempdir(), "package")
   suppressMessages(suppressWarnings(create_sdp(
@@ -1722,19 +1728,29 @@ test_that("a data file with one column and a byte that is not UTF-8 is read and 
   )))
   file <- file.path(root, "data", "sites.csv")
   cases <- list(
-    as_before = c(charToRaw("site\n"), name, charToRaw("\nB\n")),
-    # With a row that has a missing value, which is now kept.
-    empty_line = c(charToRaw("site\n"), name, charToRaw("\n\nB\n"))
+    no_empty_line = list(bytes = c(charToRaw("site\nB\n"), name, charToRaw("\n")), row = 2L),
+    empty_line = list(bytes = c(charToRaw("site\nB\n\n"), name, charToRaw("\n")), row = 3L)
   )
   for (case in names(cases)) {
-    writeBin(cases[[case]], file)
-    package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
-    values <- package$resources$sites$site
-    expect_identical(charToRaw(values[[1]]), name, info = case)
-    expect_identical(is.na(values), if (case == "as_before") c(FALSE, FALSE) else c(FALSE, TRUE, FALSE))
-    expect_no_warning(suppressMessages(row_safety_rewrite(package, root)))
-    expect_identical(readBin(file, "raw", 100L), cases[[case]], info = case)
-    # The EML export counts the same rows.
+    writeBin(cases[[case]]$bytes, file)
+    error <- expect_error(
+      suppressMessages(read_salmon_datapackage(root)),
+      class = "metasalmon_invalid_utf8"
+    )
+    expect_match(
+      conditionMessage(error),
+      paste0("Column site, row ", cases[[case]]$row, " below the header, has \"Rivi<e8>re\""),
+      fixed = TRUE, info = case
+    )
+    # The rows of the file are still counted with the byte in it, and the EML
+    # export counts the same rows.
+    values <- .ms_one_column_rows(
+      readr::read_csv(file, col_types = "c", na = "", show_col_types = FALSE),
+      function(...) readr::read_csv(file, col_types = "c", na = "", show_col_types = FALSE, ...),
+      file
+    )[[1]]
+    expect_identical(charToRaw(values[[cases[[case]]$row]]), name, info = case)
+    expect_identical(is.na(values), if (case == "no_empty_line") c(FALSE, FALSE) else c(FALSE, TRUE, FALSE))
     expect_identical(nrow(.ms_eml_read_raw_csv_tokens(file, "sites")), length(values), info = case)
   }
 })
@@ -1764,18 +1780,32 @@ test_that("a name with a byte that is not UTF-8 does not stop the writer with a 
   )
   expect_identical(row_safety_bytes(root), before)
 
-  # The warning for a time comes after the files are written, so it must come
-  # as a warning (B-546).
+  # A column that can be written and has such a name stops the writer with
+  # its own message, and the name has the byte as its code (B-633).
   changed <- package
   changed$resources$b[[name]] <- as.POSIXct("2024-05-01 10:00:10", tz = "UTC") + 0.5
+  error <- expect_error(
+    suppressMessages(row_safety_rewrite(changed, root)),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_match(conditionMessage(error), "The name of column 2 is \"Rivi<e8>re\"", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # A name that R marks as latin1 is valid text. The warning for a time comes
+  # after the files are written, so it must come as a warning, and it shows
+  # the name as text (B-546).
+  latin1 <- name
+  Encoding(latin1) <- "latin1"
+  changed <- package
+  changed$resources$b[[latin1]] <- as.POSIXct("2024-05-01 10:00:10", tz = "UTC") + 0.5
   expect_warning(
     suppressMessages(row_safety_rewrite(changed, root)),
-    "Table b: Rivi<e8>re.",
+    "Table b: Rivi\u00e8re.",
     fixed = TRUE
   )
   expect_identical(
     readBin(file.path(root, "data", "b.csv"), "raw", 100L),
-    c(charToRaw("n,"), charToRaw(name), charToRaw("\n2,2024-05-01T10:00:10Z\n"))
+    c(charToRaw("n,"), charToRaw(enc2utf8("Rivi\u00e8re")), charToRaw("\n2,2024-05-01T10:00:10Z\n"))
   )
 })
 
@@ -1954,12 +1984,21 @@ test_that("a rewrite repairs a tables.csv that is not UTF-8, and review files ar
   tables <- file.path(root, "metadata", "tables.csv")
   row_safety_as_windows_1252(tables)
   expect_error(.ms_read_metadata_csv(tables), class = "metasalmon_invalid_utf8")
-  # The writer still reads the old file for the paths that it lists: table `b`
-  # moves, and its old file is removed as before.
-  expect_identical(.ms_previous_tables(root), c(a = "data/a.csv", b = "data/b.csv"))
+  # The writer still reads the old file for the paths that it lists. The
+  # reader stops for that file, so no row of it counts as read (B-588): table
+  # `b` moves, and its old file stays and is named.
+  expect_identical(
+    .ms_previous_tables(root),
+    stats::setNames(c("data/a.csv", "data/b.csv"), c("", ""))
+  )
   package$tables$file_name[2] <- "data/moved.csv"
-  suppressMessages(row_safety_rewrite(package, root))
-  expect_identical(list.files(file.path(root, "data")), c("a.csv", "moved.csv"))
+  said <- capture_messages(row_safety_rewrite(package, root))
+  expect_match(
+    row_safety_one_line(said),
+    "1 data file stays on disk, and the new 'tables.csv' does not list it: 'data/b.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(list.files(file.path(root, "data")), c("a.csv", "b.csv", "moved.csv"))
   expect_identical(
     suppressMessages(read_salmon_datapackage(root))$tables$description,
     c("Rivi\u00e8re", "plain")
@@ -2474,4 +2513,796 @@ test_that("a rewrite at a path that starts with a tilde removes the old files (B
     ".sdp-package", "data/a.csv", "datapackage.json", "metadata/codes.csv",
     "metadata/column_dictionary.csv", "metadata/dataset.csv", "metadata/tables.csv"
   )))
+})
+
+# The rows of `tables.csv` of the package at `root`, changed as its text.
+# `row_safety_edit()` cannot write a backslash path or a byte that is not UTF-8
+# without a second rule of its own, so this changes the bytes of the file.
+row_safety_edit_bytes <- function(root, relative, from, to) {
+  file <- file.path(root, relative)
+  as_raw <- function(x) if (is.raw(x)) x else charToRaw(x)
+  bytes <- readBin(file, "raw", file.size(file))
+  at <- grepRaw(as_raw(from), bytes, fixed = TRUE)
+  stopifnot(length(at) == 1L)
+  writeBin(
+    c(bytes[seq_len(at - 1L)], as_raw(to), bytes[-seq_len(at - 1L + length(as_raw(from)))]),
+    file
+  )
+  root
+}
+
+# `Rivi<e8>re`: the bytes of Windows-1252, which are not UTF-8.
+row_safety_bad_bytes <- function() {
+  c(charToRaw("Rivi"), as.raw(0xE8), charToRaw("re"))
+}
+
+# A cell of 118 characters with the apostrophe of Windows-1252 at character 93.
+row_safety_long_cell <- function() {
+  c(
+    charToRaw("Counted from the left bank at the upper weir; water was high and turbid, so the crew couldn"),
+    as.raw(0x92), charToRaw("t see the far side.")
+  )
+}
+
+test_that("the reader finds data/b.csv for the file_name b.csv (B-580)", {
+  # `tables.csv` gives the bare name, and the file is where the writer puts it.
+  # The reader said "not found", and a rewrite with `prune = TRUE` deleted it.
+  bare_name <- function(env = parent.frame()) {
+    root <- row_safety_package(env = env)
+    row_safety_edit(root, "metadata/tables.csv", function(rows) {
+      rows$file_name[2] <- "b.csv"
+      rows
+    })
+  }
+  root <- bare_name()
+  package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, c("a", "b"))
+  expect_equal(package$resources$b$n, 2)
+  # The row is returned as the file has it.
+  expect_identical(package$tables$file_name, c("data/a.csv", "b.csv"))
+  # The rules for a file that was not read ask the path that was opened.
+  expect_identical(
+    .ms_held_files(root, c("a", "b"), c("data/a.csv", "b.csv")),
+    c("data/a.csv", "data/b.csv")
+  )
+  expect_identical(.ms_read_path(root, c("data/a.csv", "b.csv", NA)), c("data/a.csv", "data/b.csv", NA))
+
+  # The validator still refuses the package: the rule asks for the file at the
+  # path that the table gives. The words are those of metasalmonpy.
+  expect_error(
+    suppressMessages(suppressWarnings(validate_salmon_datapackage(root))),
+    "Table 'b' has file_name 'b.csv', but the file is at 'data/b.csv', and file_name must give that path.",
+    fixed = TRUE
+  )
+
+  # A read and a rewrite keeps the file and its rows, and repairs the row.
+  for (prune in c(TRUE, FALSE)) {
+    root <- bare_name()
+    package <- suppressMessages(read_salmon_datapackage(root))
+    suppressMessages(row_safety_rewrite(package, root, prune = prune))
+    expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"), info = prune)
+    again <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+    expect_identical(again$tables$file_name, c("data/a.csv", "data/b.csv"), info = prune)
+    expect_equal(again$resources$b$n, 2, info = prune)
+    said <- tryCatch(
+      {
+        suppressMessages(suppressWarnings(validate_salmon_datapackage(root)))
+        ""
+      },
+      error = conditionMessage
+    )
+    expect_no_match(said, "file_name", info = prune)
+    expect_no_match(said, "could not be loaded", info = prune)
+  }
+
+  # The same where the reader takes its tables from `datapackage.json`.
+  root <- row_safety_package()
+  row_safety_edit_resources(root, function(resources) {
+    resources[[2]][["path"]] <- "b.csv"
+    resources
+  })
+  unlink(file.path(root, "metadata", "column_dictionary.csv"))
+  package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+  expect_equal(as.numeric(package$resources$b$n), 2)
+  expect_identical(unname(lengths(.ms_unread_files(root))), c(0L, 0L))
+
+  # The rule asks for the file at the text that the reader opens. A path
+  # that ends with a space names a file with that name, and the reader reads
+  # it. The rule took the text without the space and refused the package.
+  # Windows takes no file name that ends with a space.
+  if (.Platform$OS.type != "windows") {
+    root <- row_safety_descriptor_only(name = "b", path = "data/b.csv ")
+    file.rename(file.path(root, "data", "b.csv"), file.path(root, "data", "b.csv "))
+    package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+    expect_named(package$resources, c("a", "b"))
+    expect_identical(nrow(.ms_check_table_file_paths(list(package = package, path = root))), 0L)
+    writeLines(c("n", "2"), file.path(root, "data", "b.csv"))
+    unlink(file.path(root, "data", "b.csv "))
+    expect_identical(nrow(.ms_check_table_file_paths(list(package = package, path = root))), 1L)
+  }
+
+  # Where both files are there, the reader takes the one that `file_name`
+  # names, and says nothing of the other.
+  root <- bare_name()
+  writeLines(c("n", "55"), file.path(root, "b.csv"))
+  package <- expect_no_warning(suppressMessages(read_salmon_datapackage(root)))
+  expect_equal(package$resources$b$n, 55)
+  expect_identical(.ms_held_files(root, c("a", "b"), c("data/a.csv", "b.csv")), c("data/a.csv", "b.csv"))
+  # The writer puts the table in `data/`, and the file there was not read.
+  before <- row_safety_bytes(root)
+  expect_error(
+    suppressMessages(row_safety_rewrite(package, root)),
+    "would replace a file there"
+  )
+  expect_identical(row_safety_bytes(root), before)
+
+  # A name with no file in either place is not found, as before, and the
+  # warning names the path that `tables.csv` gives.
+  root <- bare_name()
+  unlink(file.path(root, "data", "b.csv"))
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 1L)
+  expect_match(row_safety_one_line(said), "package/b.csv' not found, skipping")
+  expect_named(package$resources, "a")
+  expect_error(
+    suppressMessages(suppressWarnings(validate_salmon_datapackage(root))),
+    "Table 'b' points to resource 'b.csv', but that file could not be loaded.",
+    fixed = TRUE
+  )
+
+  # A folder in `data/` with that name is no file: the reader warns and
+  # gives the other table, as before. It stopped with `cannot open the
+  # connection`.
+  root <- bare_name()
+  unlink(file.path(root, "data", "b.csv"))
+  dir.create(file.path(root, "data", "b.csv"))
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_length(said, 1L)
+  expect_match(row_safety_one_line(said), "package/b.csv' not found, skipping")
+  expect_named(package$resources, "a")
+  expect_identical(.ms_read_path(root, "b.csv"), "b.csv")
+  expect_identical(.ms_rows_as_read(root, c("a", "b"), c("data/a.csv", "b.csv")), c("held", "missing"))
+  expect_error(
+    suppressMessages(suppressWarnings(validate_salmon_datapackage(root))),
+    "Salmon Data Package validation failed"
+  )
+
+  # A text with a `..` part is not looked for under `data/`: that would be
+  # another file than the one that the text names.
+  root <- bare_name()
+  writeLines(c("n", "777"), file.path(dirname(root), "x.csv"))
+  expect_true(file.exists(file.path(root, "data", "..", "..", "x.csv")))
+  expect_identical(
+    .ms_read_path(root, c("../../x.csv", "sub/../../../x.csv", "/x.csv")),
+    c("../../x.csv", "sub/../../../x.csv", "/x.csv")
+  )
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$file_name[2] <- "../../x.csv"
+    rows
+  })
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_match(row_safety_one_line(said), "x.csv' not found, skipping")
+  expect_named(package$resources, "a")
+
+  # A path that starts with `data/` is not looked for under `data/data/`.
+  root <- row_safety_package()
+  dir.create(file.path(root, "data", "data"))
+  file.rename(file.path(root, "data", "b.csv"), file.path(root, "data", "data", "b.csv"))
+  said <- capture_warnings(package <- suppressMessages(read_salmon_datapackage(root)))
+  expect_match(row_safety_one_line(said), "data/b.csv' not found, skipping")
+  expect_named(package$resources, "a")
+})
+
+# A package whose `data/b.csv` was not read, because its row has no id, and
+# the tables that a read gives, with a new table `b` of other rows.
+row_safety_new_table_b <- function(env = parent.frame()) {
+  root <- row_safety_package(env = env)
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows$table_id[2] <- NA
+    rows
+  })
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  package$tables <- package$tables[c(1, 1), ]
+  package$tables$table_id[2] <- "b"
+  package$resources$b <- data.frame(n = 99)
+  list(root = root, package = package)
+}
+
+test_that("the writer replaces no data file that was not read, where it chose the path (B-588)", {
+  # Each of these wrote the rows of the new table over `data/b.csv`, which
+  # nobody read, and reported success.
+  cases <- list(
+    list(file_name = NA, why = "because the file_name of the table is blank"),
+    list(file_name = "", why = "because the file_name of the table is blank"),
+    list(file_name = "b.csv", why = "because the file_name of the table, `b.csv`, is outside 'data/'"),
+    list(file_name = "exports/b.csv", why = "because the file_name of the table, `exports/b.csv`, is outside 'data/'")
+  )
+  # On Windows a backslash is a separator, so `data\b.csv` is the path that
+  # the caller gave. The case goes when the reader takes a backslash for a
+  # separator on each system, as the writer does.
+  made <- row_safety_new_table_b()
+  if (!file.exists(file.path(made$root, "data\\b.csv"))) {
+    cases <- c(cases, list(list(
+      file_name = "data\\b.csv",
+      why = "The writer made this path from the file_name `data\\b.csv`, which is not the path of that file on this system."
+    )))
+  }
+  for (case in cases) {
+    made <- row_safety_new_table_b()
+    made$package$tables$file_name[2] <- case$file_name
+    before <- row_safety_bytes(made$root)
+    said <- tryCatch(
+      {
+        suppressMessages(row_safety_rewrite(made$package, made$root))
+        "no stop"
+      },
+      error = function(error) row_safety_one_line(conditionMessage(error))
+    )
+    info <- paste("file_name:", case$file_name)
+    expect_match(
+      said,
+      "Table \"b\" would be written to 'data/b.csv', and that would replace a file there whose rows this call does not have.",
+      fixed = TRUE, info = info
+    )
+    expect_match(
+      said,
+      "The 'tables.csv' on disk lists that file in a row with no table_id, so `read_salmon_datapackage()` does not read it.",
+      fixed = TRUE, info = info
+    )
+    expect_match(said, case$why, fixed = TRUE, info = info)
+    expect_match(said, "No file was changed.", fixed = TRUE, info = info)
+    expect_identical(row_safety_bytes(made$root), before, info = info)
+  }
+
+  # With that path as the `file_name`, the caller asks for the file to be
+  # replaced, however the path is spelled.
+  for (given in c("data/b.csv", "./data//b.csv")) {
+    made <- row_safety_new_table_b()
+    made$package$tables$file_name[2] <- given
+    expect_no_error(suppressMessages(row_safety_rewrite(made$package, made$root)))
+    expect_identical(readLines(file.path(made$root, "data", "b.csv")), c("n", "99"), info = given)
+  }
+
+  # A blank `file_name` for a table whose file the reader holds is no stop.
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$tables$file_name[2] <- NA
+  package$resources$b <- data.frame(n = 99)
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "99"))
+})
+
+test_that("the writer asks whether the reader holds a file, and not whether tables.csv lists it (B-588)", {
+  # The row of `data/b.csv` has the id `b`, and its `file_name` is `data\b.csv`.
+  # The reader finds no file there, so it did not read `data/b.csv`.
+  root <- row_safety_package()
+  row_safety_edit_bytes(root, "metadata/tables.csv", "d,b,data/b.csv", "d,b,data\\b.csv")
+  skip_if(
+    file.exists(file.path(root, "data\\b.csv")),
+    "a backslash is a separator on this system, so the reader reads the file"
+  )
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  expect_named(package$resources, "a")
+  package$resources$b <- data.frame(n = 99)
+  before <- row_safety_bytes(root)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "would replace a file there")
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_match(
+    said,
+    "The 'tables.csv' on disk lists that file for table \"b\", and `read_salmon_datapackage()` does not hold its rows: it finds no file at the path as it is written there, or it holds another file for that id.",
+    fixed = TRUE
+  )
+  expect_match(said, "which is not the path of that file on this system", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # Two rows with the id `b`: the reader holds the rows of `data/b.csv`, and
+  # not those of `data/b1.csv`. A new table `b1` with no `file_name` would
+  # take that file.
+  root <- row_safety_package()
+  writeLines(c("n", "7"), file.path(root, "data", "b1.csv"))
+  row_safety_edit(root, "metadata/tables.csv", function(rows) {
+    rows <- rows[c(1, 2, 2), ]
+    rows$file_name[2] <- "data/b1.csv"
+    rows
+  })
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  package$tables <- package$tables[c(1, 3, 3), ]
+  package$tables$table_id[3] <- "b1"
+  package$tables$file_name[3] <- NA
+  package$resources$b1 <- data.frame(n = 99)
+  before <- row_safety_bytes(root)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "would replace a file there")
+  expect_match(row_safety_one_line(conditionMessage(error)), "lists that file for table \"b\", and", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # A file that `tables.csv` does not list at all, as before.
+  root <- row_safety_package()
+  row_safety_edit(root, "metadata/tables.csv", function(rows) rows[1, ])
+  package <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))
+  package$tables <- package$tables[c(1, 1), ]
+  package$tables$table_id[2] <- "b"
+  package$tables$file_name[2] <- NA
+  package$resources$b <- data.frame(n = 99)
+  error <- expect_error(suppressMessages(row_safety_rewrite(package, root)), "would replace a file there")
+  expect_match(
+    row_safety_one_line(conditionMessage(error)),
+    "The 'tables.csv' on disk does not list that file, or cannot be read.",
+    fixed = TRUE
+  )
+})
+
+# A package of the tables `a`, `b` and `c`, with one row each. `from` in its
+# `tables.csv` becomes `to`, as bytes.
+row_safety_three_tables <- function(from = NULL, to = NULL, env = parent.frame()) {
+  root <- file.path(withr::local_tempdir(.local_envir = env), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(a = data.frame(n = 1), b = data.frame(n = 2), c = data.frame(n = 3)),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  if (!is.null(from)) {
+    row_safety_edit_bytes(root, "metadata/tables.csv", from, to)
+  }
+  root
+}
+
+# The tables of a good package: `a` as it is, and with `file_name`, a new
+# table `z` of other rows with that `file_name`.
+row_safety_fresh_tables <- function(file_name = NULL, env = parent.frame()) {
+  good <- suppressMessages(read_salmon_datapackage(row_safety_package(env = env)))
+  good$tables <- good$tables[1, ]
+  good$resources <- good$resources["a"]
+  good$dictionary <- good$dictionary[good$dictionary$table_id == "a", ]
+  if (!is.null(file_name)) {
+    good$tables <- good$tables[c(1, 1), ]
+    good$tables$table_id[2] <- "z"
+    good$tables$file_name[2] <- file_name
+    good$dictionary <- good$dictionary[c(1, 1), ]
+    good$dictionary$table_id[2] <- "z"
+    good$resources$z <- data.frame(n = 99)
+  }
+  good
+}
+
+test_that("a table_id in tables.csv that is not UTF-8 does not turn the rules off (B-588)", {
+  # Three tables. The row of `b` has no id, and the id of `c` has a byte that
+  # is not UTF-8. The reader stops for that `tables.csv`, so no file that it
+  # lists was read. The writer took the file for one that it could not
+  # read at all: `prune = TRUE` deleted both files and said nothing.
+  bad_id <- function(env = parent.frame()) {
+    root <- row_safety_three_tables("d,b,data/b.csv", "d,,data/b.csv", env = env)
+    row_safety_edit_bytes(
+      root, "metadata/tables.csv", "d,c,data/c.csv",
+      c(charToRaw("d,"), row_safety_bad_bytes(), charToRaw(",data/c.csv"))
+    )
+  }
+  root <- bad_id()
+  expect_error(suppressMessages(read_salmon_datapackage(root)), class = "metasalmon_invalid_utf8")
+  expect_identical(
+    .ms_previous_tables(root),
+    stats::setNames(c("data/a.csv", "data/b.csv", "data/c.csv"), c("", "", ""))
+  )
+  good <- row_safety_fresh_tables()
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_prune_stop(good, root)
+  expect_match(
+    row_safety_one_line(said),
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has text that is not UTF-8: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+
+  # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+  said <- capture_messages(row_safety_rewrite(good, root))
+  expect_match(
+    row_safety_one_line(said),
+    "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+
+  # A call that writes both files at paths that the caller gave is not stopped.
+  root <- bad_id()
+  all_three <- suppressMessages(read_salmon_datapackage(row_safety_package()))
+  all_three$tables <- all_three$tables[c(1, 2, 2), ]
+  all_three$tables$table_id[3] <- "c"
+  all_three$tables$file_name[3] <- "data/c.csv"
+  all_three$resources$c <- data.frame(n = 3)
+  all_three$dictionary <- all_three$dictionary[c(1, 2, 2), ]
+  all_three$dictionary$table_id[3] <- "c"
+  expect_identical(row_safety_prune_stop(all_three, root), "no stop")
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, c("a", "b", "c"))
+})
+
+test_that("no file of a tables.csv that is not UTF-8 counts as read (B-588)", {
+  # The reader stops for the whole file, so it read the file of no row: not
+  # that of `b` either, whose row has a good id. The text that is not UTF-8
+  # is the id of `c`, or its description.
+  not_utf8 <- list(
+    "table_id" = list(
+      from = "d,c,data/c.csv",
+      to = c(charToRaw("d,c"), as.raw(0xE8), charToRaw(",data/c.csv"))
+    ),
+    "description" = list(
+      from = "d,c,data/c.csv,c,",
+      to = c(charToRaw("d,c,data/c.csv,c,"), row_safety_bad_bytes())
+    )
+  )
+  listed_not_read <- "The 'tables.csv' on disk lists that file, and it has text that is not UTF-8. `read_salmon_datapackage()` stops for such a 'tables.csv', so it reads no file that it lists."
+  for (case in names(not_utf8)) {
+    damaged <- function(env = parent.frame()) {
+      row_safety_three_tables(not_utf8[[case]]$from, not_utf8[[case]]$to, env = env)
+    }
+    root <- damaged()
+    expect_error(suppressMessages(read_salmon_datapackage(root)), class = "metasalmon_invalid_utf8")
+    expect_named(.ms_previous_tables(root), c("", "", ""), info = case)
+    expect_identical(.ms_previous_tables(root, held = TRUE), character(), info = case)
+
+    # A new table at a path that the writer chose, over the file of the row
+    # with a good id and over that of the other row. Both were replaced.
+    before <- row_safety_bytes(root)
+    for (file_name in c("b.csv", "c.csv", NA)) {
+      fresh <- row_safety_fresh_tables(file_name)
+      if (is.na(file_name)) {
+        fresh$tables$table_id[2] <- "c"
+        fresh$dictionary$table_id[2] <- "c"
+        names(fresh$resources)[2] <- "c"
+      }
+      error <- expect_error(suppressMessages(row_safety_rewrite(fresh, root)), info = paste(case, file_name))
+      said <- row_safety_one_line(conditionMessage(error))
+      expect_match(said, "would replace a file there whose rows this call does not have", fixed = TRUE, info = paste(case, file_name))
+      expect_match(said, listed_not_read, fixed = TRUE, info = paste(case, file_name))
+      expect_match(said, "No file was changed.", fixed = TRUE, info = paste(case, file_name))
+      expect_identical(row_safety_bytes(root), before, info = paste(case, file_name))
+    }
+
+    # A write of table `a` only keeps both other files, and names them. With
+    # a good `tables.csv`, `prune = FALSE` removes a file that is no longer
+    # listed, because the reader gave its rows.
+    said <- capture_messages(row_safety_rewrite(row_safety_fresh_tables(), root))
+    expect_match(
+      row_safety_one_line(said),
+      "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.",
+      fixed = TRUE, info = case
+    )
+    expect_no_match(row_safety_one_line(said), "Removed data resource", info = case)
+    expect_identical(
+      row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")],
+      info = case
+    )
+    expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a", info = case)
+
+    # `prune = TRUE` stops, and a file at a path that the caller gave is
+    # replaced as asked.
+    root <- damaged()
+    before <- row_safety_bytes(root)
+    expect_match(
+      row_safety_prune_stop(row_safety_fresh_tables(), root),
+      "would delete 2 data files that", info = case
+    )
+    expect_identical(row_safety_bytes(root), before, info = case)
+    suppressMessages(row_safety_rewrite(row_safety_fresh_tables("data/c.csv"), root))
+    expect_identical(readLines(file.path(root, "data", "c.csv")), c("n", "99"), info = case)
+    expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "2"), info = case)
+  }
+})
+
+test_that("a file_name in tables.csv that is not UTF-8 does not stop the rewrite that repairs it (B-588)", {
+  skip_on_os("windows") # A file name there is text, so no file has such a name.
+  skip_on_os("mac") # APFS refuses a file name that is not UTF-8.
+  # The file is there under that name. Each write stopped with `input string 3
+  # is invalid`, so a rewrite from good tables could not repair the package.
+  bad_name <- c(charToRaw("data/c"), as.raw(0xE8), charToRaw(".csv"))
+  damaged <- function(env = parent.frame()) {
+    root <- row_safety_three_tables("d,c,data/c.csv", c(charToRaw("d,c,"), bad_name), env = env)
+    stopifnot(file.rename(file.path(root, "data", "c.csv"), file.path(root, rawToChar(bad_name))))
+    root
+  }
+  root <- damaged()
+  expect_error(suppressMessages(read_salmon_datapackage(root)), class = "metasalmon_invalid_utf8")
+  # `prune = TRUE` would delete the file, and nobody read it.
+  before <- list.files(file.path(root, "data"))
+  said <- row_safety_prune_stop(row_safety_fresh_tables(), root)
+  expect_match(
+    row_safety_one_line(said),
+    "`prune = TRUE` would delete 1 data file that 'tables.csv' on disk lists with a file_name that is not UTF-8: \"data/c<e8>.csv\".",
+    fixed = TRUE
+  )
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(list.files(file.path(root, "data")), before)
+  expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "1"))
+
+  # `prune = FALSE` repairs `tables.csv`, and the file stays.
+  expect_no_error(suppressMessages(row_safety_rewrite(row_safety_fresh_tables(), root)))
+  expect_identical(list.files(file.path(root, "data")), before)
+  expect_identical(readLines(file.path(root, rawToChar(bad_name))), c("n", "3"))
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+
+  # Where no file has that name, nothing can be lost, and no call stops.
+  root <- row_safety_three_tables("d,c,data/c.csv", c(charToRaw("d,c,"), bad_name))
+  expect_identical(.ms_previous_files_not_utf8(root), character())
+  unlink(file.path(root, "data", c("b.csv", "c.csv")))
+  expect_identical(row_safety_prune_stop(row_safety_fresh_tables(), root), "no stop")
+})
+
+test_that("the writer does not choose the path of a data file that is not UTF-8 (B-588, B-633)", {
+  # The reader stops for such a data file, so the call has the rows of no
+  # file. A new table with a bare name was written over it.
+  root <- row_safety_three_tables()
+  writeBin(c(charToRaw("n\n"), row_safety_bad_bytes(), charToRaw("\n")), file.path(root, "data", "c.csv"))
+  expect_error(suppressMessages(read_salmon_datapackage(root)), class = "metasalmon_invalid_utf8")
+  before <- row_safety_bytes(root)
+  error <- expect_error(suppressMessages(row_safety_rewrite(row_safety_fresh_tables("c.csv"), root)))
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_match(said, "Table \"z\" would be written to 'data/c.csv', and that would replace a file there whose rows this call does not have.", fixed = TRUE)
+  expect_match(said, "The file there has bytes that are not valid UTF-8, so `read_salmon_datapackage()` stops for it.", fixed = TRUE)
+  expect_match(said, "No file was changed.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root), before)
+  # The file is replaced at a path that the caller gave. The file of a table
+  # whose rows the reader holds is replaced as before.
+  suppressMessages(row_safety_rewrite(row_safety_fresh_tables("data/c.csv"), root))
+  expect_identical(readLines(file.path(root, "data", "c.csv")), c("n", "99"))
+  root <- row_safety_three_tables()
+  suppressMessages(row_safety_rewrite(row_safety_fresh_tables("b.csv"), root))
+  expect_identical(readLines(file.path(root, "data", "b.csv")), c("n", "99"))
+})
+
+test_that("data that is not UTF-8 stops the writer before a file is changed (B-633)", {
+  bad <- rawToChar(row_safety_bad_bytes())
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  before <- row_safety_bytes(root)
+  cases <- list(
+    # A column of text, and a factor, which becomes a categorical column.
+    "attribute column" = list(
+      change = function(table) {
+        table$site <- c("A", bad)[seq_len(nrow(table)) %% 2L + 1L]
+        table
+      },
+      where = "Column site, row 1, has \"Rivi<e8>re\"."
+    ),
+    "categorical column" = list(
+      change = function(table) {
+        table$site <- factor(rep(bad, nrow(table)))
+        table
+      },
+      where = "Column site, row 1, has \"Rivi<e8>re\"."
+    ),
+    "column name" = list(
+      change = function(table) {
+        table[[bad]] <- "A"
+        table
+      },
+      where = "The name of column 2 is \"Rivi<e8>re\"."
+    ),
+    # Bytes that `iconv()` lets pass and that are not UTF-8: a code above
+    # U+10FFFF. The message was `invalid multibyte string, element 1`.
+    "bytes that iconv() lets pass" = list(
+      change = function(table) {
+        table$site <- rawToChar(as.raw(c(0x61, 0xF4, 0x90, 0x80, 0x80)))
+        table
+      },
+      where = "Column site, row 1, has \"a<f4><90><80><80>\"."
+    ),
+    # A long cell is shown from 40 characters before the byte.
+    "long cell" = list(
+      change = function(table) {
+        table$site <- rawToChar(row_safety_long_cell())
+        table
+      },
+      where = "Column site, row 1, has \" was high and turbid, so the crew couldn<92>t see the far side.\"."
+    )
+  )
+  for (case in names(cases)) {
+    changed <- package
+    changed$resources$b <- cases[[case]]$change(changed$resources$b)
+    for (target in c(root, file.path(dirname(root), "new"))) {
+      error <- expect_error(
+        suppressMessages(row_safety_rewrite(changed, target)),
+        class = "metasalmon_invalid_utf8"
+      )
+      said <- row_safety_one_line(conditionMessage(error))
+      expect_match(said, "Table \"b\" in `resources` has text that is not valid UTF-8", fixed = TRUE, info = case)
+      expect_match(said, cases[[case]]$where, fixed = TRUE, info = case)
+      expect_match(said, "No file was changed.", fixed = TRUE, info = case)
+    }
+    expect_identical(row_safety_bytes(root), before, info = case)
+    expect_false(dir.exists(file.path(dirname(root), "new")), info = case)
+
+    # `create_sdp()` stops too, before it infers anything, for a list of
+    # tables and for one table.
+    testthat::local_mocked_bindings(
+      infer_salmon_datapackage_artifacts = function(...) stop("the inference ran")
+    )
+    new <- file.path(dirname(root), "created")
+    table <- cases[[case]]$change(data.frame(n = 1:2))
+    error <- expect_error(
+      suppressMessages(create_sdp(list(catch = table), path = new, seed_semantics = FALSE)),
+      class = "metasalmon_invalid_utf8"
+    )
+    expect_match(conditionMessage(error), "Table \"catch\" in `resources`", fixed = TRUE, info = case)
+    error <- expect_error(
+      suppressMessages(create_sdp(table, path = new, table_id = "one", seed_semantics = FALSE)),
+      class = "metasalmon_invalid_utf8"
+    )
+    expect_match(conditionMessage(error), "Table \"one\" in `resources`", fixed = TRUE, info = case)
+    expect_match(row_safety_one_line(conditionMessage(error)), cases[[case]]$where, fixed = TRUE, info = case)
+    expect_false(dir.exists(new), info = case)
+  }
+
+  # The first table with such text is named, and a value with a missing value
+  # before it has its own row.
+  changed <- package
+  changed$resources$b$site <- c(NA_character_)
+  changed$resources$b <- rbind(changed$resources$b, changed$resources$b)
+  changed$resources$b$site[2] <- bad
+  error <- expect_error(
+    suppressMessages(row_safety_rewrite(changed, root)),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_match(conditionMessage(error), "Column site, row 2, has", fixed = TRUE)
+
+  # A table of data that is the table of no row is skipped, as before, and
+  # its text does not stop the call.
+  changed <- package
+  changed$resources$other <- data.frame(site = bad)
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(changed, root)))
+  expect_match(said, "No table metadata found for resource", all = FALSE)
+  expect_identical(row_safety_bytes(root), before)
+})
+
+test_that("text that is not UTF-8 is found in a session with the C locale (B-633)", {
+  # `Rscript` under cron has this locale. `enc2utf8()` there writes the byte
+  # as the four characters `<e8>`, which are valid, so the check saw nothing
+  # and the data file got those characters.
+  skip_on_os("windows") # The C locale there has a code page with each byte.
+  bad <- rawToChar(row_safety_bad_bytes())
+  latin1 <- iconv("Rivi\u00e8re", "UTF-8", "latin1")
+  withr::local_locale(c(LC_CTYPE = "C"))
+  skip_if(isTRUE(l10n_info()[["UTF-8"]]), "The C locale of this system is UTF-8.")
+  expect_true(validUTF8(enc2utf8(bad)))
+  expect_identical(
+    .ms_not_utf8(c(bad, "plain", NA, latin1, "Rivi\u00e8re")),
+    c(TRUE, FALSE, FALSE, FALSE, FALSE)
+  )
+  expect_identical(.ms_first_invalid_utf8(data.frame(n = c("ok", bad)))$row, 2L)
+  root <- file.path(withr::local_tempdir(), "package")
+  for (make in list(
+    function(table) create_sdp(list(catch = table), path = root, seed_semantics = FALSE),
+    function(table) create_sdp(table, path = root, table_id = "catch", seed_semantics = FALSE)
+  )) {
+    error <- expect_error(
+      suppressMessages(suppressWarnings(make(data.frame(n = 1:2, site = c("A", bad))))),
+      class = "metasalmon_invalid_utf8"
+    )
+    expect_match(
+      row_safety_one_line(conditionMessage(error)),
+      "Column site, row 2, has \"Rivi<e8>re\".",
+      fixed = TRUE
+    )
+    expect_false(dir.exists(root))
+  }
+})
+
+test_that("data that R marks as latin1 is written as UTF-8 (B-633)", {
+  latin1 <- iconv("Rivi\u00e8re", "UTF-8", "latin1")
+  expect_identical(Encoding(latin1), "latin1")
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  package$resources$b$site <- latin1
+  package$resources$b$kind <- factor(latin1)
+  package$resources$b[[latin1]] <- "A"
+  expect_no_error(suppressMessages(row_safety_rewrite(package, root)))
+  expect_identical(
+    readBin(file.path(root, "data", "b.csv"), "raw", 100L),
+    charToRaw(enc2utf8("n,site,kind,Rivi\u00e8re\n2,Rivi\u00e8re,Rivi\u00e8re,A\n"))
+  )
+  again <- expect_no_error(suppressMessages(read_salmon_datapackage(root)))
+  expect_identical(again$resources$b$site, "Rivi\u00e8re")
+  expect_identical(names(again$resources$b)[4], "Rivi\u00e8re")
+})
+
+test_that("a data file that is not UTF-8 stops the reader and the validator, and the cell is named (B-633)", {
+  bad <- row_safety_bad_bytes()
+  root <- file.path(withr::local_tempdir(), "package")
+  suppressMessages(suppressWarnings(create_sdp(
+    list(sites = data.frame(site = c("A", "B"), kind = factor(c("x", "y")), count = c(1.5, 2))),
+    path = root, dataset_id = "d", seed_semantics = FALSE
+  )))
+  file <- file.path(root, "data", "sites.csv")
+  good <- readBin(file, "raw", file.size(file))
+  expect_identical(good, charToRaw("site,kind,count\nA,x,1.5\nB,y,2\n"))
+  text <- function(...) do.call(c, lapply(list(...), function(x) if (is.raw(x)) x else charToRaw(x)))
+  cases <- list(
+    # A column of text with no code list.
+    "attribute column" = list(
+      bytes = text("site,kind,count\nA,x,1.5\n", bad, ",y,2\n"),
+      where = "Column site, row 2 below the header, has \"Rivi<e8>re\"."
+    ),
+    # A column with a code list.
+    "categorical column" = list(
+      bytes = text("site,kind,count\nA,", bad, ",1.5\nB,y,2\n"),
+      where = "Column kind, row 1 below the header, has \"Rivi<e8>re\"."
+    ),
+    # A column of numbers: the cell is no number, and that is not the report.
+    "number column" = list(
+      bytes = text("site,kind,count\nA,x,1.5\nB,y,", bad, "\n"),
+      where = "Column count, row 2 below the header, has \"Rivi<e8>re\"."
+    ),
+    "column name" = list(
+      bytes = text("site,", bad, ",count\nA,x,1.5\nB,y,2\n"),
+      where = "The name of column 2 is \"Rivi<e8>re\"."
+    ),
+    # readr cannot repair a name that is there twice and is not UTF-8.
+    "column name that is there twice" = list(
+      bytes = text(bad, ",", bad, ",count\nA,x,1.5\nB,y,2\n"),
+      where = "The name of column 1 is \"Rivi<e8>re\"."
+    ),
+    # Bytes that `iconv()` lets pass and that are not UTF-8. The message was
+    # `invalid multibyte string, element 1`.
+    "bytes that iconv() lets pass" = list(
+      bytes = text("site,kind,count\nA,x,1.5\n", as.raw(c(0x61, 0xF4, 0x90, 0x80, 0x80)), ",y,2\n"),
+      where = "Column site, row 2 below the header, has \"a<f4><90><80><80>\"."
+    ),
+    # A long cell is shown from 40 characters before the byte, as
+    # metasalmonpy shows it. The first 80 characters do not have the byte.
+    "long cell" = list(
+      bytes = text("site,kind,count\n\"", row_safety_long_cell(), "\",x,1.5\nB,y,2\n"),
+      where = "Column site, row 1 below the header, has \" was high and turbid, so the crew couldn<92>t see the far side.\"."
+    )
+  )
+  for (case in names(cases)) {
+    writeBin(cases[[case]]$bytes, file)
+    for (stopped in list(read_salmon_datapackage, validate_salmon_datapackage)) {
+      error <- expect_error(
+        suppressMessages(suppressWarnings(stopped(root))),
+        class = "metasalmon_invalid_utf8"
+      )
+      said <- row_safety_one_line(conditionMessage(error))
+      expect_match(said, "data/sites.csv' has text that is not valid UTF-8, so it cannot be read.", fixed = TRUE, info = case)
+      expect_match(said, cases[[case]]$where, fixed = TRUE, info = case)
+    }
+  }
+
+  # A byte in no cell: readr leaves out a last line of such a file that has
+  # no line end and too few cells. The file is named, and no cell.
+  writeBin(text(good, bad), file)
+  cells <- suppressWarnings(readr::read_csv(file, col_types = "ccc", na = ""))
+  expect_null(.ms_first_invalid_utf8(cells))
+  for (stopped in list(read_salmon_datapackage, validate_salmon_datapackage)) {
+    error <- expect_error(
+      suppressMessages(suppressWarnings(stopped(root))),
+      class = "metasalmon_invalid_utf8"
+    )
+    said <- row_safety_one_line(conditionMessage(error))
+    expect_match(said, "data/sites.csv' has bytes that are not valid UTF-8, so it cannot be read.", fixed = TRUE)
+    expect_match(said, "No cell of the table holds them.", fixed = TRUE)
+  }
+
+  # A file that readr unpacks first is tested by its cells.
+  connection <- gzfile(file, "wb")
+  writeBin(cases[["attribute column"]]$bytes, connection)
+  close(connection)
+  error <- expect_error(
+    suppressMessages(suppressWarnings(read_salmon_datapackage(root))),
+    class = "metasalmon_invalid_utf8"
+  )
+  expect_match(conditionMessage(error), "Column site, row 2 below the header", fixed = TRUE)
+
+  # Text that is UTF-8 is read as before: with an accent, with a byte order
+  # mark, and with a NUL byte, which is valid UTF-8.
+  accent <- text("site,kind,count\nRivi", as.raw(c(0xC3, 0xA8)), "re,x,1.5\nB,y,2\n")
+  writeBin(accent, file)
+  expect_identical(
+    suppressMessages(read_salmon_datapackage(root))$resources$sites$site, c("Rivi\u00e8re", "B")
+  )
+  writeBin(c(as.raw(c(0xEF, 0xBB, 0xBF)), accent), file)
+  expect_identical(
+    suppressMessages(read_salmon_datapackage(root))$resources$sites$site, c("Rivi\u00e8re", "B")
+  )
+  writeBin(text("site,kind,count\nA,x,1.5\nB", as.raw(0x00), ",y,2\n"), file)
+  package <- expect_no_error(suppressWarnings(suppressMessages(read_salmon_datapackage(root))))
+  expect_identical(nrow(package$resources$sites), 2L)
 })

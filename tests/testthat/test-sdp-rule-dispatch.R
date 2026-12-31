@@ -1166,11 +1166,25 @@ test_that("a table that moves into data/ does not replace a file that no table l
   expect_identical(readLines(file.path(root, "data", "a.csv")), c("n", "2"))
   expect_identical(readLines(own), "the person's own file")
   # The caller names the file, or asks for the deletion.
-  for (given in c("data/own.csv", "./data/own.csv", "data\\own.csv")) {
+  for (given in c("data/own.csv", "./data/own.csv")) {
     rewrite(c("data/a.csv", "data/b.csv"))
     writeLines("the person's own file", own)
     rewrite(c(given, "data/b.csv"))
     expect_identical(readLines(own), c("n", "1"), info = given)
+  }
+  # `data\own.csv` names the file only where a backslash is a separator, and
+  # the file system says whether it is (B-588).
+  rewrite(c("data/a.csv", "data/b.csv"))
+  writeLines("the person's own file", own)
+  if (file.exists(file.path(root, "data\\own.csv"))) {
+    rewrite(c("data\\own.csv", "data/b.csv"))
+    expect_identical(readLines(own), c("n", "1"))
+  } else {
+    expect_error(
+      rewrite(c("data\\own.csv", "data/b.csv")),
+      "which is not the path of that file on this system"
+    )
+    expect_identical(readLines(own), "the person's own file")
   }
   writeLines("the person's own file", file.path(root, "data", "more.csv"))
   rewrite(c("raw/more.csv", "data/b.csv"), prune = TRUE)

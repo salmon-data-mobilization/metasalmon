@@ -22,7 +22,11 @@ write_salmon_datapackage(
 name of each is its \code{table_id}. Each column must hold one value in each
 row: the function stops for a list column, and for others that a CSV file
 cannot hold. A time (POSIXct) is written with whole seconds, and the
-function warns where that cuts a fraction of a second.}
+function warns where that cuts a fraction of a second. The data files of a
+package are UTF-8: the function stops, and changes no file, where a column
+of text, a factor or a column name has text that is not valid UTF-8, and
+it names the table, the column and the row. Text that R marks as latin1
+is valid, and is written as UTF-8.}
 
 \item{dataset_meta}{Tibble with dataset-level metadata (one row)}
 
@@ -78,7 +82,18 @@ with no \code{table_id}, and whose rows the reader did not return. With
 changes no file. It also
 stops where this call writes that file at a path that \code{table_meta} does
 not give: the writer chooses the path for a \code{file_name} that is blank or
-outside \verb{data/}. For \code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
+outside \verb{data/}, and for one whose text is not the path of the file on
+this system, such as \verb{data\\b.csv} on Linux and macOS. With
+\code{prune = FALSE} the function stops in the same way, and changes no file,
+where it would write a table at a path that it chose over a data file
+whose rows the reader did not return. That is also a file whose row in
+\code{tables.csv} has a \code{table_id} and a \code{file_name} that the reader does not
+find, and one whose rows a later row with the same \code{table_id} replaced.
+The reader stops for a \code{tables.csv} that is not UTF-8 and for a data file
+that is not UTF-8. So no file that such a \code{tables.csv} lists counts as
+read, and nor does such a data file: \code{prune = FALSE} keeps the files of
+that \code{tables.csv} and names them, and \code{prune = TRUE} stops for them. For
+\code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
 \verb{data/<name>.csv}. A package in which \code{dataset.csv}, \code{tables.csv} or
 \code{column_dictionary.csv} is missing is read from \code{datapackage.json}. There
 such a file is one that a resource with a \code{path} and no \code{name} lists, or

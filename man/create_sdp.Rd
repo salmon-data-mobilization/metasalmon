@@ -39,7 +39,11 @@ create_sdp(
 }
 \arguments{
 \item{resources}{Either a named list of data frames (one per resource table)
-or a single data frame (converted internally to a one-table list).}
+or a single data frame (converted internally to a one-table list). The
+data files of a package are UTF-8: the function stops before it infers or
+writes anything where a column of text, a factor or a column name has
+text that is not valid UTF-8, and it names the table, the column and the
+row. Text that R marks as latin1 is valid, and is written as UTF-8.}
 
 \item{path}{Character; directory path where package will be written. If
 omitted, defaults to \verb{file.path(getwd(), paste0(<dataset_id>-sdp))} using
