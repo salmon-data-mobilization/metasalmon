@@ -125,13 +125,28 @@
         table_id = table_id
       ))
     }
-    if (!table_id %in% names(context$package$resources)) {
+    # The reader also looks for a bare name under `data/`. The rule asks for
+    # the file at the path that the table gives.
+    in_package <- function(file) {
+      !is.null(context$path) && file.exists(file.path(context$path, file))
+    }
+    # The path as the reader opens it: the text of the row with its spaces.
+    as_read <- as.character(tables$file_name[[row]])
+    elsewhere <- !is.null(context$path) && nzchar(file_name) && !in_package(as_read)
+    if (!table_id %in% names(context$package$resources) || elsewhere) {
       return(.ms_package_issue(
         "resource",
-        sprintf(
-          "Table '%s' points to resource '%s', but that file could not be loaded.",
-          table_id, file_name
-        ),
+        if (nzchar(file_name) && in_package(file.path("data", as_read))) {
+          sprintf(
+            "Table '%s' has file_name '%s', but the file is at 'data/%s', and file_name must give that path.",
+            table_id, file_name, file_name
+          )
+        } else {
+          sprintf(
+            "Table '%s' points to resource '%s', but that file could not be loaded.",
+            table_id, file_name
+          )
+        },
         table_id = table_id
       ))
     }
