@@ -1,7 +1,7 @@
 id: B-610
 kind: defect
 title: 'apply_salmon_dictionary() of metasalmon turns text that is no boolean into NA without a warning, also under strict'
-state: review
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, apply_salmon_dictionary() reads a text column declared boolean with the spellings readr::parse_logical() accepts, 1 and 0 included. A present value that is none of them is named in the error under strict = TRUE, and in the warning that keeps the column as character under strict = FALSE. Tests cover each, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-609.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmon/pull/349, merged.

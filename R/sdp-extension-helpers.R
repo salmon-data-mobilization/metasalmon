@@ -430,27 +430,44 @@
       )
     }
   )
-  existing <- descriptor$resources %||% list()
+  # `descriptor` is the parsed file, so each of its keys, and the `name` and
+  # the `path` of an entry of `resources`, is read by its whole name, with
+  # `[[` (hub item B-526; see `.ms_descriptor_is_data_table()`). `$` on a list
+  # also answers for the one longer name that starts with the text. So an
+  # entry that a person added, with only a `pathNote` or a `nameNote` equal to
+  # the path or the name of a file written here, was taken for the old entry
+  # of that file and left out. That holds for the nested assignments too:
+  # `descriptor$sdp$metadata[[field]] <- x` READS `descriptor$sdp` and then
+  # `$metadata` first, so with no `sdp` key a `sdpNote` was written a second
+  # time, as `sdp`, and with no `metadata` key in `sdp` a `metadataNote` was
+  # written a second time, as `metadata`. `resources` and `metadata` are the
+  # two arguments, which the package builds, and are not parsed JSON.
+  existing <- descriptor[["resources"]] %||% list()
   managed_names <- purrr::map_chr(resources, ~ .x$name)
   managed_paths <- purrr::map_chr(resources, ~ .x$path)
   existing <- purrr::keep(existing, function(resource) {
-    !(resource$name %||% "") %in% managed_names &&
-      !(resource$path %||% "") %in% managed_paths
+    !(resource[["name"]] %||% "") %in% managed_names &&
+      !(resource[["path"]] %||% "") %in% managed_paths
   })
   descriptor$resources <- c(existing, resources)
-  descriptor$sdp <- descriptor$sdp %||% list()
-  descriptor$sdp$metadata <- descriptor$sdp$metadata %||% list()
+  descriptor$sdp <- descriptor[["sdp"]] %||% list()
+  descriptor[["sdp"]]$metadata <- descriptor[["sdp"]][["metadata"]] %||% list()
   for (field in names(metadata)) {
-    descriptor$sdp$metadata[[field]] <- metadata[[field]]
+    descriptor[["sdp"]][["metadata"]][[field]] <- metadata[[field]]
   }
   .ms_sdp_extension_json_bytes(descriptor)
 }
 
+# `descriptor` is the parsed file and `expected` is an entry that the package
+# builds. The `resources` of the file and the `path` of each entry are read by
+# their whole names (hub item B-526): with `$`, an added entry with only a
+# `pathNote` equal to the path of the file was counted as a second entry for
+# that file, and validation refused the package.
 .ms_sdp_extension_validate_descriptor_resource <- function(descriptor,
                                                             expected) {
-  resources <- descriptor$resources %||% list()
+  resources <- descriptor[["resources"]] %||% list()
   matches <- purrr::keep(resources, function(resource) {
-    identical(resource$path %||% NULL, expected$path)
+    identical(resource[["path"]] %||% NULL, expected$path)
   })
   if (length(matches) != 1L) {
     .ms_sdp_extension_abort(
