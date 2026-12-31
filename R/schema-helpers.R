@@ -44,17 +44,6 @@
   "https://salmon-data-mobilization.github.io/smn-data-pkg/schema/sdp.rules.yaml"
 }
 
-# Accessors for the derived identity. Prefer `schema$profile_uri` /
-# `schema$rules_uri`, which `.ms_validate_sdp_schema()` attaches after checking
-# that the bundle agrees with itself.
-.ms_sdp_profile_uri <- function(schema = .ms_load_sdp_schema(quiet = TRUE)) {
-  schema$profile[["$id"]] %||% .ms_sdp_profile_url()
-}
-
-.ms_sdp_rules_uri <- function(schema = .ms_load_sdp_schema(quiet = TRUE)) {
-  schema$profile[["sdp:rules"]] %||% .ms_sdp_public_rules_url()
-}
-
 .ms_sdp_metadata_schema_paths <- function() {
   c(
     dataset = "schema/frictionless/metadata/dataset.schema.json",

@@ -1,0 +1,13 @@
+id: B-603
+kind: defect
+title: 'metasalmon has no function that loads a table of terms and definitions into a package'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, one function takes a package and a table of terms and definitions, and writes each definition to the column with that name. It stops on a term with two definitions, and it reports the columns with no definition and the terms that name no column. What it does with units, codes and more than one table follows the answers on metasalmonpy issue 143. Tests cover each, and the guide uses it instead of the loop. NEWS.md has an entry. THE OTHER HALF: B-604.'

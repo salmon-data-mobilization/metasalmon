@@ -1620,6 +1620,36 @@ test_that("suggest_semantics expands waterbody-style attribute queries for auto-
   expect_true(any(call_df$role == "entity" & call_df$query == "water body"))
 })
 
+test_that("a waterbody column is searched as a place without a word such as river (hub item B-599)", {
+  # Discovery writes "waterbody" as "water body" before it looks for the words
+  # of a place, and it looked for "waterbody", so only another word of a place
+  # in the description made the column one.
+  names <- c("waterbody", "WATERBODY", "waterBody")
+  dict <- tibble::tibble(
+    dataset_id = "d1",
+    table_id = rep(c("t1", "t2"), each = 5),
+    column_name = rep(c(names, "waterbody_name", "tag_colour"), 2),
+    column_label = column_name,
+    column_description = rep(c(NA, NA, NA, "Name of the waterbody.", "Colour of the tag."), 2),
+    column_role = rep(c("categorical", "attribute"), each = 5),
+    value_type = "string",
+    term_iri = NA_character_
+  )
+  searched <- character()
+  fake_search <- function(query, role, ...) {
+    searched <<- c(searched, paste(role, query, sep = ": "))
+    tibble::tibble()
+  }
+
+  result <- suggest_semantics(NULL, dict, search_fn = fake_search)
+
+  targets <- attr(result, "semantic_targets")
+  expect_identical(targets$column_name, rep(c(names, "waterbody_name"), 2))
+  expect_identical(targets$search_role, rep("entity", 8))
+  expect_identical(targets$search_query, rep("water body", 8))
+  expect_identical(unique(searched), "entity: water body")
+})
+
 test_that("apply_semantic_suggestions keeps compatible non-measurement term IRIs and skips bad fits", {
   dict <- tibble::tibble(
     dataset_id = c("d1", "d1", "d1", "d1"),
