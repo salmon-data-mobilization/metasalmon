@@ -285,19 +285,6 @@
   .ms_llm_normalize_assessment_rows(tibble::as_tibble(stats::setNames(values, names(prototypes))))
 }
 
-.ms_semantic_review_findings_from_objects <- function(objects) {
-  if (is.null(objects) || length(objects) == 0L) {
-    return(.ms_semantic_review_empty_findings())
-  }
-  cols <- .ms_semantic_review_findings_cols()
-  dplyr::bind_rows(lapply(objects, function(object) {
-    tibble::as_tibble(stats::setNames(
-      lapply(cols, function(col) .ms_semantic_review_cell(object[[col]])),
-      cols
-    ))
-  }))
-}
-
 .ms_semantic_review_findings_cols <- function() {
   c("dataset_id", "table_id", "column_name", .ms_semantic_validator_finding_cols())
 }
@@ -640,7 +627,6 @@
     unit_slots <- Filter(function(s) s$unit_index == u, slots)
     unit$slots <- lapply(seq_along(unit$slots), function(s) {
       slot_object <- unit$slots[[s]]
-      record <- Filter(function(x) x$slot_index == s, unit_slots)[[1]]
       position <- match(TRUE, vapply(slots, function(x) x$unit_index == u && x$slot_index == s, logical(1)))
       gained <- Filter(function(p) p$slot == position, pending)
       slot_object$reassess <- length(gained) > 0L

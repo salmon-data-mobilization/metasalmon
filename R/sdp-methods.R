@@ -11,17 +11,6 @@
 
 .ms_sdp_methods_path <- "metadata/methods.csv"
 
-# The sdp-0.2.0 registry schema, kept only to read migration input.
-.ms_sdp_methods_legacy_columns <- c(
-  "dataset_id",
-  "method_iri",
-  "method_label",
-  "method_description",
-  "method_version",
-  "protocol_iri",
-  "citation"
-)
-
 # Tolerant legacy reader: migration input, not a validation surface. The
 # symlink refusals stay (we are about to delete this file), but column drift
 # in a hand-edited registry must not block the migration that removes it.
