@@ -1,8 +1,8 @@
 id: B-650
 kind: defect
 title: 'metasalmonpy moves every value one column to the left where each row of a CSV file has one cell more than the header, and says nothing'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
