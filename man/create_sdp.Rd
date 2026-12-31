@@ -197,6 +197,20 @@ workbook) for a fuller multi-year example. The bundled
 \code{system.file("extdata", "example-data-README.md", package = "metasalmon")}
 note points to the upstream record/resource URLs, licensing, and the
 repository \verb{data-raw/} script used to derive the fuller example.
+
+The temporal coverage written to \code{metadata/dataset.csv} (\code{temporal_start}
+and \code{temporal_end}) is inferred from the columns whose name suggests a date
+or a time, leaving out administrative dates such as \code{process_date}. A
+\code{Date} or date-time column contributes its dates. A text column contributes
+the values spelled \code{2001-05-06}, \code{05/06/2001} (month first), \code{2001/05/06},
+\code{06-May-2001} or \code{06-May-01}, with or without a time after the date; a
+day-first \code{25/12/2001} is not read, because \code{03/04/2001} could not be told
+from a month-first date. A table with no date to read falls back on its
+year columns: 1 January of the earliest year to 31 December of the latest.
+A year column has a name that says year (\code{year}, \code{brood_year},
+\code{RETURN_YR}), values that are all whole numbers from 1800 to 2500, and the
+role \code{temporal}. Any other column of numbers contributes nothing. Correct
+the two fields with \code{\link[=set_sdp_dataset]{set_sdp_dataset()}}.
 }
 \examples{
 data_path <- system.file("extdata", "nuseds-fraser-coho-sample.csv", package = "metasalmon")

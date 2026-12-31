@@ -9,7 +9,11 @@ apply_salmon_dictionary(df, dict, codes = NULL, strict = TRUE)
 \arguments{
 \item{df}{A data frame or tibble to transform}
 
-\item{dict}{A validated dictionary tibble}
+\item{dict}{An SDP column dictionary, with one row per column of the data and
+the fields \code{dataset_id}, \code{table_id}, \code{column_name}, \code{column_label},
+\code{column_description}, \code{column_role}, \code{value_type} and \code{required}.
+\code{\link[=infer_dictionary]{infer_dictionary()}} makes one, and \code{\link[=create_sdp]{create_sdp()}} writes one. A table that
+has only terms and definitions is not one.}
 
 \item{codes}{Optional tibble with code lists (columns: \code{dataset_id},
 \code{table_id}, \code{column_name}, \code{code_value}, \code{code_label}, etc.)}
@@ -30,6 +34,9 @@ reports mismatches. Returns a transformed tibble ready for analysis or
 packaging.
 }
 \details{
+This writes nothing to a package, so it does not load definitions into
+\code{metadata/column_dictionary.csv}: use \code{\link[=set_sdp_column]{set_sdp_column()}} for that.
+
 A value that is not in its column's code list has no factor level, so it
 becomes \code{NA}. Each such value is named in a warning, whatever \code{strict} is.
 Blank strings are treated as missing and are not reported.

@@ -77,3 +77,60 @@ test_that("nuseds_estimate_classification_crosswalk maps the Hyatt types and rec
     "gcdfo:EstimateType"
   )
 })
+
+test_that("the crosswalks carry the four values the cleaned NuSEDS release adds", {
+  # Hub item B-438: the PSF cleaned NuSEDS release (doi:10.5281/zenodo.19959144)
+  # holds four values the crosswalks did not list. Brett ruled the targets on
+  # 2026-10-23: one row maps, and three stay unmapped with a note. Each row is
+  # pinned whole, because metasalmonpy must carry the same strings (B-439).
+  classification <- nuseds_estimate_classification_crosswalk()
+  estimate <- nuseds_estimate_method_crosswalk()
+  enumeration <- nuseds_enumeration_method_crosswalk()
+
+  # An absence-of-observation marker, as NO SURVEY THIS YEAR is.
+  expect_identical(
+    as.list(classification[classification$nuseds_value == "NO SURVEY", ]),
+    list(
+      nuseds_value = "NO SURVEY",
+      estimate_type = NA_character_,
+      ontology_term = NA_character_,
+      notes = "Absence-of-observation marker, not an estimate type: no survey happened, so no Hyatt classification applies. Deliberately unmapped."
+    )
+  )
+
+  # The concept Fixed Site Census already uses.
+  expect_identical(
+    as.list(estimate[estimate$nuseds_value == "Fence Count", ]),
+    list(
+      nuseds_value = "Fence Count",
+      method_family = "FS",
+      guidance_interpretation = "Enumeration device/mode (often stored as estimate method)",
+      ontology_term = "gcdfo:FixedStationTally",
+      notes = ""
+    )
+  )
+
+  # A field method in the estimate-method column. gcdfo:AerialSurveyCount is an
+  # enumeration method, so it is not a target here.
+  expect_identical(
+    as.list(estimate[estimate$nuseds_value == "Aerial Survey", ]),
+    list(
+      nuseds_value = "Aerial Survey",
+      method_family = "unknown",
+      guidance_interpretation = "Method unknown/administrative label",
+      ontology_term = NA_character_,
+      notes = "Field method recorded in the estimate-method column, not an estimate method: gcdfo:AerialSurveyCount is an enumeration method. Deliberately unmapped."
+    )
+  )
+
+  # No documented gear or procedure stands behind the bare token.
+  expect_identical(
+    as.list(enumeration[enumeration$nuseds_value == "Net", ]),
+    list(
+      nuseds_value = "Net",
+      method_family = "unknown",
+      ontology_term = NA_character_,
+      notes = "Names no documented gear or procedure. Treat as method-unknown unless a specific field/analysis method is documented elsewhere."
+    )
+  )
+})

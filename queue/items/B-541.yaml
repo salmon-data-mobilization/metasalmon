@@ -1,8 +1,8 @@
 id: B-541
 kind: defect
 title: 'metasalmonpy drops each blank row when it reads a table with one column that metasalmon wrote'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
