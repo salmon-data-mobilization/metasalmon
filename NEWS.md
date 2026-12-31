@@ -1,6 +1,16 @@
 metasalmon (development version)
 --------------------------------
 
+* **`suggest_semantics()` searches for the term of a measurement column by its definition and by its name** (hub item B-601). It used only the definition where there was one, so `exploitation_rate` with the definition "Proportion of the run that was caught" did not find the exploitation rate. It now searches for the label too, or for the name where there is no label, and keeps the best matches of both within `max_per_role`. This is for `term_iri`; the other fields are searched as before.
+
+  - The `retrieval_query` of a suggestion says which search found it. `search_query` is still the query that the definition gives, and the `target_query_basis` of such a column is `definition_and_name`.
+  - `write_semantic_review_packet()` does the same.
+  - This sends one more search for each such column, so twice as many for `term_iri`. There is no second search where the name gives the same query as the definition.
+  - A match for the name counts only when its label has a word of the name, singular or plural. So `esc` does not bring in "Escapement", and a short name such as `fl` changes nothing.
+  - On two sets of test columns, with smn and gcdfo only, the right term came first for 22 of 37, where it came first for 8, and for 20 of 28, where it came first for 8. The columns were written for the test, so this is a guide.
+
+  metasalmonpy makes the same change under B-602.
+
 * **`suggest_semantics()` searches a `WATERBODY` column as a place** (hub item B-599). A column named `waterbody`, `WATERBODY` or `waterBody` whose label and description had no other word for a place, such as "river", was searched as a variable, and as an attribute column it was not searched at all. It is now searched for an entity, as `water_body` and `stream_name` are. metasalmonpy makes the same change under B-598.
 
 * `vignette("metasalmon")` shows how to load definitions from a table of terms and definitions, and the help of `apply_salmon_dictionary()` says that it needs an SDP dictionary and never changes a package.

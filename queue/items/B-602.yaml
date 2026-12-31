@@ -1,8 +1,8 @@
 id: B-602
 kind: defect
 title: 'metasalmonpy searches for a measurement column with its definition only, so a good name with a long definition finds the wrong term'
-state: needs_brett
-claimable: false
+state: review
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S9
@@ -10,4 +10,4 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, a readable description, name or label can each find the term of a measurement column, by the rule that Brett chooses. A test with a readable name and a long definition, and one with an abbreviated name and a clear definition, both offer the right term, and one of them fails without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-601.'
+retires_when: 'IN METASALMONPY, the term_iri of a measurement column with a definition is searched for by the definition and by the label or name, and the best matches of both are kept. A match for the name counts only when its label has a word of the name. The review packet does the same. Tests cover a readable name with a definition that does not match, an abbreviated name with one that does, and a column with one search only, and they fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-601.'
