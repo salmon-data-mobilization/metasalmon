@@ -1316,6 +1316,9 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 }
 
 # A list that only holds values, and has no text of its own as a class has.
+# A list class joins the four names below when `as.character()` gives no text of
+# its own for it, so that its elements are the values. A list of another class is
+# written as the text that `as.character()` gives.
 .ms_sssom_is_plain_list <- function(value) {
   is.list(value) && all(class(value) %in% c("list", "AsIs", "vctrs_list_of", "vctrs_vctr"))
 }

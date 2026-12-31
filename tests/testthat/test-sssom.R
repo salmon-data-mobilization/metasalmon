@@ -3046,6 +3046,8 @@ test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in
 test_that("text with no mark in a latin1 or CP1252 session is written as UTF-8 (B-661)", {
   # Such a locale is not on each computer, and its name is not the same on
   # each: the first name that the system takes is used.
+  # Where there is none, the test skips, as on the computers of CI today. The
+  # skip retires when CI installs one of these locales.
   previous <- Sys.getlocale("LC_CTYPE")
   withr::defer(Sys.setlocale("LC_CTYPE", previous))
   locales <- c("en_US.ISO-8859-1", "en_US.ISO8859-1", "en_US.iso88591", "en_US.CP1252", "English_United States.1252")
