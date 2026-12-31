@@ -788,9 +788,18 @@ test_that("a setter passes over an entry that is not an object", {
     "[{}]" = NA_character_,
     "[[\"a\", \"b\"]]" = NA_character_
   )
+  # Where the helper stops, the answer is its message, which equals no name.
+  # So the expectation of that form fails, with the form in `info`, and the
+  # forms after it are still read.
+  entry_name <- function(value) {
+    tryCatch(
+      .ms_descriptor_entry_name(value),
+      error = function(error) paste("stopped:", conditionMessage(error))
+    )
+  }
   for (form in names(read_as)) {
     expect_identical(
-      .ms_descriptor_entry_name(jsonlite::fromJSON(form, simplifyVector = FALSE)),
+      entry_name(jsonlite::fromJSON(form, simplifyVector = FALSE)),
       read_as[[form]],
       info = form
     )
@@ -799,8 +808,8 @@ test_that("a setter passes over an entry that is not an object", {
   # are not valid UTF-8, and `trimws()` stops on them.
   half_pair <- "a\xed\xb0\x80b"
   Encoding(half_pair) <- "UTF-8"
-  expect_identical(.ms_descriptor_entry_name(half_pair), NA_character_)
-  expect_identical(.ms_descriptor_entry_name(list(half_pair)), NA_character_)
+  expect_identical(entry_name(half_pair), NA_character_, info = "\"a\\udc00b\"")
+  expect_identical(entry_name(list(half_pair)), NA_character_, info = "[\"a\\udc00b\"]")
 })
 
 test_that("a setter leaves a descriptor that is not an object as it is", {
@@ -809,10 +818,15 @@ test_that("a setter leaves a descriptor that is not an object as it is", {
   for (top_level in c("5", "\"a text\"", "true")) {
     root <- conforming_package()
     descriptor <- file.path(root, "datapackage.json")
-    writeLines(top_level, descriptor)
+    # The space is not in the form of the writer, so a rewrite changes the bytes.
+    writeLines(paste0(top_level, " "), descriptor)
     written <- readBin(descriptor, "raw", file.size(descriptor))
-    # The two columns that a field entry carries only where a person added them.
-    values <- list(unit_label = "kg", column_role = "attribute")
+    # The two columns that a field entry carries only where a person added
+    # them, and one that every entry mirrors. With the last one the setter has
+    # a change for the descriptor, so the bytes show whether it wrote the file.
+    values <- list(
+      unit_label = "kg", column_role = "attribute", column_label = "Adult recruits"
+    )
     for (field in names(values)) {
       info <- paste(top_level, field)
       expect_no_error(
@@ -835,6 +849,24 @@ test_that("a setter leaves a descriptor that is not an object as it is", {
         info = info
       )
     }
+
+    # The row of `dataset.csv` is the same. Here the old patch did not stop: R
+    # made a list of the value, with the warning "Coercing LHS to a list", and
+    # the setter wrote the file back as an object with the old value under the
+    # key "1".
+    info <- paste(top_level, "title")
+    expect_no_warning(
+      expect_no_error(set_sdp_dataset(root, title = "A new title", quiet = TRUE))
+    )
+    dataset <- readr::read_csv(
+      file.path(root, "metadata", "dataset.csv"),
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    expect_identical(dataset$title, "A new title", info = info)
+    expect_identical(
+      readBin(descriptor, "raw", file.size(descriptor)), written,
+      info = info
+    )
   }
 
   # The same for `resources`, and for the `fields` of the table, in a package

@@ -983,7 +983,13 @@ print.ms_metadata_review <- function(x, ...) {
 # resyncing it from the row is the documented direction of truth.
 .ms_descriptor_sync_metadata_row <- function(descriptor, file_name, frame, row, fields) {
   # A top level that is not a JSON object (a text, a number, a boolean) has no
-  # resource to patch, and `[[` on it by a name is a base R error.
+  # key to patch, and such a file is left as it is, as in metasalmonpy. Before,
+  # the answer was different for each file. For a table or a column, the walk
+  # read `resources` from the value with `[[` by a name, and that is a base R
+  # error. For `dataset.csv` there was no error: `$<-` made a list of the value,
+  # with the R warning "Coercing LHS to a list", and the setter wrote the file
+  # back as an object with the old value under the key "1"
+  # (`{"1": "a text", "title": ...}`).
   if (!is.list(descriptor)) {
     return(NULL)
   }

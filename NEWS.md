@@ -1,9 +1,10 @@
 metasalmon (development version)
 --------------------------------
 
-* **Strict validation compares every key of a field in `datapackage.json` with the dictionary** (hub item B-514). The specification lets a field entry repeat any column of `metadata/column_dictionary.csv`, and permits no other key. `validate_salmon_datapackage()` compared only the keys that this package writes. So a `unit_label` or a `column_role` that disagreed with the dictionary passed, and so did a key such as `note` or `format`. Each is now a warning, and an error with `require_iris = TRUE`. A package that metasalmon wrote has none of them, unless somebody added them by hand.
+* **Strict validation compares every key of a field in `datapackage.json` with the dictionary** (hub item B-514). A field entry gives five columns of the dictionary under other names, such as `title` for `column_label`. The specification lets it repeat each other column of `metadata/column_dictionary.csv`, except `dataset_id` and `table_id`, by its own name, and permits no other key. `validate_salmon_datapackage()` compared only the keys that this package writes. So a `unit_label` or a `column_role` that disagreed with the dictionary passed, and so did a key such as `note` or `format`. Each is now a warning, and an error with `require_iris = TRUE`. A package that metasalmon wrote has none of them, unless somebody added them by hand.
   - `set_sdp_column()` now also changes a `unit_label` or a `column_role` that a field entry has. It adds none.
-  - `set_sdp_column(column_label = )` and the other setters of a column no longer stop with "subscript out of bounds" where `resources` or `fields` of `datapackage.json` has an entry that is not an object.
+  - `set_sdp_column()` and `set_sdp_table()` no longer stop with "subscript out of bounds" for a damaged `datapackage.json`: one where `resources`, `fields` or the whole file is a text, a number or a boolean, or where an entry is one or has an empty array or object as its `name`. They write the CSV file and leave that part of `datapackage.json` as it is.
+  - `set_sdp_dataset()` also leaves a `datapackage.json` that is only a text, a number or a boolean. It wrote an object in its place, with the old value under the key `1`.
   - sdp-0.2.0 had the method of a column in `method_iri` or `custom` of the field entry. The message for such a key says to run `migrate_sdp_methods()` first, because a rewrite would lose a method that is nowhere else.
   - metasalmonpy makes the same change under B-515.
 
