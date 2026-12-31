@@ -488,19 +488,7 @@
     )
   }
 
-  unknown <- setdiff(names(metadata), .ms_sssom_metadata_order)
-  if (length(unknown) > 0L) {
-    .ms_sssom_abort(
-      "Embedded metadata in {.file {path}} contains unsupported SSSOM fields: {.field {unknown}}."
-    )
-  }
-
-  missing <- setdiff(.ms_sssom_required_metadata, names(metadata))
-  if (length(missing) > 0L) {
-    .ms_sssom_abort(
-      "Embedded metadata in {.file {path}} is missing required fields: {.field {missing}}."
-    )
-  }
+  .ms_sssom_check_metadata_fields(names(metadata), path)
 
   for (name in setdiff(names(metadata), "curie_map")) {
     values <- .ms_sssom_yaml_slot_values(metadata[[name]])
@@ -522,11 +510,37 @@
     return(metadata)
   }
   curie_map <- metadata$curie_map
-  if (!is.list(curie_map) && !is.atomic(curie_map)) {
-    .ms_sssom_abort("SSSOM metadata {.field curie_map} must be a prefix mapping.")
-  }
   if (is.list(curie_map)) {
     curie_map <- curie_map[!vapply(curie_map, no_value, logical(1))]
+  }
+  metadata$curie_map <- .ms_sssom_curie_map(curie_map)
+  metadata
+}
+
+# The fields of a metadata block: none that this profile does not support, and
+# every required one. Shared by the file parser and the check of a set in
+# memory, so a field means the same in both. `path` names the set.
+.ms_sssom_check_metadata_fields <- function(fields, path) {
+  unknown <- setdiff(fields, .ms_sssom_metadata_order)
+  if (length(unknown) > 0L) {
+    .ms_sssom_abort(
+      "Embedded metadata in {.file {path}} contains unsupported SSSOM fields: {.field {unknown}}."
+    )
+  }
+
+  missing <- setdiff(.ms_sssom_required_metadata, fields)
+  if (length(missing) > 0L) {
+    .ms_sssom_abort(
+      "Embedded metadata in {.file {path}} is missing required fields: {.field {missing}}."
+    )
+  }
+}
+
+# A `curie_map` with one expansion for each prefix, as a list sorted by prefix
+# name. Shared by the file parser and the check of a set in memory.
+.ms_sssom_curie_map <- function(curie_map) {
+  if (!is.list(curie_map) && !is.atomic(curie_map)) {
+    .ms_sssom_abort("SSSOM metadata {.field curie_map} must be a prefix mapping.")
   }
   curie_map <- unlist(curie_map, use.names = TRUE)
   if (length(curie_map) == 0L || is.null(names(curie_map)) ||
@@ -549,8 +563,7 @@
       "Every SSSOM {.field curie_map} expansion must be an absolute URI."
     )
   }
-  metadata$curie_map <- as.list(curie_map[order(names(curie_map), method = "radix")])
-  metadata
+  as.list(curie_map[order(names(curie_map), method = "radix")])
 }
 
 # The SSSOM/TSV Quoting section: "SSSOM/TSV parsers MUST strip any enclosing
@@ -571,18 +584,8 @@
   value
 }
 
-.ms_sssom_parse_table <- function(lines, header_index, path) {
-  header <- .ms_sssom_split_tabs(lines[[header_index]])
-  if (length(header) < 2L) {
-    .ms_sssom_abort(
-      "SSSOM mapping table in {.file {path}} must be tab-delimited."
-    )
-  }
-  if (any(!nzchar(header)) || anyDuplicated(header)) {
-    .ms_sssom_abort(
-      "SSSOM mapping table in {.file {path}} has blank or duplicate column names."
-    )
-  }
+# The same for the columns of a mapping table.
+.ms_sssom_check_table_columns <- function(header, path) {
   unknown <- setdiff(header, .ms_sssom_mapping_columns)
   if (length(unknown) > 0L) {
     .ms_sssom_abort(c(
@@ -596,6 +599,21 @@
       "SSSOM mapping table in {.file {path}} is missing required columns: {.field {missing}}."
     )
   }
+}
+
+.ms_sssom_parse_table <- function(lines, header_index, path) {
+  header <- .ms_sssom_split_tabs(lines[[header_index]])
+  if (length(header) < 2L) {
+    .ms_sssom_abort(
+      "SSSOM mapping table in {.file {path}} must be tab-delimited."
+    )
+  }
+  if (any(!nzchar(header)) || anyDuplicated(header)) {
+    .ms_sssom_abort(
+      "SSSOM mapping table in {.file {path}} has blank or duplicate column names."
+    )
+  }
+  .ms_sssom_check_table_columns(header, path)
 
   data_lines <- if (header_index == length(lines)) {
     character()
@@ -1065,8 +1083,9 @@
   invisible(TRUE)
 }
 
-.ms_sssom_validate_mapping_set <- function(mapping_set) {
-  path <- mapping_set$path %||% "<in-memory mapping set>"
+.ms_sssom_validate_mapping_set <- function(
+    mapping_set,
+    path = mapping_set$path %||% "<in-memory mapping set>") {
   .ms_sssom_validate_metadata(mapping_set$metadata, path)
   .ms_sssom_validate_mappings(
     mapping_set$mappings,
@@ -1187,6 +1206,147 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
   result
 }
 
+# The name of a set in memory in a message. A fault of such a set is a fault
+# of the object, so the file it was read from is named only as its source.
+.ms_sssom_set_label <- function(mapping_set) {
+  if (isTRUE(nzchar(mapping_set$path, keepNA = TRUE))) {
+    return(paste0("<mapping set in memory, read from ", mapping_set$path, ">"))
+  }
+  "<in-memory mapping set>"
+}
+
+# A list that only holds values, and has no text of its own as a class has.
+.ms_sssom_is_plain_list <- function(value) {
+  is.list(value) && all(class(value) %in% c("list", "AsIs", "vctrs_list_of", "vctrs_vctr"))
+}
+
+# The text of a value that a person put in a set in memory, one element for
+# each value. Each header field, expansion of `curie_map`, column and cell of
+# a list column is captured here, so they all follow one rule. `kind` and
+# `name` say in a message what the value belongs to. A missing value is
+# dropped, or kept where `keep_na` is `TRUE`, as a column needs.
+.ms_sssom_in_memory_values <- function(value, kind, name, keep_na = FALSE) {
+  # A plain list is its values. Its class is taken off first, because an
+  # element of a list that has a class can have that class again.
+  if (.ms_sssom_is_plain_list(value)) {
+    items <- lapply(unclass(value), .ms_sssom_in_memory_values, kind = kind, name = name)
+    return(as.character(unlist(items, use.names = FALSE)))
+  }
+  values <- if (!is.data.frame(value) && !is.function(value) && !is.language(value)) {
+    tryCatch(
+      if (is.double(value) && !is.object(value)) {
+        # A plain number, one value at a time: 100000 and not 1e+05.
+        vapply(value, .ms_format_number_token, character(1), USE.NAMES = FALSE)
+      } else {
+        # Text stays as it is. A date, a time, a factor and each class that has
+        # text of its own (a person, a version) give that text.
+        .ms_canonical_character(value)
+      },
+      error = function(error) NULL
+    )
+  }
+  if (!is.character(values) || length(values) != length(value)) {
+    .ms_sssom_abort("SSSOM {kind} {.field {name}} must hold text, numbers or dates.")
+  }
+  # Text with no mark is UTF-8, as the reader takes the text of a file. It gets
+  # that mark before the conversion: in a C locale `enc2utf8()` changes a byte
+  # of text with no mark into the text `<e9>`, and the check would not see it.
+  # So text marked latin1 gives the same bytes in each locale, and text that is
+  # not UTF-8 stops with its place.
+  values <- as.vector(values)
+  Encoding(values[Encoding(values) == "unknown"]) <- "UTF-8"
+  values <- enc2utf8(values)
+  if (!all(validUTF8(values))) {
+    .ms_sssom_abort("SSSOM {kind} {.field {name}} holds text that is not valid UTF-8.")
+  }
+  if (keep_na) values else values[!is.na(values)]
+}
+
+# The metadata of a set in memory, with each field as the one string the file
+# parser gives: its values joined by `|`. `path` names the set in a message.
+.ms_sssom_in_memory_metadata <- function(metadata, path) {
+  # A data frame with one row is the list of its values.
+  if (is.data.frame(metadata)) {
+    metadata <- as.list(metadata)
+  }
+  fields <- names(metadata)
+  if (!is.list(metadata) || is.null(fields) || anyNA(fields) ||
+      any(!nzchar(fields)) || anyDuplicated(fields)) {
+    .ms_sssom_abort("SSSOM metadata of {.file {path}} must be a named list that has each field once.")
+  }
+  # A field set to `NULL` is a field that is not there.
+  metadata <- metadata[!vapply(metadata, is.null, logical(1))]
+  .ms_sssom_check_metadata_fields(names(metadata), path)
+
+  for (name in setdiff(names(metadata), "curie_map")) {
+    values <- .ms_sssom_in_memory_values(metadata[[name]], "metadata field", name)
+    # A second value has no place in the file, so it is not dropped silently.
+    if (length(values) > 1L && !name %in% .ms_sssom_multivalued_metadata) {
+      .ms_sssom_abort(c(
+        "SSSOM metadata field {.field {name}} takes one value, but {.file {path}} gives it {length(values)}.",
+        "i" = "SSSOM allows several values in these fields only: {.field {(.ms_sssom_multivalued_metadata)}}."
+      ))
+    }
+    # Joined as the file parser joins them, which refuses a field with no value.
+    value <- if (length(values) > 0L) paste(values, collapse = "|")
+    metadata[[name]] <- .ms_sssom_scalar(value, name)
+  }
+
+  curie_map <- metadata[["curie_map"]]
+  if (!is.null(curie_map) && !is.list(curie_map) && !is.atomic(curie_map)) {
+    # Not a map at all. The shared check says so.
+    .ms_sssom_curie_map(curie_map)
+  }
+  expansions <- lapply(seq_along(curie_map), function(index) {
+    .ms_sssom_in_memory_values(curie_map[[index]], "metadata field", "curie_map")
+  })
+  names(expansions) <- names(curie_map)
+  # A prefix with no expansion is a prefix that is not there, as `ex: ~` is in
+  # a file. A map with no prefix left is the empty map that the reader gives.
+  expansions <- expansions[lengths(expansions) > 0L]
+  several <- names(expansions)[lengths(expansions) > 1L]
+  if (length(several) > 0L) {
+    .ms_sssom_abort("SSSOM {.field curie_map} of {.file {path}} must give one expansion for each prefix; it does not for {.val {several}}.")
+  }
+  metadata["curie_map"] <- list(if (length(expansions) > 0L) {
+    .ms_sssom_curie_map(expansions)
+  } else {
+    stats::setNames(list(), character())
+  })
+  metadata
+}
+
+# The mapping table of a set in memory, with each column as text, as the reader
+# gives it. Each column is rendered here once, and the validation, the sort and
+# the written bytes all read that text. `path` names the set in a message.
+.ms_sssom_in_memory_mappings <- function(mappings, path) {
+  mappings <- tibble::as_tibble(mappings)
+  .ms_sssom_check_table_columns(names(mappings), path)
+  for (name in names(mappings)) {
+    column <- mappings[[name]]
+    cells <- if (.ms_sssom_is_plain_list(column)) {
+      # A cell is one text in the file, so a cell with several values stops: to
+      # write the first one only would lose the others.
+      cells <- lapply(column, .ms_sssom_in_memory_values, kind = "mapping column", name = name)
+      rows <- which(lengths(cells) > 1L)
+      if (length(rows) > 0L) {
+        .ms_sssom_abort("SSSOM mapping column {.field {name}} of {.file {path}} holds more than one value in {cli::qty(length(rows))}row{?s} {rows}; a cell takes one text value.")
+      }
+      # A cell with no value is a missing value, as in any other column.
+      cells[lengths(cells) == 0L] <- NA_character_
+      as.character(unlist(cells, use.names = FALSE))
+    } else if (!is.data.frame(column)) {
+      .ms_sssom_in_memory_values(column, "mapping column", name, keep_na = TRUE)
+    }
+    # A data frame or a matrix with several columns has no one text for a row.
+    if (is.null(cells) || length(cells) != nrow(mappings)) {
+      .ms_sssom_abort("SSSOM mapping column {.field {name}} of {.file {path}} must be a vector with one value for each row.")
+    }
+    mappings[[name]] <- cells
+  }
+  mappings
+}
+
 .ms_sssom_normalize_in_memory <- function(mapping_set) {
   if (!is.list(mapping_set) ||
       !all(c("metadata", "mappings") %in% names(mapping_set))) {
@@ -1194,10 +1354,13 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
       "Each {.arg mapping_sets} entry must be a path or a parsed SSSOM mapping set."
     )
   }
-  mapping_set$mappings <- tibble::as_tibble(mapping_set$mappings)
+  # A set in memory gets the meaning the reader gives a file.
+  label <- .ms_sssom_set_label(mapping_set)
+  mapping_set$metadata <- .ms_sssom_in_memory_metadata(mapping_set$metadata, label)
+  mapping_set$mappings <- .ms_sssom_in_memory_mappings(mapping_set$mappings, label)
   mapping_set$path <- mapping_set$path %||% NA_character_
   class(mapping_set) <- unique(c("metasalmon_sssom_mapping_set", class(mapping_set)))
-  .ms_sssom_validate_mapping_set(mapping_set)
+  .ms_sssom_validate_mapping_set(mapping_set, label)
   mapping_set
 }
 
@@ -1584,7 +1747,15 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #'
 #' @param path Existing Salmon Data Package directory.
 #' @param mapping_sets `NULL`, one or more paths to reviewed `.sssom.tsv`
-#'   files, or parsed objects returned by [read_sssom_mapping_set()].
+#'   files, or parsed objects returned by [read_sssom_mapping_set()]. In a
+#'   parsed object that you change or build in memory, a `metadata` field that
+#'   SSSOM gives several values, such as `creator_label`, may hold a vector or
+#'   a list, and each other field except `curie_map` holds one value. A
+#'   missing value (`NA`) is left out, as is a prefix of `curie_map` that has
+#'   no expansion. A field that has no other value stops the call, as does a
+#'   second value in a field that takes one. A number, a date or a factor is
+#'   written as its text. The new files are read back from a temporary copy
+#'   before a file of the package is changed.
 #' @param overwrite Logical; replace files managed by this writer when `TRUE`.
 #'
 #' @return The manifest path, invisibly, or `NULL` when `mapping_sets` is
@@ -1692,6 +1863,27 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
   if (length(symlinks) > 0L) {
     .ms_sssom_abort("Refusing to overwrite SSSOM symlinks: {.file {symlinks}}.")
   }
+
+  # The check comes before the change: the same bytes go into a temporary
+  # package first, and are read back there as they will be read here.
+  stage <- tempfile("sssom-stage-")
+  on.exit(unlink(stage, recursive = TRUE), add = TRUE)
+  dir.create(file.path(stage, "metadata", "semantic"), recursive = TRUE)
+  stage <- normalizePath(stage, winslash = "/", mustWork = TRUE)
+  staged_paths <- file.path(stage, "metadata", "semantic", basename(managed_paths))
+  Map(.ms_sssom_atomic_write, c(bytes, list(manifest_bytes)), staged_paths)
+  tryCatch(
+    # No line breaks in the message, so that a path in it stays in one piece.
+    rlang::with_options(cli.condition_width = Inf, validate_sdp_sssom(stage)),
+    error = function(error) {
+      # The message names the place that the file would have in the package.
+      reason <- gsub(stage, root, conditionMessage(error), fixed = TRUE)
+      .ms_sssom_abort(c(
+        "The SSSOM mapping sets cannot be written, and no file was changed.",
+        "x" = "{reason}"
+      ))
+    }
+  )
 
   dir.create(semantic_directory, recursive = TRUE, showWarnings = FALSE)
   .ms_sssom_assert_contained(root, semantic_directory, "SSSOM output directory")

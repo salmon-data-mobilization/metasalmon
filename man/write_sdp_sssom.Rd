@@ -10,7 +10,15 @@ write_sdp_sssom(path, mapping_sets = NULL, overwrite = FALSE)
 \item{path}{Existing Salmon Data Package directory.}
 
 \item{mapping_sets}{\code{NULL}, one or more paths to reviewed \code{.sssom.tsv}
-files, or parsed objects returned by \code{\link[=read_sssom_mapping_set]{read_sssom_mapping_set()}}.}
+files, or parsed objects returned by \code{\link[=read_sssom_mapping_set]{read_sssom_mapping_set()}}. In a
+parsed object that you change or build in memory, a \code{metadata} field that
+SSSOM gives several values, such as \code{creator_label}, may hold a vector or
+a list, and each other field except \code{curie_map} holds one value. A
+missing value (\code{NA}) is left out, as is a prefix of \code{curie_map} that has
+no expansion. A field that has no other value stops the call, as does a
+second value in a field that takes one. A number, a date or a factor is
+written as its text. The new files are read back from a temporary copy
+before a file of the package is changed.}
 
 \item{overwrite}{Logical; replace files managed by this writer when \code{TRUE}.}
 }

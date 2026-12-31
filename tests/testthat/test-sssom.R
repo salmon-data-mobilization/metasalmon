@@ -2268,3 +2268,379 @@ test_that("validate_sdp_sssom still accepts a package that carries empty columns
   )
   expect_true(isTRUE(validate_sdp_sssom(old$sdp)))
 })
+
+# Hub B-661. A person may change a parsed set in memory, or build one, and give
+# it to write_sdp_sssom(). Such a set never passes through the file parser, so
+# the writer gives each value the meaning the parser gives it in a file, and
+# refuses the others before it changes a file.
+sssom_test_in_memory_set <- function(envir = parent.frame()) {
+  source <- file.path(withr::local_tempdir(.local_envir = envir), "set.sssom.tsv")
+  sssom_test_write_raw(source, sssom_test_text())
+  read_sssom_mapping_set(source)
+}
+
+# A copy of a set with one header field, or one column, set to a value.
+sssom_test_with_field <- function(mapping_set, field, value) {
+  mapping_set$metadata[field] <- list(value)
+  mapping_set
+}
+
+# The list column that `tidyr::chop()` gives for one row: a `vctrs::list_of`,
+# which is a list with a class.
+sssom_test_chopped <- function(values) {
+  tidyr::chop(tibble::tibble(row = 1L, value = values), "value")$value
+}
+
+sssom_test_with_column <- function(mapping_set, column, value) {
+  mapping_set$mappings[[column]] <- value
+  mapping_set
+}
+
+# What write_sdp_sssom() writes for one set: the bytes of the mapping file and
+# the set as it reads back.
+sssom_test_in_memory_written <- function(mapping_set) {
+  sdp <- withr::local_tempdir()
+  write_sdp_sssom(sdp, mapping_sets = mapping_set)
+  written <- list.files(file.path(sdp, "metadata", "semantic"), "tsv$", full.names = TRUE)
+  bytes <- readBin(written, what = "raw", n = file.info(written)$size)
+  list(bytes = bytes, text = rawToChar(bytes), reread = read_sssom_mapping_set(written))
+}
+
+# Every file and directory under a package, with a hash of the bytes of each file.
+sssom_test_package_state <- function(sdp) {
+  entries <- sort(list.files(sdp, recursive = TRUE, all.files = TRUE, include.dirs = TRUE), method = "radix")
+  files <- entries[!dir.exists(file.path(sdp, entries))]
+  list(entries = entries, hashes = tools::md5sum(file.path(sdp, files)))
+}
+
+# The call stops with a message that matches `pattern`, and the package is as
+# it was: once for a package with no mapping set, and once with
+# `overwrite = TRUE` over a set that is there. cli wraps a long message, so the
+# line breaks are taken out before the match. The message is returned.
+sssom_test_expect_stop_unchanged <- function(mapping_set, pattern, info = NULL) {
+  base <- sssom_test_in_memory_set()
+  for (existing in c(FALSE, TRUE)) {
+    sdp <- withr::local_tempdir()
+    if (existing) {
+      write_sdp_sssom(sdp, mapping_sets = base)
+    }
+    before <- sssom_test_package_state(sdp)
+    label <- paste(c(info, if (existing) "over a set" else "new package"), collapse = ", ")
+    error <- tryCatch(write_sdp_sssom(sdp, mapping_set, overwrite = existing), error = function(error) error)
+    testthat::expect_s3_class(error, "rlang_error")
+    message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+    testthat::expect_match(message, pattern, info = label)
+    testthat::expect_identical(sssom_test_package_state(sdp), before, info = label)
+  }
+  invisible(message)
+}
+
+test_that("a value in a header field is written as the text the reader gives for a file (B-661)", {
+  base <- sssom_test_in_memory_set()
+  time <- as.POSIXct("2026-01-02 03:04:05", tz = "UTC")
+  # field, the value in memory, and the text that it means.
+  cases <- list(
+    list("creator_label", c("Ann", "Bob"), "Ann|Bob"),
+    list("creator_label", list("Ann", "Bob"), "Ann|Bob"),
+    list("creator_label", I(list("Ann", list("Bob"))), "Ann|Bob"),
+    list("creator_label", factor(c("Ann", "Bob"), levels = c("Bob", "Ann")), "Ann|Bob"),
+    list("creator_label", c(person("Ann", "Lee"), person("Bo", "Cy")), "Ann Lee|Bo Cy"),
+    list("creator_label", list(person("Ann", "Lee"), "Bo Cy"), "Ann Lee|Bo Cy"),
+    # A missing value beside a value is left out.
+    list("creator_label", list(NA, "Ann", NULL), "Ann"),
+    list("mapping_set_title", c(NA, "One"), "One"),
+    # `|` separates values only in a field that takes several.
+    list("mapping_set_title", "One|Two", "One|Two"),
+    list("mapping_set_title", "  A title\t", "A title"),
+    list("mapping_set_version", " 2026 ", "2026"),
+    list("mapping_set_version", 1.1, "1.1"),
+    list("mapping_set_version", 100000, "100000"),
+    list("mapping_set_version", 0.0005, "0.0005"),
+    list("mapping_set_version", numeric_version("1.2.3"), "1.2.3"),
+    list("mapping_date", as.Date("0999-01-02"), "0999-01-02"),
+    list("comment", time, "2026-01-02 03:04:05"),
+    list("comment", as.POSIXlt(time), "2026-01-02 03:04:05")
+  )
+  if (requireNamespace("clock", quietly = TRUE)) {
+    cases <- c(cases, list(list("mapping_date", clock::year_month_day(2026, 1, 2), "2026-01-02")))
+  }
+  if (requireNamespace("tidyr", quietly = TRUE)) {
+    cases <- c(cases, list(list("creator_label", sssom_test_chopped(c("Ann", "Bob")), "Ann|Bob")))
+  }
+  for (index in seq_along(cases)) {
+    case <- cases[[index]]
+    expected <- sssom_test_in_memory_written(sssom_test_with_field(base, case[[1]], case[[3]]))
+    written <- sssom_test_in_memory_written(sssom_test_with_field(base, case[[1]], case[[2]]))
+    expect_identical(written$bytes, expected$bytes, info = index)
+    expect_identical(written$reread$metadata[[case[[1]]]], case[[3]], info = index)
+  }
+  # An optional field that holds `NULL` is a field that is not there.
+  expect_identical(
+    sssom_test_in_memory_written(sssom_test_with_field(base, "comment", NULL))$bytes,
+    sssom_test_in_memory_written(base)$bytes
+  )
+})
+
+test_that("a header field that the reader refuses in a file stops before a file changes (B-661)", {
+  base <- sssom_test_in_memory_set()
+  no_value <- " must contain one non-empty value"
+  one_value <- " takes one value, but .* gives it 2\\. .* several values in these fields only: .*creator_label"
+  no_text <- " must hold text, numbers or dates"
+  # field, the value in memory, and the message after the name of the field.
+  cases <- list(
+    list("creator_label", NA, no_value),
+    list("creator_label", list(NA, NA), no_value),
+    list("creator_label", character(), no_value),
+    list("creator_label", "", no_value),
+    list("mapping_set_title", NA_character_, no_value),
+    list("mapping_set_title", " ", no_value),
+    list("mapping_set_version", NA_real_, no_value),
+    list("mapping_set_title", list("One", "Two"), one_value),
+    list("license", c("https://example.org/a", "https://example.org/b"), one_value),
+    list("mapping_date", as.Date(c("2026-01-02", "2026-01-03")), one_value),
+    list("mapping_set_title", new.env(), no_text),
+    list("mapping_set_title", quote(title), no_text),
+    list("creator_label", data.frame(name = c("Ann", "Bob")), no_text),
+    list("mapping_set_title", rawToChar(as.raw(c(0x63, 0xe9))), " holds text that is not valid UTF-8"),
+    list("foo", "x", "^Embedded metadata in .* contains unsupported SSSOM fields: foo"),
+    list("license", NULL, "^Embedded metadata in .* is missing required fields: license")
+  )
+  for (index in seq_along(cases)) {
+    case <- cases[[index]]
+    pattern <- if (startsWith(case[[3]], "^")) case[[3]] else paste0("metadata field ", case[[1]], case[[3]])
+    sssom_test_expect_stop_unchanged(sssom_test_with_field(base, case[[1]], case[[2]]), pattern, index)
+  }
+})
+
+test_that("metadata is a named list that has each field once, or a data frame with one row (B-661)", {
+  base <- sssom_test_in_memory_set()
+  # No prefix of the map is used, so the set needs no `curie_map`.
+  base$mappings$subject_id <- "https://w3id.org/psc/vocab/concept/PSC-CV-000001"
+  base$mappings$object_id <- "https://w3id.org/gcdfo/salmon#FixedSiteCensusManual"
+  base$metadata$curie_map <- NULL
+  expected <- sssom_test_in_memory_written(base)
+  for (frame in list(as.data.frame(base$metadata), tibble::as_tibble(base$metadata))) {
+    mapping_set <- base
+    mapping_set$metadata <- frame
+    expect_identical(sssom_test_in_memory_written(mapping_set)$bytes, expected$bytes)
+  }
+  # A map with no prefix is the same as no map.
+  for (empty in list(list(), character(), list(zzz = NULL, yyy = NA))) {
+    mapping_set <- sssom_test_with_field(base, "curie_map", empty)
+    expect_identical(sssom_test_in_memory_written(mapping_set)$bytes, expected$bytes)
+  }
+
+  shapes <- list(
+    vector = unlist(base$metadata),
+    unnamed = unname(base$metadata),
+    twice = c(base$metadata, list(comment = "one"), list(comment = "two"))
+  )
+  for (case in names(shapes)) {
+    mapping_set <- base
+    mapping_set$metadata <- shapes[[case]]
+    sssom_test_expect_stop_unchanged(mapping_set, "must be a named list that has each field once", case)
+  }
+})
+
+test_that("an expansion of curie_map in memory follows the rule of a header value (B-661)", {
+  base <- sssom_test_in_memory_set()
+  expected <- sssom_test_in_memory_written(base)
+  map <- base$metadata$curie_map
+  prefixes <- unlist(map)
+  change <- function(prefix, expansion) utils::modifyList(map, stats::setNames(list(expansion), prefix))
+  same_map <- list(
+    character_vector = prefixes,
+    expansion_with_a_name = change("psc", prefixes["psc"]),
+    expansion_in_a_list = change("psc", list(uri = prefixes[["psc"]])),
+    factor_among_text = change("psc", factor(prefixes[["psc"]])),
+    # A prefix with no expansion is a prefix that is not there, as `zzz: ~` is
+    # in a file.
+    no_expansion = c(map, list(zzz = NULL, yyy = character(), xxx = NA)),
+    # The map is sorted by prefix, and the spaces at the ends are taken off.
+    not_sorted = change("psc", paste0("  ", prefixes[["psc"]], " "))[rev(names(map))]
+  )
+  for (case in names(same_map)) {
+    mapping_set <- sssom_test_with_field(base, "curie_map", same_map[[case]])
+    expect_identical(sssom_test_in_memory_written(mapping_set)$bytes, expected$bytes, info = case)
+  }
+
+  refused <- list(
+    list(c(map, list(psc = "https://example.org/other/")), "curie_map contains duplicate prefixes"),
+    list(c(map, list(`1 x` = "https://example.org/x/")), "curie_map contains an invalid prefix name"),
+    list(c(map, list(ex = "not a URI")), "curie_map expansion must be an absolute URI"),
+    list(c(map, list(ex = c("https://a.org/", "https://b.org/"))), "one expansion for each prefix; .* \"ex\""),
+    list(c(map, list(ex = function() "x")), "metadata field curie_map must hold text, numbers or dates"),
+    list(function() "x", "curie_map must be a prefix mapping")
+  )
+  for (index in seq_along(refused)) {
+    mapping_set <- sssom_test_with_field(base, "curie_map", refused[[index]][[1]])
+    sssom_test_expect_stop_unchanged(mapping_set, refused[[index]][[2]], index)
+  }
+})
+
+test_that("a mapping column in memory is written as the text of its values (B-661)", {
+  base <- sssom_test_in_memory_set()
+  time <- as.POSIXct("2026-01-02 03:04:05", tz = "UTC")
+  # column, the column in memory, and the text that it means.
+  cases <- list(
+    list("subject_id", factor(base$mappings$subject_id), base$mappings$subject_id),
+    list("mapping_date", as.Date("0999-12-31"), "0999-12-31"),
+    list("comment", as.POSIXlt(time), "2026-01-02 03:04:05"),
+    list("comment", TRUE, "TRUE"),
+    list("other", 3L, "3"),
+    list("other", 100000, "100000"),
+    list("other", numeric_version("1.2.3"), "1.2.3"),
+    list("comment", NA, NA_character_),
+    # `tapply()` gives a 1-d array. A matrix with one column is the same values.
+    list("comment", tapply("x", "group", identity), "x"),
+    list("comment", matrix("x", nrow = 1L, ncol = 1L), "x"),
+    # A list column with one value in each cell is the column of those values.
+    list("author_label", list(person("Ann", "Lee")), "Ann Lee"),
+    list("mapping_date", list(as.Date("2026-01-02")), "2026-01-02"),
+    list("author_label", list(NULL), NA_character_),
+    list("author_label", list(character()), NA_character_),
+    list("author_label", list(NA), NA_character_),
+    # A number is rounded as the text of that number is: the last case.
+    list("confidence", 0.0005, "0.0005")
+  )
+  if (requireNamespace("tidyr", quietly = TRUE)) {
+    cases <- c(list(list("author_label", sssom_test_chopped("Ann Lee"), "Ann Lee")), cases)
+  }
+  for (index in seq_along(cases)) {
+    case <- cases[[index]]
+    expected <- sssom_test_in_memory_written(sssom_test_with_column(base, case[[1]], case[[3]]))
+    written <- sssom_test_in_memory_written(sssom_test_with_column(base, case[[1]], case[[2]]))
+    expect_identical(written$bytes, expected$bytes, info = index)
+  }
+  expect_identical(written$reread$mappings$confidence, "0.001")
+
+  # The table as a data frame, or as a list of columns.
+  expected <- sssom_test_in_memory_written(base)
+  for (table in list(as.data.frame(base$mappings), as.list(base$mappings))) {
+    mapping_set <- base
+    mapping_set$mappings <- table
+    expect_identical(sssom_test_in_memory_written(mapping_set)$bytes, expected$bytes)
+  }
+  # A set that is built from nothing, with no path, is the same set.
+  scratch <- list(
+    metadata = c(
+      as.list(unlist(base$metadata[names(base$metadata) != "curie_map"])),
+      list(curie_map = unlist(base$metadata$curie_map))
+    ),
+    mappings = as.data.frame(base$mappings, stringsAsFactors = TRUE)
+  )
+  written <- sssom_test_in_memory_written(scratch)
+  expect_identical(written$bytes, expected$bytes)
+  expect_identical(basename(written$reread$path), "psc-to-gcdfo.sssom.tsv")
+})
+
+test_that("a mapping table that the reader refuses in a file stops before a file changes (B-661)", {
+  base <- sssom_test_in_memory_set()
+  second <- sssom_test_with_column(base, "subject_id", "psc:PSC-CV-000002")
+  base$mappings <- rbind(base$mappings, second$mappings)
+  # A fault of the table names the set in memory too, and not the file.
+  in_memory <- " '<mapping set in memory, read from [^>]*/set.sssom.tsv>' "
+  one_for_each_row <- paste0("mapping column comment of", in_memory, "must be a vector with one value for each row")
+  cases <- list(
+    list("author_label", list("Ann", c("Ann", "Bob")), paste0("column author_label of", in_memory, "holds more than one value in row 2;")),
+    list("object_id", list(c("gcdfo:A", "gcdfo:B"), list("gcdfo:C", "gcdfo:D")), "object_id of .* in rows 1 and 2;"),
+    list("comment", tibble::tibble(note = c("x", "y")), one_for_each_row),
+    list("comment", matrix("x", nrow = 2L, ncol = 2L), one_for_each_row),
+    list("comment", list(quote(x), "y"), "mapping column comment must hold text, numbers or dates"),
+    list("comment", c("x", rawToChar(as.raw(c(0x63, 0xe9)))), "column comment holds text that is not valid UTF-8"),
+    # The writer left such a column out and said nothing.
+    list("component_id", "smn:SpawnerStageContext", paste0("mapping table in", in_memory, "contains unsupported columns: component_id")),
+    list("predicate_id", NULL, "missing required columns: predicate_id")
+  )
+  for (index in seq_along(cases)) {
+    case <- cases[[index]]
+    sssom_test_expect_stop_unchanged(sssom_test_with_column(base, case[[1]], case[[2]]), case[[3]], index)
+  }
+})
+
+test_that("text marked latin1, or with no mark, in memory is written as UTF-8 in a C locale (B-661)", {
+  withr::local_locale(c(LC_CTYPE = "C"))
+  utf8 <- "https://example.org/Ren\u00e9/"
+  latin1 <- iconv(utf8, from = "UTF-8", to = "latin1")
+  expect_identical(Encoding(latin1), "latin1")
+  # The UTF-8 bytes with no mark, as `readLines()` gives them in this locale.
+  no_mark <- `Encoding<-`(utf8, "unknown")
+  base <- sssom_test_in_memory_set()
+  # Each place that takes a value, one at a time: R joins text marked latin1
+  # with text marked UTF-8 correctly, so one place would hide another.
+  places <- list(
+    one_value = function(text) sssom_test_with_field(base, "mapping_set_title", text),
+    several_values = function(text) sssom_test_with_field(base, "creator_label", c(text, "Bob")),
+    text_column = function(text) sssom_test_with_column(base, "subject_label", text),
+    factor_column = function(text) sssom_test_with_column(base, "subject_label", factor(text)),
+    list_cell = function(text) sssom_test_with_column(base, "author_label", list(text)),
+    expansion = function(text) {
+      mapping_set <- sssom_test_with_column(base, "see_also", "ex:1")
+      mapping_set$metadata$curie_map$ex <- text
+      mapping_set
+    }
+  )
+  for (place in names(places)) {
+    expected <- sssom_test_in_memory_written(places[[place]](utf8))$bytes
+    for (text in c(latin1, no_mark)) {
+      written <- sssom_test_in_memory_written(places[[place]](text))
+      expect_identical(written$bytes, expected, info = place)
+      # The UTF-8 bytes of the text, and no `<e9>` or `<c3><a9>` escape.
+      expect_true(grepl("Ren\xc3\xa9", written$text, fixed = TRUE, useBytes = TRUE), info = place)
+    }
+    # Text that is not UTF-8 stops in this locale too.
+    not_utf8 <- places[[place]](rawToChar(as.raw(c(0x63, 0xe9))))
+    sssom_test_expect_stop_unchanged(not_utf8, "holds text that is not valid UTF-8", place)
+  }
+})
+
+test_that("write_sdp_sssom reads the new files back before it changes a file (B-661)", {
+  base <- sssom_test_in_memory_set()
+  # A file that the reader takes, but that is written as a set with no creator.
+  blank_items <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(blank_items, sssom_test_text(extra_metadata = '# creator_label: ["", ""]'))
+  expect_true(validate_sdp_sssom(blank_items))
+  no_creator <- "no file was changed\\. .* creator_label must contain one non-empty value"
+  cases <- list(
+    list(sssom_test_with_field(base, "creator_label", c("", "")), no_creator),
+    list(sssom_test_with_field(base, "creator_label", "|"), no_creator),
+    list(blank_items, no_creator),
+    # A control character that the YAML reader refuses.
+    list(sssom_test_with_field(base, "mapping_set_title", "O\u0092Neil"), "no file was changed\\. .* not valid YAML"),
+    list(sssom_test_with_field(base, "creator_label", c("Ann", "A\x7fB")), "no file was changed\\. .* not valid YAML")
+  )
+  for (index in seq_along(cases)) {
+    message <- sssom_test_expect_stop_unchanged(cases[[index]][[1]], cases[[index]][[2]], info = index)
+    # The message names the place in the package, and not the temporary copy.
+    expect_no_match(message, "sssom-stage-", fixed = TRUE)
+  }
+  expect_match(message, "/metadata/semantic/set.sssom.tsv' is not valid YAML", fixed = TRUE)
+  # Files that are there stop a call with `overwrite = FALSE` first.
+  sdp <- withr::local_tempdir()
+  write_sdp_sssom(sdp, mapping_sets = base)
+  expect_error(write_sdp_sssom(sdp, cases[[1]][[1]]), "already exists")
+  # The temporary copy is taken away.
+  expect_identical(list.files(tempdir(), pattern = "^sssom-stage-"), character())
+})
+
+test_that("a message names a set in memory as the object, and the reader names the file (B-661)", {
+  two_titles <- sssom_test_with_field(sssom_test_in_memory_set(), "mapping_set_title", c("One", "Two"))
+  bad_license <- sssom_test_with_field(sssom_test_in_memory_set(), "license", "not a URI")
+  # One stop of the check of the values, and one of the validation after it.
+  for (mapping_set in list(two_titles, bad_license)) {
+    expect_match(
+      sssom_test_expect_stop_unchanged(mapping_set, "."),
+      "'<mapping set in memory, read from [^>]*/set.sssom.tsv>'"
+    )
+    # `NA` is what the writer keeps for a set with no path. It is no file name.
+    for (no_path in list(NULL, NA, NA_character_, "")) {
+      mapping_set["path"] <- list(no_path)
+      expect_match(sssom_test_expect_stop_unchanged(mapping_set, "."), "'<in-memory mapping set>'", fixed = TRUE)
+    }
+  }
+  # The reader keeps the name of the file for a fault of the file.
+  source <- file.path(withr::local_tempdir(), "set.sssom.tsv")
+  sssom_test_write_raw(source, sssom_test_text(extra_metadata = "# foo: x"))
+  error <- expect_error(read_sssom_mapping_set(source), "unsupported SSSOM fields")
+  expect_no_match(conditionMessage(error), "in memory", fixed = TRUE)
+})
