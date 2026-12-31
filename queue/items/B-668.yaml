@@ -1,0 +1,13 @@
+id: B-668
+kind: defect
+title: 'write_sdp_semantic_closure() of metasalmon says that no reason was recorded when it cannot read the file with the reasons'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, when semantic_suggestions.csv is in the package and cannot be read, write_sdp_semantic_closure() stops before it changes a file, or warns, and names the file. It does not write that no reason was recorded for a decision that has one. A package with no such file works as before. A test covers a file that is not UTF-8 and one with a cell that has no column, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-669.'

@@ -1,0 +1,13 @@
+id: B-673
+kind: defect
+title: 'The readers of the extension files of metasalmonpy join a cell with no column to the last value of its row'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-651]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_sdp_methods(), read_sdp_observation_structures() and the other readers of an extension file do not change the last value of a row that has more cells than the header. Empty cells with no column are left out. Where one has a value, the read stops, and the message names the file and the row. Tests cover both, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-651.'
