@@ -32,11 +32,11 @@ When you reuse published salmon data terms, your dictionary becomes easier for o
 
 ## Choosing a term
 
-1. **Look for a term that matches the column**. Use `find_terms("spawner count")` to search DFO, OLS, and other vocabularies.
+1. **Look for a term that matches the column**. Use `find_terms("spawner abundance")` to search DFO, OLS, and other vocabularies.
 
 ```{r, purl=FALSE}
 library(metasalmon)
-find_terms("spawner count",
+find_terms("spawner abundance",
            role = "property",
            sources = sources_for_role("property")) |>
   dplyr::select(label, source, ontology, score, alignment_only) |>
@@ -173,7 +173,7 @@ dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon
 
 ## Exploring suggestions with metasalmon
 
-`suggest_semantics()` can look at your dictionary and offer `term_iri`, `entity_iri`, or I-ADOPT components based on the bundled catalog.
+`suggest_semantics()` can look at your dictionary and offer `term_iri`, `entity_iri`, or I-ADOPT components. It searches the same vocabularies as `find_terms()`, so it needs a network connection.
 
 ```{r, purl=FALSE}
 dict_suggested <- suggest_semantics(df, dict)
