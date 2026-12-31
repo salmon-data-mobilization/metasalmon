@@ -93,7 +93,10 @@ METASALMON_CRAN_REPO="$REPO" Rscript -e '
   )
 
   # What a development session uses, then everything DESCRIPTION names.
-  bootstrap <- c("remotes", "devtools", "rcmdcheck", "roxygen2", "testthat")
+  # codetools is here because r-base-core comes without the recommended
+  # packages, DESCRIPTION does not name it, and one test of
+  # test-semantic-review-packet.R walks the call graph with it.
+  bootstrap <- c("remotes", "devtools", "rcmdcheck", "roxygen2", "testthat", "codetools")
   missing <- bootstrap[!vapply(bootstrap, requireNamespace, logical(1), quietly = TRUE)]
   if (length(missing) > 0) {
     install.packages(missing, quiet = TRUE)
