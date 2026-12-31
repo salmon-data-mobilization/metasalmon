@@ -1,6 +1,6 @@
 id: B-668
 kind: defect
-title: 'write_sdp_semantic_closure() of metasalmon says that no reason was recorded when it cannot read the file with the reasons'
+title: 'write_sdp_sssom() of metasalmon replaces the first mapping set and then stops when a folder has the name of the second one'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, when semantic_suggestions.csv is in the package and cannot be read, write_sdp_semantic_closure() stops before it changes a file, or warns, and names the file. It does not write that no reason was recorded for a decision that has one. A package with no such file works as before. A test covers a file that is not UTF-8 and one with a cell that has no column, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-669.'
+retires_when: 'IN METASALMON, write_sdp_sssom() checks each path that it will write before it changes a file. Where a folder has the name of a mapping set or of mapping-sets.json, it stops, names the folder, and changes no file. Where metadata/ is a link to a place outside the package, it stops and makes no folder there. Tests cover the three, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-669.'

@@ -1,13 +1,13 @@
 id: B-670
 kind: defect
-title: 'write_sdp_sssom() of metasalmon replaces the first mapping set and then stops when a folder has the name of the second one'
+title: 'write_salmon_datapackage() of metasalmonpy takes an old tables.csv that it cannot read for a package with no tables, and says nothing'
 state: icebox
 claimable: false
-repo: metasalmon
+repo: metasalmonpy
 venue: claude-code
-stream: S9
+stream: S1
 severity: P3
-blocked_by: []
+blocked_by: [B-650]
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, write_sdp_sssom() checks each path that it will write before it changes a file. Where a folder has the name of a mapping set or of mapping-sets.json, it stops, names the folder, and changes no file. Where metadata/ is a link to a place outside the package, it stops and makes no folder there. Tests cover the three, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-671.'
+retires_when: 'IN METASALMONPY, write_salmon_datapackage() with overwrite=True over a package whose tables.csv cannot be read says so and names the file. With prune=True it stops and changes no file. With prune=False a data file that the new tables.csv does not list stays, and the warning names it. A missing tables.csv works as before. Tests cover both, with a cell that has no column, and fail without the change. CHANGELOG.md has an entry. metasalmon reads such a file: B-651 has its fault.'
