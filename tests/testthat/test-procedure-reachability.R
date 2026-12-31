@@ -180,6 +180,66 @@ test_that("a document with no terms in it is unread, not a vocabulary of nothing
   expect_error(.ms_read_vocabulary_graph(path), "no terms")
 })
 
+test_that("a document is the vocabulary by its terms and by the ontology it declares", {
+  check <- function(lines, vocabulary) {
+    path <- withr::local_tempfile(fileext = ".owl")
+    writeLines(c(
+      '<?xml version="1.0"?>',
+      '<rdf:RDF xmlns:owl="http://www.w3.org/2002/07/owl#"',
+      ' xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"',
+      ' xmlns:skos="http://www.w3.org/2004/02/skos/core#">',
+      lines,
+      "</rdf:RDF>"
+    ), path)
+    .ms_read_vocabulary_graph(path, vocabulary = vocabulary)
+  }
+  header <- function(iri) sprintf('<owl:Ontology rdf:about="%s"/>', iri)
+  typed_header <- function(iri) {
+    c(
+      sprintf('<rdf:Description rdf:about="%s">', iri),
+      '<rdf:type rdf:resource="http://www.w3.org/2002/07/owl#Ontology"/>',
+      "</rdf:Description>"
+    )
+  }
+  untyped <- function(iri) sprintf('<rdf:Description rdf:about="%s"/>', iri)
+
+  # Its own header and one term: read. A subject with no type counts, because
+  # the question is whose document this is.
+  expect_no_error(check(c(header("https://w3id.org/smn"), concept(smn("A"))), "smn"))
+  expect_no_error(check(c(header("https://w3id.org/gcdfo/salmon"), untyped(gcdfo("A"))), "gcdfo"))
+  # smn 0.0.1 and 0.0.2 declare a module of smn as their ontology.
+  expect_no_error(check(
+    c(header("https://w3id.org/smn/modules/01-entity-systematics"), concept(smn("A"))), "smn"
+  ))
+  # No header is no evidence of another ontology.
+  expect_no_error(check(concept(gcdfo("A")), "gcdfo"))
+  # The other vocabulary's terms beside its own do not refuse it: gcdfo
+  # restates about forty smn terms.
+  expect_no_error(check(
+    c(header("https://w3id.org/gcdfo/salmon"), concept(gcdfo("A")), concept(smn("B")), concept(smn("C"))),
+    "gcdfo"
+  ))
+
+  # Only terms of another namespace.
+  expect_error(check(concept(smn("A")), "gcdfo"), "declares no term of the gcdfo vocabulary")
+  # A header in either form is not a term, and neither is a second element
+  # about it.
+  for (form in list(header, typed_header)) {
+    expect_error(
+      check(c(form("https://w3id.org/smn"), untyped("https://w3id.org/smn")), "smn"),
+      "declares no term of the smn vocabulary"
+    )
+    # Another ontology that restates a term.
+    expect_error(
+      check(c(form("https://w3id.org/gcdfo/salmon"), concept(gcdfo("A")), concept(smn("B"))), "smn"),
+      "is another ontology (https://w3id.org/gcdfo/salmon), and not the smn vocabulary",
+      fixed = TRUE
+    )
+  }
+  # Without a vocabulary the reader asks nothing about whose document it is.
+  expect_no_error(vocabulary_graph(concept("https://example.org/A")))
+})
+
 test_that("one unreadable vocabulary does not stop the verdicts of the other", {
   graph <- vocabulary_graph(c(
     concept(gcdfo("Reaches"), broader = gcdfo("Method")),
@@ -289,6 +349,61 @@ test_that("a network that never answers does not hold up validation", {
   expect_warning(validate_quietly(root), "Timeout was reached")
   expect_length(waited, 1L)
   expect_lte(waited, 30)
+})
+
+test_that("an answer that holds no term of the vocabulary is unread, and the next validation asks again", {
+  # Hub item B-524. The reader counted every subject, and the ontology header
+  # is one. So the header alone was read as the vocabulary, a valid method
+  # was refused as absent in both modes, and the empty graph stayed in the
+  # session cache. The file of the other vocabulary was read the same way.
+  method <- gcdfo("AerialSurveyCount")
+  root <- method_package(method_iri = method)
+  answers <- answers_that_are_not("gcdfo")
+  good <- testthat::test_path("fixtures", "shared-vocabularies", "gcdfo.owl")
+  served <- NULL
+  asked <- 0L
+  testthat::local_mocked_bindings(
+    .ms_vocabulary_graph_caches = list(
+      smn = new.env(parent = emptyenv()), gcdfo = new.env(parent = emptyenv())
+    ),
+    fetch_salmon_ontology = function(url, ...) {
+      stopifnot(identical(url, "https://w3id.org/gcdfo/salmon"))
+      asked <<- asked + 1L
+      served
+    }
+  )
+  said <- c(
+    "only the ontology header" = "the document that answered declares no term of the gcdfo vocabulary",
+    "a web page" = "the document has no terms in it",
+    "the other vocabulary" =
+      "the document that answered is another ontology (https://w3id.org/smn), and not the gcdfo vocabulary"
+  )
+  expect_setequal(names(answers$files), names(said))
+  for (answer in names(said)) {
+    served <- answers$files[[answer]]
+    before <- asked
+    expect_warning(validate_quietly(root), "was not checked: the gcdfo vocabulary", info = answer)
+    expect_warning(validate_quietly(root), said[[answer]], fixed = TRUE, info = answer)
+    expect_error(validate_quietly(root, TRUE), said[[answer]], fixed = TRUE, info = answer)
+    # The term is not called absent, in either mode.
+    absent <- tryCatch(
+      validate_quietly(root, TRUE), error = function(cnd) conditionMessage(cnd)
+    )
+    expect_no_match(absent, "is absent", fixed = TRUE, info = answer)
+    # Nothing was cached: each of the four validations asked the address.
+    expect_identical(asked - before, 4L, info = answer)
+  }
+  # The third answer does hold the term, so the header is what refused it.
+  expect_identical(answers$restated, method)
+  expect_true(any(grepl(method, readLines(answers$files[["the other vocabulary"]]), fixed = TRUE)))
+
+  # POSITIVE CONTROL: the same address with the vocabulary. The term is
+  # accepted, and the graph is cached, so the second validation does not ask.
+  served <- good
+  before <- asked
+  expect_no_warning(validate_quietly(root, TRUE))
+  expect_no_warning(validate_quietly(root, TRUE))
+  expect_identical(asked - before, 1L)
 })
 
 test_that("a protocol IRI is held to the rule where a vocabulary declares it", {

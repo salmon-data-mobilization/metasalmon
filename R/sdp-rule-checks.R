@@ -280,6 +280,15 @@
 # A disagreement is a "strict" finding because the rule is about a PUBLISHED
 # descriptor. The CSVs are canonical and documented as editable by hand, and
 # between an edit and a rewrite the descriptor is stale by design.
+#
+# A KEY OF THE PARSED DESCRIPTOR IS READ BY ITS WHOLE NAME, with `[[`. `$` on a
+# list also answers for a longer name when only one name starts with the text,
+# so `descriptor$temporal` read the key `temporalCoverage`, which is how
+# schema.org spells it and which a rewrite keeps as a key a person added. A
+# package with no temporal dates was then refused for dates that
+# `datapackage.json` does not have (hub item B-526). `[[` on a list gives NULL
+# for a name that is not there, as `$` does. Values that the package builds
+# itself, such as `expected` below, have known names and keep `$`.
 .ms_check_descriptor_agreement <- function(context) {
   path <- context$path
   descriptor_path <- file.path(path, "datapackage.json")
@@ -305,7 +314,7 @@
 
   package <- context$package
   tables <- .ms_normalize_table_meta(package$tables)
-  resources <- purrr::keep(descriptor$resources %||% list(), is.list)
+  resources <- purrr::keep(descriptor[["resources"]] %||% list(), is.list)
   messages <- c(
     .ms_descriptor_dataset_differences(
       descriptor, .ms_normalize_dataset_meta(package$dataset)
@@ -357,7 +366,7 @@
     }
   }
 
-  entries <- purrr::keep(descriptor$licenses %||% list(), is.list)
+  entries <- purrr::keep(descriptor[["licenses"]] %||% list(), is.list)
   if (nzchar(license) && !.ms_is_review_placeholder(license)) {
     known <- tryCatch(.ms_license_descriptor(license), error = function(cnd) NULL)
     carried <- purrr::some(entries, function(entry) {
@@ -384,7 +393,13 @@
     add("licenses", "license")
   }
 
-  contributors <- purrr::keep(descriptor$contributors %||% list(), is.list)
+  # The `dataset.csv` columns that an entry of `contributors` is built from
+  # (`.ms_descriptor_apply_dataset_meta()`): the message names those, and
+  # `dataset.csv` has no column called `contact`.
+  contact_columns <- c(
+    title = "contact_name", email = "contact_email", organization = "contact_org"
+  )
+  contributors <- purrr::keep(descriptor[["contributors"]] %||% list(), is.list)
   for (contributor in expected$contributors) {
     carried <- purrr::some(contributors, function(entry) {
       all(purrr::map_lgl(
@@ -392,17 +407,28 @@
       ))
     })
     if (!carried) {
-      add("contributors", contributor$role)
+      columns <- if (identical(contributor$role, "creator")) {
+        "creator"
+      } else {
+        unname(contact_columns[intersect(names(contact_columns), names(contributor))])
+      }
+      # "contact_name", or "contact_name, contact_email and contact_org".
+      last <- length(columns)
+      add("contributors", paste(
+        c(if (last > 1L) paste(columns[-last], collapse = ", "), columns[[last]]),
+        collapse = " and "
+      ))
     }
   }
 
   # Carrying no temporal coverage is an omission; carrying another one is not.
   # Each bound is compared with its own cell and not with the builder's block,
   # which has no end where there is no start.
-  for (bound in intersect(names(descriptor$temporal), c("start", "end"))) {
+  temporal <- descriptor[["temporal"]]
+  for (bound in intersect(names(temporal), c("start", "end"))) {
     cell <- paste0("temporal_", bound)
     if (!.ms_descriptor_same(
-      descriptor$temporal[[bound]], .ms_descriptor_temporal_text(dataset[[cell]][1])
+      temporal[[bound]], .ms_descriptor_temporal_text(dataset[[cell]][1])
     )) {
       add(paste0("temporal.", bound), cell)
     }
@@ -416,7 +442,7 @@
     c("dataset.csv", "tables.csv", "column_dictionary.csv", "codes.csv")
   )
   files <- files[file.exists(file.path(path, files))]
-  listed <- purrr::map_chr(resources, ~ .ms_descriptor_text(.x$path))
+  listed <- purrr::map_chr(resources, ~ .ms_descriptor_text(.x[["path"]]))
   sprintf(
     "datapackage.json has no resource for %s.", setdiff(files, listed)
   )
@@ -428,9 +454,9 @@
   if (!nzchar(table_id) || !nzchar(file_name)) {
     return(NULL)
   }
-  there <- purrr::keep(resources, ~ .ms_descriptor_same(.x$path, file_name))
+  there <- purrr::keep(resources, ~ .ms_descriptor_same(.x[["path"]], file_name))
   # Two tables with the same data can share a file, and each has its own entry.
-  resource <- purrr::detect(there, ~ .ms_descriptor_same(.x$name, table_id))
+  resource <- purrr::detect(there, ~ .ms_descriptor_same(.x[["name"]], table_id))
   if (is.null(resource) && length(there) > 0L) {
     resource <- there[[1]]
   }
@@ -447,7 +473,7 @@
   }
 
   expected <- .ms_descriptor_apply_resource_meta(list(schema = list()), table)
-  if (!.ms_descriptor_same(resource$name, table_id)) {
+  if (!.ms_descriptor_same(resource[["name"]], table_id)) {
     add("is not named by its table_id.")
   }
   for (key in c("title", "description")) {
@@ -460,21 +486,22 @@
     }
   }
   # Frictionless also allows a path or a URL here; the specification does not.
-  if (!is.list(resource$schema)) {
+  schema <- resource[["schema"]]
+  if (!is.list(schema)) {
     add("has no inline schema.")
     return(messages)
   }
   key_of <- function(value) as.character(unlist(value))
   if (!identical(
-    key_of(resource$schema$primaryKey), key_of(expected$schema$primaryKey)
+    key_of(schema[["primaryKey"]]), key_of(expected$schema$primaryKey)
   )) {
     add("primaryKey does not match metadata/tables.csv primary_key.")
   }
 
   rows <- dictionary[dictionary$table_id %in% table_id, , drop = FALSE]
-  fields <- purrr::keep(resource$schema$fields %||% list(), is.list)
+  fields <- purrr::keep(schema[["fields"]] %||% list(), is.list)
   if (!identical(
-    purrr::map_chr(fields, ~ .ms_descriptor_text(.x$name)),
+    purrr::map_chr(fields, ~ .ms_descriptor_text(.x[["name"]])),
     vapply(rows$column_name, .ms_scalar_text, character(1), USE.NAMES = FALSE)
   )) {
     add("does not list the columns of metadata/column_dictionary.csv in its order.")
@@ -488,7 +515,8 @@
       c("title", "type", "description", carried),
       ~ !.ms_descriptor_same(field[[.x]], entry[[.x]])
     )
-    required <- is.list(field$constraints) && isTRUE(field$constraints$required)
+    constraints <- field[["constraints"]]
+    required <- is.list(constraints) && isTRUE(constraints[["required"]])
     if (!identical(required, isTRUE(entry$constraints$required))) {
       differs <- c(differs, "constraints.required")
     }
@@ -510,7 +538,8 @@
     USE.NAMES = FALSE
   )
   listed <- purrr::map_chr(
-    purrr::keep(resources, .ms_descriptor_is_data_table), ~ .ms_descriptor_text(.x$path)
+    purrr::keep(resources, .ms_descriptor_is_data_table),
+    ~ .ms_descriptor_text(.x[["path"]])
   )
   listed <- listed[!is.na(listed)]
   # Two tables can share a file, so the entries at a declared path are counted.

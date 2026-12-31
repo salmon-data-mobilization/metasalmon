@@ -92,11 +92,17 @@
 # first and re-added in the writer's order, so a resource that gains a title it
 # did not have ends up with the key order a rebuild would emit rather than
 # whichever order the edits happened in.
+#
+# `resource` is a parsed entry of `datapackage.json` when a setter calls this,
+# so `schema` is read by its whole name (see `.ms_descriptor_is_data_table()`).
+# That holds for the nested assignments too: `resource$schema$primaryKey <- x`
+# READS `resource$schema` first, and with no `schema` key that read answered
+# for `schemaNote` and wrote a copy of it as `schema`.
 .ms_descriptor_apply_resource_meta <- function(resource, table_info) {
   resource$title <- NULL
   resource$description <- NULL
-  if (is.list(resource$schema)) {
-    resource$schema$primaryKey <- NULL
+  if (is.list(resource[["schema"]])) {
+    resource[["schema"]]$primaryKey <- NULL
   }
 
   if (.ms_meta_scalar_present(table_info$table_label)) {
@@ -116,7 +122,7 @@
     # Frictionless v1, which SDP targets via its top-level `profile` key,
     # permits either shape, so only the SDP validator settles it. Wrapping
     # this in `I()` to force an array would break publication.
-    resource$schema$primaryKey <- primary_key
+    resource[["schema"]]$primaryKey <- primary_key
   }
   resource
 }
@@ -158,7 +164,10 @@
     if (.ms_meta_scalar_present(dataset_meta$contact_org)) {
       contact$organization <- dataset_meta$contact_org[1]
     }
-    datapackage$contributors <- c(datapackage$contributors %||% list(), list(contact))
+    # Read by its whole name: `datapackage` holds the keys that a person added
+    # to the old file, and with no creator there is no `contributors` key yet,
+    # so `$` answered for a longer name such as `contributorsNote`.
+    datapackage$contributors <- c(datapackage[["contributors"]] %||% list(), list(contact))
   }
   license_value <- dataset_meta$license[1]
   if (.ms_meta_scalar_present(license_value) && !.ms_is_review_placeholder(license_value)) {
@@ -192,9 +201,15 @@
 }
 
 # A resource that is a data table, which `tables.csv` alone declares.
+#
+# `resource` is a parsed entry of `datapackage.json`, so each key is read by
+# its whole name, with `[[`. `$` on a list also answers for the one longer name
+# that starts with the text: `resource$profile` read `profileNote`, and
+# `resource$path` read `pathNote` (hub item B-526). The functions below that
+# read the parsed file do the same.
 .ms_descriptor_is_data_table <- function(resource) {
-  identical(resource$profile, "tabular-data-resource") &&
-    !isTRUE(startsWith(.ms_descriptor_text(resource$path), "metadata/"))
+  identical(resource[["profile"]], "tabular-data-resource") &&
+    !isTRUE(startsWith(.ms_descriptor_text(resource[["path"]]), "metadata/"))
 }
 
 # Complete a rebuilt descriptor with what an in-place rewrite leaves standing.
@@ -240,17 +255,22 @@
     return(datapackage)
   }
 
+  # `previous` is the parsed old file: each key of it, and of an entry of its
+  # `resources`, is read by its whole name.
   left_out <- purrr::discard(
-    purrr::keep(previous$resources %||% list(), is.list),
+    purrr::keep(previous[["resources"]] %||% list(), is.list),
     function(resource) {
-      identical(resource$profile, "tabular-data-resource") ||
-        .ms_descriptor_text(resource$path) %in%
+      identical(resource[["profile"]], "tabular-data-resource") ||
+        .ms_descriptor_text(resource[["path"]]) %in%
           purrr::map_chr(datapackage$resources, "path")
     }
   )
   if (length(left_out) > 0L) {
     named <- purrr::map_chr(left_out, function(resource) {
-      paste(unlist(resource$path %||% resource$name %||% "(no path)"), collapse = ", ")
+      paste(
+        unlist(resource[["path"]] %||% resource[["name"]] %||% "(no path)"),
+        collapse = ", "
+      )
     })
     cli::cli_warn(c(
       "The new {.file datapackage.json} leaves out {length(left_out)} entr{?y/ies} of {.field resources} that {?is not a table/are not tables}.",
@@ -263,8 +283,10 @@
     purrr::map_lgl(dataset_meta, .ms_meta_scalar_present)
   ]
   added <- setdiff(names(previous), c(.ms_descriptor_rebuilt_keys(), stated))
-  if (length(added) > 0L && !is.null(previous$id) &&
-      !.ms_descriptor_same(previous$id, datapackage$id)) {
+  # `previous$id` answered for a key named `identifier`, so a package whose old
+  # file had that key and no `id` was taken for another dataset.
+  if (length(added) > 0L && !is.null(previous[["id"]]) &&
+      !.ms_descriptor_same(previous[["id"]], datapackage$id)) {
     cli::cli_warn(c(
       "The old {.file datapackage.json} describes another dataset, so the new one leaves out what was added to it by hand.",
       .ms_cli_bullets(added, "x")
@@ -303,19 +325,23 @@
 # Update one resource's schema fields from the (already updated) dictionary.
 # Only touches the keys above and only for columns the review changed, so a
 # descriptor a user hand-edited elsewhere survives untouched.
+#
+# `descriptor` is the parsed file, so its keys, and those of a resource, of a
+# schema and of a field, are read by their whole names.
 .ms_descriptor_sync_fields <- function(descriptor, dictionary, changed) {
-  if (is.null(descriptor) || is.null(descriptor$resources) || nrow(changed) == 0L) {
+  if (is.null(descriptor) || is.null(descriptor[["resources"]]) || nrow(changed) == 0L) {
     return(descriptor)
   }
   keys <- .ms_descriptor_field_keys()
 
-  descriptor$resources <- lapply(descriptor$resources, function(resource) {
-    resource_name <- resource$name %||% ""
-    if (!is.list(resource$schema) || is.null(resource$schema$fields)) {
+  descriptor$resources <- lapply(descriptor[["resources"]], function(resource) {
+    resource_name <- resource[["name"]] %||% ""
+    schema <- resource[["schema"]]
+    if (!is.list(schema) || is.null(schema[["fields"]])) {
       return(resource)
     }
-    resource$schema$fields <- lapply(resource$schema$fields, function(field) {
-      column <- field$name %||% ""
+    schema$fields <- lapply(schema[["fields"]], function(field) {
+      column <- field[["name"]] %||% ""
       hit <- which(
         as.character(changed$table_id) == as.character(resource_name) &
           as.character(changed$column_name) == as.character(column)
@@ -341,6 +367,7 @@
       }
       field
     })
+    resource$schema <- schema
     resource
   })
   descriptor
