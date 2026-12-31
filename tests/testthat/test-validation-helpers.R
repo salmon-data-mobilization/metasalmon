@@ -353,3 +353,171 @@ test_that("validate_semantics reads the column types of a reader as text", {
   no_description <- from_base[setdiff(names(from_base), "column_description")]
   expect_identical(missing_terms_of(no_description)$term_definition, c("", "", ""))
 })
+
+# Hub item B-559. A dictionary with one identifier column and measurement
+# columns that have no term. The first measurement column has a blank
+# `term_iri` and the others have NA, which are the two forms that a reader
+# gives.
+dictionary_without_terms <- function(column_name, column_description) {
+  n <- length(column_name)
+  test_dictionary(
+    column_name = c("id", column_name),
+    column_label = c("ID", column_description),
+    column_description = c("Row identifier", column_description),
+    column_role = c("identifier", rep("measurement", n)),
+    value_type = c("string", rep("integer", n)),
+    term_iri = c(NA_character_, "", rep(NA_character_, n - 1L))
+  )
+}
+
+missing_terms_without_messages <- function(dict) {
+  suppressMessages(suppressWarnings(validate_semantics(dict)))$missing_terms
+}
+
+test_that("validate_semantics proposes no parent for a column without a term", {
+  # Hub item B-559. Each row had the same parent,
+  # https://w3id.org/smn/TargetOrLimitRateOrAbundance, whatever the column
+  # measured. A parent is a decision about meaning, and the owner of the
+  # ontology makes it, so the column is blank.
+  dict <- dictionary_without_terms(
+    column_name = c("total_catch", "water_temperature"),
+    column_description = c("Total catch", "Water temperature")
+  )
+  missing_terms <- missing_terms_without_messages(dict)
+
+  # Control: both measurement columns are reported, so the next expectation
+  # reads two rows and not none.
+  expect_identical(
+    missing_terms$term_label,
+    c("Total Catch", "Water Temperature")
+  )
+  expect_identical(missing_terms$suggested_parent_iri, c("", ""))
+
+  # The column stays, in its place and as text, also when no row is left to
+  # report.
+  missing_terms_cols <- c(
+    "term_label", "term_definition", "term_type", "suggested_parent_iri",
+    "notes"
+  )
+  expect_identical(names(missing_terms), missing_terms_cols)
+
+  with_terms <- dict
+  with_terms$term_iri <- "https://example.org/term"
+  no_rows <- missing_terms_without_messages(with_terms)
+  expect_identical(nrow(no_rows), 0L)
+  expect_identical(names(no_rows), missing_terms_cols)
+  expect_identical(no_rows$suggested_parent_iri, character())
+})
+
+test_that("deduplicate_proposed_terms keeps the blank parent of validate_semantics", {
+  # Hub item B-559. The result of validate_semantics() is the input of
+  # deduplicate_proposed_terms().
+  distinct <- missing_terms_without_messages(dictionary_without_terms(
+    column_name = c("total_catch", "water_temperature"),
+    column_description = c("Total catch", "Water temperature")
+  ))
+  deduped <- suppressMessages(deduplicate_proposed_terms(distinct))
+  expect_identical(deduped$term_label, c("Total Catch", "Water Temperature"))
+  expect_identical(deduped$suggested_parent_iri, c("", ""))
+
+  # Three age variants collapse into one base term. The base term and the
+  # term that does not collapse both keep the blank parent.
+  age_variants <- missing_terms_without_messages(dictionary_without_terms(
+    column_name = c(
+      "spawners_age_1", "spawners_age_2", "spawners_age_3", "total_catch"
+    ),
+    column_description = c(
+      "Spawners of age 1", "Spawners of age 2", "Spawners of age 3",
+      "Total catch"
+    )
+  ))
+  expect_identical(age_variants$suggested_parent_iri, rep("", 4L))
+  collapsed <- suppressMessages(deduplicate_proposed_terms(age_variants))
+  expect_identical(collapsed$term_label, c("Spawners Age 1", "Total Catch"))
+  expect_identical(collapsed$collapsed_from, c(3L, 1L))
+  expect_identical(collapsed$suggested_parent_iri, c("", ""))
+
+  # No row to report gives the empty result, with the column as text.
+  with_terms <- dictionary_without_terms("total_catch", "Total catch")
+  with_terms$term_iri <- "https://example.org/term"
+  empty <- deduplicate_proposed_terms(missing_terms_without_messages(with_terms))
+  expect_identical(nrow(empty), 0L)
+  expect_identical(empty$suggested_parent_iri, character())
+})
+
+test_that("a term request for a column without a term names no parent", {
+  # Hub item B-559. The same dictionary goes the way of a term request:
+  # suggest_semantics(), detect_semantic_term_gaps() and
+  # render_ontology_term_request(). The search finds nothing, so each target
+  # is a gap, and no network is used.
+  dict <- dictionary_without_terms(
+    column_name = c("total_catch", "water_temperature"),
+    column_description = c("Total catch", "Water temperature")
+  )
+  empty_search <- function(query, role, sources) tibble::tibble()
+  suggested <- suppressMessages(suggest_semantics(
+    NULL, dict,
+    sources = "ols", max_per_role = 1, search_fn = empty_search
+  ))
+  gaps <- detect_semantic_term_gaps(suggested)
+
+  # Control: the term of each measurement column is a gap.
+  expect_setequal(
+    gaps$column_name[gaps$target_sdp_field == "term_iri"],
+    c("total_catch", "water_temperature")
+  )
+
+  fixed_parent <- "TargetOrLimitRateOrAbundance"
+  names_fixed_parent <- function(requests) {
+    grepl(fixed_parent, requests$request_body, fixed = TRUE)
+  }
+
+  smn <- render_ontology_term_request(gaps, scope = "smn", ask = FALSE)
+  gcdfo <- render_ontology_term_request(gaps, scope = "gcdfo", ask = FALSE)
+  routed <- render_ontology_term_request(gaps, scope = "auto", ask = FALSE)
+  expect_identical(nrow(smn), nrow(gaps))
+  expect_false(any(names_fixed_parent(smn)))
+  expect_false(any(names_fixed_parent(gcdfo)))
+  expect_false(any(names_fixed_parent(routed)))
+
+  # Control: the same search does find the name in a request that has it.
+  with_name <- gaps
+  with_name$search_query <- fixed_parent
+  expect_true(all(names_fixed_parent(
+    render_ontology_term_request(with_name, scope = "smn", ask = FALSE)
+  )))
+
+  # Each request tells the curator to decide the parent.
+  expect_true(all(grepl(
+    "## Suggested parent term(s)\n\nCurator decision required.",
+    smn$request_body,
+    fixed = TRUE
+  )))
+  expect_true(all(grepl(
+    "* **Parent term(s):** Curator decision required.",
+    gcdfo$request_body,
+    fixed = TRUE
+  )))
+
+  # render_ontology_term_request() does not read `suggested_parent_iri`. It
+  # needs the columns of a gap, so the `missing_terms` frame is not its input.
+  # A gap frame that has the blank column gives the same requests and keeps
+  # the column.
+  missing_terms <- missing_terms_without_messages(dict)
+  expect_error(
+    render_ontology_term_request(missing_terms, scope = "smn", ask = FALSE),
+    "Missing required gap columns"
+  )
+  with_parent <- gaps
+  with_parent$suggested_parent_iri <- ""
+  smn_with_parent <- render_ontology_term_request(
+    with_parent,
+    scope = "smn",
+    ask = FALSE
+  )
+  expect_identical(smn_with_parent$request_body, smn$request_body)
+  expect_identical(
+    smn_with_parent$suggested_parent_iri,
+    rep("", nrow(gaps))
+  )
+})

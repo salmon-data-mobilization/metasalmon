@@ -539,6 +539,39 @@ test_that("EML asserts only row-varying procedures actually observed", {
   expect_false("https://example.org/methods/unobserved" %in% used)
 })
 
+test_that("EML lists the methods of numeric procedure codes", {
+  # The data column is typed, so the code 100000 is the double 100000.
+  # `as.character()` of it is "1e+05", which matched no code in codes.csv, and
+  # the export left both methods out without a message.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  structure_test_numeric_codes(
+    root,
+    observed = c("100000", "200000", "200000"),
+    registered = c("100000", "200000"),
+    value_type = "number"
+  )
+  write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  )
+  pkg <- suppressMessages(
+    validate_salmon_datapackage(root, require_iris = FALSE)
+  )$package
+  expect_identical(
+    pkg$resources$stock_recruit$estimate_method,
+    c(100000, 200000, 200000)
+  )
+  expect_identical(
+    .ms_eml_used_procedures(root, pkg),
+    c(
+      "https://w3id.org/gcdfo/salmon#MarkRecaptureFieldProgram",
+      "https://w3id.org/gcdfo/salmon#VisualGroundCount"
+    )
+  )
+})
+
 test_that("expanded SDP artifacts are valid path-preserving EML otherEntity objects", {
   skip_if_not_installed("emld")
 
