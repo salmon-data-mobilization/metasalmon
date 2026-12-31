@@ -1,8 +1,8 @@
 id: B-661
 kind: defect
 title: 'write_sdp_sssom() of metasalmon writes only the first value of a header field that has several, and says nothing'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
