@@ -83,8 +83,8 @@ validators that read one rule differently. smn-data-pkg's `conformance/` holds
 one package that meets every rule and at least one broken package for each
 rule, with the expected verdicts, and its CI runs `validate_package.py` on
 them. `tests/testthat/test-sdp-conformance.R` here and
-`tests/test_sdp_conformance.py` in metasalmonpy run a vendored copy, whose
-manifest names the commit and the SHA-256. The three do not agree on every
+`tests/test_sdp_conformance.py` in metasalmonpy (pull request #156 there) run a
+vendored copy, whose manifest names the commit and the SHA-256. The three do not agree on every
 package of the set. Each repository lists the cases that its validator does not
 refuse yet, and its test fails when one of those gaps closes.
 `conformance/README.md` in smn-data-pkg lists the gaps of all three, and the
