@@ -129,6 +129,11 @@ canonical: read the package with \code{\link[=read_salmon_datapackage]{read_salm
 back to the same path with \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}} and
 \code{overwrite = TRUE}. That keeps the declared observation structures and
 every file the writer does not own.
+
+A field entry of \code{datapackage.json} can also have a key that the
+specification does not permit there, such as \code{note}. Validation reports it
+in the same way. The rewrite leaves out such a key, and also a \code{unit_label}
+or a \code{column_role} that you added to the entry: the dictionary has both.
 }
 
 \examples{
