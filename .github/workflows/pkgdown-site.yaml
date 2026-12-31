@@ -1,0 +1,106 @@
+name: pkgdown-site
+
+# Builds the website from source on every pull request, and publishes it after
+# every merge to main, as metasalmonpy's docs.yml does. Until this workflow
+# existed the site was built by hand and committed under docs/, so it lagged
+# main between releases (Brett asked for this on 2026-12-30).
+#
+# Publishing needs one repository setting that only an administrator can
+# change: Settings > Pages > Build and deployment > Source: "GitHub Actions".
+# Until then GitHub serves the committed docs/, and the deploy job says so in a
+# warning and publishes nothing.
+#
+# docs/ stays committed until that setting is changed, because it is the live
+# site until then. After the first deployment from here, one change can remove
+# docs/, scripts/check-site-version.py, the site-version workflow and its
+# required check, and the toolchain comparison in scripts/build-pkgdown.R.
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pkgdown-site-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      # The build refuses a locale that is not UTF-8, and R needs it from the start.
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
+      # No page may call a model.
+      OPENAI_API_KEY: ""
+      OPENROUTER_API_KEY: ""
+      METASALMON_LLM_API_KEY: ""
+      CHAPI_API_KEY: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: r-lib/actions/setup-pandoc@v2
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::pkgdown
+
+      # From an empty docs/, so that a page whose source is gone goes too. The
+      # flag is needed because the toolchain is only compared with the site that
+      # was committed.
+      - name: Build the site from source
+        run: |
+          rm -rf docs
+          Rscript scripts/build-pkgdown.R --accept-toolchain-change
+
+      - name: Every page is at the package's version
+        run: python3 scripts/check-site-version.py
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: docs
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    # One deployment at a time, in the order of the merges.
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    steps:
+      - name: Read where GitHub Pages publishes from
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build_type=$(gh api "repos/${GITHUB_REPOSITORY}/pages" --jq .build_type)
+          echo "build_type=${build_type}" >> "$GITHUB_OUTPUT"
+          if [ "${build_type}" != "workflow" ]; then
+            echo "::warning title=The site was not published::GitHub Pages still serves the committed docs/. An administrator has to choose Settings > Pages > Source: GitHub Actions, then run this workflow again."
+          fi
+
+      - name: Publish the site
+        id: deployment
+        if: steps.source.outputs.build_type == 'workflow'
+        uses: actions/deploy-pages@v4

@@ -1,0 +1,13 @@
+id: B-574
+kind: defect
+title: 'The smn reader of metasalmon stops at a name whose prefix the module does not declare'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-508]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, .smn_expand_curie() returns a name with an unknown prefix as it is written, as metasalmonpy does and as its own next line expects, so one such name does not make a search leave the modules of smn for the file at its root. A test gives a module with one undeclared prefix, and fails without the change. NEWS.md has an entry.'

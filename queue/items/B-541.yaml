@@ -1,0 +1,13 @@
+id: B-541
+kind: defect
+title: 'metasalmonpy drops each blank row when it reads a table with one column that metasalmon wrote'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, read_salmon_datapackage() gives as many rows for a data file with one column as metasalmon wrote, where a missing value is a blank line. A test fails without the change, and CHANGELOG.md has an entry. THE OTHER HALF: B-540.'

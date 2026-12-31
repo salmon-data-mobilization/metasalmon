@@ -1,0 +1,14 @@
+id: B-527
+kind: defect
+title: 'Four help texts of metasalmon say something that validation or the search does not do'
+state: review
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+# 2026-12-25: https://github.com/salmon-data-mobilization/metasalmon/pull/338. Brett merges it (class 5), after metasalmonpy pull request 141.
+retires_when: 'IN METASALMON: the FAQ says that a dictionary with a categorical column needs codes, and its example with three tables passes them and validates; the help of the codes argument says the same; the help of review_metadata() names the two cases that it does not list, which are the term_iri of a code in a sosa:usedProcedure column, and a method outside smn and gcdfo; the help of find_terms() says when a length measurement of smn is found as both roles; and the message about a contributor names columns that dataset.csv has. THE OTHER HALF: B-528.'

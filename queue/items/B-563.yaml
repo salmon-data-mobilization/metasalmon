@@ -1,0 +1,13 @@
+id: B-563
+kind: defect
+title: 'The required parity check of metasalmonpy stays green when every comparison with metasalmon is skipped'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-512]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, the parity job fails when a parity test is skipped, for example because it does not find metasalmon or one of its files. A run on a computer without metasalmon still skips. A test covers a file that has moved. tests/test_shared_vocabulary_terms_parity.py goes when the test of B-512 covers it.'

@@ -1,0 +1,13 @@
+id: B-601
+kind: defect
+title: 'metasalmon searches for a measurement column with its definition only, so a good name with a long definition finds the wrong term'
+state: review
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, the term_iri of a measurement column with a definition is searched for by the definition and by the label or name, and the best matches of both are kept. A match for the name counts only when its label has a word of the name. The review packet does the same. Tests cover a readable name with a definition that does not match, an abbreviated name with one that does, and a column with one search only, and they fail without the change. NEWS.md has an entry. THE OTHER HALF: B-602.'

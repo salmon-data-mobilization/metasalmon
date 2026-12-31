@@ -1,6 +1,20 @@
 metasalmon (development version)
 --------------------------------
 
+* **`suggest_semantics()` searches for the term of a measurement column by its definition and by its name** (hub item B-601). It used only the definition where there was one, so `exploitation_rate` with the definition "Proportion of the run that was caught" did not find the exploitation rate. It now searches for the label too, or for the name where there is no label, and keeps the best matches of both within `max_per_role`. This is for `term_iri`; the other fields are searched as before.
+
+  - The `retrieval_query` of a suggestion says which search found it. `search_query` is still the query that the definition gives, and the `target_query_basis` of such a column is `definition_and_name`.
+  - `write_semantic_review_packet()` does the same.
+  - This sends one more search for each such column, so twice as many for `term_iri`. There is no second search where the name gives the same query as the definition.
+  - A match for the name counts only when its label has a word of the name, singular or plural. So `esc` does not bring in "Escapement", and a short name such as `fl` changes nothing.
+  - On two sets of test columns, with smn and gcdfo only, the right term came first for 22 of 37, where it came first for 8, and for 20 of 28, where it came first for 8. The columns were written for the test, so this is a guide.
+
+  metasalmonpy makes the same change under B-602.
+
+* **`suggest_semantics()` searches a `WATERBODY` column as a place** (hub item B-599). A column named `waterbody`, `WATERBODY` or `waterBody` whose label and description had no other word for a place, such as "river", was searched as a variable, and as an attribute column it was not searched at all. It is now searched for an entity, as `water_body` and `stream_name` are. metasalmonpy makes the same change under B-598.
+
+* `vignette("metasalmon")` shows how to load definitions from a table of terms and definitions, and the help of `apply_salmon_dictionary()` says that it needs an SDP dictionary and never changes a package.
+
 * **The NuSEDS crosswalks carry four more code values** (hub item B-438). The PSF cleaned NuSEDS release ([doi:10.5281/zenodo.19959144](https://doi.org/10.5281/zenodo.19959144)) holds four values that the three crosswalks did not list. metasalmonpy adds the same rows under B-439.
   - `nuseds_estimate_method_crosswalk()` maps `Fence Count` to `gcdfo:FixedStationTally`, as it maps `Fixed Site Census`. `create_sdp()` therefore fills a blank `term_iri` for that code in an estimate-method column.
   - `nuseds_estimate_method_crosswalk()` lists `Aerial Survey` without a term, because `gcdfo:AerialSurveyCount` is an enumeration method, not an estimate method.
@@ -19,6 +33,21 @@ metasalmon (development version)
   Validating a package that names a method or a statistical modifier now reads those vocabularies from w3id.org, once per session. If one cannot be read, the next validation tries again, and an address that does not answer is given ten seconds. `write_eml_from_sdp()` and `publish_sdp_to_knb()` run strict validation, so they need that connection too, and they refuse a method outside `smn` and `gcdfo`. A `protocol_iri` outside the two is still accepted, with a warning that it was not checked.
 
   metasalmonpy makes the same change under B-463.
+
+* **`create_sdp()` reads a date that is held as text for the temporal coverage** (hub item B-607, found by a fuzz of both packages on 2026-12-30). A text column such as `obs_date` with "2001-05-06" gave no `temporal_start` and `temporal_end` at all, because the first attempt to read it stopped on every input and the error was caught. The coverage now reads a `Date` or date-time column, and a text column whose values are spelled `2001-05-06`, `05/06/2001` (month first), `2001/05/06`, `06-May-2001` or `06-May-01`, with or without a time after the date. The help of `create_sdp()` says so.
+
+  - A day-first date such as "25/12/2001" gives no coverage. It gave 20 December of the year 25. `03/04/2001` is read month first, as before.
+  - A month name is matched against the English abbreviations in any letter case, whatever the locale of the session. "5-jun-2001" is 2001, where it was 2020.
+  - A column of numbers gives no date, whatever its name. Nothing changes here: a number never parsed.
+  - **A table whose only time column is a year number now gets a coverage** (hub item B-615, ruled by Brett on 2026-12-30). A table with no date to read takes 1 January of its earliest year and 31 December of its latest. A year column has a name that says year (`year`, `brood_year`, `RETURN_YR`, `broodyear`), values that are all whole numbers from 1800 to 2500, and the role `temporal`. `yearly_catch`, `year_id` and `process_year` give nothing. A table that has a date keeps the coverage of its dates.
+
+  metasalmonpy makes the same changes under B-606 and B-622.
+
+* **`apply_salmon_dictionary()` reports text that it cannot read as a boolean** (hub item B-610). A column declared `boolean` that held "yes" and "no" came back all `NA`, with no warning and no error under `strict = TRUE`. Such a value is now named in the error, or in the warning that keeps the column as character under `strict = FALSE`, as for a number column. Text is read with the spellings that `readr::parse_logical()` accepts, so "1", "0", "t" and "f" are read now, and "TRUE", "FALSE", "T", "F", "true", "false", "True" and "False" as before. metasalmonpy: B-609.
+
+* **`suggest_semantics()` names the column that a `search_fn` left out** (hub item B-612). An answer with no `source`, `ontology`, `label` or `iri` column stopped in `order()` with "argument 3 is not a vector". metasalmonpy: B-611.
+
+* **`find_terms(NULL)` returns no rows, and a query of several values is refused by name** (hub item B-614). They stopped with "missing value where TRUE/FALSE needed" and "'length = 2' in coercion to 'logical(1)'". metasalmonpy: B-613.
 
 * **`validate_salmon_datapackage()` knows which `smn` and `gcdfo` terms exist** (hub item B-461). `https://w3id.org/smn/<name>` and `https://w3id.org/gcdfo/salmon#<name>` answer HTTP 200 for any name, so `verify_sdp_semantic_iris()` cannot tell a term from an invented one. The README of this package showed `https://w3id.org/smn/SpawnerAbundance`, which does not exist. Validation now compares every selected semantic IRI with a list of the two vocabularies' terms that ships with the package, and makes no request to do it. The list is built from smn 0.0.5, and from gcdfo 0.0.9 with its main branch at commit `8dbc76e`. A package that passed before can now be refused:
   - An IRI in either vocabulary that names no term in the list is a warning, and an error under `require_iris = TRUE`. The message names the cell, the IRI and the version that the list was built from. `write_eml_from_sdp()` and `publish_sdp_to_knb()` run strict validation, so they refuse it too.
@@ -80,6 +109,10 @@ metasalmon (development version)
   - **Which bytes change.** Only a mapping set whose input has an optional column in which every cell is empty or missing. A set with no mappings keeps only the required columns, so its bytes change if it had any other. For those sets the `.sssom.tsv` file and its `sha256` in `mapping-sets.json` differ from what 0.6.3 and earlier wrote. Every other set is written byte for byte as before.
   - **Existing packages.** Nothing rewrites a package on disk. `validate_sdp_sssom()` still accepts one that carries an empty column, and `read_sssom_mapping_set()` still reads the column from it. Writing that set again gives the new bytes and hash, and the column is gone when the new file is read.
   - metasalmonpy makes the same change under B-453, so for these sets the two packages write the same bytes. One difference is left: a numeric `NaN` in a set built in memory (hub item B-474).
+
+* `validate_semantics()` no longer stops on a dictionary that you read with `readr::read_csv()` or `read.csv()` when `constraint_iri` or `column_description` is blank in every row and each measurement column has a `term_iri` (hub item B-553). Those readers give such a column as logical, and the function stopped with ``Can't combine `..1` <logical> and `..2` <character>``. Two of the three example dictionaries of this package have no constraint, so it stopped for them. It also stopped when every `column_description` was a number.
+  - For the three example dictionaries, a data frame from either reader now gives the same `issues` and `missing_terms` as the path of the file. A frame can still differ where the reader changed a cell, such as a description of `2.50`, or where `read.csv()` gives a blank `value_type` or `column_role` as an empty text.
+  - In `missing_terms`, a blank `column_name` now gives an empty `term_label`, and a blank `column_name` or `table_id` is an empty text in `notes`. Before, the path of a file gave `NA` as the `term_label` and the text `NA` in `notes`. metasalmonpy did not do this.
 
 metasalmon 0.6.3
 ----------------

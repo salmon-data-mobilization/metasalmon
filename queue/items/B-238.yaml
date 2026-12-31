@@ -1,7 +1,7 @@
 id: B-238
 kind: defect
 title: 'The research that establishes what B-232''s smn terms mean has no commons-owned item, so it could end in ontology annotations and never reach a commons card'
-state: review
+state: done
 claimable: true
 repo: salmon-knowledge-commons
 venue: claude-science
@@ -10,4 +10,5 @@ severity: P2
 blocked_by: [Q-48, Q-64, Q-74]
 legacy: ''
 evidence: knowledge/backlog.md
+# 2026-12-25: merged as commit 3ffd21e of https://github.com/salmon-data-mobilization/salmon-knowledge-commons/pull/82.
 retires_when: 'Every smn term in B-232''s scope has a commons card, merged to main, that states the meaning that Brett accepted on 2026-12-24 (Q74), the reasons, and whether the wording is reused, adapted or composed. For a term that keeps a definition, the card holds the exact wording that B-232 writes. For a retired term (B-108 and B-501), the card holds the notice or says what to use instead, and no definition is needed. Each card cites its sources in an in-card citation ledger that passes the ledger check. A model of another family checked the citations. B-239 owns the card for smn:Run.'

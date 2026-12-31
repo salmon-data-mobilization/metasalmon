@@ -1,0 +1,13 @@
+id: B-519
+kind: defect
+title: 'The conformance set of the specification has one good package, so no validator is tested on the licence OGL-Canada-2.0'
+state: icebox
+claimable: false
+repo: smn-data-pkg
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [S-01]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN SMN-DATA-PKG, conformance/sdp-conformance.json has a second good package, with the licence OGL-Canada-2.0, and scripts/validate_package.py accepts it. CHANGELOG.md has an entry. The two packages run it when they take the new set.'

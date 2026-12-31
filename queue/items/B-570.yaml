@@ -1,0 +1,13 @@
+id: B-570
+kind: defect
+title: 'The check of an observation structure compares each grain with all rows, so a large table takes minutes'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_observation_structures() and validate_sdp_observation_structures() check a table of 100,000 rows with one structure in less than a tenth of the present time, measured on one computer before and after, with the same messages and the same order of errors. The present tests pass without a change. NEWS.md has an entry. metasalmonpy groups the rows in one pass and needs no change unless a measurement shows it.'

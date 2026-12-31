@@ -1,0 +1,13 @@
+id: B-580
+kind: defect
+title: 'read_salmon_datapackage() of metasalmon does not find a data file whose file_name has no folder, and a rewrite with prune = TRUE then deletes it'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-538]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_salmon_datapackage() reads data/c.csv for a tables.csv row whose file_name is c.csv, when the package has no c.csv beside metadata/, as metasalmonpy does and as the writer places it. A read and a rewrite with prune = TRUE keeps the file and its rows. Where both files exist, the reader takes the one that file_name names and says nothing of the other. Tests cover the read, the rewrite and the case with both files, and fail without the change. NEWS.md has an entry.'

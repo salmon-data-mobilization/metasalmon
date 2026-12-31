@@ -1,0 +1,13 @@
+id: B-536
+kind: defect
+title: 'The method and statistical-modifier searches of metasalmon lead with a concept scheme, which validation refuses'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: [B-510]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, find_terms(role = "method") and find_terms(role = "statistical_modifier") offer no concept scheme and no class of documents, so the first result of "method" on smn and gcdfo is one that validation accepts as a method. A test on a small ontology excerpt fails without the change. NEWS.md has an entry. THE OTHER HALF: B-537.'

@@ -152,3 +152,165 @@ test_that("validate_dictionary and validate_semantics accept dictionary CSV path
   expect_equal(nrow(semantics$issues), 0)
   expect_equal(nrow(semantics$missing_terms), 0)
 })
+
+test_that("validate_semantics gives a dictionary frame the result of its path", {
+  # Hub item B-553. A reader gives a column that is blank in every row as
+  # logical, and dplyr::coalesce() then refused to combine it with "" when no
+  # row was left to report. Every dictionary that ships in inst/extdata is read
+  # here, found recursively, so a new one joins the test without an edit.
+  extdata <- system.file("extdata", package = "metasalmon")
+  dictionaries <- list.files(
+    extdata,
+    pattern = "column_dictionary\\.csv$",
+    recursive = TRUE
+  )
+  # Positive control for the search: one dictionary at the top level and one
+  # in a folder below it. Without them, a loop over nothing would pass.
+  expect_true(all(
+    c(
+      "column_dictionary.csv",
+      "nuseds-fraser-coho-2023-2024-sdp/metadata/column_dictionary.csv"
+    ) %in% dictionaries
+  ))
+
+  # The readers a user has. The third is utils::read.csv() as it was before
+  # R 4.0.0, where each text column is a factor.
+  readers <- list(
+    "readr::read_csv()" = function(file) {
+      readr::read_csv(file, show_col_types = FALSE)
+    },
+    "utils::read.csv()" = function(file) utils::read.csv(file),
+    "utils::read.csv(stringsAsFactors = TRUE)" = function(file) {
+      utils::read.csv(file, stringsAsFactors = TRUE)
+    }
+  )
+
+  # The columns to make blank in every row of a temporary copy. The shipped
+  # dictionaries give each measurement column a term, so `missing_terms` has
+  # no rows for them. The last two sets also take the terms away: then
+  # `missing_terms` has rows, and the text of `notes` is compared too, with
+  # the constraint and the description present and with both blank.
+  blank_sets <- list(
+    character(),
+    "constraint_iri",
+    "column_description",
+    c("constraint_iri", "column_description"),
+    "term_iri",
+    c("term_iri", "constraint_iri", "column_description")
+  )
+
+  # The two parts of the result that must not depend on the reader. `dict`
+  # keeps the column types of the caller, so it is not compared.
+  semantics_of <- function(dict, require_iris) {
+    result <- suppressMessages(suppressWarnings(
+      validate_semantics(dict, require_iris = require_iris)
+    ))
+    result[c("issues", "missing_terms")]
+  }
+
+  copy_dir <- withr::local_tempdir()
+  rows_with_notes <- 0L
+
+  for (dictionary in dictionaries) {
+    for (blank in blank_sets) {
+      path <- file.path(extdata, dictionary)
+      if (length(blank) > 0) {
+        # Read every cell as text, so that the copy differs from the shipped
+        # file only in the columns made blank.
+        copy <- readr::read_csv(
+          path,
+          col_types = readr::cols(.default = readr::col_character()),
+          na = character()
+        )
+        expect_true(all(blank %in% names(copy)))
+        copy[blank] <- ""
+        path <- file.path(
+          copy_dir,
+          paste0(length(list.files(copy_dir)), "-column_dictionary.csv")
+        )
+        readr::write_csv(copy, path, na = "")
+      }
+
+      for (require_iris in c(FALSE, TRUE)) {
+        from_path <- semantics_of(path, require_iris)
+        rows_with_notes <- rows_with_notes + nrow(from_path$missing_terms)
+
+        for (reader in names(readers)) {
+          from_frame <- semantics_of(readers[[reader]](path), require_iris)
+          expect_identical(
+            from_frame,
+            from_path,
+            info = sprintf(
+              "%s read with %s, blank in every row: %s, require_iris = %s",
+              dictionary,
+              reader,
+              if (length(blank) > 0) paste(blank, collapse = ", ") else "nothing",
+              require_iris
+            )
+          )
+        }
+      }
+    }
+  }
+
+  # Positive control for the comparison: some results had rows to compare.
+  expect_gt(rows_with_notes, 0L)
+})
+
+test_that("validate_semantics reads the column types of a reader as text", {
+  # Hub item B-553. Column names and descriptions of digits come back from a
+  # reader as numbers, and utils::read.csv() gives a blank cell of a text
+  # column as "" where the path reader gives NA. The dictionary has no
+  # `term_iri` and no `constraint_iri` column. The last row has a blank
+  # `column_name`, which each reader gives as NA.
+  dict <- tibble::tibble(
+    dataset_id = "d1",
+    table_id = c("t1", "", "t1", "t1"),
+    column_name = c("1", "2", "3", ""),
+    column_label = c("One", "Two", "Three", "Four"),
+    column_description = c("10", "20", "30", "40"),
+    column_role = c("identifier", "measurement", "measurement", "measurement"),
+    value_type = c("string", "integer", "number", "number"),
+    required = c(TRUE, FALSE, FALSE, FALSE)
+  )
+  dict_path <- file.path(withr::local_tempdir(), "column_dictionary.csv")
+  readr::write_csv(dict, dict_path, na = "")
+
+  missing_terms_of <- function(dict) {
+    suppressMessages(suppressWarnings(validate_semantics(dict)))$missing_terms
+  }
+
+  from_path <- missing_terms_of(dict_path)
+  # A blank `column_name` is an empty label, not NA.
+  expect_identical(from_path$term_label, c("2", "3", ""))
+  expect_identical(from_path$term_definition, c("20", "30", "40"))
+  # A blank `table_id` or `column_name` is empty text in the note, not the
+  # text "NA".
+  expect_identical(
+    from_path$notes,
+    c(
+      "Derived from 2 in  (constraints: )",
+      "Derived from 3 in t1 (constraints: )",
+      "Derived from  in t1 (constraints: )"
+    )
+  )
+
+  from_readr <- readr::read_csv(dict_path, show_col_types = FALSE)
+  from_base <- utils::read.csv(dict_path)
+  from_factors <- utils::read.csv(dict_path, stringsAsFactors = TRUE)
+  # Controls: the readers do give the types that this test is about.
+  expect_true(is.numeric(from_readr$column_name))
+  expect_true(is.integer(from_base$column_description))
+  expect_identical(from_base$table_id, c("t1", "", "t1", "t1"))
+  expect_true(is.na(from_readr$column_name[[4]]))
+  expect_true(is.na(from_base$column_name[[4]]))
+  expect_true(is.factor(from_factors$table_id))
+
+  expect_identical(missing_terms_of(from_readr), from_path)
+  expect_identical(missing_terms_of(from_base), from_path)
+  expect_identical(missing_terms_of(from_factors), from_path)
+
+  # A frame with no `column_description` column has an empty definition.
+  no_description <- from_base[setdiff(names(from_base), "column_description")]
+  expect_identical(missing_terms_of(no_description)$term_definition, c("", "", ""))
+})

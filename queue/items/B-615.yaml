@@ -1,0 +1,13 @@
+id: B-615
+kind: defect
+title: 'A table whose only time column is a year number gets no temporal coverage from create_sdp() of metasalmon'
+state: review
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'RULED 2026-12-30 (Brett): a column of year numbers can set the start and the end date. IN METASALMON, a table with no date to read takes its temporal coverage from its year columns: 1 January of the earliest year to 31 December of the latest. A year column has a name that says year, values that are all whole numbers from 1800 to 2500, and the role temporal. A table with a date keeps the coverage of its dates. yearly_catch, year_id and process_year give nothing. The help of create_sdp() says so. Tests cover each, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-622.'

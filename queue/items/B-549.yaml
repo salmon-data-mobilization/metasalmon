@@ -1,0 +1,13 @@
+id: B-549
+kind: defect
+title: 'A first write that metasalmon stops leaves the new, empty package folder on disk'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a call of write_salmon_datapackage() that stops leaves no folder that it made itself, and a test fails without the change.'
