@@ -1134,6 +1134,9 @@ edh_build_hnap_xml <- function(dataset_meta,
 
 #' Deprecated alias for [edh_build_hnap_xml()]
 #'
+#' Use [edh_build_hnap_xml()] instead. This alias warns on every call and will
+#' be removed in metasalmon 0.7.0.
+#'
 #' @inheritParams edh_build_hnap_xml
 #' @inherit edh_build_hnap_xml return
 #' @examples
@@ -1150,8 +1153,9 @@ edh_build_iso19139_xml <- function(dataset_meta,
                                    file_identifier = NULL,
                                    language = "eng",
                                    date_stamp = Sys.Date()) {
+  release <- .ms_legacy_removal_release()
   cli::cli_warn(c(
-    "{.fn edh_build_iso19139_xml} is deprecated.",
+    "{.fn edh_build_iso19139_xml} is deprecated and will be removed in metasalmon {release}.",
     "i" = "Use {.fn edh_build_hnap_xml} instead; metasalmon now emits the HNAP-aware EDH XML export."
   ))
 

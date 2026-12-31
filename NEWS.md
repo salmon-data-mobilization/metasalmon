@@ -15,6 +15,16 @@ metasalmon (development version)
 
   metasalmonpy makes the same change under B-511.
 
+* **The older deprecated functions and arguments now say when they go** (hub item B-624). `edh_build_iso19139_xml()` has warned since 0.0.22. So have the `edh_profile`, `EDH_Profile`, `EDH_profile` and `edh_xml_path` arguments of `create_sdp()`. The `entity_defaults` and `vocab_priority` arguments of `validate_semantics()` have warned since 0.0.20. Each warning and help page now says that it will be removed in metasalmon 0.7.0. Nothing else about them changes.
+  - Use `edh_build_hnap_xml()` for the function, and `include_edh_xml = TRUE` for the arguments of `create_sdp()`.
+  - `validate_semantics()` never read its two arguments, so leave them out.
+
+  metasalmonpy has the same names with no warning, and removes them in the same release under B-625.
+
+* `inst/extdata/distance_matrix.pdf` is no longer installed with the package. No function, test or vignette read it.
+
+* The R package `frictionless` is no longer in `Suggests`. No R code loaded it. `dwc_dp_build_descriptor(validate = TRUE)` uses the Python package of that name, as `SystemRequirements` says.
+
 * **`suggest_semantics()` searches for the term of a measurement column by its definition and by its name** (hub item B-601). It used only the definition where there was one, so `exploitation_rate` with the definition "Proportion of the run that was caught" did not find the exploitation rate. It now searches for the label too, or for the name where there is no label, and keeps the best matches of both within `max_per_role`. This is for `term_iri`; the other fields are searched as before.
 
   - The `retrieval_query` of a suggestion says which search found it. `search_query` is still the query that the definition gives, and the `target_query_basis` of such a column is `definition_and_name`.

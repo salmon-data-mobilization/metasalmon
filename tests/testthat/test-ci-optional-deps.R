@@ -16,7 +16,6 @@
 # Theme A replay and ingester conformance tests run in the ordinary suite and
 # in the dedicated offline Theme A workflow. No live-evidence gate is skipped.
 ci_provided_packages <- c(
-  "frictionless",
   "withr",
   "pdftools",
   "readxl",
