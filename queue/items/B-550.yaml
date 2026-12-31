@@ -1,0 +1,13 @@
+id: B-550
+kind: defect
+title: 'metasalmon passes the address of an smn or gcdfo term with capitals in the host, which metasalmonpy reports'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, validate_semantics() reports HTTPS://W3ID.org/smn#Stock and HTTP://W3ID.org/gcdfo/salmon#SpawnerAbundance as metasalmonpy does, and its message about https://qudt.org/VOCAB/unit/INDIV names the term with the word vocab in small letters, as metasalmonpy''s does. A test with these addresses fails without the change, and NEWS.md has an entry. Whether a prefix such as SMN: is reported stays as it is.'

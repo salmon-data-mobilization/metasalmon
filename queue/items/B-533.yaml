@@ -1,0 +1,13 @@
+id: B-533
+kind: defect
+title: 'metasalmon refuses a data file whose name starts with a tilde as an absolute path, and the specification accepts it'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a file_name such as ~stock.csv is judged as the specification judges it, and the comment on the conditions in R/sdp-rule-checks.R is true. A test covers it. If the refusal stays, the message gives the real reason, and both parity registers need no row, because metasalmonpy does the same. THE OTHER HALF: B-534.'

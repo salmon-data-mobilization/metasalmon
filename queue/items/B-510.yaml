@@ -1,8 +1,8 @@
 id: B-510
 kind: defect
 title: 'metasalmon offers a measurement method where a term search asks for a property'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9

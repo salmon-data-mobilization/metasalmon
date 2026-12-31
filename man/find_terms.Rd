@@ -14,7 +14,9 @@ find_terms(
 )
 }
 \arguments{
-\item{query}{Character search string (e.g., \code{"spawner count"}, \code{"temperature"}).}
+\item{query}{Character search string (e.g., \code{"spawner count"}, \code{"temperature"}).
+One value: a missing value or \code{NULL} returns no rows, and a vector of
+several is an error, so call \code{find_terms()} once for each term.}
 
 \item{role}{Optional I-ADOPT role hint for ranking and source selection. One of:
 \code{"variable"} (compound term), \code{"property"} (characteristic),

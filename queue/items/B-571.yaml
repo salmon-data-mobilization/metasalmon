@@ -1,0 +1,13 @@
+id: B-571
+kind: defect
+title: 'The bytes that metasalmon writes for a time column depend on the R option digits.secs'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-546]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, create_sdp() and write_salmon_datapackage() write the same bytes for a time column whatever the option digits.secs is, and these are the bytes that they write today when the option is not set. The warning of B-546 about a fraction of a second is then right with the option too. A test sets the option to 3 and to 6, and fails without the change. NEWS.md has an entry.'

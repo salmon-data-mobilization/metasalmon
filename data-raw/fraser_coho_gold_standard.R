@@ -109,8 +109,9 @@ table_id <- "escapement"
 # The column- and table-level IRIs, each with the published definition that
 # justifies it; the code IRIs are in `code_metadata`. The stubbed search
 # returns the `searched` rows, from smn, gcdfo and QUDT. The other three are
-# properties, from smn and Darwin Core, written by IRI: SPECIES's through the
-# review, the other two in step 4, because their columns get no review slot.
+# properties, from smn and Darwin Core, written by IRI: those of SPECIES and
+# WATERBODY through the review, and that of ANALYSIS_YR in step 4, because it
+# gets no review slot.
 reviewed_vocabulary <- tibble::tribble(
   ~iri, ~label, ~source, ~term_type, ~searched, ~definition,
   "https://w3id.org/gcdfo/salmon#SpawnerAbundance", "Spawner abundance", "gcdfo", "owl_class", TRUE,
@@ -329,9 +330,10 @@ review_decisions <- tibble::tribble(
   "tables.csv", NA, "observation_unit_iri", term("Escapement estimate"), NA,
   "column_dictionary.csv", "ESTIMATE_METHOD", "term_iri", term("Estimate Method"), NA,
   "column_dictionary.csv", "ESTIMATE_CLASSIFICATION", "term_iri", term("Estimate Type"), NA,
-  # An rdf:Property, accepted by IRI; step 4 clears the type the write-back
-  # gives it.
+  # Two of type rdf:Property, accepted by IRI; step 4 clears the type the
+  # write-back gives them.
   "column_dictionary.csv", "SPECIES", "term_iri", term("Vernacular Name"), NA,
+  "column_dictionary.csv", "WATERBODY", "term_iri", term("Water Body"), NA,
   "column_dictionary.csv", "RUN_TYPE", "term_iri", pending_decisions$run_type_term_iri,
   no_run_timing_term,
   "column_dictionary.csv", "AREA", "term_iri", NA, no_subdistrict_term,
@@ -587,23 +589,20 @@ build_fraser_coho_gold_standard <- function(out_dir,
   }
   run(metasalmon::apply_sdp_semantics(pkg, review, quiet = TRUE))
 
-  # -- 4. IRIs the review has no slot for, and one type ------------------------
-  say("4. set_sdp_column() for the IRIs outside the review")
+  # -- 4. The IRI the review has no slot for, and two types --------------------
+  say("4. set_sdp_column() for the IRI outside the review")
   metasalmon::set_sdp_column(
     pkg, "ANALYSIS_YR",
     term_iri = term("return year"),
     quiet = TRUE
   )
-  metasalmon::set_sdp_column(
-    pkg, "WATERBODY",
-    term_iri = term("Water Body"),
-    quiet = TRUE
-  )
   # apply_sdp_semantics() types an accepted IRI that no candidate carried as
-  # skos_concept. dwc:vernacularName is an rdf:Property, and the SDP term_type
-  # enum has no value for one, so the type is cleared. Retires when the
-  # write-back leaves term_type blank for a term whose type nothing records.
+  # skos_concept. dwc:vernacularName and dwc:waterBody are each an
+  # rdf:Property, and the SDP term_type enum has no value for one, so the type
+  # is cleared. Retires when the write-back leaves term_type blank for a term
+  # whose type nothing records.
   metasalmon::set_sdp_column(pkg, "SPECIES", term_type = NA, quiet = TRUE)
+  metasalmon::set_sdp_column(pkg, "WATERBODY", term_type = NA, quiet = TRUE)
 
   # -- 5. The strict gate, then the canonical files ----------------------------
   say("5. validate_salmon_datapackage(require_iris = TRUE)")

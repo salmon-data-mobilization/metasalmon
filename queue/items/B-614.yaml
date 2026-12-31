@@ -1,0 +1,14 @@
+id: B-614
+kind: defect
+title: 'find_terms() of metasalmon stops with a base R error for a query that is NULL or longer than one'
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, find_terms(NULL) returns no rows, and a query of several values, a list or an empty vector is refused with a message that names the argument. A test fails without the change. NEWS.md has an entry. THE OTHER HALF: B-613.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmon/pull/349, merged.
