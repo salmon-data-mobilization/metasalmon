@@ -4295,6 +4295,15 @@ test_that("B-575: data named by R's text of a numeric table_id is still written"
     c("1e+05", "100000")
   )
   expect_identical(.ms_resource_names_of_ids(c("7", "1e+05"), c(100000, 7)), c("7", "100000"))
+  # An id that is a number, as the file has it: readr writes 1e15 as `1e15`
+  # and 0.0001 as `1e-4`. A missing id is an empty cell.
+  expect_identical(
+    .ms_ids_as_written(c(100000, 1e15, 0.0001, NA)),
+    c("100000", "1000000000000000", "0.0001", "")
+  )
+  expect_identical(.ms_ids_as_written(c(" a ", NA, "1e+05")), c("a", "", "1e+05"))
+  withr::local_options(scipen = -9, OutDec = ",")
+  expect_identical(.ms_ids_as_written(c(100000, 1.5)), c("100000", "1.5"))
 })
 
 test_that("B-594: a whole number of 16 to 22 digits is written with a text that is read back", {
@@ -4385,6 +4394,12 @@ test_that("B-592: an unlisted code is shown with the text that the data file has
   )
   # The comparison is on the value: 0.50 in the file is the code 0.5.
   expect_no_match(message, "0.50", fixed = TRUE)
+  # The keys in the order given, the texts of one key in the order of the
+  # file, and a key with no text in the file as it is.
+  expect_identical(
+    .ms_file_number_texts(c("2", "7", "0.5", "1.4748"), root, "data/t.csv", "rate", "number"),
+    c("2", "2.0", "7", "0.5", "0.50", "1.4748000000000001")
+  )
 
   # With no file the plain text of the number is shown.
   pkg <- suppressWarnings(suppressMessages(read_salmon_datapackage(root)))

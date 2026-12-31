@@ -953,13 +953,13 @@ infer_value_type <- function(col) {
 
 # The number of each text. `read` says which texts are numbers, so no text
 # becomes a number or stops being one. The value is the nearest double wherever
-# the text is a plain decimal number, and what `read` gave for the other texts
-# that readr accepts: l or s as the exponent mark ("1l5"), and a sign with no
-# digits after the mark ("1e+").
+# the text is a plain decimal number, and what `read` gave for the other text
+# that readr accepts: a sign with no digits after the mark ("1e+").
 #
-# d or f as the exponent mark is no number, as it is none to metasalmonpy:
-# readr and `as.numeric()` read "1d5" as 100000 and "1d400" as about 1e307
-# (hub B-592).
+# d, f, l or s as the exponent mark, in upper or lower case, is no number, as
+# it is none to metasalmonpy. readr reads each of these eight marks: "1d5" is
+# 100000 and "1d400" is about 1e307. `as.numeric()` reads none of them (R 4.6.2
+# gives `NA` for "1d5"), so only readr's answer changes (hub B-592).
 #
 # The readr locale is given, so a session default with another decimal mark
 # changes nothing.
@@ -970,7 +970,7 @@ infer_value_type <- function(col) {
   nearest <- .ms_nearest_double(text)
   exact <- !is.na(values) & !is.na(nearest)
   values[exact] <- nearest[exact]
-  values[grepl("^\\s*[+-]?[0-9.]+[dDfF][+-]?[0-9]*\\s*$", text)] <- NA
+  values[grepl("^\\s*[+-]?[0-9.]+[dDfFlLsS][+-]?[0-9]*\\s*$", text)] <- NA
   values
 }
 
@@ -1174,8 +1174,7 @@ infer_value_type <- function(col) {
 # -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
 #
 # `.ms_format_number_token()` gives the same text below 1e16, and from there
-# the text that the semantic review packet and the SSSOM writer have always
-# had.
+# the text that the semantic review packet has always had.
 .ms_number_tokens <- function(numbers) {
   tokens <- rep(NA_character_, length(numbers))
   known <- !is.na(numbers)
@@ -1445,8 +1444,11 @@ infer_value_type <- function(col) {
 .ms_format_number_token <- function(values) {
   values <- as.numeric(values)
   distinct <- unique(values)
-  tokens <- .ms_number_tokens(distinct)
-  large <- which(is.finite(distinct) & abs(distinct) >= 1e16)
+  # `.ms_number_tokens()` renders only the values that take its text. Its text
+  # from 1e16 is another one, and it costs three renderings for each value.
+  large <- is.finite(distinct) & abs(distinct) >= 1e16
+  tokens <- rep(NA_character_, length(distinct))
+  tokens[!large] <- .ms_number_tokens(distinct[!large])
   tokens[large] <- vapply(distinct[large], function(value) {
     for (digits in 15:17) {
       token <- format(value, scientific = FALSE, trim = TRUE, digits = digits, decimal.mark = ".")

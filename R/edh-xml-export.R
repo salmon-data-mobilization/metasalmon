@@ -86,8 +86,8 @@ edh_build_hnap_xml <- function(dataset_meta,
       # `<gml:beginPosition>999-01-01</gml:beginPosition>` -- not a valid
       # `xs:date`, and schema-invalid HNAP. See R/platform-time.R.
       # A number has its plain text. `as.character()` of a number follows
-      # `scipen` and, with an exponent, `OutDec`: "-1,235e+02" is no number,
-      # and the bounding box was left out with no message (hub B-591).
+      # `scipen` and `OutDec`: "-123,5" and "-1,235e+02" are no numbers, and
+      # the bounding box was left out with no message (hub B-591).
       value <- if (inherits(value, c("POSIXct", "POSIXt", "Date"))) {
         .ms_iso_character(value)
       } else if (.ms_is_plain_number(value)) {

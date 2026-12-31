@@ -1390,24 +1390,62 @@ test_that("B-591: the numbers of an EML document do not follow the session", {
   expect_identical(text_of("1e+05"), "1e+05")
 
   package_path <- make_eml_test_sdp(withr::local_tempdir(), count_values = c(100000, 12))
+  # A precision and a maximum that are numbers in the mapping, and one more
+  # object, whose size is a number too.
+  mapping_path <- file.path(package_path, "metadata", "eml-mapping.yml")
+  mapping <- yaml::read_yaml(mapping_path)
+  mapping$tables$counts$attributes$count$precision <- 0.5
+  mapping$tables$counts$attributes$count$maximum <- 100000
+  yaml::write_yaml(mapping, mapping_path)
   cat(
     "geographic_coverage:\n  description: Lower Fraser\n  west: -123.456789\n",
     "  east: -122.25\n  south: 49.25\n  north: 50.5\n",
     sep = "",
-    file = file.path(package_path, "metadata", "eml-mapping.yml"),
+    file = mapping_path,
     append = TRUE
+  )
+  archive_path <- file.path(withr::local_tempdir(), "archive.zip")
+  writeBin(charToRaw(strrep("PK archive ", 10L)), archive_path)
+  archive <- tibble::tibble(
+    path = archive_path,
+    pid = "urn:uuid:9bedbe72-e58c-52e7-a24c-599e5d4575a2",
+    format_id = "application/zip",
+    checksum = digest::digest(file = archive_path, algo = "sha256", serialize = FALSE),
+    object_name = "archive.zip",
+    entity_name = "Archive",
+    description = "An archive of the package, as one more object."
   )
   output_path <- file.path(package_path, "metadata", "eml.xml")
   written <- function() {
-    write_eml_from_sdp(package_path, output_path = output_path, overwrite = TRUE)
+    write_eml_from_sdp(
+      package_path,
+      output_path = output_path,
+      overwrite = TRUE,
+      supplementary_objects = archive
+    )
     readBin(output_path, "raw", file.size(output_path))
   }
+  # `as.character()` gave "5e-01", "1e+05" and "1,1e+02" for these three under
+  # the options below, and "1e+05" for the maximum under the default ones.
+  numbers <- c(
+    "<precision>0.5</precision>",
+    "<maximum exclusive=\"false\">100000</maximum>",
+    "<size unit=\"byte\">110</size>"
+  )
   default <- written()
   expect_match(rawToChar(default), "<westBoundingCoordinate>-123.456789</westBoundingCoordinate>", fixed = TRUE)
   expect_match(rawToChar(default), "<size unit=\"byte\">[0-9]+</size>")
-  # Under this option the size was "9e+01", and the bound "-1.23456789e+02",
-  # which is no valid EML.
+  for (number in numbers) {
+    expect_match(rawToChar(default), number, fixed = TRUE)
+  }
+  # Under these options the size was "9e+01", and the bound
+  # "-1,23456789e+02", which is no valid EML. `as.character()` of a number
+  # follows `scipen` and `OutDec`.
   withr::local_options(OutDec = ",", scipen = -9)
   expect_identical(text_of(100000), "100000")
-  expect_identical(written(), default)
+  other <- written()
+  for (number in numbers) {
+    expect_match(rawToChar(other), number, fixed = TRUE)
+  }
+  expect_identical(other, default)
 })

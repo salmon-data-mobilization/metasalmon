@@ -884,12 +884,14 @@ write_salmon_datapackage <- function(
 #   which is the text of a numeric `code_value` in `metadata/codes.csv`
 #   (hub B-575).
 # - A whole number from 2^53. readr 2.2.0 writes 268991614435799424 as
-#   `268991614435799420`, which is no text of that number, so the check refused
-#   the package that the writer wrote (hub B-594). Such a number gets the text
-#   of `.ms_shortest_round_trip()`: each of its digits, or an exponent. The
-#   other cells of the column keep the text that readr gives them, so readr is
-#   asked for it. *Retires when:* readr writes each whole number from 2^53 with
-#   a text that reads back as that number.
+#   `268991614435799420`, which is not each digit of that number, although it
+#   reads back as it, so the check refused the package that the writer wrote
+#   (hub B-594). Such a number gets the text of `.ms_shortest_round_trip()`:
+#   each of its digits, or an exponent. The other cells of the column keep the
+#   text that readr gives them, so readr is asked for it. *Retires when:* readr
+#   writes each whole number from 2^53 as each of its digits or with an
+#   exponent, the two texts that `.ms_numeric_tokens_lossy()` accepts, or that
+#   check accepts the shortest digits with zeros after them.
 .ms_resource_number_text <- function(table, text_columns = character()) {
   for (at in seq_along(table)) {
     col <- table[[at]]
@@ -1300,13 +1302,17 @@ write_salmon_datapackage <- function(
   )
 }
 
-# The ids as a reader of their CSV gives them. R spells the number 100000 as
-# `1e+05`, and the file has `100000`. A missing id is an empty cell.
+# The ids as a reader of their CSV gives them. A missing id is an empty cell.
+#
+# Each caller gives text now, because `.ms_align_cols()` makes the plain text
+# of a numeric id before any of them runs. A number gets that same text here,
+# which is the text of the file: `as.character()` spells 100000 as `1e+05`,
+# and readr spells 1e15 as `1e15`, where the file has `1000000000000000`.
 .ms_ids_as_written <- function(ids) {
-  written <- trimws(as.character(ids))
-  if (is.numeric(ids) && !all(is.na(ids))) {
-    bytes <- .ms_sdp_extension_csv_bytes(tibble::tibble(id = ids[!is.na(ids)]))
-    written[!is.na(ids)] <- strsplit(rawToChar(bytes), "\n", fixed = TRUE)[[1]][-1]
+  written <- if (.ms_is_plain_number(ids)) {
+    .ms_number_tokens(as.numeric(ids))
+  } else {
+    trimws(as.character(ids))
   }
   written[is.na(written)] <- ""
   written
@@ -4428,8 +4434,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 
 # The texts that the data file has for the numbers with the canonical keys
 # `keys` (hub B-592). A file can write one number in more than one way:
-# `0.0057540000000000004` is the 17 digits of 0.005754, and the key of both is
-# `0.005754`. Each text of the file is given, in the order of the file.
+# `1.4748000000000001` is the 17 digits of 1.4748, and the key of both is
+# `1.4748`. Each text of the file is given, in the order of the file.
 #
 # The keys come back as they are where there is no file (a package in memory),
 # where the column is no number column, and where the file does not have the
@@ -4452,10 +4458,15 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   texts <- unique(trimws(raw[[column_name]]))
   texts <- texts[!is.na(texts) & nzchar(texts)]
   text_keys <- .ms_canonical_value_tokens(texts, value_type)
-  unlist(lapply(keys, function(key) {
-    found <- texts[text_keys == key]
-    if (length(found) > 0L) found else key
-  }), use.names = FALSE)
+  # One pass over the texts of the file, and not one for each key: `split()`
+  # keeps the order of the file within a key, and drops a text of no key.
+  distinct <- unique(keys)
+  group <- factor(match(text_keys, distinct), levels = seq_along(distinct))
+  found <- unname(split(texts, group))[match(keys, distinct)]
+  # A key with no text in the file is shown as it is.
+  absent <- lengths(found) == 0L
+  found[absent] <- as.list(keys[absent])
+  unlist(found, use.names = FALSE)
 }
 
 .ms_abort_package_validation_issues <- function(issues) {
@@ -5334,8 +5345,21 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   )
 }
 
+# The text of one value of the metadata: a cell, or what a caller gave.
+#
+# A number gets its one text (`.ms_number_tokens()`). `as.character()` writes
+# 100000 as `1e+05` and follows `scipen` and `OutDec`, so
+# `set_sdp_dataset(title = 100000)` wrote `1e+05`, and
+# `set_sdp_code(code_value = 100000)` found no row, because the file has
+# `100000`. A value of another class, and the first element of a list, keep
+# the text of `as.character()`. A missing value is "".
 .ms_scalar_text <- function(value) {
-  text <- as.character(value[[1]] %||% "")
+  first <- value[[1]] %||% ""
+  text <- if (.ms_is_plain_number(value)) {
+    .ms_number_tokens(as.numeric(first))
+  } else {
+    as.character(first)
+  }
   if (is.na(text)) {
     return("")
   }

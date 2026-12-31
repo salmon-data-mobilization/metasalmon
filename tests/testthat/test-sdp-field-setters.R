@@ -275,6 +275,70 @@ test_that("a setter is re-runnable and does not touch anything it was not asked 
   expect_true(grepl("^MISSING METADATA", tables$observation_unit[[1]]))
 })
 
+test_that("B-575: a setter takes a number as its plain text", {
+  # `as.character()` writes 100000 as "1e+05" and 0.0001 as "1e-04", and
+  # follows `scipen` and `OutDec`. The title was written that way, and a code
+  # that is a number found no row, because `metadata/codes.csv` has `100000`
+  # and `0.0001`.
+  expect_identical(
+    vapply(list(100000, 0.0001, 1e15, 0.1 + 0.2, 12L, NA_real_, NaN), .ms_scalar_text, character(1)),
+    c("100000", "0.0001", "1000000000000000", "0.30000000000000004", "12", "", "")
+  )
+  # Each other class keeps the text of `as.character()`.
+  expect_identical(
+    vapply(
+      list(" a ", TRUE, factor("b"), as.Date("2024-05-06"), list(" x ", 2), NULL, NA),
+      .ms_scalar_text,
+      character(1)
+    ),
+    c("a", "TRUE", "b", "2024-05-06", "x", "", "")
+  )
+
+  pkg <- file.path(withr::local_tempdir(), "numbered")
+  data <- tibble::tibble(id = 1:2, gear = c(100000, 0.0001))
+  dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+  dict$column_role[dict$column_name == "gear"] <- "categorical"
+  suppressMessages(write_salmon_datapackage(
+    list(t = data),
+    tibble::tibble(dataset_id = "d", title = "Numbered codes", description = "Codes that are numbers."),
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", file_name = "data/t.csv",
+      table_label = "t", description = "One table."
+    ),
+    dict,
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = c(100000, 0.0001), code_label = c("first", "second")
+    ),
+    path = pkg
+  ))
+  expect_identical(read_meta(pkg, "codes.csv")$code_value, c("100000", "0.0001"))
+
+  # The title as a number, and a label for each of the two codes, which are
+  # found by their numbers.
+  set_and_check <- function(title, labels) {
+    set_sdp_dataset(pkg, title = title, quiet = TRUE)
+    expect_identical(read_meta(pkg, "dataset.csv")$title, .ms_number_tokens(title))
+    expect_identical(
+      jsonlite::read_json(file.path(pkg, "datapackage.json"))$title,
+      .ms_number_tokens(title)
+    )
+    expect_no_error(
+      set_sdp_code(pkg, column = "gear", code_value = 100000, code_label = labels[[1]], quiet = TRUE)
+    )
+    expect_no_error(
+      set_sdp_code(pkg, column = "gear", code_value = 0.0001, code_label = labels[[2]], quiet = TRUE)
+    )
+    expect_identical(read_meta(pkg, "codes.csv")$code_label, labels)
+  }
+  expect_identical(.ms_number_tokens(c(100000, 250000)), c("100000", "250000"))
+  set_and_check(100000, c("a net", "a trap"))
+  # No option of the session changes the text or the row that is found.
+  withr::local_options(scipen = -9, OutDec = ",")
+  set_and_check(250000, c("a seine", "a weir"))
+  expect_identical(.ms_scalar_text(1.5), "1.5")
+})
+
 test_that("set_sdp_column() names the disambiguating argument when a column repeats", {
   path <- file.path(withr::local_tempdir(), "two-tables")
   pkg <- suppressMessages(create_sdp(

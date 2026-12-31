@@ -851,6 +851,20 @@ test_that("B-591: a component_order column of numbers does not follow the sessio
   withr::local_options(OutDec = ",", scipen = -9)
   expect_no_warning(write_sdp_measurement_decompositions(other_root, rows))
   expect_identical(read_bytes(other_root), read_bytes(default_root))
+  # The order of the component that a relation names is a number too. Its text
+  # was "1e+05", which was refused as no whole number. A relation to component
+  # 100000 needs 100001 components.
+  many <- 100001L
+  long <- rows[rep(1L, many), ]
+  long$component_order <- as.numeric(seq_len(many))
+  long$component_role <- "constraint"
+  long$component_iri <- paste0("https://example.org/component/", seq_len(many))
+  long$component_relation[[many]] <- "value_of_dimension"
+  long$related_component_order[[many]] <- 100000
+  expect_identical(
+    .ms_sdp_decomposition_normalize_rows(long)$related_component_order[[many]],
+    100000L
+  )
   # A number that is not whole is still refused.
   rows$component_order[[1]] <- 1.5
   expect_error(

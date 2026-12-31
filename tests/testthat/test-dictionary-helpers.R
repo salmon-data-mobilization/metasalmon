@@ -2741,8 +2741,10 @@ test_that("readr says which text is a number, and the value is the nearest doubl
     c(0x1.24c2e6ea85448p+5, 0x1.2d86ac868f5b3p-25, 0x1.357c299a88ea7p-80, NA, NA)
   )
   # What readr accepts and the plain grammar does not keeps the value that
-  # readr gives. d and f as the exponent mark are the exception (hub B-592).
-  expect_identical(read(c("1l5", "1S5", "1e+", "1.5e-")), c(100000, 100000, 1, 1.5))
+  # readr gives. d, f, l and s as the exponent mark are the exception: "1l5"
+  # and "1S5" are 100000 to readr, and no number here (hub B-592).
+  expect_identical(read(c("1e+", "1.5e-")), c(1, 1.5))
+  expect_identical(read(c("1l5", "1S5")), c(NA_real_, NA_real_))
   # What readr refuses stays refused, also where the grammar or `as.numeric()`
   # would read it.
   expect_true(all(is.na(read(c("Inf", "NaN", "0x10", "1,000", "1e", "abc")))))
@@ -2770,11 +2772,18 @@ test_that("readr says which text is a number, and the value is the nearest doubl
   )
 })
 
-test_that("B-592: d or f as the exponent mark is no number", {
-  # readr and `as.numeric()` read "1d5" as 100000, and readr reads "1d400" and
-  # "1f400" as about 1e307 and "1d-400" as about 1e-307. metasalmonpy refuses
-  # each of them.
-  refused <- c("1d5", "1D5", "1d400", "1f400", "1F5", "1d-400", " 1.5d+2 ", "-.5f3")
+test_that("B-592: d, f, l or s as the exponent mark is no number", {
+  # readr reads each of these eight marks: "1d5", "1l5" and "1s5" as 100000,
+  # "1d400", "1f400" and "1L400" as about 1e307, and "1d-400" and "1S-400" as
+  # about 1e-307. `as.numeric()` reads none of them. metasalmonpy refuses each
+  # of them.
+  refused <- c(
+    "1d5", "1D5", "1d400", "1f400", "1F5", "1d-400", " 1.5d+2 ", "-.5f3",
+    "1l5", "1L5", "1s5", "1S5", "1L400", "1l400", "1S-400", "1s-400",
+    " 1.5l+2 ", "-.5S3", "1l+"
+  )
+  # The control: each of them is a number to readr.
+  expect_false(anyNA(readr::parse_double(refused, locale = readr::locale())))
   expect_true(all(is.na(.ms_read_number_text(refused))))
   expect_true(all(is.na(.ms_read_number_text(refused, as.numeric))))
   for (value_type in c("number", "integer")) {
@@ -2784,10 +2793,10 @@ test_that("B-592: d or f as the exponent mark is no number", {
       expect_identical(outcome$offenders, text, info = text)
     }
   }
-  # A number with e as the mark, and a text that has a d or an f and was no
-  # number before, are as they were.
+  # A number with e as the mark, and a text that has one of these letters and
+  # was no number before, are as they were.
   expect_identical(.ms_read_number_text(c("1e5", "1E5", "15", "1.5")), c(100000, 100000, 15, 1.5))
-  expect_true(all(is.na(.ms_read_number_text(c("Inf", "inf", "1df", "d5", "0xdf")))))
+  expect_true(all(is.na(.ms_read_number_text(c("Inf", "inf", "1df", "d5", "0xdf", "1L", "1s", "1ls", "s5")))))
   expect_identical(.ms_read_number_text("0x1f", as.numeric), 31)
 })
 
