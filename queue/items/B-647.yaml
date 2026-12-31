@@ -1,8 +1,8 @@
 id: B-647
 kind: defect
 title: 'suggest_semantics() of metasalmon offers a measurement method as the constraint of a length column'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmon
 venue: claude-code
 stream: S9
