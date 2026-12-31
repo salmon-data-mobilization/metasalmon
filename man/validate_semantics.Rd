@@ -19,11 +19,11 @@ validate_semantics(
 (\code{term_iri}, \code{property_iri}, \code{entity_iri}, \code{unit_iri}) for measurement
 rows.}
 
-\item{entity_defaults}{Deprecated and ignored. Previously reserved for future
-default entity mapping.}
+\item{entity_defaults}{Deprecated and ignored, and will be removed in
+metasalmon 0.7.0. Previously reserved for future default entity mapping.}
 
-\item{vocab_priority}{Deprecated and ignored. Previously reserved for future
-vocabulary ordering.}
+\item{vocab_priority}{Deprecated and ignored, and will be removed in
+metasalmon 0.7.0. Previously reserved for future vocabulary ordering.}
 }
 \value{
 A list with elements:

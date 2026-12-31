@@ -381,7 +381,8 @@ test_that("create_sdp auto-enables EDH XML export when legacy edh_profile is sup
       "include_edh_xml = TRUE",
       fixed = TRUE
     ),
-    "deprecated"
+    "deprecated and will be removed in metasalmon 0.7.0",
+    fixed = TRUE
   )
 
   expect_true(file.exists(file.path(pkg_path, "metadata", "metadata-edh-hnap.xml")))
@@ -418,9 +419,51 @@ test_that("create_sdp accepts deprecated EDH_Profile alias", {
       "include_edh_xml = TRUE",
       fixed = TRUE
     ),
-    "deprecated"
+    "deprecated and will be removed in metasalmon 0.7.0",
+    fixed = TRUE
   )
 
+  expect_true(file.exists(file.path(pkg_path, "metadata", "metadata-edh-hnap.xml")))
+})
+
+test_that("create_sdp ignores the deprecated edh_xml_path and names its removal", {
+  temp_dir <- withr::local_tempdir()
+  resources <- list(main = tibble::tibble(species = c("Coho"), count = c(1L)))
+  seed_dataset_meta <- tibble::tibble(
+    dataset_id = "edh-path",
+    title = "EDH Path",
+    description = "EDH path test",
+    creator = "Test",
+    contact_name = NA_character_,
+    contact_email = NA_character_,
+    license = "MIT",
+    temporal_start = NA_character_,
+    temporal_end = NA_character_,
+    spatial_extent = NA_character_
+  )
+  elsewhere <- file.path(temp_dir, "elsewhere.xml")
+
+  expect_warning(
+    expect_message(
+      pkg_path <- create_sdp(
+        resources,
+        path = file.path(temp_dir, "package-path-edh"),
+        dataset_id = "edh-path",
+        seed_semantics = FALSE,
+        check_updates = FALSE,
+        seed_dataset_meta = seed_dataset_meta,
+        edh_xml_path = elsewhere,
+        overwrite = TRUE
+      ),
+      "include_edh_xml = TRUE",
+      fixed = TRUE
+    ),
+    "deprecated and ignored, and will be removed in metasalmon 0.7.0",
+    fixed = TRUE
+  )
+
+  # The path is ignored: the XML goes to its one place in the package.
+  expect_false(file.exists(elsewhere))
   expect_true(file.exists(file.path(pkg_path, "metadata", "metadata-edh-hnap.xml")))
 })
 

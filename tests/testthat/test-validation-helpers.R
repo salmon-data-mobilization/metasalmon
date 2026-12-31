@@ -68,11 +68,11 @@ test_that("validate_semantics warns that deprecated arguments are ignored", {
 
   expect_warning(
     res <- validate_semantics(dict, entity_defaults = tibble::tibble(table_prefix = "t", entity_iri = "https://w3id.org/smn/Stock")),
-    "entity_defaults.*deprecated.*ignored"
+    "entity_defaults.*deprecated.*ignored.*removed in metasalmon 0[.]7[.]0"
   )
   expect_warning(
     res <- validate_semantics(dict, vocab_priority = c("smn", "gcdfo")),
-    "vocab_priority.*deprecated.*ignored"
+    "vocab_priority.*deprecated.*ignored.*removed in metasalmon 0[.]7[.]0"
   )
   expect_equal(nrow(res$missing_terms), 1L)
 })
