@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, read_sssom_mapping_set() warns in the cases of B-658 and gives the same value. An item of a list that starts with a number sign, such as `- #3 crew`, reads as in metasalmon, or parity-deviations.md and PARITY.md have a row for it. Tests cover these cases and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-658.'
+retires_when: 'IN METASALMONPY, read_sssom_mapping_set() warns in the cases of B-658 and gives the same value. An item of a list that starts with a number sign, such as `- #3 crew`, is a comment in YAML: the reader leaves it out and warns, as metasalmon does after B-658. Tests cover these cases and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-658.'
