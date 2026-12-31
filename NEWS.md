@@ -184,6 +184,8 @@ metasalmon (development version)
   - `render_ontology_term_request()` does not change. It does not read the column, and each SMN or GCDFO request says "Curator decision required." for the parent.
   - The same change for metasalmonpy is hub item B-560.
 
+* **`find_terms()` gives the whole definition of an `smn` term** (hub item B-508; metasalmonpy has the same change as B-509). The reader of the `smn` modules split a term at every semicolon, also at one inside a definition, and it ended a text at an escaped quote. So `smn:hasLifeHistory` and `smn:hasJuvenileFreshwaterResidenceDuration` lost the end of their definition, and `smn:hasJuvenileRearingHabitat` lost its quoted words. The search now returns the three in full. No other term and no role hint changes.
+
 metasalmon 0.6.3
 ----------------
 
