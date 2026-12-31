@@ -80,7 +80,7 @@ collation_sensitive_fns <- c(
   # the ranking itself lives in the helpers below.
   "find_terms",
   ".score_and_rank_terms",
-  ".ms_retrieve_semantic_target_candidates",
+  ".ms_search_semantic_target",
   ".ms_merge_semantic_target_candidates",
   ".gcdfo_match_terms",
   ".apply_embedding_rerank",

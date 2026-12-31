@@ -463,8 +463,9 @@ review_semantics <- function(x,
 
   slot_id <- .ms_review_slot_id(suggestions)
   # Deliberately NO re-ranking. The incoming row order is the ranked order
-  # `.ms_retrieve_semantic_target_candidates()` produced, and that ordering is
-  # already pinned to C collation and registered in the collation guard.
+  # `.ms_search_semantic_target()` or `.ms_merge_semantic_target_candidates()`
+  # produced, and that ordering is already pinned to C collation and both are
+  # registered in the collation guard.
   # Re-sorting here would create a SECOND ordering of the same candidates that
   # could disagree with the top-1 the seeded auto-apply already wrote into the
   # dictionary -- two renderings of one decision. `rank` is therefore a

@@ -169,6 +169,10 @@ Column targets keep full I-ADOPT behavior for
 \code{column_role == "measurement"} rows. Non-measurement coverage is lighter:
 only missing \code{term_iri} values are considered, focused on categorical rows
 and controlled low-cardinality attribute rows inferred through \code{codes.csv}.
+A measurement column with a definition is searched for its \code{term_iri} twice,
+once for the definition and once for the label or the name, and the best
+matches of both are kept. \code{retrieval_query} says which search found a
+suggestion.
 Identifier and temporal columns are skipped by default. When \code{codes},
 \code{table_meta}, or \code{dataset_meta} are supplied, additional target rows are
 generated for \code{codes.csv}, \code{tables.csv}, and \code{dataset.csv} respectively.

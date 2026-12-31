@@ -1,0 +1,13 @@
+id: B-619
+kind: defect
+title: 'create_sdp() writes, without a warning, a package that validate_salmon_datapackage() then refuses, for five kinds of input, in both packages'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P4
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON AND METASALMONPY, create_sdp() refuses or reports, before it writes, each input whose package its own validator refuses: a number column that holds Inf or -Inf; a table with no columns; a column whose name is empty or only spaces; a column name that starts with a byte order mark; and two column names that differ only by spaces around them. The validator names each clearly. For two columns with the same name, which metasalmon refuses by name, metasalmonpy says so too, and not Cannot construct a Series from a DataFrame. Tests cover each in both packages. NEWS.md and CHANGELOG.md have entries.'

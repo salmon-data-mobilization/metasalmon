@@ -1,0 +1,13 @@
+id: B-618
+kind: defect
+title: 'The temporal coverage of a datetime column with a time zone is the local date in metasalmonpy and the UTC date in metasalmon'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P4
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'A datetime column with a time zone gives the same temporal_start and temporal_end in both packages. 2001-12-31 23:00 in America/Vancouver is 2001-12-31 in metasalmonpy, which takes the local date, and 2002-01-01 in metasalmon, where as.Date() of a POSIXct is the UTC date. Either one side moves, with a test in both and entries in NEWS.md and CHANGELOG.md, or the difference is recorded in PARITY.md and knowledge/parity-deviations.md with the reason.'
