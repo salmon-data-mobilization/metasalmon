@@ -12,7 +12,7 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", eval = FALSE)
 ```
 
 `create_sdp()` produces review-ready metadata. This guide takes you through the
-0.5.0 review flow: decide the semantic IRIs, write those decisions, fill the
+review: decide the semantic IRIs, write those decisions, fill the
 remaining metadata and run strict validation. You can do this from R, keeping
 your choices in a script. The examples are displayed rather than run when the
 guide builds; candidate ranks and outstanding fields depend on your package.
@@ -251,17 +251,18 @@ the metadata CSVs; you confirm each answer in the review queue, where the
 harness's verdict now sits under the candidate it chose:
 
 ```
-── spawners · spawner_count · variable ───────────────────────────────────────
+── escapement · NATURAL_ADULT_SPAWNERS · variable ────────────────────────────
    field:   column_dictionary.csv · term_iri
    current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 
-   [1] Spawner abundance   gcdfo   score 4.9
+   [1] Spawner abundance   gcdfo   score 10.87
        The abundance (count) of adult salmon that reach spawning grounds in a
-       given system and time period.
+       given system and time period (often operationalized as
+       escapement/spawning escapement).
        https://w3id.org/gcdfo/salmon#SpawnerAbundance
        llm: accept (confidence 0.9)
             Matches the column's definition.
-       review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
+       review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
 ```
 
 A decision other than `accept` is printed once, under `current:`, because it
@@ -277,7 +278,8 @@ a `review_dir` for the session's files:
 
 ## Optional decomposition dialogue
 
-In 0.5.0, `chat_decomposition()` provides a console dialogue for one
+`chat_decomposition()` is deprecated from 0.6.0: it warns on use, and 0.7.0
+removes it. It provides a console dialogue for one
 measurement column's variable term. It asks grouped questions, proposes a
 patch or term request, and requires explicit approval of the preview. It
 returns the proposal and session record; it does not apply the patch to your

@@ -471,7 +471,6 @@
 #'   for creating starter dictionaries, [apply_semantic_suggestions()] for
 #'   explicitly filling selected IRI fields, [validate_dictionary()] for
 #'   checking dictionary completeness.
-#' @importFrom metasalmon suggest_dwc_mappings
 #'
 #' @export
 #'

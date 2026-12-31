@@ -11,6 +11,10 @@ Short map of the package's public starts and their canonical implementations.
 - Review workflow: `read_salmon_datapackage()` -> validate/edit -> rebuild EDH XML
 - R review walkthrough: `vignettes/semantic-review.Rmd`, linked from the
   quickstart and pkgdown Guides index; queue decisions and the four setters.
+- Executed walkthrough: `vignettes/worked-example.Rmd` runs its code when it is
+  built, so `R CMD check` tests it; the other vignettes only display theirs.
+- KNB walkthrough: `vignettes/publishing-to-knb.Rmd`, from strict validation to a
+  live deposit and a revision.
 - Commons gap intake: `detect_semantic_term_gaps(commons_gaps = "gaps.json")`
   -> `render_ontology_term_request(ask = FALSE)` ->
   `submit_term_request_issues(dry_run = TRUE)`; reader and source-based holds
@@ -31,8 +35,7 @@ Short map of the package's public starts and their canonical implementations.
   `review/semantic-review-packet-pass-2.json`; the harness answers it and the
   ingester is called again. `llm_assess = TRUE`, the `llm_*` arguments and
   `chat_decomposition()` are deprecated and removed in 0.7.0
-- Extended SDP metadata: `write_sdp_methods()` ->
-  `write_sdp_observation_structures()` -> `extract_sdp_observations()`;
+- Extended SDP metadata: `write_sdp_observation_structures()` -> `extract_sdp_observations()`;
   reproducibility sidecars are closed with
   `write_sdp_reproducibility_manifest()`
 - KNB workflow: reviewed SDP + `metadata/eml-mapping.yml` ->
@@ -54,6 +57,8 @@ Short map of the package's public starts and their canonical implementations.
 
 - R docs: `Rscript -e 'devtools::document()'`
 - Package: `R CMD build .`
+- Published site: `.github/workflows/pkgdown-site.yaml` builds it on every pull
+  request and publishes it after every merge to `main`
 - Site: `Rscript scripts/build-pkgdown.R` (full rebuild, then removes non-public
   agent guidance from the generated sitemap)
 - Existing pages only: `Rscript scripts/build-pkgdown.R --article=glossary --reference=semantic_suggestions`.
@@ -84,8 +89,7 @@ Short map of the package's public starts and their canonical implementations.
 - `write_edh_xml_from_sdp()` is the strict post-review EDH rebuild path
 - `write_sdp_sssom()` stores concept mappings; ordered measurement components
   remain separate in `write_sdp_measurement_decompositions()`
-- `write_sdp_methods()` registers SOSA procedures; paired
-  `write_sdp_observation_structures()` metadata declares one logical grain per
+- `write_sdp_observation_structures()` metadata declares one logical grain per
   measurement, and `extract_sdp_observations()` returns the validated normalized
   projections.
 - `publish_sdp_to_knb(representation = "expanded")` retains each SDP data

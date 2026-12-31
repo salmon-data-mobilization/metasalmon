@@ -1777,31 +1777,6 @@ alignment_only <- zooma_confidence <- zooma_annotator <- match_type.zooma <- NUL
   min(1, token_ratio + phrase_bonus + exact_bonus)
 }
 
-.match_type_score <- function(match_type) {
-  if (is.null(match_type) || length(match_type) != 1L || is.na(match_type)) {
-    return(0)
-  }
-
-  mt <- tolower(trimws(as.character(match_type)))
-  if (!nzchar(mt)) {
-    return(0)
-  }
-
-  if (mt == "label_exact") {
-    return(1.0)
-  }
-  if (grepl("^label", mt)) {
-    return(0.45)
-  }
-  if (grepl("^zooma", mt)) {
-    return(0.3)
-  }
-  if (mt %in% c("definition", "concept")) {
-    return(0.15)
-  }
-  0.05
-}
-
 .xml_text_values <- function(node, xpath, ns) {
   vals <- xml2::xml_text(xml2::xml_find_all(node, xpath, ns = ns))
   vals <- trimws(vals)
