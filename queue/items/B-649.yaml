@@ -1,0 +1,13 @@
+id: B-649
+kind: defect
+title: 'metasalmon loses the last row of a CSV file of a package where that line has no line end and too few cells, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P1
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_salmon_datapackage() gives the last row of a data file, of tables.csv and of each other metadata CSV of a package also where the line has no line end and fewer cells than the header, as metasalmonpy does. The cells that are not there are missing values. A read and a rewrite keeps the row. The EML export counts the same rows. The rows of a file whose last line has all its cells, or a line end, are as before. Tests cover a data file with one row and with more, tables.csv, and Windows line ends, and fail without the change. NEWS.md has an entry.'

@@ -1,0 +1,13 @@
+id: B-651
+kind: defect
+title: 'metasalmon joins a cell that has no column to the value of the last column, and its warning names no file and no row'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-633]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_salmon_datapackage() does not change the last value of a row that has more cells than the header, in a data file and in a metadata CSV. Where the cells with no column are all empty, such as after a comma at the end of each row, they are left out and the file is read. Where one has a value, the read stops, and the message names the file and the row. The rule is the same with and without a line end on the last line. Tests cover both cases, in each row and in one row, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-650.'
