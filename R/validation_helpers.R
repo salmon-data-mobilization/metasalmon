@@ -4,7 +4,10 @@
 #' runs `validate_dictionary()`, and reports measurement rows missing
 #' `term_iri`. Also flags non-canonical Salmon ontology IRIs so source
 #' boundaries stay explicit (`smn` under `https://w3id.org/smn/`, `gcdfo`
-#' under `https://w3id.org/gcdfo/salmon#`). In non-strict mode
+#' under `https://w3id.org/gcdfo/salmon#`), and the `https` form of a QUDT IRI:
+#' QUDT names its terms with `http`, such as `http://qudt.org/vocab/unit/INDIV`,
+#' and the `https` address opens the same page but is a different IRI. A
+#' non-canonical IRI is an issue in the result, never an error. In non-strict mode
 #' (`require_iris = FALSE`), semantic gaps emit warnings but do not fail
 #' the overall call.
 #'
@@ -21,7 +24,9 @@
 #' @return A list with elements:
 #'   - `dict`: normalized dictionary with `required` column.
 #'   - `issues`: tibble of structural issues (empty if none).
-#'   - `missing_terms`: tibble of measurement rows missing `term_iri`.
+#'   - `missing_terms`: tibble of measurement rows missing `term_iri`. Its
+#'     `suggested_parent_iri` column is blank in each row, because the
+#'     curator of the ontology decides the parent of a new term.
 #' @examples
 #' dictionary <- system.file(
 #'   "extdata", "column_dictionary.csv", package = "metasalmon"
@@ -82,6 +87,8 @@ validate_semantics <- function(dict,
         grepl("^https?://w3id\\.org/smn#", iri_rows$iri) ~ "noncanonical_smn_form",
         grepl("^http://w3id\\.org/gcdfo/salmon#", iri_rows$iri) ~ "noncanonical_gcdfo_http",
         grepl("^https?://w3id\\.org/gcdfo/salmon/", iri_rows$iri) ~ "noncanonical_gcdfo_form",
+        grepl("^https://(www\\.)?qudt\\.org/vocab/", iri_rows$iri, ignore.case = TRUE) ~
+          "noncanonical_qudt_https",
         TRUE ~ ""
       )
       iri_rows <- dplyr::filter(iri_rows, .data$issue != "")
@@ -106,6 +113,15 @@ validate_semantics <- function(dict,
               sprintf("Row %s field %s uses non-canonical GCDFO HTTP IRI (%s); use https://w3id.org/gcdfo/salmon#<Term>.", .data$row, .data$field, .data$iri),
             .data$issue == "noncanonical_gcdfo_form" ~
               sprintf("Row %s field %s uses non-canonical GCDFO IRI form (%s); use https://w3id.org/gcdfo/salmon#<Term>.", .data$row, .data$field, .data$iri),
+            .data$issue == "noncanonical_qudt_https" ~
+              sprintf(
+                "Row %s field %s uses the https form of a QUDT IRI (%s); QUDT names the term %s.",
+                .data$row, .data$field, .data$iri,
+                sub(
+                  "^https://(www\\.)?qudt\\.org/", "http://qudt.org/", .data$iri,
+                  ignore.case = TRUE
+                )
+              ),
             TRUE ~ .data$issue
           )
         ) %>%
@@ -130,13 +146,18 @@ validate_semantics <- function(dict,
   # 2.5.
   as_text <- function(x) dplyr::coalesce(as.character(x), "")
 
+  # `suggested_parent_iri` is blank in each row (hub item B-559). A parent is a
+  # decision about meaning, and the owner of the ontology makes it. This
+  # function knows only that a measurement column has no term, which says
+  # nothing about where a new term belongs. The column stays, as text, because
+  # deduplicate_proposed_terms() and a proposed-terms CSV read it.
   missing_terms <- dict %>%
     dplyr::filter(.data$column_role == "measurement",
                   is.na(.data$term_iri) | .data$term_iri == "") %>%
     dplyr::mutate(term_label = tools::toTitleCase(gsub("_", " ", as_text(.data$column_name))),
                   term_definition = as_text(.data$column_description),
                   term_type = "skos_concept",
-                  suggested_parent_iri = "https://w3id.org/smn/TargetOrLimitRateOrAbundance",
+                  suggested_parent_iri = "",
                   notes = paste0("Derived from ", as_text(.data$column_name),
                                  " in ", as_text(.data$table_id),
                                  " (constraints: ", as_text(.data$constraint_iri), ")")) %>%
