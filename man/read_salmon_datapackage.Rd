@@ -48,6 +48,15 @@ read. \code{validate_salmon_datapackage()} refuses both. The function stops wher
 In a data file with one column, each line below the header is a row, and an
 empty line is a row with a missing value. That is also true for an empty
 line at the end of the file.
+
+The last line of a data file or of a metadata CSV file is a row, also where
+the line has no line end and fewer cells than the header. The cells that it
+does not have are missing values, and the function warns as for each other
+row with too few cells. A last line with no line end and more cells than
+the header is read as with a line end: the cells after the last column are
+a part of the last cell, and the function warns. Two files are read as
+before, so that such a short last line is still left out: a packed file,
+such as \code{.csv.gz}, and a file with a quote that does not close.
 }
 \examples{
 # Read the bundled example package without a network call.

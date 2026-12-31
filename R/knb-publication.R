@@ -1316,7 +1316,7 @@
     "semantic_vocabulary.csv"
   )
   vocabulary <- readr::read_csv(
-    vocabulary_path,
+    .ms_csv_input(vocabulary_path),
     col_types = readr::cols(.default = readr::col_character()),
     show_col_types = FALSE,
     progress = FALSE

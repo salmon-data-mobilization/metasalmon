@@ -59,8 +59,10 @@ package validation passes. Use \code{FALSE} for draft authoring output.}
 
 \item{prune}{Logical; if \code{FALSE} (default), only files this writer owns are
 replaced: the \verb{metadata/} SDP CSVs, the \verb{data/} resources declared in
-\code{tables.csv} (including any a previous write declared and this one does
-not), \code{datapackage.json}, and the ownership sentinel. A table that
+\code{tables.csv}, \code{datapackage.json}, and the ownership sentinel. The file of
+a table that a previous write declared and this one does not is removed
+where \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} returned its rows, and stays on disk
+where it did not: see below. A table that
 \code{table_meta} lists and \code{resources} has no data for keeps its own file, and
 the writer stops where its \code{file_name} is another one. Everything else is
 preserved — reviewed SSSOM mappings and measurement decompositions under
@@ -78,8 +80,13 @@ not write is deleted, after the new package is in place. Requires
 file itself. Such a file is one that \code{tables.csv} on disk lists in a row
 with no \code{table_id}, and whose rows the reader did not return. With
 \code{prune = FALSE} it stays on disk, and a message names it where the new
-\code{tables.csv} does not list it. With \code{prune = TRUE} the function stops, and
-changes no file. It also
+\code{tables.csv} does not list it. With \code{prune = FALSE}, two more files stay
+and are named in the same way, because the reader did not return their
+rows: a file whose row in \code{tables.csv} has a \code{table_id} and a \code{file_name}
+that the reader does not find, such as \verb{data\\b.csv} on Linux and macOS,
+and a file whose rows a later row with the same \code{table_id} replaced. With
+\code{prune = TRUE} the function stops for a file of a row with no \code{table_id},
+and changes no file. It also
 stops where this call writes that file at a path that \code{table_meta} does
 not give: the writer chooses the path for a \code{file_name} that is blank or
 outside \verb{data/}, and for one whose text is not the path of the file on
@@ -91,8 +98,12 @@ whose rows the reader did not return. That is also a file whose row in
 find, and one whose rows a later row with the same \code{table_id} replaced.
 The reader stops for a \code{tables.csv} that is not UTF-8 and for a data file
 that is not UTF-8. So no file that such a \code{tables.csv} lists counts as
-read, and nor does such a data file: \code{prune = FALSE} keeps the files of
-that \code{tables.csv} and names them, and \code{prune = TRUE} stops for them. For
+read, and nor does such a data file. \code{prune = FALSE} keeps the files of
+that \code{tables.csv} and names them, and \code{prune = TRUE} stops for them.
+\code{prune = FALSE} also keeps and names a data file that is not UTF-8 where
+the new \code{tables.csv} does not list it. \code{prune = TRUE} deletes such a
+file where its row has a \code{table_id}, as it deletes each other file that
+this call does not write. For
 \code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
 \verb{data/<name>.csv}. A package in which \code{dataset.csv}, \code{tables.csv} or
 \code{column_dictionary.csv} is missing is read from \code{datapackage.json}. There

@@ -300,7 +300,7 @@
   }
   suggestions <- tryCatch(
     readr::read_csv(
-      suggestions_path,
+      .ms_csv_input(suggestions_path),
       col_types = readr::cols(.default = readr::col_character()),
       show_col_types = FALSE,
       progress = FALSE

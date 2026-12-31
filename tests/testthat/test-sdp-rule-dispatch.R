@@ -1207,8 +1207,8 @@ test_that("a table read from outside data/ does not replace the person's file (B
     writeLines("the person's own file", own)
 
     # Read and written back, and with no path at all.
-    expect_error(write_back(root), "would replace a file there", info = folder)
-    expect_error(rewrite(c(NA, "data/b.csv")), "would replace a file there", info = folder)
+    expect_error(write_back(root), "would replace a file that is there", info = folder)
+    expect_error(rewrite(c(NA, "data/b.csv")), "would replace a file that is there", info = folder)
     expect_identical(readLines(own), "the person's own file", info = folder)
     expect_identical(readLines(listed), c("n", "1"), info = folder)
     # A copy that already holds the same bytes is no loss.
