@@ -3608,11 +3608,30 @@ test_that("the last row of a data file with no line end and too few cells is rea
   long <- read_sites("site,kind,count\nA,x,1.5\nB,y,2,3\n")
   expect_identical(as.character(long$rows$count), c("1.5", "2,3"))
   expect_identical(long$warnings, 1L)
-  # A file with a quote character in its first line is read as before, so
-  # its short last line is left out.
-  quoted <- read_sites("site,\"kind\",count\nA,x,1.5\nB,y")
-  expect_identical(quoted, list(rows = rows("A", "x", 1.5), warnings = 0L))
-  expect_identical(read_sites("site,\"kind\",count\nB")$rows, whole[0, ])
+  # A header with names in quotes, as `utils::write.csv()` makes it: the
+  # short last line is a row, in the reader of one file and in the package.
+  as_written <- withr::local_tempfile(fileext = ".csv")
+  utils::write.csv(whole, as_written, row.names = FALSE)
+  expect_identical(readLines(as_written)[[1]], "\"site\",\"kind\",\"count\"")
+  header <- paste0(readLines(as_written)[[1]], "\n")
+  writeBin(charToRaw(paste0(header, "\"A\",\"x\",1.5\n\"B\",\"y\"")), as_written)
+  expect_identical(
+    as.data.frame(suppressWarnings(.ms_read_resource_csv(as_written, NULL))),
+    rows(c("A", "B"), c("x", "y"), c("1.5", NA))
+  )
+  expect_identical(
+    read_sites(paste0(header, "\"A\",\"x\",1.5\n\"B\",\"y\"")),
+    list(rows = short, warnings = 1L)
+  )
+  expect_identical(read_sites("site,\"kind\",count\nB")$rows, rows("B", NA_character_, NA_real_))
+  # A header with a quote that does not close, or with a quote in the middle
+  # of a name, gives the path, so the file is read as before: readr can end
+  # the R session for such a file, more often with a line end after it. So
+  # no test reads these files.
+  for (text in c("site,kind,\"count\nA,x,1.5\nB,y", "site,ki\"nd,count\nA,x,1.5\nB,y")) {
+    writeBin(charToRaw(text), as_written)
+    expect_identical(.ms_csv_input(as_written), as_written, info = text)
+  }
   expect_identical(read_sites("site,kind,count")$rows, whole[0, ])
   expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,")$rows$count, c(1.5, NA))
 
@@ -3642,6 +3661,11 @@ test_that("readr reads the file as it is where a line end gives no more rows (B-
   expect_identical(input("a,b\r1,\"p\nq\"\r3"), "a,b\r1,\"p\nq\"\r3\r")
   expect_identical(input("a,b\n5\" pipe,2\n3"), "a,b\n5\" pipe,2\n3\n")
   expect_identical(input("a,b\n\"1\""), "a,b\n\"1\"\n")
+  # Also below a header with names in quotes, where each quote character in
+  # a name is there twice.
+  expect_identical(input("a,\"b\"\n1"), "a,\"b\"\n1\n")
+  expect_identical(input("\n \n\"a\",b\n1"), "\n \n\"a\",b\n1\n")
+  expect_identical(input("\"a,b\",\"5\"\" pipe\",\"\"\r1"), "\"a,b\",\"5\"\" pipe\",\"\"\r1\r")
   # The file, where readr finds as many rows in it as it is: a last line with
   # all its cells or more, a line end at the end, an open quote, white space
   # as the last line of a file with one column, and no line below the header.
@@ -3651,14 +3675,20 @@ test_that("readr reads the file as it is where a line end gives no more rows (B-
   )) {
     expect_identical(input(text), "the file", info = text)
   }
-  # A quote character in the first line with text: readr 2.2.0 ends the R
-  # session for a line end after some of these, so it must get the file and
-  # nothing else.
+  # A first line with text that is no plain list of cells: readr 2.2.0 ends
+  # the R session for a line end after some of these, so it must get the file
+  # and nothing else. They are a quote that does not close, a quote in the
+  # middle of a cell, one quote character inside quotes, white space beside
+  # a cell in quotes, and a NUL byte.
   for (text in c(
-    "\"a", "\"a\r", "a \",\"\r\nb\"b1,", "\ra \"\ra,b ,\"\r", "a,\"b\"\n1", "\n \n\"a\",b\n1"
+    "\"a", "\"a\r", "a \",\"\r\nb\"b1,", "\ra \"\ra,b ,\"\r", "a,\"b\n1,2\n3", "a,b\"\n1,2\n3",
+    "a,5\" pipe\n1,2\n3", "\"a\"b\",c\n1,2\n3", "\"a\"\"\"b\",c\n1,2\n3", "\"a\" ,b\n1,2\n3",
+    "a, \"b\"\n1,2\n3", " \"a\",b\n1,2\n3"
   )) {
     expect_identical(input(text), "the file", info = text)
   }
+  writeBin(c(charToRaw("a,"), as.raw(0x00), charToRaw("b\n1,2\n3")), file)
+  expect_identical(.ms_csv_input(file), file)
   # A byte order mark and an empty line above that line: readr drops the
   # mark, so the line with the quote is the first line with text. A good
   # header below a mark gets its row, and a mark alone is the file.
@@ -3683,6 +3713,77 @@ test_that("readr reads the file as it is where a line end gives no more rows (B-
   expect_type(.ms_csv_input(file), "raw")
   expect_identical(nrow(showConnections(all = TRUE)), open_before)
   expect_true(file.remove(file))
+})
+
+test_that("readr counts the rows of the bytes of a file, and never of its path (B-649)", {
+  # A lazy read of a path keeps the file open, so each count must get bytes.
+  # The real function reads, and this one keeps what it got to read.
+  read_csv <- readr::read_csv
+  inputs <- list()
+  real <- TRUE
+  local_mocked_bindings(
+    read_csv = function(file, ...) {
+      inputs[[length(inputs) + 1L]] <<- file
+      if (real) read_csv(file, ...) else data.frame()
+    },
+    .package = "readr"
+  )
+  file <- withr::local_tempfile(fileext = ".csv")
+  ends <- function(text) {
+    inputs <<- list()
+    writeBin(charToRaw(text), file)
+    .ms_csv_input(file)
+    expect_true(all(vapply(inputs, is.raw, logical(1))), info = text)
+    # The byte after the bytes of the file, in each input.
+    vapply(inputs, function(input) rawToChar(input[-seq_len(nchar(text))]), "")
+  }
+  # The file as it is, then one line end at a time, to the first that gives
+  # a row. No carriage return goes after a carriage return.
+  expect_identical(ends("a,b\n1,2\n3"), c("", "\n"))
+  expect_identical(ends("a,b\r1,2\r3"), c("", "\n", "\r"))
+  expect_identical(ends("a,b\n1,2\n3,4"), c("", "\n", "\r"))
+  expect_identical(ends("a,b\r1,2\r3,4\r"), c("", "\n"))
+  # No count for a file that ends with a line feed, or whose first line is no
+  # plain list of cells.
+  expect_identical(ends("a,b\n1,2\n3\n"), character())
+  expect_identical(ends("a,\"b\n1,2\n3"), character())
+  # No count where a byte that readr keeps is before the first name: a NUL, a
+  # part of a byte order mark, or a NUL after a whole mark. readr reads that
+  # byte as text of the first cell, so the quote after it is in the middle of
+  # a cell, and readr 2.2.0 ends the R session for the first three of these
+  # files with a line end after them. So the real function reads none here.
+  real <- FALSE
+  stray <- list(
+    c(0x00, 0x22, 0x2c, 0x22, 0x22, 0x22, 0x0a, 0x75, 0x6e, 0x22),
+    c(0xef, 0xbb, 0xbf, 0x00, 0x22, 0x2c, 0x22, 0x22, 0x22, 0x0a, 0x75, 0x6e, 0x22),
+    c(0xbb, as.integer(charToRaw("\"a,\",\"\"\",\",\"count\"\nx y,\"q\" ,2.5\n\"q,r\",\"q\""))),
+    c(0xef, 0xbb, as.integer(charToRaw("\"a\",b\n1,2\n3"))),
+    c(0xff, as.integer(charToRaw("\"a\",b\n1,2\n3"))),
+    c(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, as.integer(charToRaw("\"a\",b\n1,2\n3")))
+  )
+  for (bytes in stray) {
+    inputs <- list()
+    writeBin(as.raw(bytes), file)
+    expect_identical(.ms_csv_input(file), file, info = paste(as.raw(bytes), collapse = " "))
+    expect_length(inputs, 0L)
+  }
+})
+
+test_that("a byte order mark makes no other copy of the file (B-649)", {
+  # A file as Excel writes "CSV UTF-8", with no line end. The count of readr
+  # is replaced, so that the vectors of this package are all that R makes: the
+  # bytes, and one input at a time. A copy of the bytes with no mark, made
+  # with a negative index, took 16 times the size of the file.
+  local_mocked_bindings(read_csv = function(...) data.frame(), .package = "readr")
+  file <- withr::local_tempfile(fileext = ".csv")
+  mark <- as.raw(c(0xef, 0xbb, 0xbf))
+  writeBin(c(mark, charToRaw("a,b\n"), rep(charToRaw("1,2\n"), 250000L), charToRaw("3")), file)
+  before <- gc(reset = TRUE)
+  expect_identical(.ms_csv_input(file), file)
+  after <- gc()
+  # In bytes: a Vcell is 8 bytes. The peak has the bytes and both inputs.
+  peak <- (after[["Vcells", 5L]] - before[["Vcells", 1L]]) * 8
+  expect_lt(peak, 6 * file.size(file))
 })
 
 test_that("a file with one column and no line end has the same rows (B-649)", {

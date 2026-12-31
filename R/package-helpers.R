@@ -51,9 +51,10 @@
 #' it would write a table over such a file at a path that you did not give.
 #' The writer chooses the path for a `file_name` that is blank or outside
 #' `data/`, and for one whose text is not the path of the file on this system,
-#' such as `data\b.csv` on Linux and macOS. To replace the file, give its path
-#' as the `file_name`. For [create_sdp()], the name of a table gives the path
-#' `data/<name>.csv`, so a table with the name of such a file replaces it.
+#' such as `data\b.csv` on Linux and macOS. To replace the file, take its row
+#' out of `table_meta` and give its path as the `file_name`. For
+#' [create_sdp()], the name of a table gives the path `data/<name>.csv`, so a
+#' table with the name of such a file replaces it.
 #'
 #' With `prune = TRUE`, the function stops, and changes no file, for a file
 #' whose row or resource has no id, and for the files of a `tables.csv` that
@@ -2703,9 +2704,13 @@ create_sdp <- function(
 #' The last line of a data file or of a metadata CSV file is a row, also where
 #' the line has no line end and fewer cells than the header. The cells that it
 #' does not have are missing values, and the function warns as for each other
-#' row with too few cells. Two files are read as before, so that such a short
-#' last line is still left out: a packed file, such as `.csv.gz`, and a file
-#' with a quote character in its first line, such as a column name in quotes.
+#' row with too few cells. Such a line is still left out, with no warning, in
+#' a packed file such as `.csv.gz`, in a file whose size is a multiple of
+#' 131,071 bytes, and in a file with a name in the header that has a line
+#' break in it or white space beside its quotes. A file with a quote in the
+#' header that is open or in the middle of a name is also read as before. In a
+#' file with old Mac line ends (a carriage return alone) and one line feed at
+#' its end, the last line is left out even when it has all its cells.
 #'
 #' @param path Character; path to directory containing Salmon Data Package files
 #'
@@ -4768,36 +4773,42 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
 }
 
 # What readr is to read for the CSV file at `file`: the path, or the bytes of
-# the file with a line end after them (B-649). readr 2.2.0 leaves out the
-# last line of a file where that line has no line end after it and fewer
-# cells than the header, with no warning and no row in `problems()`. With the
-# line end, the line is a row with missing values in the cells that it does
-# not have, and readr warns as for each other row with too few cells.
+# the file with a line end after them (B-649). readr 2.2.0 leaves out a last
+# line that has no line end after it and fewer cells than the header, with no
+# warning and no row in `problems()`. With the line end, that line is a row
+# with missing values, and readr warns as for each other row with too few
+# cells.
 #
-# readr says which line end that is, and no rule of readr is written here
-# again. readr counts the rows of the bytes as they are, with a line feed
-# after them, and with a carriage return after them where the last byte is
-# none. The first of the three with the most rows is read. So the reader
-# never has fewer rows than with the path, and a file is read in another way
-# only where readr then gives a row that it left out.
+# The rule: readr counts the rows of the bytes as they are, then with a line
+# feed after them, then with a carriage return after them. The first input
+# with more rows than the file as it is, is read. So no rule of readr is
+# written here again, and the reader never has fewer rows than with the path.
 #
-# A file that ends with a line feed is read as before, for one look at its
-# last byte. So is a file that readr unpacks first, and one that is too long
-# for one vector. Each other file costs three passes of readr that find the
-# lines and read no cell: 0.6 s for a file of 63 MB and a million rows, which
-# readr reads in 0.7 s or more (measured 2026-12-31, readr 2.2.0).
+# The cost: one look at the last byte for a file that ends with a line feed.
+# For each other file, up to three passes of readr that find the lines and
+# read no cell, and the bytes of the file twice in memory. A read of a file
+# of 63 MB and a million rows with no line end took 1.4 to 1.5 s and 640 to
+# 650 MB at its peak, against 0.9 s and 540 MB without this function (the
+# least of 11 reads, measured 2026-12-31, readr 2.2.0).
 #
-# A file with a quote character in its first line with text is read as
-# before too, where a byte order mark at the start of the file is no text.
-# readr 2.2.0 with vroom 1.7.1 ends the R session, or breaks its
-# memory, for some files with a quote that does not close in that line, and a
-# line end after the file makes more of them. No error comes that R can
-# catch. Measured 2026-12-31 on random files of up to 24 bytes: a line end
-# after the file did that to 1,247 of 12,000, each with a quote character in
-# that line. With this test it did so to none of them, and to none of 24,000
-# files with a header and random bytes below it. So such a file gets no row
-# here that readr leaves out. The test can go when readr stops with an error
-# for those files.
+# The path is given, and such a line is still left out, for a file that readr
+# unpacks first, for one that is too long for one vector, and for one whose
+# first line with text is no plain list of cells. A cell is text with no
+# quote character and no comma, or text in quotes where each quote character
+# inside is there twice. readr 2.2.0 with vroom 1.7.1 ends the R session, with
+# no error that R can catch, for some files with another quote character in
+# that line, and for more of them with a line end after the file. With this
+# test, R ended for none of 41,932 files for which it does not end without
+# this function (random text, a plain header, a header of cells in quotes
+# with one byte wrong; each read in a process of its own, 2026-12-31). Of
+# 2,400 more files with the bytes of marks before the header, R ended for
+# four in one run and not without this function: it gave the path for each
+# of the four, so readr read the same file both times. The test can go when
+# readr stops with an error for such a file.
+#
+# A file whose size is a multiple of 131,071 bytes, the block of readr, still
+# loses such a line: the added line end is then the first byte of a block.
+# Queue item B-663 owns this and the packed file.
 #
 # All of it can go when readr gives that last line as a row by itself.
 .ms_csv_input <- function(file) {
@@ -4815,23 +4826,46 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (is.null(bytes)) {
     return(file)
   }
-  # A quote character in the first line with text: a line end after such a
-  # file can end the R session, so readr gets the file and no other input.
-  # The bytes of a byte order mark at the start of the file are no text,
-  # because readr drops a mark before it looks for that line. A mark has four
-  # bytes or fewer. A file with a mark and no text has no row to gain.
-  start <- bytes[seq_len(min(4L, length(bytes)))]
-  mark_bytes <- as.raw(c(0x00, 0xef, 0xbb, 0xbf, 0xfe, 0xff))
-  mark <- match(FALSE, start %in% mark_bytes, nomatch = length(start) + 1L) - 1L
-  text <- if (mark > 0L) bytes[-seq_len(mark)] else bytes
-  first_line <- grepRaw("[^ \t\r\n][^\r\n]*", text, value = TRUE)
-  if (length(first_line) == 0L || length(grepRaw("\"", first_line, fixed = TRUE)) > 0L) {
+  # The first line with text, as readr finds it: readr drops a byte order
+  # mark before it looks for that line, so the bytes of a mark are no text.
+  # These five are the marks that readr 2.2.0 drops (measured with each one
+  # and with parts of them, 2026-12-31), the long ones first, because FF FE
+  # also starts a long one. Each other byte is text, also a part of a mark
+  # and a NUL: where the line starts later here than in readr,
+  # the test below sees another line than readr reads, and R can end. The
+  # list can go with the test. A file with a mark and no text has no row to
+  # gain. The line is found in `bytes` from an offset, because a copy with
+  # no mark would be the file once more in memory.
+  marks <- list(
+    c(0x00, 0x00, 0xfe, 0xff), c(0xff, 0xfe, 0x00, 0x00), c(0xef, 0xbb, 0xbf),
+    c(0xfe, 0xff), c(0xff, 0xfe)
+  )
+  mark <- 0L
+  for (mark_bytes in marks) {
+    at_start <- seq_along(mark_bytes)
+    if (length(bytes) >= length(mark_bytes) && all(bytes[at_start] == as.raw(mark_bytes))) {
+      mark <- length(mark_bytes)
+      break
+    }
+  }
+  if (mark >= length(bytes)) {
+    return(file)
+  }
+  first_line <- grepRaw("[^\r\n]*[^ \t\r\n][^\r\n]*", bytes, offset = mark + 1L, value = TRUE)
+  # That line must be a plain list of cells, or readr gets the file and no
+  # other input. White space beside a cell in quotes makes it no such list,
+  # and so does a NUL byte, which would end the text for the expression.
+  cell <- "([^\",]*|\"([^\"]|\"\")*\")"
+  cells <- paste0("^", cell, "(,", cell, ")*$")
+  if (length(first_line) == 0L || any(first_line == as.raw(0x00)) ||
+      length(grepRaw(cells, first_line)) == 0L) {
     return(file)
   }
   # The rows that readr finds in `input`. A lazy read finds the lines and
-  # reads no cell. It gets the bytes and never the path, because it keeps
-  # what it reads open. An input that readr cannot read counts as no input, so
-  # that the caller's read of the path gives the error.
+  # reads no cell. It gets the bytes and never the path: then R holds no
+  # connection open, and the temporary file that readr makes of the bytes
+  # goes at the next garbage collection. An input that readr cannot read
+  # counts as no input, so that the caller's read of the path gives the error.
   rows <- function(input) {
     tryCatch(
       suppressMessages(suppressWarnings(nrow(readr::read_csv(
@@ -4846,16 +4880,17 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     )
   }
   as_it_is <- rows(bytes)
-  # A carriage return after a carriage return would be an empty line, and no
-  # line of the file.
-  with_end <- list(c(bytes, as.raw(0x0a)))
-  if (bytes[[length(bytes)]] != as.raw(0x0d)) {
-    with_end <- c(with_end, list(c(bytes, as.raw(0x0d))))
+  # One input at a time, so that no more than two copies of the file are in
+  # memory. A carriage return after a carriage return would be an empty line,
+  # and no line of the file.
+  line_ends <- as.raw(if (bytes[[length(bytes)]] == as.raw(0x0d)) 0x0a else c(0x0a, 0x0d))
+  for (line_end in line_ends) {
+    input <- c(bytes, line_end)
+    if (rows(input) > as_it_is) {
+      return(input)
+    }
   }
-  # The first input with the most rows, where that is more than the file has
-  # as it is.
-  found <- vapply(with_end, rows, integer(1))
-  if (max(found) > as_it_is) with_end[[which.max(found)]] else file
+  file
 }
 
 # The bytes of the file at `file`, where they are the text that readr reads.

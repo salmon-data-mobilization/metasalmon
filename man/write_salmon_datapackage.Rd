@@ -135,9 +135,10 @@ With \code{prune = FALSE}, the function also stops, and changes no file, where
 it would write a table over such a file at a path that you did not give.
 The writer chooses the path for a \code{file_name} that is blank or outside
 \verb{data/}, and for one whose text is not the path of the file on this system,
-such as \verb{data\\b.csv} on Linux and macOS. To replace the file, give its path
-as the \code{file_name}. For \code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path
-\verb{data/<name>.csv}, so a table with the name of such a file replaces it.
+such as \verb{data\\b.csv} on Linux and macOS. To replace the file, take its row
+out of \code{table_meta} and give its path as the \code{file_name}. For
+\code{\link[=create_sdp]{create_sdp()}}, the name of a table gives the path \verb{data/<name>.csv}, so a
+table with the name of such a file replaces it.
 
 With \code{prune = TRUE}, the function stops, and changes no file, for a file
 whose row or resource has no id, and for the files of a \code{tables.csv} that

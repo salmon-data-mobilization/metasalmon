@@ -53,9 +53,13 @@ line at the end of the file.
 The last line of a data file or of a metadata CSV file is a row, also where
 the line has no line end and fewer cells than the header. The cells that it
 does not have are missing values, and the function warns as for each other
-row with too few cells. Two files are read as before, so that such a short
-last line is still left out: a packed file, such as \code{.csv.gz}, and a file
-with a quote character in its first line, such as a column name in quotes.
+row with too few cells. Such a line is still left out, with no warning, in
+a packed file such as \code{.csv.gz}, in a file whose size is a multiple of
+131,071 bytes, and in a file with a name in the header that has a line
+break in it or white space beside its quotes. A file with a quote in the
+header that is open or in the middle of a name is also read as before. In a
+file with old Mac line ends (a carriage return alone) and one line feed at
+its end, the last line is left out even when it has all its cells.
 }
 \examples{
 # Read the bundled example package without a network call.
