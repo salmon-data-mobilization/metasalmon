@@ -508,14 +508,6 @@
   digest::digest(bytes, algo = "sha256", serialize = FALSE)
 }
 
-.ms_knb_sha256_text <- function(value) {
-  digest::digest(
-    charToRaw(enc2utf8(as.character(value))),
-    algo = "sha256",
-    serialize = FALSE
-  )
-}
-
 .ms_knb_resolve_url <- function(pid, config) {
   paste0(config$resolver, utils::URLencode(pid, reserved = TRUE))
 }
@@ -940,14 +932,6 @@
   )
   value <- unname(ranks[as.character(status)])
   if (length(value) != 1L || is.na(value)) 0L else value
-}
-
-.ms_knb_advance_status <- function(current, candidate) {
-  if (.ms_knb_status_rank(current) >= .ms_knb_status_rank(candidate)) {
-    current
-  } else {
-    candidate
-  }
 }
 
 .ms_knb_manifest <- function(plan, status = "dry_run", previous = NULL) {

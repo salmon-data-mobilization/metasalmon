@@ -759,28 +759,6 @@ infer_value_type <- function(col) {
   c("string", "integer", "number", "boolean", "date", "datetime")
 }
 
-# `value_type` -> readr collector, for reading a data resource with the types
-# the dictionary declares instead of letting readr guess them.
-#
-# `col_double()` for "integer" as well as "number": `col_integer()` silently
-# NAs values past 2^31, and `.ms_canonical_value_tokens()` renders integrally
-# either way.
-.ms_value_type_col_spec <- function(value_type) {
-  value_type <- tolower(trimws(as.character(value_type %||% "")))
-  if (length(value_type) != 1L || is.na(value_type)) {
-    return(readr::col_character())
-  }
-  switch(
-    value_type,
-    integer  = readr::col_double(),
-    number   = readr::col_double(),
-    boolean  = readr::col_logical(),
-    date     = readr::col_date(),
-    datetime = readr::col_datetime(),
-    readr::col_character()
-  )
-}
-
 # One canonical text key per value, so a parsed data column and a raw
 # `codes.csv` token compare symmetrically. Without this, `"0.10"` read back as
 # a double stringifies to `"0.1"` and `100000` to `"1e+05"`, and a package
@@ -1071,30 +1049,6 @@ infer_value_type <- function(col) {
 .ms_double_spacing <- function(value) {
   magnitude <- pmax(abs(value), .Machine$double.xmin)
   2^(floor(log2(magnitude)) - 52L)
-}
-
-.ms_datetime_tokens_lossy <- function(tokens, values = NULL) {
-  precision <- .ms_datetime_token_precision(tokens)
-  # The canonical key renders six fractional digits, so anything finer is lost
-  # regardless of magnitude.
-  if (any(precision > 6L)) {
-    return(TRUE)
-  }
-  if (is.null(values)) {
-    return(FALSE)
-  }
-  seconds <- suppressWarnings(as.numeric(values))
-  carried <- precision > 0L & is.finite(seconds)
-  any(carried & 10^(-precision) < .ms_double_spacing(seconds))
-}
-
-# Non-empty tokens that will not parse. Needed because holding datetime columns
-# as text to preserve the token also bypasses readr's problem reporting.
-.ms_datetime_tokens_unparseable <- function(tokens) {
-  tokens <- as.character(tokens)
-  present <- !is.na(tokens) & nzchar(trimws(tokens))
-  parsed <- suppressWarnings(readr::parse_datetime(tokens))
-  present & is.na(parsed)
 }
 
 .ms_format_datetime_token <- function(value) {
