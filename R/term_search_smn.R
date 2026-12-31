@@ -200,6 +200,17 @@
   if (grepl("sosa/property", subject_text)) {
     is_property <- TRUE
   }
+  # A method is not the property that it measures, although "Fork-length field
+  # method" has the word "length". Only the types decide this: the relation
+  # smn:usesObservationProcedure has the word "procedure" and is a property.
+  # Retires when: the property role no longer comes from the words of a term.
+  types <- tolower(trimws(unlist(
+    strsplit(paste(type_iris, collapse = "|"), "|", fixed = TRUE)
+  )))
+  if (any(endsWith(types, "/sosa/procedure")) &&
+      !any(endsWith(types, "/sosa/property"))) {
+    is_property <- FALSE
+  }
   is_method <- grepl("method|procedure|protocol|enumeration", subject_text)
   if (grepl("sosa/procedure", subject_text)) {
     is_method <- TRUE

@@ -1,6 +1,19 @@
 metasalmon (development version)
 --------------------------------
 
+* **A term search for a property no longer offers a measurement method** (hub item B-510). `find_terms()` gave the role hint `property` to each smn term whose name has a word such as "length". So `find_terms("fork length", role = "property", sources = c("smn", "gcdfo"))` listed five length methods, four of them at places 2 to 5, each with the hints `property|constraint|method`. An smn term with the type `sosa:Procedure` now has no `property` hint, unless it also has the type `sosa:Property`. The same search now gives `smn:forkLength` first and no method.
+
+  - Five terms change: `smn:FishLengthMeasurementMethod`, `smn:FishForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementMethod`, `smn:ForkLengthMeasurementFieldMethod` and `smn:ForkLengthMeasurementLabMethod`. Their hints are now `constraint|method`. This was measured on smn at commit `38a58ad` (155 terms) and on its releases 0.0.3 to 0.0.5, which a `release` pin reads. No other term and no other role changes.
+  - The types decide, and not the words. `smn:usesObservationProcedure` is a relation with "procedure" in its name, and it keeps its hints `property|method`.
+  - No gcdfo term changes. No gcdfo method had the `property` hint, and no property search listed one.
+  - Measured with 205 queries on those files: a property search listed one of the five terms for 188 queries, and first for 12, such as "length measurement method". Now no property search lists one. A search for a constraint or for a method gives the same terms in the same order with the same scores.
+  - A property search stops at smn when the label of an smn term matches the query. For 10 of the 205 queries only a method matched, so those searches now go on to the next source. With smn and gcdfo as the sources, 7 of them list gcdfo terms that they did not list before, and in one two gcdfo terms have a higher score.
+  - `suggest_semantics()` reads the same search. For a column `fork_length` with the description "Fork length of the fish" it suggested `smn:FishForkLengthMeasurementMethod` first for `property_iri`, then `smn:FishLengthMeasurementType` and `smn:ForkLengthMeasurementMethod`. It now suggests `smn:FishLengthMeasurementType`, `smn:forkLength` and `smn:ForkLengthMeasurement`.
+  - The role check of the semantic review refused these five terms in a property slot before, and it still does. Only its message changes: it now names the hints `constraint, method`.
+  - smn releases 0.0.1 and 0.0.2 do not give these terms the type `sosa:Procedure`. A search pinned to one of them is unchanged, and still lists them as properties.
+
+  metasalmonpy makes the same change under B-511.
+
 * **`suggest_semantics()` searches for the term of a measurement column by its definition and by its name** (hub item B-601). It used only the definition where there was one, so `exploitation_rate` with the definition "Proportion of the run that was caught" did not find the exploitation rate. It now searches for the label too, or for the name where there is no label, and keeps the best matches of both within `max_per_role`. This is for `term_iri`; the other fields are searched as before.
 
   - The `retrieval_query` of a suggestion says which search found it. `search_query` is still the query that the definition gives, and the `target_query_basis` of such a column is `definition_and_name`.
