@@ -1060,7 +1060,7 @@
   }
 
   review <- readr::read_csv(
-    review_path,
+    .ms_csv_input(review_path),
     col_types = readr::cols(.default = readr::col_character()),
     show_col_types = FALSE,
     progress = FALSE
@@ -1230,7 +1230,7 @@
   }
 
   vocabulary <- readr::read_csv(
-    vocabulary_path,
+    .ms_csv_input(vocabulary_path),
     col_types = readr::cols(.default = readr::col_character()),
     show_col_types = FALSE,
     progress = FALSE
@@ -1878,9 +1878,12 @@
 }
 
 .ms_eml_read_raw_csv_tokens <- function(path, table_id) {
+  # The same input as `.ms_read_resource_csv()` reads, so that the last line
+  # of a file with no line end is a row here too (B-649).
+  input <- .ms_csv_input(path)
   read <- function(...) {
     readr::read_csv(
-      path,
+      input,
       col_types = readr::cols(.default = readr::col_character()),
       na = character(),
       trim_ws = FALSE,
