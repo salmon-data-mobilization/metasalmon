@@ -10,4 +10,4 @@ severity: P2
 blocked_by: [B-542]
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, write_salmon_datapackage() writes no table over a data file that read_salmon_datapackage() did not read, unless the caller gave that path as it is. A table with a blank file_name, one outside data/, and one whose file_name data\b.csv becomes data/b.csv on Linux are the cases with prune = FALSE. A table_id in tables.csv with a byte that is not UTF-8 does not turn the rule off. The reader takes the name of a resource from the key name, and not from nameOld, so that it agrees with the rule. Tests cover the five, and fail without the change. NEWS.md has an entry.'
+retires_when: 'IN METASALMON, write_salmon_datapackage() writes no table over a data file that read_salmon_datapackage() did not read, unless the caller gave that path as it is. A table with a blank file_name, one outside data/, and one whose file_name data\b.csv becomes data/b.csv on Linux are the cases with prune = FALSE. A table_id in tables.csv with a byte that is not UTF-8 does not turn the rule off. Tests cover the four, and fail without the change. NEWS.md has an entry.'
