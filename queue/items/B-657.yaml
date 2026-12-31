@@ -1,0 +1,13 @@
+id: B-657
+kind: defect
+title: 'metasalmon writes a data file that is not UTF-8 where the text is in a list column of a class that has a text form'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-633]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_salmon_datapackage() stops before it changes a file where the bytes of any data file that it would write are not valid UTF-8, whatever the class of the column, and names the table. A list column whose class has an as.character() method is the known case. The check of a table of a million rows is no slower than the check of B-633. A test fails without the change. NEWS.md has an entry. metasalmonpy has no such case.'
