@@ -250,8 +250,9 @@ test_that("a refusal under one rule more, and a final review refusal under none,
   )
 
   # The second has a blank observation_unit_iri, which only the final review
-  # refuses, and under no rule: its refusal carries an empty vector of rule ids,
-  # where the structural refusal above carries none at all.
+  # refuses, and under no rule: its refusal carries an empty vector of rule ids.
+  # The structural refusal of the unknown primary-key column, in the test before
+  # this one, carries none at all (NULL).
   blank_unit <- conformance
   blank_unit$cases[[methods]]$changed_files <- list(
     "metadata/tables.csv" = lapply(
@@ -282,7 +283,8 @@ test_that("a fetch of a vocabulary is reported", {
   # rule is the one the case expects. Only the record of the fetch shows it.
   conformance <- read_conformance_set()
   modifier <- conformance_case(conformance, "statistical_modifier_is_variable_identity")
-  conformance$cases <- conformance$cases[modifier]
+  # The case twice: two packages ask for smn, and one text is given.
+  conformance$cases <- conformance$cases[c(modifier, modifier)]
   expect_identical(
     conformance_problems(conformance, gaps = list()),
     "smn: fetched, and the suite reads its extract"
