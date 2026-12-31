@@ -293,11 +293,13 @@
   # A method is not the property that it measures, although "Fork-length field
   # method" has the word "length". Only the types decide this: the relation
   # smn:usesObservationProcedure has the word "procedure" and is a property.
-  # A term that is also typed as a property keeps the role. The class of a
-  # property is sosa:ObservableProperty in the 2017 SOSA Recommendation, which
-  # smn follows (its module alignment-main says so), and sosa:Property is only
-  # in a later draft. Both are accepted. Each is matched as a whole name at the
-  # end of one type address, so owl:ObjectProperty is neither.
+  # A term that is also typed as a property keeps the property role. The class
+  # of a property is sosa:ObservableProperty in the 2017 SOSA Recommendation,
+  # which smn follows (its module alignment-main says so), and sosa:Property is
+  # only in a later draft. Both are accepted. Each is matched as a whole name at
+  # the end of one type address, so owl:ObjectProperty is neither.
+  # The same type also removes the constraint role, below (hub item B-647), and
+  # there a property type keeps nothing.
   # Retires when: the property role no longer comes from the words of a term.
   types <- tolower(trimws(unlist(
     strsplit(paste(type_iris, collapse = "|"), "|", fixed = TRUE)
@@ -319,6 +321,21 @@
       "constraint|context|phase|origin|benchmark|reference point|target|limit|status zone",
       subject_text
     )
+  # A method is no constraint (hub item B-647). A method says how a value was
+  # made, and a constraint limits what the value is about. The constraint role
+  # above comes from the module of a term, so each method concept of module 07
+  # had it, and a search for a constraint offered a method that
+  # `.ms_validate_semantic_role_type()` then refused in that slot. As for the
+  # property role, only the type sosa:Procedure decides: a term whose words
+  # have "method" and that has no such type keeps the role that it has.
+  # There is no exception here. A term that has the type sosa:Procedure and
+  # also a property type keeps its property role, and is still no constraint:
+  # a procedure is no constraint, whatever else it is.
+  # Retires when: the constraint role no longer comes from the module of a
+  # term.
+  if (is_typed_procedure) {
+    is_constraint <- FALSE
+  }
   # sdp-0.3.0: statistical modifiers are their own I-ADOPT component, and smn
   # 0.0.3 gives them a scheme of their own. Without this hint every real
   # modifier concept reaches review carrying only the broad

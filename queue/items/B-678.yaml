@@ -10,4 +10,4 @@ severity: P3
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMONPY, suggest_semantics() searches for the description of a measurement column that starts with "Missing days" or "Review: mean of three passes", as metasalmon does. A description that starts with a placeholder of the package, which has a colon (MISSING DESCRIPTION:, MISSING METADATA:, REVIEW REQUIRED:), is still not used. Tests cover both and fail without the change. CHANGELOG.md has an entry. metasalmon has no such fault.'
+retires_when: 'IN METASALMONPY, suggest_semantics() searches for the description of a measurement column that starts with "Missing days" or "Review: mean of three passes", as metasalmon does, and the target_query_basis of its term_iri is definition_and_name. A description that starts with a placeholder of the package, which has a colon (MISSING DESCRIPTION:, MISSING METADATA:, REVIEW REQUIRED:), is still not used. Tests cover both and fail without the change. CHANGELOG.md has an entry. metasalmon has no such fault.'
