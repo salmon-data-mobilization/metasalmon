@@ -1,6 +1,6 @@
 id: B-634
 kind: defect
-title: 'metasalmon holds six internal functions that nothing in the package uses, and no test finds such a function'
+title: 'metasalmon holds five internal functions that nothing in the package uses, and no test finds such a function'
 state: icebox
 claimable: false
 repo: metasalmon
@@ -10,4 +10,4 @@ severity: P4
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, .ms_numeric_token_precision(), .ms_sdp_profile_url(), .ms_chat_decomposition_question_groups(), .ms_llm_bundle_group_cols(), .ms_llm_target_group_cols() and .ms_semantic_review_file_error_codes() are gone, or something in R/ calls them. No exported function, message or output changes. A test reads the code in R/, starts at the exported functions, the methods and .onLoad(), and names each internal function that nothing reaches. It has a short list of the exceptions, each with its reason and what ends it. The test fails without the change. NEWS.md has an entry.'
+retires_when: 'IN METASALMON, .ms_numeric_token_precision(), .ms_sdp_profile_url(), .ms_chat_decomposition_question_groups(), .ms_llm_bundle_group_cols() and .ms_llm_target_group_cols() are gone, or something in R/ calls them. No exported function, message or output changes. A test reads the code in R/, starts at the exported functions, the methods and .onLoad(), and names each internal function that nothing reaches. It has a short list of the exceptions, each with its reason and what ends it. The test fails without the change. NEWS.md has an entry.'
