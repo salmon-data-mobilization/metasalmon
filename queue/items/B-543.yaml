@@ -1,7 +1,7 @@
 id: B-543
 kind: defect
 title: 'metasalmon writes a datapackage.json that no JSON reader can read when the dictionary was saved as Windows-1252, and reports success'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code

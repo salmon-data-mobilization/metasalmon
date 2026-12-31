@@ -1,0 +1,196 @@
+---
+title: "Worked Example: From a Table to a Valid Package"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Worked Example: From a Table to a Valid Package}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+# This guide runs its code each time it is built, and R CMD check builds it, so
+# a change that breaks an example here fails the check. Keep it offline: no
+# vocabulary search, no model and no credential. The other guides only display
+# their code.
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+options(cli.unicode = TRUE)
+```
+
+This guide takes a small table all the way to a package that passes strict
+validation. Every result below comes from code that ran when this page was
+built. You can paste the code into R and get the same. It needs no network
+connection and no account.
+
+The numbers are made up. For real data, see the
+[5-Minute Quickstart](metasalmon.html).
+
+## 1. Start with a tidy table
+
+Each row is one population in one year, and each column holds one kind of value.
+If your years are column names instead, read
+[Tidy Data for Salmon Data Packages](tidy-data-for-sdp.html) first.
+
+```{r}
+library(metasalmon)
+
+counts <- data.frame(
+  population = c("North Creek", "North Creek", "South Creek", "South Creek"),
+  survey_year = c(2023L, 2024L, 2023L, 2024L),
+  spawner_count = c(412L, 388L, 1204L, 1130L)
+)
+counts
+```
+
+## 2. Create the package
+
+`seed_semantics = FALSE` turns off the vocabulary search. Leave it out for your
+own data, so that `create_sdp()` suggests terms for you to review.
+
+```{r, message = FALSE, warning = FALSE}
+pkg_path <- create_sdp(
+  counts,
+  path = file.path(tempdir(), "example-sdp"),
+  dataset_id = "example-spawners",
+  table_id = "spawners",
+  seed_semantics = FALSE,
+  check_updates = FALSE,
+  overwrite = TRUE
+)
+```
+
+```{r}
+list.files(pkg_path, recursive = TRUE)
+```
+
+The package exists, but it is not finished. `review_metadata()` lists what is
+missing and prints the call that fills each gap:
+
+```{r}
+review_metadata(pkg_path)
+```
+
+## 3. Describe the dataset and the table
+
+```{r}
+set_sdp_dataset(
+  pkg_path,
+  title = "Example spawner counts",
+  description = "Made-up spawner counts for two populations, 2023 and 2024.",
+  creator = "Example Salmon Program",
+  contact_name = "Data steward",
+  contact_email = "data@example.org",
+  license = "CC-BY-4.0"
+)
+
+set_sdp_table(
+  pkg_path,
+  "spawners",
+  description = "One row for each population and survey year.",
+  observation_unit = "Escapement estimate",
+  observation_unit_iri = "https://w3id.org/smn/EscapementEstimate",
+  primary_key = "population,survey_year"
+)
+```
+
+The primary key says which columns identify a row. Validation then refuses two
+rows with the same population and year.
+
+## 4. Describe the columns
+
+```{r}
+set_sdp_column(
+  pkg_path, "population",
+  column_description = "Name of the spawning population."
+)
+set_sdp_column(
+  pkg_path, "survey_year",
+  column_description = "Calendar year of the survey."
+)
+```
+
+A measurement column also needs four links to published terms: what the variable
+is, which property it measures, of what, and in which unit.
+
+```{r}
+set_sdp_column(
+  pkg_path, "spawner_count",
+  column_description = "Estimated number of adult salmon that spawned.",
+  term_iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+  property_iri = "https://w3id.org/smn/Abundance",
+  entity_iri = "https://w3id.org/smn/Population",
+  unit_iri = "http://qudt.org/vocab/unit/INDIV"
+)
+```
+
+These four suit this made-up column. For your own data, read the definitions
+and choose: [Semantic Review in R](semantic-review.html) shows how to compare
+candidates and record why you chose one.
+
+## 5. Validate
+
+Nothing is outstanding now:
+
+```{r}
+review_metadata(pkg_path)
+```
+
+So the package passes strict validation:
+
+```{r}
+validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+```
+
+## 6. See a mistake caught
+
+Suppose that somebody pastes the first row into the data file again:
+
+```{r}
+data_file <- file.path(pkg_path, "data", "spawners.csv")
+original <- readLines(data_file)
+writeLines(c(original, original[2]), data_file)
+```
+
+```{r, error = TRUE, purl = FALSE}
+validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+```
+
+```{r, include = FALSE}
+# The chunk above may fail, so check here that it did.
+caught <- try(validate_salmon_datapackage(pkg_path, require_iris = TRUE), silent = TRUE)
+stopifnot(inherits(caught, "try-error"), grepl("primary key", caught))
+```
+
+Validation names the table and the columns of its key. Put the file back, and the
+package is valid again:
+
+```{r}
+writeLines(original, data_file)
+result <- validate_salmon_datapackage(pkg_path, require_iris = TRUE)
+```
+
+## 7. Read it back
+
+Anyone with the folder can read the data and its descriptions together:
+
+```{r}
+pkg <- read_salmon_datapackage(pkg_path)
+pkg$resources$spawners
+pkg$dictionary[, c("column_name", "column_role", "column_description")]
+```
+
+```{r, include = FALSE}
+stopifnot(
+  identical(as.integer(pkg$resources$spawners$spawner_count), counts$spawner_count),
+  identical(pkg$resources$spawners$population, counts$population)
+)
+unlink(pkg_path, recursive = TRUE)
+```
+
+## Next steps
+
+- [5-Minute Quickstart](metasalmon.html) does this with real coho data and
+  suggested terms.
+- [After Excel Review](post-review-package-publication.html) covers missing
+  terms, EDH metadata and sharing.
+- [Publishing to KNB](publishing-to-knb.html) takes a valid package to a public
+  repository.

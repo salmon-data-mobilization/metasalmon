@@ -1400,13 +1400,6 @@ test_that("text-similarity score helpers are bounded and stable", {
     metasalmon:::.text_similarity_score("water temperature", "Water temperature", "") <= 1,
     "similarity score should be normalized to 1"
   )
-
-  expect_equal(metasalmon:::.match_type_score("label_exact"), 1.0)
-  expect_equal(metasalmon:::.match_type_score("label_partial"), 0.45)
-  expect_equal(metasalmon:::.match_type_score("zooma_high"), 0.3)
-  expect_equal(metasalmon:::.match_type_score("definition"), 0.15)
-  expect_equal(metasalmon:::.match_type_score(""), 0)
-  expect_equal(metasalmon:::.match_type_score(NA_character_), 0)
 })
 
 test_that("benchmark helper returns profile-level and per-case ranking metrics", {

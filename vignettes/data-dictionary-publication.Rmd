@@ -70,7 +70,7 @@ dataset_meta <- tibble::tibble(
   creator = "Your Team",
   contact_name = "Data Steward",
   contact_email = "data@example.gov",
-  license = "Open Government License - Canada"
+  license = "Open Government Licence - Canada"
 )
 
 table_meta <- tibble::tibble(
@@ -114,7 +114,8 @@ If the column reuses a published controlled vocabulary (like the DFO Salmon Onto
 ## 5) Create the package
 
 ```{r, purl = FALSE}
-resources <- list(main = df)
+# Name each data frame with its table_id
+resources <- list("main-table" = df)
 
 pkg_path <- write_salmon_datapackage(
   resources = resources,

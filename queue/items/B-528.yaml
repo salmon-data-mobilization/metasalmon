@@ -1,8 +1,8 @@
 id: B-528
 kind: defect
 title: 'metasalmonpy gives most smn terms no role when it reads smn from the file at its root, and two of its texts are wrong'
-state: icebox
-claimable: false
+state: claimed
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1

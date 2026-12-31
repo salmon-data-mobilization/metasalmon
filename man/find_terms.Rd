@@ -14,7 +14,9 @@ find_terms(
 )
 }
 \arguments{
-\item{query}{Character search string (e.g., \code{"spawner count"}, \code{"temperature"}).}
+\item{query}{Character search string (e.g., \code{"spawner count"}, \code{"temperature"}).
+One value: a missing value or \code{NULL} returns no rows, and a vector of
+several is an error, so call \code{find_terms()} once for each term.}
 
 \item{role}{Optional I-ADOPT role hint for ranking and source selection. One of:
 \code{"variable"} (compound term), \code{"property"} (characteristic),
@@ -132,6 +134,13 @@ preferences, then ranked by relevance. When \code{"smn"} is included in
 as a deterministic DFO-specific source before external sources. External fallback
 sources are skipped when SMN or GCDFO returns a good label match. Network calls are
 best-effort and return an empty tibble on failure.
+
+\strong{Retired terms.} A term that smn or gcdfo has deprecated (\code{owl:deprecated})
+is ranked below every current term, whatever its label. Its \code{definition}
+begins with \verb{RETIRED TERM:} and gives the term that its vocabulary points to,
+if it points to one. Its \code{score} is 100 lower than its match alone would
+give, so it is normally negative. The other sources are searched and ranked as
+they answer.
 }
 \examples{
 \dontrun{

@@ -316,6 +316,13 @@ When using `infer_dictionary()` directly, also set `seed_semantics = TRUE`.
 Use `llm_context_text` instead when the context is already a character string
 rather than a file.
 
+From 0.6.0 the in-package model call is deprecated: `llm_assess = TRUE` and the
+`llm_*` arguments warn on use, and 0.7.0 removes them. For new work, pass the
+same files as `context_files` to `write_semantic_review_packet()` and have your
+own harness judge the shortlists, as
+[Semantic Review in R](semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes.
+
 ### Why did semantic review ignore or omit a vocabulary?
 
 Source selection distinguishes an omitted argument from an explicit value:
@@ -362,9 +369,11 @@ A good rule of thumb: one sentence that answers "What is this and how was it mea
 
 ### Do I need to fill in all the semantic fields (IRI, property_iri, etc.)?
 
-**No.** These fields are optional and are primarily for data stewards who want to link data to standard scientific vocabularies.
+**Not to make a package. Yes, for measurement columns, before you publish it.**
 
-For most users, the basic fields (`column_name`, `column_label`, `column_description`, `value_type`, `column_role`) are sufficient for creating useful, shareable data packages.
+The basic fields (`column_name`, `column_label`, `column_description`, `value_type`, `column_role`) are enough to create a package and share it with colleagues.
+
+Strict validation, `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`, asks for more. Each measurement column needs `term_iri`, `property_iri`, `entity_iri` and `unit_iri`, and each table needs `observation_unit_iri`. `constraint_iri` and `statistical_modifier_iri` can stay blank when nothing fits. No `REVIEW:` marker may remain in any of them. `review_metadata(pkg_path)` lists what is still missing.
 
 ---
 
@@ -398,4 +407,4 @@ Yes! Contributions are welcome:
 2. Create a branch for your feature or fix
 3. Submit a pull request
 
-See the repository's CONTRIBUTING.md for guidelines.
+Open an [issue](https://github.com/salmon-data-mobilization/metasalmon/issues) to say what you want to change, or a pull request if the change is small. [AGENTS.md](https://github.com/salmon-data-mobilization/metasalmon/blob/main/AGENTS.md) has the rules for contributors and the commands that run the tests.

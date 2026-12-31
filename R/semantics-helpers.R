@@ -88,12 +88,91 @@
   source_policy$sources
 }
 
+# The query for a measurement column's term as if it had no definition. It is
+# worked out from the target alone, because the review packet searches again
+# from a recorded target and has no dictionary row. The value type is not in a
+# target, so a number is assumed.
+.ms_measurement_name_query <- function(target) {
+  target <- .ms_semantic_add_missing_cols(target, c("column_name", "column_label"))
+  named <- .ms_semantic_discover_targets(
+    dict = tibble::tibble(
+      dataset_id = NA_character_,
+      table_id = NA_character_,
+      column_name = target$column_name[[1]],
+      column_label = target$column_label[[1]],
+      column_description = NA_character_,
+      column_role = "measurement",
+      value_type = "number",
+      term_iri = NA_character_
+    ),
+    codes = tibble::tibble(),
+    table_meta = tibble::tibble(),
+    dataset_meta = tibble::tibble()
+  )
+  if (nrow(named) == 0L) "" else named$search_query[[1]]
+}
+
+# Whether a word of the query is a word of each label, singular or plural. A
+# search can match a short name inside another word, such as "m" in "Abundance"
+# or "esc" in "Escapement", and that match says nothing.
+.ms_shares_a_word <- function(query, labels) {
+  words <- function(x) {
+    x <- as.character(x)
+    x[is.na(x)] <- ""
+    x <- tolower(gsub("([a-z0-9])([A-Z])", "\\1 \\2", x, perl = TRUE))
+    found <- regmatches(x, gregexpr("[a-z0-9]+", x, perl = TRUE))
+    lapply(found, function(word) ifelse(nchar(word) > 3, sub("s$", "", word), word))
+  }
+  wanted <- words(query)[[1]]
+  vapply(words(labels), function(label) any(wanted %in% label), logical(1))
+}
+
+# One target's shortlist, from one search or two. A measurement column with a
+# definition is searched for the definition and for its name, and the shortlist
+# holds the best scores of both (hub item B-601). A match for the name counts
+# only when its label has a word of the name. A given `query` is searched alone.
 .ms_retrieve_semantic_target_candidates <- function(target,
                                                     sources,
                                                     max_per_role,
                                                     search_fn,
                                                     query = NULL,
                                                     retrieval_pass = 1L) {
+  found <- .ms_search_semantic_target(
+    target, sources, max_per_role, search_fn, query, retrieval_pass
+  )
+  basis <- if ("target_query_basis" %in% names(target) && NROW(target) > 0L) {
+    target$target_query_basis[[1]]
+  } else {
+    NA_character_
+  }
+  if (!is.null(query) || !identical(as.character(basis), "definition_and_name")) {
+    return(found)
+  }
+
+  name_query <- .ms_measurement_name_query(target)
+  if (!nzchar(name_query) ||
+        identical(tolower(name_query), tolower(trimws(target$search_query[[1]])))) {
+    return(found)
+  }
+  search_name <- function(query, role, sources) {
+    answer <- search_fn(query, role = role, sources = sources)
+    if (!inherits(answer, "data.frame") || !"label" %in% names(answer)) return(answer)
+    answer[.ms_shares_a_word(query, answer$label), , drop = FALSE]
+  }
+  by_name <- .ms_search_semantic_target(
+    target, sources, max_per_role, search_name, name_query, retrieval_pass
+  )
+  if (nrow(by_name) == 0L) return(found)
+  if (nrow(found) == 0L) return(by_name)
+  .ms_merge_semantic_target_candidates(found, by_name, max_per_role)
+}
+
+.ms_search_semantic_target <- function(target,
+                                       sources,
+                                       max_per_role,
+                                       search_fn,
+                                       query = NULL,
+                                       retrieval_pass = 1L) {
   target <- tibble::as_tibble(target)
   if (nrow(target) == 0) {
     return(tibble::tibble())
@@ -153,6 +232,16 @@
     if (nrow(res) == 0L) {
       return(tibble::tibble())
     }
+  }
+  # A candidate is ranked on these four columns and identified by two of them,
+  # so a `search_fn` that leaves one out is told which (hub item B-612). It
+  # used to reach the `order()` below, which said "argument 3 is not a vector".
+  absent <- setdiff(c("source", "ontology", "label", "iri"), names(res))
+  if (length(absent) > 0) {
+    cli::cli_abort(c(
+      "{.arg search_fn} returned candidates without the column{?s} {.field {absent}}.",
+      "i" = "Each candidate needs {.field iri}, {.field label}, {.field source} and {.field ontology}; {.fn find_terms} returns all four."
+    ))
   }
   res <- res[
     !duplicated(.ms_semantic_candidate_identity(res, role = search_role)),
@@ -418,6 +507,10 @@
 #' `column_role == "measurement"` rows. Non-measurement coverage is lighter:
 #' only missing `term_iri` values are considered, focused on categorical rows
 #' and controlled low-cardinality attribute rows inferred through `codes.csv`.
+#' A measurement column with a definition is searched for its `term_iri` twice,
+#' once for the definition and once for the label or the name, and the best
+#' matches of both are kept. `retrieval_query` says which search found a
+#' suggestion.
 #' Identifier and temporal columns are skipped by default. When `codes`,
 #' `table_meta`, or `dataset_meta` are supplied, additional target rows are
 #' generated for `codes.csv`, `tables.csv`, and `dataset.csv` respectively.
@@ -471,7 +564,6 @@
 #'   for creating starter dictionaries, [apply_semantic_suggestions()] for
 #'   explicitly filling selected IRI fields, [validate_dictionary()] for
 #'   checking dictionary completeness.
-#' @importFrom metasalmon suggest_dwc_mappings
 #'
 #' @export
 #'
@@ -958,6 +1050,18 @@ apply_semantic_suggestions <- function(dict,
   # name. Retires when: never — this is the intended split. If a future strategy
   # also represents an explicit human decision, add it to this exemption.
   if (!identical(strategy, "reviewed")) {
+    # A term that its vocabulary has retired is offered last, with a notice, and
+    # it is the first candidate only when no current term matched. Then nothing
+    # is drafted: the field stays blank, which is what the review asks about.
+    if ("definition" %in% names(suggestions)) {
+      retired <- .ms_is_retired_term(suggestions$definition)
+      if (isTRUE(verbose) && any(retired)) {
+        cli::cli_inform(
+          "{sum(retired)} suggestion{?s} name{?s/} a retired term and {?was/were} not applied."
+        )
+      }
+      suggestions <- suggestions[!retired, , drop = FALSE]
+    }
     suggestions <- .ms_filter_auto_apply_suggestions(out, suggestions)
   }
 

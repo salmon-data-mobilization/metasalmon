@@ -70,20 +70,21 @@ can re-run, diff, and hand to someone else:
 ```r
 review <- review_semantics(pkg_path)
 review
-#> ── spawners · spawner_count · variable ────────────────────────────────
+#> ── escapement · NATURAL_ADULT_SPAWNERS · variable ─────────────────────
 #>    field:   column_dictionary.csv · term_iri
 #>    current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 #>
-#>   [1] Spawner abundance   gcdfo   score 4.9
+#>   [1] Spawner abundance   gcdfo   score 10.87
 #>       The abundance (count) of adult salmon that reach spawning grounds in a
-#>       given system and time period.
+#>       given system and time period (often operationalized as
+#>       escapement/spawning escapement).
 #>       https://w3id.org/gcdfo/salmon#SpawnerAbundance
-#>       review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
+#>       review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
 #>
-#>   [2] Escapement   smn   score 3.2
-#>       Fish that escape the fishery and reach the spawning grounds.
-#>       https://w3id.org/smn/Escapement
-#>       review <- accept_suggestion(review, "spawner_count", "variable", rank = 2)
+#>   [2] Relative hatchery spawner abundance   gcdfo   score 7.73
+#>       ...
+#>       https://w3id.org/gcdfo/salmon#RelativeHatcherySpawnerAbundance
+#>       review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 2)
 ```
 
 The console prints the **exact call that decides each candidate**. Paste it into
@@ -92,9 +93,9 @@ deliberately: a prompt would make the decision as unreproducible as the
 spreadsheet it replaces.
 
 ```r
-review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
-review <- reject_suggestion(review, "gear_code", "variable",
-                            reason = "no candidate describes gear type")
+review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
+review <- reject_suggestion(review, "NATURAL_ADULT_SPAWNERS", "constraint",
+                            reason = "natural says where the fish spawn, not their origin")
 
 apply_sdp_semantics(pkg_path, review)
 validate_salmon_datapackage(pkg_path, require_iris = TRUE)
@@ -160,13 +161,21 @@ To continue:
 
 - [Setup and Credentials](https://salmon-data-mobilization.github.io/metasalmon/articles/setup.html) — one-time GitHub credential setup for installs plus optional LLM provider setup.
 - [5-Minute Quickstart](https://salmon-data-mobilization.github.io/metasalmon/articles/metasalmon.html) — create the full package with metadata and export it.
+- [Worked Example](https://salmon-data-mobilization.github.io/metasalmon/articles/worked-example.html) — take a small table to strict validation, with the real output of every step.
 - [After Excel Review](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html) — reload the reviewed package, detect unresolved ontology gaps, route shared vs DFO-specific requests, and finish publication.
+- [Publishing to KNB](https://salmon-data-mobilization.github.io/metasalmon/articles/publishing-to-knb.html) — build the EML, preview the deposit and publish.
 - [Publishing Data Packages](https://salmon-data-mobilization.github.io/metasalmon/articles/data-dictionary-publication.html) — manual package assembly path when you are not continuing from `create_sdp()`.
 - [Linking to Standard Vocabularies](https://salmon-data-mobilization.github.io/metasalmon/articles/reusing-standards-salmon-data-terms.html) — pick `term_iri`, `property_iri`, and `entity_iri` with confidence.
 
 Need the full context-file workflow? See [LLM Review With Context Files](https://salmon-data-mobilization.github.io/metasalmon/articles/llm-context-review.html).
 
 ## Package-native LLM semantic review (optional)
+
+**From 0.6.0 the in-package model call is deprecated:** `llm_assess = TRUE`, the
+`llm_*` arguments and `chat_decomposition()` warn on use, and 0.7.0 removes
+them. For new work, have your own harness judge the shortlists, as
+[Semantic Review in R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes. The rest of this section is for a script that still uses the call.
 
 If you want an LLM to judge the shortlisted semantic matches directly from R, keep the deterministic search path and add an opt-in review pass:
 
@@ -196,15 +205,15 @@ assessments <- attr(suggested, "semantic_llm_assessments")
 
 This keeps `find_terms()` as the canonical candidate generator. For each
 measurement column, the LLM reviews the variable, property, entity, unit,
-constraint, and method shortlists together. Generic column, code, table, and
+constraint, and statistical-modifier shortlists together. Generic column, code, table, and
 dataset targets keep their existing per-target review path. Deterministic
 validators can downgrade an unsupported `accept` to `review`; the original model
 confidence remains in the assessment as provenance.
 
 Only accepted variable, property, entity, and unit candidates can be written
 back automatically. Drafts are stored as `REVIEW: <iri>` so you can confirm or
-replace them in Excel rather than treating them as final. Constraint and method
-assessments always remain manual, as do dataset keywords and code-level
+replace them rather than treating them as final. Constraint and
+statistical-modifier assessments always remain manual, as do dataset keywords and code-level
 suggestions. Compatible table-level observation-unit matches can still be
 written into `metadata/tables.csv`.
 
@@ -260,7 +269,7 @@ Then pass an OpenAI model explicitly, for example `llm_model = "gpt-4.1-mini"`.
 For the current package-native review path, use this order:
 
 1. Run `create_sdp(...)` to create the Salmon Data Package.
-2. If you want semantic review, set `llm_assess = TRUE`.
+2. If you want a model to judge the shortlists, have your own harness do it with `write_semantic_review_packet()` and `ingest_semantic_assessments()`, as [Semantic Review in R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists) describes.
 3. Review the seeded IRIs. Preferred: `review_semantics(pkg_path)` in the console, then paste the printed `accept_suggestion()` / `reject_suggestion()` calls into a script and finish with `apply_sdp_semantics(pkg_path, review)`. Alternative: open `README-review.txt` and edit `metadata/column_dictionary.csv` and `metadata/tables.csv` in a spreadsheet.
 4. For any prefilled or `REVIEW:`-prefixed IRI, click through and read the term definition before keeping it.
 5. Run `review_metadata(pkg_path)` for the free-text fields and for any required IRI nothing was suggested for, and paste the `set_sdp_*()` calls it prints. Steps 3 and 5 together are what make step 9 reachable without a spreadsheet.
@@ -271,7 +280,7 @@ For the current package-native review path, use this order:
 8. Follow the [After Excel Review](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html) guide to reload the package, detect unresolved semantic gaps, and produce a concrete shared-vs-DFO term-request plan.
 9. If you are preparing EDH metadata, regenerate the XML from the reviewed package with `write_edh_xml_from_sdp(pkg_path)` (the reviewed-package wrapper around the canonical `edh_build_hnap_xml()` builder). It now refuses to rebuild while `REVIEW:` markers or unresolved dataset/table placeholder text remain.
 10. Re-run validation with `validate_salmon_datapackage(pkg_path, require_iris = TRUE)`. If you edited the metadata CSVs in a spreadsheet, [rewrite the package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation) first, so that `datapackage.json` agrees with them.
-11. For KNB, add the reviewed `metadata/eml-mapping.yml` sidecar, generate
+11. For KNB, follow [Publishing to KNB](https://salmon-data-mobilization.github.io/metasalmon/articles/publishing-to-knb.html). In short, add the reviewed `metadata/eml-mapping.yml` sidecar, generate
     schema-valid EML 2.2.0 with `write_eml_from_sdp(pkg_path)`, and inspect the
     credential-free restricted-review plan with
     `publish_sdp_to_knb(pkg_path, public = FALSE, dry_run = TRUE,
@@ -368,7 +377,8 @@ Anyone opening this folder - whether a colleague, a reviewer, or your future sel
   - Cross-source agreement boosting for high-confidence matches
 - Per-source diagnostics, scoring, and optional rerank explain why `find_terms()` matches rank where they do and expose failures, so you can tune role-aware queries with confidence.
 - End-to-end semantic QA loop with `fetch_salmon_ontology()` + `validate_semantics()`, plus `deduplicate_proposed_terms()` to prevent term proliferation before opening ontology issues.
-- Optional package-native LLM review for semantic suggestions:
+- Optional package-native LLM review for semantic suggestions (deprecated from
+  0.6.0, removed in 0.7.0):
   `suggest_semantics(..., llm_assess = TRUE)` reviews all six measurement roles
   as one bundle, keeps explicit source lists strict across retries, and uses
   deterministic validators to downgrade unsupported acceptances.
@@ -464,6 +474,8 @@ devtools::build_vignettes()
 ```
 
 ```bash
+# Preview the website. CI builds it on every pull request and publishes it after
+# every merge to main (.github/workflows/pkgdown-site.yaml).
 Rscript scripts/build-pkgdown.R
 
 # Canonical source-tarball build path (writes into the repo root, not ../)

@@ -1,0 +1,13 @@
+id: B-621
+kind: defect
+title: 'find_terms() of metasalmonpy returns one term more than once, and returns smn and gcdfo terms for the unit role where metasalmon returns none'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a result of find_terms() holds each IRI once, as metasalmon''s does: find_terms("count", role="unit") with the default sources has no repeated IRI. With sources smn and gcdfo the unit role returns what metasalmon returns, which is no rows, or the difference is recorded in PARITY.md and knowledge/parity-deviations.md with the reason. Tests cover both, and fail without the change. CHANGELOG.md has an entry.'
