@@ -1,7 +1,7 @@
 id: B-599
 kind: defect
 title: 'metasalmon does not search a column named WATERBODY as a place, because it rewrites the word before it looks for it'
-state: review
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, a column named waterbody, WATERBODY or waterBody with no other word for a place is searched for the entity water body, as a categorical and as an attribute column. A test covers the three names and fails without the change. The Fraser coho example package keeps its bytes. NEWS.md has an entry. THE OTHER HALF is in B-598.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmon/pull/345, merged.

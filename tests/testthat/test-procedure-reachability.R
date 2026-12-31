@@ -413,7 +413,7 @@ test_that("the NuSEDS method crosswalks point at Procedures in the published gcd
     function(crosswalk) crosswalk$ontology_term
   ))
   targets <- sub("^gcdfo:", gcdfo(""), targets[!is.na(targets)])
-  expect_length(targets, 45L)
+  expect_length(targets, 46L)
   outcomes <- vapply(
     targets, function(iri) reach(iri, graphs)$outcome, character(1)
   )
