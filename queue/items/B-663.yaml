@@ -1,0 +1,13 @@
+id: B-663
+kind: defect
+title: 'metasalmon reads a part of a damaged data file, and its warning names no file and no row'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-649]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_salmon_datapackage() stops for a CSV file with a quote that does not close and for one with a NUL byte, and names the file and the row. No CSV file ends the R session. A row with fewer cells than the header is read, with a warning that names the file and the row, and not the bare warning of readr. A short last line with no line end is a row also in a compressed file and in one of 131,071 bytes, or the read stops with a message. Tests cover each case and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-664. B-651 has the rows with too many cells.'

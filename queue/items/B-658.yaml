@@ -1,0 +1,13 @@
+id: B-658
+kind: defect
+title: 'metasalmon drops the end of a value in the header of a mapping set after a space and a number sign, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, read_sssom_mapping_set() warns when a value of the header loses text because YAML starts a comment there, so `comment: See issue #12` gives a warning that names the field and says to put the value in quotes. A comment on a line of its own, and one after a value in quotes, give no warning. The value itself does not change. Tests cover a field, an item of a list and a comment line, and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-659.'
