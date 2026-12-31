@@ -16,10 +16,10 @@
 #' @param require_iris Logical; if TRUE, require non-empty semantic fields
 #'   (`term_iri`, `property_iri`, `entity_iri`, `unit_iri`) for measurement
 #'   rows.
-#' @param entity_defaults Deprecated and ignored. Previously reserved for future
-#'   default entity mapping.
-#' @param vocab_priority Deprecated and ignored. Previously reserved for future
-#'   vocabulary ordering.
+#' @param entity_defaults Deprecated and ignored, and will be removed in
+#'   metasalmon 0.7.0. Previously reserved for future default entity mapping.
+#' @param vocab_priority Deprecated and ignored, and will be removed in
+#'   metasalmon 0.7.0. Previously reserved for future vocabulary ordering.
 #'
 #' @return A list with elements:
 #'   - `dict`: normalized dictionary with `required` column.
@@ -40,11 +40,12 @@ validate_semantics <- function(dict,
                                vocab_priority = NULL) {
   dict <- .ms_dictionary_from_input(dict)
 
+  release <- .ms_legacy_removal_release()
   if (!is.null(entity_defaults)) {
-    cli::cli_warn("{.arg entity_defaults} is deprecated in {.fn validate_semantics} and is ignored.")
+    cli::cli_warn("{.arg entity_defaults} is deprecated in {.fn validate_semantics} and is ignored. It will be removed in metasalmon {release}.")
   }
   if (!is.null(vocab_priority)) {
-    cli::cli_warn("{.arg vocab_priority} is deprecated in {.fn validate_semantics} and is ignored.")
+    cli::cli_warn("{.arg vocab_priority} is deprecated in {.fn validate_semantics} and is ignored. It will be removed in metasalmon {release}.")
   }
 
   if (!"required" %in% names(dict)) {

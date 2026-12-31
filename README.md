@@ -461,7 +461,7 @@ flowchart LR
 ```r
 install.packages(c("devtools", "roxygen2", "testthat", "knitr", "rmarkdown",
                    "tibble", "readr", "jsonlite", "cli", "rlang", "dplyr",
-                   "tidyr", "purrr", "withr", "frictionless"))
+                   "tidyr", "purrr", "withr"))
 ```
 
 ### Build and Check

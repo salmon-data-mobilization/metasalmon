@@ -1,0 +1,13 @@
+id: B-625
+kind: defect
+title: 'Remove the older entry points from metasalmonpy in 0.7.0, the mirror half of B-624: edh_build_iso19139_xml(), edh_profile and edh_xml_path, and two ignored arguments of validate_semantics()'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S16
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, in the release that carries B-330: edh_build_iso19139_xml() is no public name, its body moves into edh_build_hnap_xml(), and the generic ISO 19139 record (profile="iso19139") goes; create_salmon_datapackage_from_data() takes no edh_profile or edh_xml_path and cannot write metadata-iso19139.xml; validate_semantics() has no entity_defaults or vocab_priority. The guide, _quarto.yml and the tests follow, CHANGELOG.md states the break, and PARITY.md row 71 retires with B-624. NOT CLAIMABLE: metasalmonpy never warned about these, so Brett decides whether a release with warnings comes first, and the release is his (B-330). THE OTHER HALF: B-624.'
