@@ -1,0 +1,13 @@
+id: B-589
+kind: defect
+title: 'write_sdp_sssom() of metasalmon drops the other mapping sets from mapping-sets.json when a call writes only some of them again'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, write_sdp_sssom() with overwrite, called with some of the mapping sets that mapping-sets.json lists, does not lose the others without a message: it keeps them in the manifest, or it stops and names them. The help says which, and how a set is taken out on purpose. A test writes two sets, then one again, and fails without the change. NEWS.md has an entry. THE OTHER HALF: B-590.'

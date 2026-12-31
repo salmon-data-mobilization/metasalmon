@@ -181,6 +181,7 @@ articles:
     contents:
       - setup
       - metasalmon
+      - worked-example
       - llm-context-review
 
   - title: "Guides"
@@ -190,6 +191,7 @@ articles:
       - tidy-data-for-sdp
       - semantic-review
       - post-review-package-publication
+      - publishing-to-knb
       - data-dictionary-publication
       - reusing-standards-salmon-data-terms
       - github-csv-access

@@ -1,0 +1,14 @@
+id: B-612
+kind: defect
+title: 'suggest_semantics() of metasalmon stops in order() when a search_fn leaves out a candidate column'
+state: done
+claimable: true
+repo: metasalmon
+venue: claude-code
+stream: S9
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, suggest_semantics() with a search_fn whose answer has no source, ontology, label or iri column stops with a message that names the column and the four that are needed, and not with argument 3 is not a vector. An answer with no score column still works. A test fails without the change. NEWS.md has an entry. THE OTHER HALF: B-611.'
+# 2026-12-30: https://github.com/salmon-data-mobilization/metasalmon/pull/349, merged.

@@ -207,11 +207,14 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   the tag stays on the bump commit (Brett, 2026-09-16). Only a dated correction
   (`*(Correction, YYYY-MM-DD: …)*` or `[corrected YYYY-MM-DD: …]`) may be
   appended to a shipped entry.
-- The pull request that bumps the version also carries a full site build
-  (`Rscript scripts/build-pkgdown.R`), because `docs/` is the public site as
-  committed (Brett, 2026-12-23). `python3 scripts/check-site-version.py` fails
-  on every PR while any page is at another version. *Retires when:* CI builds
-  and publishes the site from source.
+- `.github/workflows/pkgdown-site.yaml` builds the site from source on every PR
+  and publishes it after every merge (Brett, 2026-12-30), once the repository's
+  Pages source is "GitHub Actions". Until then `docs/` is the public site as
+  committed, so the pull request that bumps the version also carries a full
+  site build (`Rscript scripts/build-pkgdown.R`; Brett, 2026-12-23), and
+  `python3 scripts/check-site-version.py` fails on every PR while any page is
+  at another version. *Retires when:* that workflow has published the site;
+  then `docs/` and this check go in one change.
 - Before tagging, run `python3 scripts/check-changelog-window.py` on an
   up-to-date `main` in a full clone; a red run moves the entry to the
   development heading first. It also runs on every PR, and its docstring says
@@ -224,7 +227,7 @@ pkgload::load_all(".", quiet = TRUE)                      # fast dev reload
 Rscript -e 'devtools::test()'                             # full suite (must stay green)
 testthat::test_file("tests/testthat/test-<area>.R", reporter = "summary")
 devtools::document()                                     # after roxygen changes
-Rscript scripts/build-pkgdown.R                          # after doc changes
+Rscript scripts/build-pkgdown.R                          # to see a doc change; CI builds it too
 Rscript scripts/build-pkgdown.R --news-only              # when only NEWS changed
 ```
 

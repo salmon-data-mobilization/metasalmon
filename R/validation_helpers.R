@@ -24,8 +24,6 @@
 #'   - `missing_terms`: tibble of measurement rows missing `term_iri`. Its
 #'     `suggested_parent_iri` column is blank in each row, because the
 #'     curator of the ontology decides the parent of a new term.
-#' @importFrom dplyr filter mutate select coalesce
-#' @importFrom tools toTitleCase
 #' @examples
 #' dictionary <- system.file(
 #'   "extdata", "column_dictionary.csv", package = "metasalmon"

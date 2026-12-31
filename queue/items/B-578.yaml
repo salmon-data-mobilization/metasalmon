@@ -1,0 +1,13 @@
+id: B-578
+kind: defect
+title: 'apply_salmon_dictionary() of metasalmonpy makes every whole-number code of a decimal column missing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S9
+severity: P2
+blocked_by: [B-577]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, apply_salmon_dictionary() compares a number in a column of value_type string with code_value by its plain text, so 1 and 2 in a float column get their labels, as they do in metasalmon. A column of whole-number codes with one blank cell, read with pandas.read_csv(), gets the labels too. Tests cover both, and fail without the change. CHANGELOG.md has an entry.'

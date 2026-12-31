@@ -1,0 +1,13 @@
+id: B-594
+kind: defect
+title: 'write_salmon_datapackage() of metasalmon writes some whole numbers of 17 to 19 digits with zeros in place of the last digits, and validation then refuses the package'
+state: icebox
+claimable: false
+repo: metasalmon
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-583]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMON, a number column with whole numbers of 16 to 22 digits passes validate_salmon_datapackage() after write_salmon_datapackage(), and read_salmon_datapackage() gives each number back. The writer then gives such a number each of its digits, or an exponent. A text such as 90071992547409900, which is not the text of the number that R reads from it, is still refused. A test writes and reads 1,000 such numbers, and fails without the change. NEWS.md has an entry.'

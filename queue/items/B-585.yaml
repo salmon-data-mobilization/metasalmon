@@ -1,0 +1,13 @@
+id: B-585
+kind: defect
+title: 'A rewrite of metasalmonpy deletes the data file of a tables.csv row that has no table_id, and says nothing'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P2
+blocked_by: [B-542]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, a rewrite does not delete a data file that read_salmon_datapackage() did not read: one that a tables.csv row with no table_id lists, or a resource with no name in datapackage.json, and whose rows the reader does not hold under another id. The reader warns and names it. With prune=True write_salmon_datapackage() stops and changes no file. With prune=False the file stays on disk. A table that the caller takes out of a normal package is still removed. Tests cover these, a package without column_dictionary.csv, and the odd cases that B-588 names for metasalmon, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-542, repaired in metasalmon pull request 339.'
