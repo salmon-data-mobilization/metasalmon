@@ -9,6 +9,8 @@ metasalmon (development version)
 
   metasalmonpy has the same rule (metasalmonpy issue #166).
 
+* **The small example, 30 rows of Fraser coho, says which year `ANALYSIS_YR` gives, and names no wrong method.** The dictionary had "Brood/run year of escapement estimate" and no term, and these two years differ by several years for the same fish. It now has the text and the term of the larger example, `smn:returnYear`. `tables.csv` gave an aerial survey count as the method of the whole table, and no row has an aerial survey. That cell is now blank. If you copied `column_dictionary.csv` or `tables.csv` from the package, make the same two changes. metasalmonpy has the same change.
+
 * **A code that is a number has one plain text in each file and in each comparison** (hub items B-575, B-577, B-591, B-592 and B-594). R has several texts for one number, such as `1e+05` and `100000`, and the writers and the checks did not always use the same one.
   - **Codes that are numbers** (B-575). `write_salmon_datapackage()` wrote a numeric `code_value` as `1e15`, `1e-4` or `1.4748000000000001`, and `write_sdp_observation_structures()` then refused the code. It is now written `1000000000000000`, `0.0001` or `1.4748`. So is a number in a data column that the dictionary declares as `string` or gives no type, where -0 is now `0`. `set_sdp_code(code_value = 100000)` now finds its row.
   - **Labels** (B-577). `apply_salmon_dictionary()` compared `1e+05` with `100000`, so the codes 100000, 3000000 and 0.0001 of a `string` column in a package became missing. They get their labels now. A code that the code list has in another spelling, such as `1e5`, is still reported and missing.

@@ -191,3 +191,5 @@ Neither the tiny sample's dictionary nor the gold standard carries
 spawners such as hatchery broodstock, so *natural* there describes where the
 fish spawn, not where they were born. The tiny sample's dictionary carried it
 until December 2026 (hub item B-530).
+
+The tiny sample's `ANALYSIS_YR` was described as "Brood/run year" with no term until January 2027. A brood year and a return year differ by several years for the same fish. It now has the text and the term of the gold standard, `smn:returnYear`. Its table also named an aerial survey count as the method. No row of the sample has an aerial survey, and a method on a table must hold for each of its rows, so that cell is now blank. `ENUMERATION_METHODS` and `ESTIMATE_METHOD` have the methods of each row.
