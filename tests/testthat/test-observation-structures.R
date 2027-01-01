@@ -1285,7 +1285,9 @@ test_that("the carriage return of a line end is no part of a structure (B-651)",
   lines <- readLines(paths[["structures"]])
   lines[[2L]] <- paste0(lines[[2L]], ",")
   writeBin(charToRaw(paste0(lines, "\r\n", collapse = "")), paths[["structures"]])
-  expect_identical(read_sdp_observation_structures(root), whole)
+  # The blank cell is left out, and a warning names the file and the row.
+  expect_warning(read <- read_sdp_observation_structures(root), class = "metasalmon_extra_cells")
+  expect_identical(read, whole)
 })
 
 test_that("B-575: procedure codes with a numeric code_value pass after write_salmon_datapackage()", {
