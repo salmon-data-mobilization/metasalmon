@@ -377,6 +377,7 @@ test_that("B-575: a number finds the row with the text of R before the row with 
   # default options R has the text "1e+05" for that number, so the number is
   # the address of the row "1e+05" only, which is the row that it found before.
   # That is so in each order of the two rows.
+  withr::local_options(scipen = 0)
   for (codes in list(c("1e+05", "100000"), c("100000", "1e+05"))) {
     pkg <- file.path(withr::local_tempdir(), "two-texts")
     data <- tibble::tibble(id = 1:2, gear = codes)

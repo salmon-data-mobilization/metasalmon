@@ -1,7 +1,7 @@
 id: B-575
 kind: defect
 title: 'write_salmon_datapackage() of metasalmon writes a numeric code_value with an exponent or with 17 digits, and write_sdp_observation_structures() then refuses the code'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code

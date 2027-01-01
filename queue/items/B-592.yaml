@@ -1,7 +1,7 @@
 id: B-592
 kind: defect
 title: 'The number check of metasalmon accepts 1d400 as 1e307, refuses 9999999999999998, and can name a value with a text that is not in the file'
-state: claimed
+state: review
 claimable: true
 repo: metasalmon
 venue: claude-code
