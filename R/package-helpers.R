@@ -1804,9 +1804,15 @@ write_salmon_datapackage <- function(
 # after the point where anything could be recovered. It is not an error (a
 # caller may genuinely want a clean rebuild), but it must never be invisible.
 #
-# Retires when the write path preserves `semantic_suggestions.csv` and a
-# `review/` record across a prune, at which point there is nothing left to warn
-# about.
+# The same holds for a file that cannot be read in full, because nobody knows
+# that it has no decision, and for each copy that `.ms_install_suggestions()`
+# saved of a file with decisions (issue #371). This function serves each
+# writer that prunes: `write_salmon_datapackage()`, and `create_sdp()` through
+# it.
+#
+# Retires when the write path preserves `semantic_suggestions.csv`, its saved
+# copies and a `review/` record across a prune, at which point there is nothing
+# left to warn about.
 .ms_warn_pruning_recorded_decisions <- function(path, writes) {
   # A semantic review session under `review/` is a record too (hub item
   # B-326): the packet, the harness's answers and the ingested assessments.
@@ -1822,27 +1828,48 @@ write_salmon_datapackage <- function(
       suggestions_path %in% names(writes)) {
     character()
   } else {
-    tryCatch(
-      {
-        # Lenient: an error here is taken for no decisions, and the warning
-        # would not come.
-        rows <- .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)
-        if (!"decision" %in% names(rows)) {
-          character()
-        } else {
-          values <- trimws(as.character(rows$decision))
-          values[!is.na(values) & nzchar(values) & values != "not_selected"]
-        }
-      },
-      error = function(error) character()
-    )
+    # `NULL` is a file that cannot be read in full. It gets a line of its own
+    # below: before issue #371 it was taken for a file with no decision.
+    .ms_recorded_decisions(suggestions_path)
   }
-  if (length(decisions) == 0L && !has_review_record) {
+  in_doubt <- is.null(decisions)
+
+  # The copies that an earlier call saved: `semantic_suggestions-reviewed.csv`,
+  # then `-reviewed-2.csv` and so on, which are the names that
+  # `.ms_install_suggestions()` gives and no others. They do not depend on the
+  # shortlist file, so a package with none is asked too. A folder or a link
+  # with such a name is no saved copy. A prune keeps only what this call
+  # writes, so a name in `writes` is a file of this call and is not named. C
+  # order, so that the lines are the same on each machine.
+  saved <- sort(
+    list.files(path, pattern = "^semantic_suggestions-reviewed(-([2-9]|[1-9][0-9]+))?\\.csv$"),
+    method = "radix"
+  )
+  saved_paths <- file.path(path, saved)
+  saved <- saved[
+    file.exists(saved_paths) & !dir.exists(saved_paths) &
+      !vapply(saved_paths, .ms_sdp_extension_is_symlink, logical(1)) &
+      !saved_paths %in% names(writes)
+  ]
+
+  if (length(decisions) == 0L && !in_doubt && length(saved) == 0L && !has_review_record) {
     return(invisible(NULL))
   }
   cli::cli_warn(c(
     if (length(decisions) > 0L) {
       "{.code prune = TRUE} is about to delete {.file semantic_suggestions.csv}, which records {length(decisions)} review decision{?s}."
+    },
+    if (in_doubt) {
+      "{.code prune = TRUE} is about to delete {.file semantic_suggestions.csv}, which could not be read in full and can hold review decisions."
+    },
+    # One line for each copy. The names are those of the expression above, so
+    # no text of a person is in the template; the escape is there for the rule
+    # that a computed text never goes to cli as it is.
+    if (length(saved) > 0L) {
+      paste0(
+        "{.code prune = TRUE} is about to delete {.file ", .ms_cli_escape(saved),
+        "}, saved by an earlier call because of its review decisions."
+      )
     },
     if (has_review_record) {
       "{.code prune = TRUE} is about to delete {.file review/}, which holds an ingested semantic review record."
@@ -2299,6 +2326,8 @@ infer_salmon_datapackage_artifacts <- function(
 #'   replaced. If `TRUE`, everything else is deleted, after the new package is
 #'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()],
 #'   also for the data files that [read_salmon_datapackage()] did not read.
+#'   Details says what each value does to a `semantic_suggestions.csv` that
+#'   records review decisions.
 #' @param include_edh_xml Logical; when `TRUE`, writes an HNAP-aware EDH XML
 #'   metadata file to `metadata/metadata-edh-hnap.xml` using
 #'   `edh_build_hnap_xml()`. The default is `FALSE`. Because `create_sdp()`
@@ -2366,6 +2395,16 @@ infer_salmon_datapackage_artifacts <- function(
 #' `RETURN_YR`), values that are all whole numbers from 1800 to 2500, and the
 #' role `temporal`. Any other column of numbers contributes nothing. Correct
 #' the two fields with [set_sdp_dataset()].
+#'
+#' A `semantic_suggestions.csv` that records review decisions is not lost with
+#' `overwrite = TRUE`, and a warning says where it is. Without new suggestions
+#' it stays as it is: `review_semantics(pkg_path, include_filled = TRUE)` shows
+#' its decisions, and [apply_sdp_semantics()] writes them to the new metadata
+#' again. With new ones, a copy of it is saved as
+#' `semantic_suggestions-reviewed.csv` (or `-reviewed-2.csv`, and so on). A
+#' file that cannot be read in full is kept in the same way, because it can
+#' hold decisions. `prune = TRUE` deletes the file and each saved copy, after a
+#' warning that names them.
 #'
 #' @export
 #'
@@ -2643,7 +2682,7 @@ create_sdp <- function(
   # previous file byte-intact (backlog #111). They are three separate
   # transactions rather than one set: they are independent files written at
   # different points in this function, the harm the fix removes is a DESTROYED
-  # file rather than a partially-updated group, and the suggestions branch below
+  # file rather than a partially-updated group, and `.ms_install_suggestions()`
   # can also delete rather than write, which an atomic write set cannot express.
   # Pinned by tests/testthat/test-create-sdp-sidecar-atomicity.R.
   .ms_assert_managed_path_contained(
@@ -2656,10 +2695,26 @@ create_sdp <- function(
   )
 
   review_suggestions <- .ms_prepare_review_suggestions(suggestions)
+
+  # `create_sdp()` owns this file, so it replaces its own stale copy. The
+  # generic writer's managed-path inventory deliberately does not know about it.
+  #
+  # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
+  # are unchanged (backlog #111). They are rendered before anything on disk is
+  # touched. Before the README, which says whether the package has the file: an
+  # old file with review decisions stays where this call has no shortlist
+  # (issue #371, `.ms_install_suggestions()`).
+  has_suggestions <- .ms_install_suggestions(
+    file.path(pkg_path, "semantic_suggestions.csv"),
+    if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
+      .ms_sdp_extension_csv_bytes(review_suggestions, na = "")
+    }
+  )
+
   .ms_write_sdp_review_readme(
     pkg_path = pkg_path,
     dataset_id = dataset_id,
-    has_suggestions = !is.null(review_suggestions) && nrow(review_suggestions) > 0,
+    has_suggestions = has_suggestions,
     has_codes = is.data.frame(artifacts$codes) && nrow(artifacts$codes) > 0,
     has_review_prefill = any(vapply(
       list(artifacts$dict, artifacts$table_meta),
@@ -2680,22 +2735,6 @@ create_sdp <- function(
       logical(1)
     ))
   )
-
-  # `create_sdp()` owns this file, so it replaces its own stale copy. The
-  # generic writer's managed-path inventory deliberately does not know about it.
-  #
-  # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
-  # are unchanged (backlog #111). The removal branch only deletes: that is
-  # already atomic for one file, and the atomic write set has no delete.
-  suggestions_path <- file.path(pkg_path, "semantic_suggestions.csv")
-  if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
-    .ms_sdp_extension_atomic_write(
-      .ms_sdp_extension_csv_bytes(review_suggestions, na = ""),
-      suggestions_path
-    )
-  } else if (file.exists(suggestions_path)) {
-    .ms_unlink(suggestions_path, force = TRUE)
-  }
 
   if (isTRUE(include_edh_xml)) {
     edh_xml_path <- .ms_metadata_path(pkg_path, "metadata-edh-hnap.xml")
@@ -4949,34 +4988,10 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   if (is.null(bytes)) {
     return(file)
   }
-  # The first line with text, as readr finds it. readr 2.2.0 drops these five
-  # byte order marks (measured 2026-12-31). The long ones are first, because
-  # FF FE starts one of them. Each other byte is text, also a NUL and a part of
-  # a mark: if the line started later here than in readr, the test below would
-  # judge another line, and R can end. The list can go with that test. The
-  # offset is there because the bytes without the mark would be one more copy.
-  marks <- list(
-    c(0x00, 0x00, 0xfe, 0xff), c(0xff, 0xfe, 0x00, 0x00), c(0xef, 0xbb, 0xbf),
-    c(0xfe, 0xff), c(0xff, 0xfe)
-  )
-  mark <- 0L
-  for (mark_bytes in marks) {
-    at_start <- seq_along(mark_bytes)
-    if (length(bytes) >= length(mark_bytes) && all(bytes[at_start] == as.raw(mark_bytes))) {
-      mark <- length(mark_bytes)
-      break
-    }
-  }
-  # A file that is a mark and nothing else has no such line: an offset after
-  # the last byte finds nothing, and the test below gives the path.
-  first_line <- grepRaw("[^\r\n]*[^ \t\r\n][^\r\n]*", bytes, offset = mark + 1L, value = TRUE)
-  # That line must be a plain list of cells, or readr gets the file and no
-  # other input. White space beside a cell in quotes makes it no such list,
-  # and so does a NUL byte, which would end the text for the expression.
-  cell <- "([^\",]*|\"([^\"]|\"\")*\")"
-  cells <- paste0("^", cell, "(,", cell, ")*$")
-  if (length(first_line) == 0L || any(first_line == as.raw(0x00)) ||
-      length(grepRaw(cells, first_line)) == 0L) {
+  # The first line with text must be a plain list of cells, or readr gets the
+  # file and no other input.
+  first_line <- .ms_csv_first_line(bytes)
+  if (is.null(first_line) || !.ms_csv_plain_cells(first_line$line)) {
     return(file)
   }
   # The rows that readr finds in `input`. A lazy read finds the lines and
@@ -5012,6 +5027,53 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
     }
   }
   file
+}
+
+# The first line with text of `bytes`, the bytes of a CSV file, as readr finds
+# it: `start` is the place of its first byte, and `line` is its bytes with no
+# line end. NULL where no line has text. `.ms_csv_input()` and
+# `.ms_recorded_decisions()` ask, so that both judge the same line.
+#
+# readr 2.2.0 drops these five byte order marks (measured 2026-12-31). The long
+# ones are first, because FF FE starts one of them. Each other byte is text,
+# also a NUL and a part of a mark: if the line started later here than in
+# readr, `.ms_csv_plain_cells()` would judge another line, and R can end. The
+# list can go with that test. The offset is there because the bytes without the
+# mark would be one more copy.
+.ms_csv_first_line <- function(bytes) {
+  marks <- list(
+    c(0x00, 0x00, 0xfe, 0xff), c(0xff, 0xfe, 0x00, 0x00), c(0xef, 0xbb, 0xbf),
+    c(0xfe, 0xff), c(0xff, 0xfe)
+  )
+  mark <- 0L
+  for (mark_bytes in marks) {
+    at_start <- seq_along(mark_bytes)
+    if (length(bytes) >= length(mark_bytes) && all(bytes[at_start] == as.raw(mark_bytes))) {
+      mark <- length(mark_bytes)
+      break
+    }
+  }
+  # A file that is a mark and nothing else has no such line: an offset after
+  # the last byte finds nothing. The same expression gives the place and the
+  # bytes, so the two are of one line.
+  with_text <- "[^\r\n]*[^ \t\r\n][^\r\n]*"
+  start <- grepRaw(with_text, bytes, offset = mark + 1L)
+  if (length(start) == 0L) {
+    return(NULL)
+  }
+  list(start = start, line = grepRaw(with_text, bytes, offset = mark + 1L, value = TRUE))
+}
+
+# Whether `line`, the first line with text of a CSV file, is a plain list of
+# cells: text with no quote and no comma, or text in quotes where each quote
+# inside is there twice. White space beside a cell in quotes makes it no such
+# list, and so does a NUL byte, which would end the text for the expression.
+# readr 2.2.0 with vroom 1.7.1 ends the R session for some files whose first
+# line is no such list (`.ms_csv_input()`).
+.ms_csv_plain_cells <- function(line) {
+  cell <- "([^\",]*|\"([^\"]|\"\")*\")"
+  cells <- paste0("^", cell, "(,", cell, ")*$")
+  !any(line == as.raw(0x00)) && length(grepRaw(cells, line)) > 0L
 }
 
 # The bytes of the file at `file`, where they are the text that readr reads.
