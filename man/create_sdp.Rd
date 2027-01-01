@@ -148,7 +148,9 @@ after the metadata is finalized.}
 package directory are preserved and only files this writer owns are
 replaced. If \code{TRUE}, everything else is deleted, after the new package is
 in place. Requires \code{overwrite = TRUE}. See \code{\link[=write_salmon_datapackage]{write_salmon_datapackage()}},
-also for the data files that \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} did not read.}
+also for the data files that \code{\link[=read_salmon_datapackage]{read_salmon_datapackage()}} did not read.
+Details says what each value does to a \code{semantic_suggestions.csv} that
+records review decisions.}
 
 \item{...}{Deprecated legacy EDH arguments accepted for backwards
 compatibility: \code{edh_profile}, \code{EDH_Profile}, and \code{EDH_profile} all enable
@@ -217,6 +219,13 @@ A year column has a name that says year (\code{year}, \code{brood_year},
 \code{RETURN_YR}), values that are all whole numbers from 1800 to 2500, and the
 role \code{temporal}. Any other column of numbers contributes nothing. Correct
 the two fields with \code{\link[=set_sdp_dataset]{set_sdp_dataset()}}.
+
+A \code{semantic_suggestions.csv} that records review decisions is not lost with
+\code{overwrite = TRUE}, and a warning says where it is. Without new suggestions
+it stays as it is. With new ones, a copy of it is saved as
+\code{semantic_suggestions-reviewed.csv} (or \verb{-reviewed-2.csv}, and so on). A
+file that cannot be read is kept in the same way, because it can hold
+decisions. \code{prune = TRUE} deletes the file, after a warning.
 }
 \examples{
 data_path <- system.file("extdata", "nuseds-fraser-coho-sample.csv", package = "metasalmon")

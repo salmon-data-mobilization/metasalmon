@@ -1822,20 +1822,8 @@ write_salmon_datapackage <- function(
       suggestions_path %in% names(writes)) {
     character()
   } else {
-    tryCatch(
-      {
-        # Lenient: an error here is taken for no decisions, and the warning
-        # would not come.
-        rows <- .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)
-        if (!"decision" %in% names(rows)) {
-          character()
-        } else {
-          values <- trimws(as.character(rows$decision))
-          values[!is.na(values) & nzchar(values) & values != "not_selected"]
-        }
-      },
-      error = function(error) character()
-    )
+    # A file that cannot be read (`NULL`) is taken for no decisions, as before.
+    .ms_recorded_decisions(suggestions_path) %||% character()
   }
   if (length(decisions) == 0L && !has_review_record) {
     return(invisible(NULL))
@@ -2299,6 +2287,8 @@ infer_salmon_datapackage_artifacts <- function(
 #'   replaced. If `TRUE`, everything else is deleted, after the new package is
 #'   in place. Requires `overwrite = TRUE`. See [write_salmon_datapackage()],
 #'   also for the data files that [read_salmon_datapackage()] did not read.
+#'   Details says what each value does to a `semantic_suggestions.csv` that
+#'   records review decisions.
 #' @param include_edh_xml Logical; when `TRUE`, writes an HNAP-aware EDH XML
 #'   metadata file to `metadata/metadata-edh-hnap.xml` using
 #'   `edh_build_hnap_xml()`. The default is `FALSE`. Because `create_sdp()`
@@ -2366,6 +2356,13 @@ infer_salmon_datapackage_artifacts <- function(
 #' `RETURN_YR`), values that are all whole numbers from 1800 to 2500, and the
 #' role `temporal`. Any other column of numbers contributes nothing. Correct
 #' the two fields with [set_sdp_dataset()].
+#'
+#' A `semantic_suggestions.csv` that records review decisions is not lost with
+#' `overwrite = TRUE`, and a warning says where it is. Without new suggestions
+#' it stays as it is. With new ones, a copy of it is saved as
+#' `semantic_suggestions-reviewed.csv` (or `-reviewed-2.csv`, and so on). A
+#' file that cannot be read is kept in the same way, because it can hold
+#' decisions. `prune = TRUE` deletes the file, after a warning.
 #'
 #' @export
 #'
@@ -2643,7 +2640,7 @@ create_sdp <- function(
   # previous file byte-intact (backlog #111). They are three separate
   # transactions rather than one set: they are independent files written at
   # different points in this function, the harm the fix removes is a DESTROYED
-  # file rather than a partially-updated group, and the suggestions branch below
+  # file rather than a partially-updated group, and `.ms_install_suggestions()`
   # can also delete rather than write, which an atomic write set cannot express.
   # Pinned by tests/testthat/test-create-sdp-sidecar-atomicity.R.
   .ms_assert_managed_path_contained(
@@ -2656,10 +2653,26 @@ create_sdp <- function(
   )
 
   review_suggestions <- .ms_prepare_review_suggestions(suggestions)
+
+  # `create_sdp()` owns this file, so it replaces its own stale copy. The
+  # generic writer's managed-path inventory deliberately does not know about it.
+  #
+  # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
+  # are unchanged (backlog #111). They are rendered before anything on disk is
+  # touched. Before the README, which says whether the package has the file: an
+  # old file with review decisions stays where this call has no shortlist
+  # (issue #371, `.ms_install_suggestions()`).
+  has_suggestions <- .ms_install_suggestions(
+    file.path(pkg_path, "semantic_suggestions.csv"),
+    if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
+      .ms_sdp_extension_csv_bytes(review_suggestions, na = "")
+    }
+  )
+
   .ms_write_sdp_review_readme(
     pkg_path = pkg_path,
     dataset_id = dataset_id,
-    has_suggestions = !is.null(review_suggestions) && nrow(review_suggestions) > 0,
+    has_suggestions = has_suggestions,
     has_codes = is.data.frame(artifacts$codes) && nrow(artifacts$codes) > 0,
     has_review_prefill = any(vapply(
       list(artifacts$dict, artifacts$table_meta),
@@ -2680,22 +2693,6 @@ create_sdp <- function(
       logical(1)
     ))
   )
-
-  # `create_sdp()` owns this file, so it replaces its own stale copy. The
-  # generic writer's managed-path inventory deliberately does not know about it.
-  #
-  # `na = ""` matches the `readr::write_csv()` call this replaced, so the bytes
-  # are unchanged (backlog #111). The removal branch only deletes: that is
-  # already atomic for one file, and the atomic write set has no delete.
-  suggestions_path <- file.path(pkg_path, "semantic_suggestions.csv")
-  if (!is.null(review_suggestions) && nrow(review_suggestions) > 0) {
-    .ms_sdp_extension_atomic_write(
-      .ms_sdp_extension_csv_bytes(review_suggestions, na = ""),
-      suggestions_path
-    )
-  } else if (file.exists(suggestions_path)) {
-    .ms_unlink(suggestions_path, force = TRUE)
-  }
 
   if (isTRUE(include_edh_xml)) {
     edh_xml_path <- .ms_metadata_path(pkg_path, "metadata-edh-hnap.xml")
