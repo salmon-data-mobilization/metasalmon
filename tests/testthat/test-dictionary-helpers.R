@@ -2741,8 +2741,10 @@ test_that("readr says which text is a number, and the value is the nearest doubl
     c(0x1.24c2e6ea85448p+5, 0x1.2d86ac868f5b3p-25, 0x1.357c299a88ea7p-80, NA, NA)
   )
   # What readr accepts and the plain grammar does not keeps the value that
-  # readr gives.
-  expect_identical(read(c("1d5", "1D5", "1e+", "1.5e-")), c(100000, 100000, 1, 1.5))
+  # readr gives. d, f, l and s as the exponent mark are the exception: "1l5"
+  # and "1S5" are 100000 to readr, and no number here (hub B-592).
+  expect_identical(read(c("1e+", "1.5e-")), c(1, 1.5))
+  expect_identical(read(c("1l5", "1S5")), c(NA_real_, NA_real_))
   # What readr refuses stays refused, also where the grammar or `as.numeric()`
   # would read it.
   expect_true(all(is.na(read(c("Inf", "NaN", "0x10", "1,000", "1e", "abc")))))
@@ -2766,8 +2768,360 @@ test_that("readr says which text is a number, and the value is the nearest doubl
   # The same texts as canonical keys.
   expect_identical(
     .ms_canonical_value_tokens(c("1d5", "1.50", "1e+"), "number"),
-    c("100000", "1.5", "1")
+    c("1d5", "1.5", "1")
   )
+})
+
+test_that("B-592: d, f, l or s as the exponent mark is no number", {
+  # readr reads each of these eight marks: "1d5", "1l5" and "1s5" as 100000,
+  # "1d400", "1f400" and "1L400" as about 1e307, and "1d-400" and "1S-400" as
+  # about 1e-307. `as.numeric()` reads none of them. metasalmonpy refuses each
+  # of them.
+  refused <- c(
+    "1d5", "1D5", "1d400", "1f400", "1F5", "1d-400", " 1.5d+2 ", "-.5f3",
+    "1l5", "1L5", "1s5", "1S5", "1L400", "1l400", "1S-400", "1s-400",
+    " 1.5l+2 ", "-.5S3", "1l+"
+  )
+  # The control: each of them is a number to readr.
+  expect_false(anyNA(readr::parse_double(refused, locale = readr::locale())))
+  expect_true(all(is.na(.ms_read_number_text(refused))))
+  expect_true(all(is.na(.ms_read_number_text(refused, as.numeric))))
+  for (value_type in c("number", "integer")) {
+    for (text in refused) {
+      outcome <- .ms_convert_declared_tokens(c("2", text), value_type)
+      expect_identical(outcome$reason, "unparseable as that type", info = text)
+      expect_identical(outcome$offenders, text, info = text)
+    }
+  }
+  # A number with e as the mark, and a text that has one of these letters and
+  # was no number before, are as they were.
+  expect_identical(.ms_read_number_text(c("1e5", "1E5", "15", "1.5")), c(100000, 100000, 15, 1.5))
+  expect_true(all(is.na(.ms_read_number_text(c("Inf", "inf", "1df", "d5", "0xdf", "1L", "1s", "1ls", "s5")))))
+  expect_identical(.ms_read_number_text("0x1f", as.numeric), 31)
+})
+
+test_that("B-592: the last whole numbers below a power of ten are numbers", {
+  lossy <- function(tokens) {
+    .ms_numeric_tokens_lossy(tokens, tokens, rep(TRUE, length(tokens)))
+  }
+  # R holds each of these exactly. `floor(log10())` of the number is one too
+  # large for the five that are whole numbers with each of their digits, and
+  # those five were refused for that. The other three were accepted before,
+  # and they still are.
+  accepted <- c(
+    "9999999999999998", "9999999999999996", "99999999999999984",
+    "999999999999999868928", "-9999999999999998",
+    # Accepted before: the same number with an exponent, and the two texts of
+    # 1e23, the shortest text of a double just below a power of ten, which
+    # rounds up.
+    "9.999999999999998e15", "100000000000000000000000", "1e23"
+  )
+  expect_identical(lossy(accepted), rep(FALSE, length(accepted)))
+  expect_identical(.ms_nearest_double("9999999999999998"), 9999999999999998)
+  for (value_type in c("number", "integer")) {
+    outcome <- .ms_convert_declared_tokens(accepted, value_type)
+    expect_null(outcome$reason, info = value_type)
+  }
+  # A text that is not the text of the number that R reads from it.
+  refused <- c(
+    "9007199254740993", "90071992547409900", "251479239496275140",
+    "0.12345678901234567", "9999999999999999", "99999999999999990",
+    "999999999999999900000"
+  )
+  expect_identical(lossy(refused), rep(TRUE, length(refused)))
+})
+
+test_that("B-592: the key of a number is a text that reads back as that number", {
+  key <- .ms_format_number_token
+  # `as.numeric()` reads "0.0318914348805075" as this double, and it is the
+  # double below. Python reads the text as that other double.
+  expect_identical(key(0.031891434880507497), "0.031891434880507497")
+  expect_false(.ms_nearest_double("0.0318914348805075") == 0.031891434880507497)
+  expect_identical(
+    key(c(0.1, 0.1 + 0.2, 100000, 1e-7, 1e15, 1234567890123456, -2.5, NA, NaN, Inf, -Inf, -0)),
+    c(
+      "0.1", "0.30000000000000004", "100000", "0.0000001", "1000000000000000",
+      "1234567890123456", "-2.5", NA, NA, "Inf", "-Inf", "0"
+    )
+  )
+  expect_identical(key(numeric()), character())
+  expect_identical(key(c(100000L, NA)), c("100000", NA))
+  # Each key reads back as its number, and is the text of
+  # `.ms_number_tokens()`.
+  withr::local_seed(592)
+  numbers <- c(runif(20000), sample(1e6, 20000, TRUE) / sample(1e6, 20000, TRUE))
+  keys <- key(numbers)
+  expect_identical(.ms_nearest_double(keys), numbers)
+  expect_identical(keys, .ms_number_tokens(numbers))
+  # One call for a column gives what one call for each value gives.
+  expect_identical(keys[1:200], vapply(numbers[1:200], key, character(1)))
+  # From 1e16 the key is every digit of the whole number, as it always was:
+  # the `packet_id` of the semantic review packet is a hash of it.
+  expect_identical(
+    key(c(1e16, 2^70, 1e22, 1e23, -1e23)),
+    c(
+      "10000000000000000", "1180591620717411303424",
+      "10000000000000000000000", "99999999999999991611392",
+      "-99999999999999991611392"
+    )
+  )
+  withr::local_options(OutDec = ",", scipen = -9, digits = 3L)
+  expect_identical(key(numbers), keys)
+  expect_identical(key(c(1e16, 1e23, 0.5)), c("10000000000000000", "99999999999999991611392", "0.5"))
+})
+
+test_that("B-577: a number in a text column is compared by its plain text", {
+  df <- data.frame(gear = c(100000, 3000000, 0.0001, 2, NA), n = 1:5)
+  dict <- suppressMessages(infer_dictionary(df, dataset_id = "d", table_id = "t"))
+  dict$value_type[dict$column_name == "gear"] <- "string"
+  codes <- tibble::tibble(
+    dataset_id = "d", table_id = "t", column_name = "gear",
+    code_value = c("100000", "3000000", "0.0001", "2"),
+    code_label = c("seine", "gillnet", "troll", "trap")
+  )
+  # `as.character()` made "1e+05", "3e+06" and "1e-04" of the first three, so
+  # they found no code and became missing.
+  expect_no_warning(applied <- suppressMessages(apply_salmon_dictionary(df, dict, codes)))
+  expect_identical(
+    as.character(applied$gear),
+    c("seine", "gillnet", "troll", "trap", NA)
+  )
+  # With no code list the column is the text that R has for each number, as
+  # it always was. Only the comparison with a code is by the plain text.
+  expect_identical(
+    suppressMessages(apply_salmon_dictionary(df, dict))$gear,
+    c("1e+05", "3e+06", "1e-04", "2", NA)
+  )
+  # A `code_value` column of numbers is compared by the same text.
+  codes$code_value <- c(100000, 3000000, 0.0001, 2)
+  expect_no_warning(applied <- suppressMessages(apply_salmon_dictionary(df, dict, codes)))
+  expect_identical(
+    as.character(applied$gear),
+    c("seine", "gillnet", "troll", "trap", NA)
+  )
+  # A code that is written another way in the code list is still reported and
+  # missing, and the message has the plain text.
+  codes$code_value <- c("1e5", "3000000", "0.0001", "2")
+  warned <- NULL
+  applied <- withCallingHandlers(
+    suppressMessages(apply_salmon_dictionary(df, dict, codes)),
+    warning = function(w) {
+      warned <<- cli::ansi_strip(conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_match(warned, "1 value not in its code list")
+  expect_match(warned, "\"100000\"", fixed = TRUE)
+  expect_no_match(warned, "e+05", fixed = TRUE)
+  expect_identical(as.character(applied$gear), c(NA, "gillnet", "troll", "trap", NA))
+
+  # The fallback "keeping as character" has the text of R too, as it always
+  # had. 1e10 is too large for an integer.
+  dict$value_type[dict$column_name == "gear"] <- "integer"
+  kept <- suppressWarnings(suppressMessages(apply_salmon_dictionary(
+    data.frame(gear = c(1e10, 100000), n = 1:2), dict, strict = FALSE
+  )))
+  expect_identical(kept$gear, c("1e+10", "1e+05"))
+
+  # The validation of a package in memory compares the same text.
+  canon <- .ms_canonical_value_tokens
+  expect_identical(
+    canon(c(100000, 3000000, 0.0001, 1.4748, 1e15, NA), "string"),
+    c("100000", "3000000", "0.0001", "1.4748", "1000000000000000", NA)
+  )
+  expect_identical(canon(c(100000L, NA), "string"), c("100000", NA))
+  expect_identical(canon(c("1e+05", " a "), "string"), c("1e+05", "a"))
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(canon(c(100000, 0.5), "string"), c("100000", "0.5"))
+})
+
+test_that("B-577: the text that R has for a number finds a code_value of numbers", {
+  # The column `gear` of one table, with a code list for it.
+  labelled <- function(data, code_value, value_type = "string") {
+    df <- data.frame(gear = data)
+    dict <- suppressMessages(infer_dictionary(df, dataset_id = "d", table_id = "t"))
+    dict$value_type[dict$column_name == "gear"] <- value_type
+    codes <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = code_value, code_label = paste("code", seq_along(code_value))
+    )
+    suppressMessages(apply_salmon_dictionary(df, dict, codes))$gear
+  }
+  numbers <- c(1, 100000, 0.0001, 1e15, 123456.7)
+  labels <- paste("code", 1:5)
+  # Text as `as.character()` makes it of the numbers: "1e+05", "1e-04" and
+  # "1e+15". `factor()` compared it with the same text of the codes, so each
+  # value had its label. With only the plain text for a code they were
+  # missing.
+  expect_identical(as.character(numbers), c("1", "1e+05", "1e-04", "1e+15", "123456.7"))
+  expect_no_warning(applied <- labelled(as.character(numbers), numbers))
+  expect_identical(as.character(applied), labels)
+  # One level for each code.
+  expect_identical(levels(applied), labels)
+  # A factor of the numbers has that text as its levels, with a type and with
+  # none.
+  for (value_type in c("string", NA)) {
+    expect_no_warning(applied <- labelled(factor(numbers[1:3]), numbers[1:3], value_type))
+    expect_identical(as.character(applied), labels[1:3])
+    expect_identical(levels(applied), labels[1:3])
+  }
+  # The text of R has 15 digits: "0.3" and "0.333333333333333" are the codes
+  # 0.1 + 0.2 and 1/3, whose plain texts have 17 and 16 digits.
+  thirds <- c(0.1 + 0.2, 1 / 3)
+  expect_identical(as.character(thirds), c("0.3", "0.333333333333333"))
+  expect_no_warning(applied <- labelled(as.character(thirds), thirds))
+  expect_identical(as.character(applied), labels[1:2])
+  # The numbers themselves in a text column, and a number that had the label
+  # of a code because R has one text for the two.
+  expect_no_warning(applied <- labelled(thirds, thirds))
+  expect_identical(as.character(applied), labels[1:2])
+  expect_no_warning(applied <- labelled(c(0.1 + 0.2, 0.3), 0.3))
+  expect_identical(as.character(applied), labels[c(1, 1)])
+  # The plain text is the first spelling: each of two codes with one text in R
+  # is found by its own plain text.
+  expect_no_warning(applied <- labelled(c(0.3, 0.1 + 0.2, NA), c(0.1 + 0.2, 0.3)))
+  expect_identical(as.character(applied), c(labels[2:1], NA))
+  # The plain text of a code that is a number finds it too.
+  expect_no_warning(
+    applied <- labelled(c("1", "100000", "0.0001", "1000000000000000", "123456.7"), numbers)
+  )
+  expect_identical(as.character(applied), labels)
+
+  # Text in the data is the code that has the same text: "1e+05" is not the
+  # code "100000".
+  expect_warning(
+    applied <- labelled(c("1e+05", "100000", "7"), c("100000", "7")),
+    "1 value not in its code list"
+  )
+  expect_identical(as.character(applied), c(NA, labels[1:2]))
+  # A number in the data has two spellings for a code list of text too: its
+  # plain text, and then the text that R has for it. A code list in memory can
+  # have that text, and the value had its label: "1e+05", "1e-04", "1e+15" and
+  # the 15 digits "0.3" are the numbers 100000, 0.0001, 1e15 and 0.1 + 0.2.
+  expect_no_warning(
+    applied <- labelled(c(100000, 0.1 + 0.2, 7), c("1e+05", "0.3", "7"))
+  )
+  expect_identical(as.character(applied), labels[1:3])
+  expect_no_warning(applied <- labelled(c(numbers, NA), as.character(numbers)))
+  expect_identical(as.character(applied), c(labels, NA))
+  expect_identical(levels(applied), labels)
+  # A `code_value` that is a factor of the numbers has that text too.
+  expect_identical(as.character(factor(numbers[1:3])), c("1", "1e+05", "1e-04"))
+  expect_no_warning(applied <- labelled(numbers[1:3], factor(numbers[1:3])))
+  expect_identical(as.character(applied), labels[1:3])
+  # The plain text is the first spelling: 0.3 is the code "0.3", and 0.1 + 0.2
+  # is the code "0.30000000000000004" where the list has it, and "0.3" where
+  # it does not.
+  expect_no_warning(
+    applied <- labelled(c(0.1 + 0.2, 0.3), c("0.3", "0.30000000000000004"))
+  )
+  expect_identical(as.character(applied), labels[2:1])
+  # "1e5" is the text of no number in R, so such a code is still reported and
+  # missing.
+  expect_warning(
+    applied <- labelled(c(100000, 7), c("1e5", "7")),
+    "1 value not in its code list"
+  )
+  expect_identical(as.character(applied), c(NA, labels[2]))
+  # An ordered factor stays ordered.
+  applied <- labelled(factor(c("b", "a"), levels = c("a", "b"), ordered = TRUE), c("a", "b"), NA)
+  expect_true(is.ordered(applied))
+  expect_identical(as.character(applied), labels[2:1])
+  expect_false(is.ordered(labelled(factor(c("b", "a")), c("a", "b"), NA)))
+  # The names of a column stay, as `factor()` keeps them. A column with no
+  # type is not converted, so it has its names here; a data frame takes the
+  # names of a column away, and a tibble does not.
+  named <- function(data, code_value) {
+    dict <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear", column_label = "gear",
+      column_description = "Gear", column_role = "categorical",
+      value_type = NA_character_, required = FALSE
+    )
+    codes <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = code_value, code_label = paste("code", seq_along(code_value))
+    )
+    suppressMessages(apply_salmon_dictionary(tibble::tibble(gear = data), dict, codes))$gear
+  }
+  applied <- named(c(x = "b", y = "a"), c("a", "b"))
+  expect_identical(names(applied), c("x", "y"))
+  expect_identical(as.character(applied), labels[2:1])
+  expect_identical(names(named(factor(c(x = "b", y = "a")), c("a", "b"))), c("x", "y"))
+  expect_identical(names(named(c(x = "1", y = "1e+05"), c(1, 100000))), c("x", "y"))
+
+  # R has another text for each number under these options ("1e+00" for 1),
+  # for the data and for the code.
+  withr::local_options(scipen = -9, OutDec = ",")
+  expect_identical(as.character(numbers[c(1, 5)]), c("1e+00", "1,234567e+05"))
+  expect_no_warning(applied <- labelled(as.character(numbers), numbers))
+  expect_identical(as.character(applied), labels)
+  expect_no_warning(applied <- labelled(numbers, numbers))
+  expect_identical(as.character(applied), labels)
+})
+
+test_that("B-577: what is no number, or no text column, is compared as it was", {
+  canon <- .ms_canonical_value_tokens
+  # `NaN` has no plain text. In a text column its key is the text "NaN", as it
+  # was, and not a missing value.
+  expect_identical(canon(c(1, NaN, NA), "string"), c("1", "NaN", NA))
+  expect_identical(canon(c(100000, NaN, Inf, -Inf, NA), "string"), c("100000", "NaN", "Inf", "-Inf", NA))
+  # Under a number type, a column that is no plain number keeps the key that
+  # `format()` gives each of its values: a logical is "TRUE", and not "1".
+  expect_identical(canon(c(TRUE, FALSE, NA), "number"), c("TRUE", "FALSE", NA))
+  expect_identical(canon(c(TRUE, FALSE, NA), "integer"), c("TRUE", "FALSE", NA))
+
+  # The column `gear` of one table with a code list, and each warning.
+  applied <- function(data, code_value, value_type, strict = TRUE) {
+    df <- tibble::tibble(gear = data)
+    dict <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear", column_label = "gear",
+      column_description = "Gear", column_role = "categorical",
+      value_type = value_type, required = FALSE
+    )
+    codes <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = code_value, code_label = paste("code", seq_along(code_value))
+    )
+    warned <- character()
+    gear <- withCallingHandlers(
+      suppressMessages(apply_salmon_dictionary(df, dict, codes, strict = strict))$gear,
+      warning = function(w) {
+        # cli breaks a long line, so the spaces are made one.
+        warned <<- c(warned, gsub("\\s+", " ", cli::ansi_strip(conditionMessage(w))))
+        invokeRestart("muffleWarning")
+      }
+    )
+    list(gear = as.character(gear), warned = warned)
+  }
+  # `NaN` in a text column of numbers is reported by the text "NaN", and is
+  # missing. The missing value is not reported.
+  result <- applied(c(1, NaN, NA), c("1", "2"), "string")
+  expect_identical(result$gear, c("code 1", NA, NA))
+  expect_length(result$warned, 1L)
+  expect_match(result$warned, "1 value not in its code list", fixed = TRUE)
+  expect_match(result$warned, "\"NaN\"", fixed = TRUE)
+  # Only a text column is compared by the plain text. 1e10 is too large for
+  # an integer, so with `strict = FALSE` the column stays the text of R,
+  # "1e+10" and "1e+05". That text is compared with the codes, as it was:
+  # the two values are reported by it, and are missing.
+  result <- applied(c(1e10, 100000), c("10000000000", "100000"), "integer", strict = FALSE)
+  expect_identical(result$gear, c(NA_character_, NA_character_))
+  expect_length(result$warned, 2L)
+  expect_match(result$warned[1], "keeping as character", fixed = TRUE)
+  expect_match(result$warned[2], "2 values not in its code list", fixed = TRUE)
+  expect_match(result$warned[2], "\"1e+10\" and \"1e+05\"", fixed = TRUE)
+  # The codes in the text of R are the codes of those two values.
+  result <- applied(c(1e10, 100000), c("1e+10", "1e+05"), "integer", strict = FALSE)
+  expect_identical(result$gear, c("code 1", "code 2"))
+  expect_length(result$warned, 1L)
+
+  skip_if_not_installed("bit64")
+  # 9007199254740993 is 2^53 + 1, which no double holds, so as a double it is
+  # the number below. Only the method of bit64 knows the digits of an
+  # `integer64`: the two numbers stay two keys.
+  tags <- bit64::as.integer64(c("9007199254740993", "9007199254740992"))
+  expect_identical(canon(tags, "integer"), c("9007199254740993", "9007199254740992"))
+  expect_identical(canon(tags, "number"), c("9007199254740993", "9007199254740992"))
 })
 
 test_that("a number written with 15, 16 or 17 digits is that number", {

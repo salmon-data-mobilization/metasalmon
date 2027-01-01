@@ -734,11 +734,14 @@
       out
     } else if (is.integer(col)) {
       as.character(col)
-    } else if (is.numeric(col)) {
-      vapply(col, .ms_format_number_token, character(1))
+    } else if (.ms_is_plain_number(col)) {
+      .ms_format_number_token(col)
     } else if (is.list(col)) {
       vapply(col, function(x) if (is.null(x) || length(x) == 0L) NA_character_ else paste(as.character(x), collapse = "; "), character(1))
     } else {
+      # An `integer64` too, which is no plain number: only the method of bit64
+      # knows its digits. `as.numeric()` rounds it from 2^53, and
+      # 9007199254740993 became 9007199254740992.
       as.character(col)
     }
   })

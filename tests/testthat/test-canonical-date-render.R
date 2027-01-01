@@ -416,6 +416,16 @@ test_that("the descriptor instant renderer is readr's, by construction", {
     ),
     c(readr_cell(as.POSIXct("0999-06-05 13:45:30", tz = "UTC")), NA_character_)
   )
+  # Hub B-591: vroom warns "NAs introduced by coercion" under a decimal comma,
+  # and the text is the same.
+  withr::with_options(list(OutDec = ","), {
+    expect_no_warning(
+      comma <- metasalmon:::.ms_readr_instant_character(
+        as.POSIXct(c("2024-01-31 10:00:10", NA), tz = "UTC")
+      )
+    )
+    expect_identical(comma, c("2024-01-31T10:00:10Z", NA_character_))
+  })
 
   # UNCHANGED FOR EVERY OTHER TYPE, which is what keeps this narrow. A character
   # cell and a Date both keep the `.ms_iso_character()` spelling they have always

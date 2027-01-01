@@ -176,7 +176,7 @@
   if (is.null(x) || length(x) == 0L) {
     return(default)
   }
-  values <- .ms_canonical_character(unlist(x, use.names = FALSE))
+  values <- .ms_closure_character(unlist(x, use.names = FALSE))
   values <- values[!is.na(values)]
   values <- trimws(values)
   values <- values[nzchar(values)]
@@ -188,9 +188,20 @@
 
 # Blank out NA and trim, element-wise, in one rendering.
 .ms_closure_column <- function(x) {
-  values <- .ms_canonical_character(x)
+  values <- .ms_closure_character(x)
   values[is.na(values)] <- ""
   trimws(values)
+}
+
+# `.ms_canonical_character()`, with the text of a number as a session with the
+# default options has it. `as.character()` of a number follows `scipen` and
+# `OutDec`, so a number in the evidence had another text in another session
+# (hub B-591).
+.ms_closure_character <- function(x) {
+  if (.ms_is_plain_number(x)) {
+    return(.ms_default_number_text(x))
+  }
+  .ms_canonical_character(x)
 }
 
 # The local name of an IRI, split back into words. `SpawnerAbundance` becomes

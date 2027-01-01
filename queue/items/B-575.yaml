@@ -1,7 +1,7 @@
 id: B-575
 kind: defect
 title: 'write_salmon_datapackage() of metasalmon writes a numeric code_value with an exponent or with 17 digits, and write_sdp_observation_structures() then refuses the code'
-state: claimed
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: [B-477]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, write_salmon_datapackage() writes a numeric code_value into metadata/codes.csv as a plain number with no exponent and with no more digits than the number needs, the same text that the reader gives the number in the data (B-477). A package whose number column has the procedure codes 0.0001, 1e15 and 1.4748, written with a numeric code_value, passes write_sdp_observation_structures(). Tests cover the three, and fail without the change. NEWS.md has an entry.'
+# 2026-12-31: merged as https://github.com/salmon-data-mobilization/metasalmon/pull/370.

@@ -85,8 +85,22 @@ edh_build_hnap_xml <- function(dataset_meta,
       # platform, so a `temporal_start` of year 999 emitted
       # `<gml:beginPosition>999-01-01</gml:beginPosition>` -- not a valid
       # `xs:date`, and schema-invalid HNAP. See R/platform-time.R.
+      # A number has the text of a session with the default options.
+      # `as.character()` of a number follows `scipen` and `OutDec`: "-123,5"
+      # and "-1,235e+02" are no numbers, and the bounding box was left out
+      # with no message (hub B-591).
+      #
+      # A `dataset_id` that is a number has that text too, which is the text
+      # of R ("1e+05" for 100000) and not the plain one. The `fileIdentifier`
+      # of the record is made of it, so the identifier is the one that a
+      # session with the default options always gave, and it is the same in
+      # each session: under `scipen = 100` the record of 100000 had another
+      # identifier. The text of an id that is a number is
+      # https://github.com/salmon-data-mobilization/metasalmon/issues/368.
       value <- if (inherits(value, c("POSIXct", "POSIXt", "Date"))) {
         .ms_iso_character(value)
+      } else if (.ms_is_plain_number(value)) {
+        .ms_default_number_text(value)
       } else {
         as.character(value)
       }
@@ -358,6 +372,13 @@ edh_build_hnap_xml <- function(dataset_meta,
   }
 
   add_bounding_box <- function(ex_extent) {
+    # Seven digits and a decimal point, as `format()` gives them with the
+    # default options. Without the two arguments the text follows
+    # `options(digits)` and `options(OutDec)`, and "-123,5" is no `gco:Decimal`
+    # (hub B-591).
+    decimal <- function(bound) {
+      format(bound, scientific = FALSE, trim = TRUE, digits = 7, decimal.mark = ".")
+    }
     west <- parse_numeric(
       meta("bbox_west", aliases = c("west_bound_longitude", "westBoundLongitude"))
     )
@@ -379,13 +400,13 @@ edh_build_hnap_xml <- function(dataset_meta,
     bbox <- xml2::xml_add_child(geo_el, "gmd:EX_GeographicBoundingBox")
 
     west_node <- xml2::xml_add_child(bbox, "gmd:westBoundLongitude")
-    xml2::xml_add_child(west_node, "gco:Decimal", format(west, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(west_node, "gco:Decimal", decimal(west))
     east_node <- xml2::xml_add_child(bbox, "gmd:eastBoundLongitude")
-    xml2::xml_add_child(east_node, "gco:Decimal", format(east, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(east_node, "gco:Decimal", decimal(east))
     south_node <- xml2::xml_add_child(bbox, "gmd:southBoundLatitude")
-    xml2::xml_add_child(south_node, "gco:Decimal", format(south, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(south_node, "gco:Decimal", decimal(south))
     north_node <- xml2::xml_add_child(bbox, "gmd:northBoundLatitude")
-    xml2::xml_add_child(north_node, "gco:Decimal", format(north, scientific = FALSE, trim = TRUE))
+    xml2::xml_add_child(north_node, "gco:Decimal", decimal(north))
 
     invisible(bbox)
   }

@@ -2824,6 +2824,63 @@ test_that("a value in a header field is written as the text the reader gives for
   )
 })
 
+test_that("a number in a set in memory has one text, with a class and in each session (B-591)", {
+  base <- sssom_test_in_memory_set()
+  # The text that the file has for a header field and for a column.
+  version <- function(value) {
+    written <- sssom_test_in_memory_written(sssom_test_with_field(base, "mapping_set_version", value))
+    written$reread$metadata$mapping_set_version
+  }
+  other <- function(value) {
+    written <- sssom_test_in_memory_written(sssom_test_with_column(base, "other", value))
+    unique(written$reread$mappings$other)
+  }
+  texts <- function() {
+    c(
+      # `I()` gives a number a class, and `as.character()` made the text of
+      # such a number: "1e+05", and "0,5" under a decimal comma.
+      version(I(100000)), other(I(100000)), version(I(0.5)), other(I(0.5)),
+      version(100000), other(0.5), other(100000L), other(I(3L)),
+      # A class with a text of its own keeps that text.
+      version(as.hexmode(255L)), other(as.hexmode(255L)),
+      other(list(I(100000)))
+    )
+  }
+  expected <- c(
+    "100000", "100000", "0.5", "0.5", "100000", "0.5", "100000", "3", "ff", "ff", "100000"
+  )
+  expect_identical(texts(), expected)
+  withr::with_options(list(OutDec = ","), expect_identical(texts(), expected))
+  withr::with_options(list(OutDec = ",", scipen = -9), expect_identical(texts(), expected))
+  withr::with_options(list(scipen = 100), expect_identical(texts(), expected))
+  # An S4 number is an object of an S4 class that contains "numeric". The class
+  # is in the environment of this test and is removed after it, so the session
+  # does not keep it.
+  s4_home <- environment()
+  methods::setClass("sssom_test_s4_number", contains = "numeric", where = s4_home)
+  withr::defer(methods::removeClass("sssom_test_s4_number", where = s4_home))
+  s4_number <- methods::new("sssom_test_s4_number", 1)
+  expect_true(isS4(s4_number) && is.numeric(s4_number))
+  expect_identical(
+    vapply(
+      list(
+        1, 1L, I(1), I(1L), matrix(1), as.hexmode(1L), as.roman(1), "1", TRUE, as.Date("2026-01-02"), factor("a"),
+        s4_number
+      ),
+      .ms_sssom_is_number, logical(1)
+    ),
+    c(TRUE, TRUE, TRUE, TRUE, TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
+  )
+
+  skip_if_not_installed("bit64")
+  # 9007199254740993 is 2^53 + 1, which no double holds. Only the method of
+  # bit64 knows the digits of an `integer64`.
+  tag <- bit64::as.integer64("9007199254740993")
+  expect_false(.ms_sssom_is_number(tag))
+  expect_identical(version(tag), "9007199254740993")
+  expect_identical(other(tag), "9007199254740993")
+})
+
 test_that("a header field that the reader refuses in a file stops before a file changes (B-661)", {
   base <- sssom_test_in_memory_set()
   no_value <- " must contain one non-empty value"

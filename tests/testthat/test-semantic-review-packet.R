@@ -1439,3 +1439,25 @@ test_that("prune warns about a review record in a package that also has a shortl
   expect_warning(create(prune = TRUE), "holds an ingested semantic review record")
   expect_false(dir.exists(file.path(path, "review")))
 })
+
+test_that("B-575: a number of the record has its digits, and an integer64 each of them", {
+  skip_if_not_installed("bit64")
+  # 9007199254740993 is 2^53 + 1, which no double holds: as a double it is
+  # 9007199254740992. Only the method of bit64 knows the digits of an
+  # `integer64`.
+  rows <- tibble::tibble(
+    whole = bit64::as.integer64(c("9007199254740993", NA, "-5")),
+    number = c(100000, NA, 0.1 + 0.2),
+    count = c(1L, NA, 3L),
+    flag = c(TRUE, NA, FALSE)
+  )
+  expect_identical(
+    as.list(metasalmon:::.ms_semantic_review_character_frame(rows)),
+    list(
+      whole = c("9007199254740993", NA, "-5"),
+      number = c("100000", NA, "0.30000000000000004"),
+      count = c("1", NA, "3"),
+      flag = c("TRUE", NA, "FALSE")
+    )
+  )
+})

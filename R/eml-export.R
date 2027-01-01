@@ -309,12 +309,16 @@
   )
 }
 
+# The text of a number is the one of a session with the default options
+# (`.ms_default_text()`), here and where a caller makes the text of a number of
+# the mapping. `as.character()` follows `scipen` and `OutDec`, and "0,5" and
+# "-1,23456789e+02" are no numbers in an EML document (hub B-591).
 .ms_eml_add_text <- function(parent, name, value, attrs = NULL) {
   if (!.ms_eml_nonempty(value)) {
     return(invisible(NULL))
   }
   node <- xml2::xml_add_child(parent, name)
-  xml2::xml_set_text(node, as.character(value[[1]]))
+  xml2::xml_set_text(node, .ms_default_text(value[[1]]))
   if (!is.null(attrs) && length(attrs) > 0L) {
     xml2::xml_set_attrs(node, attrs)
   }
@@ -1644,22 +1648,22 @@
     .ms_eml_add_text(
       bounding,
       "westBoundingCoordinate",
-      as.character(mapping$geographic_coverage$west)
+      .ms_default_text(mapping$geographic_coverage$west)
     )
     .ms_eml_add_text(
       bounding,
       "eastBoundingCoordinate",
-      as.character(mapping$geographic_coverage$east)
+      .ms_default_text(mapping$geographic_coverage$east)
     )
     .ms_eml_add_text(
       bounding,
       "northBoundingCoordinate",
-      as.character(mapping$geographic_coverage$north)
+      .ms_default_text(mapping$geographic_coverage$north)
     )
     .ms_eml_add_text(
       bounding,
       "southBoundingCoordinate",
-      as.character(mapping$geographic_coverage$south)
+      .ms_default_text(mapping$geographic_coverage$south)
     )
   }
 
@@ -1812,7 +1816,7 @@
     unit <- xml2::xml_add_child(scale_node, "unit")
     .ms_eml_add_text(unit, "standardUnit", config$eml_unit)
     if (!is.null(config$precision)) {
-      .ms_eml_add_text(scale_node, "precision", as.character(config$precision))
+      .ms_eml_add_text(scale_node, "precision", .ms_default_text(config$precision))
     }
     numeric_domain <- xml2::xml_add_child(scale_node, "numericDomain")
     .ms_eml_add_text(numeric_domain, "numberType", config$number_type)
@@ -1830,7 +1834,7 @@
         .ms_eml_add_text(
           bounds,
           "minimum",
-          as.character(config$minimum),
+          .ms_default_text(config$minimum),
           attrs = c(exclusive = tolower(as.character(exclusive)))
         )
       }
@@ -1839,7 +1843,7 @@
         .ms_eml_add_text(
           bounds,
           "maximum",
-          as.character(config$maximum),
+          .ms_default_text(config$maximum),
           attrs = c(exclusive = tolower(as.character(exclusive)))
         )
       }
@@ -2330,7 +2334,7 @@
     .ms_eml_add_text(
       physical,
       "size",
-      as.character(object$size[[1]]),
+      .ms_default_text(object$size[[1]]),
       attrs = c(unit = "byte")
     )
     .ms_eml_add_text(
@@ -2621,7 +2625,7 @@
     .ms_eml_add_text(
       physical,
       "size",
-      as.character(data_object$size[[1]]),
+      .ms_default_text(data_object$size[[1]]),
       attrs = c(unit = "byte")
     )
     .ms_eml_add_text(

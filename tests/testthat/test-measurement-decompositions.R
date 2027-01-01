@@ -829,3 +829,49 @@ test_that("validate_salmon_datapackage refuses a corrupt decomposition artifact"
     "manifest"
   )
 })
+
+test_that("B-591: a component_order column of numbers does not follow the session", {
+  default_root <- withr::local_tempdir()
+  other_root <- withr::local_tempdir()
+  make_measurement_decomposition_test_sdp(default_root)
+  make_measurement_decomposition_test_sdp(other_root)
+  rows <- measurement_decomposition_test_rows()
+  rows$component_order <- as.numeric(rows$component_order)
+  rows$related_component_order <- as.numeric(rows$related_component_order)
+  write_sdp_measurement_decompositions(default_root, rows)
+  # The bytes of the two files. A file that was not written has none.
+  read_bytes <- function(root) {
+    lapply(
+      c(measurement_decomposition_test_csv_path(root), measurement_decomposition_test_manifest_path(root)),
+      function(path) if (file.exists(path)) measurement_decomposition_test_read_raw(path)
+    )
+  }
+
+  # The text of the number 1 is "1e+00" here, and it was refused as no whole
+  # number.
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_no_error(
+    expect_no_warning(write_sdp_measurement_decompositions(other_root, rows))
+  )
+  expect_identical(read_bytes(other_root), read_bytes(default_root))
+  # The order of the component that a relation names is a number too. Its text
+  # was "1,1e+01" here, which was refused as no whole number. A relation to
+  # component 11 needs 12 components.
+  many <- 12L
+  long <- rows[rep(1L, many), ]
+  long$component_order <- as.numeric(seq_len(many))
+  long$component_role <- "constraint"
+  long$component_iri <- paste0("https://example.org/component/", seq_len(many))
+  long$component_relation[[many]] <- "value_of_dimension"
+  long$related_component_order[[many]] <- 11
+  normalized <- NULL
+  expect_no_error(normalized <- .ms_sdp_decomposition_normalize_rows(long))
+  expect_identical(normalized$component_order, seq_len(many))
+  expect_identical(normalized$related_component_order[[many]], 11L)
+  # A number that is not whole is still refused.
+  rows$component_order[[1]] <- 1.5
+  expect_error(
+    write_sdp_measurement_decompositions(other_root, rows, overwrite = TRUE),
+    "positive whole numbers"
+  )
+})

@@ -291,9 +291,18 @@
 # that converts text marked as latin1 uses the memory of R at the same time as
 # the others, and rows get the text of other rows without an error.
 # *Retires when:* `vroom::vroom_write()` converts text before it starts threads.
+#
+# With `OutDec = "."` for the call. `vroom::vroom_write()` 1.7.1 makes a text
+# of its number of buffer lines and reads it back, so under
+# `options(OutDec = ",")` each file gave the warning "NAs introduced by
+# coercion" (hub B-591). The numbers in the file do not follow the option.
+# *Retires when:* `vroom::vroom_write()` gives no such warning under the option.
 .ms_sdp_extension_csv_bytes <- function(rows, na = "") {
   .ms_rendered_bytes(function(con) {
-    readr::write_csv(rows, con, na = na, num_threads = 1)
+    rlang::with_options(
+      OutDec = ".",
+      readr::write_csv(rows, con, na = na, num_threads = 1)
+    )
   })
 }
 
