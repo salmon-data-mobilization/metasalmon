@@ -57,6 +57,7 @@ can call it optionally when `check_updates = TRUE`.
 # \donttest{
 # Queries the GitHub releases API and degrades quietly when unreachable.
 check_for_updates()
-#> ✔ metasalmon "0.6.3" matches the latest GitHub release "0.6.3".
+#> ℹ Installed metasalmon "0.6.4" is newer than the latest GitHub release "0.6.3".
+#> ℹ You're probably on an unreleased development build.
 # }
 ```

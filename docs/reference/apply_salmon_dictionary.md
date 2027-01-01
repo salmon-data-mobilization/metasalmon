@@ -18,7 +18,13 @@ apply_salmon_dictionary(df, dict, codes = NULL, strict = TRUE)
 
 - dict:
 
-  A validated dictionary tibble
+  An SDP column dictionary, with one row per column of the data and the
+  fields `dataset_id`, `table_id`, `column_name`, `column_label`,
+  `column_description`, `column_role`, `value_type` and `required`.
+  [`infer_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/infer_dictionary.md)
+  makes one, and
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  writes one. A table that has only terms and definitions is not one.
 
 - codes:
 
@@ -38,6 +44,11 @@ apply_salmon_dictionary(df, dict, codes = NULL, strict = TRUE)
 A tibble with renamed columns, coerced types, and factor levels applied
 
 ## Details
+
+This writes nothing to a package, so it does not load definitions into
+`metadata/column_dictionary.csv`: use
+[`set_sdp_column()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+for that.
 
 A value that is not in its column's code list has no factor level, so it
 becomes `NA`. Each such value is named in a warning, whatever `strict`

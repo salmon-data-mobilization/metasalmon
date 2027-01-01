@@ -71,7 +71,7 @@ dataset_meta <- tibble::tibble(
   creator = "Your Team",
   contact_name = "Data Steward",
   contact_email = "data@example.gov",
-  license = "Open Government License - Canada"
+  license = "Open Government Licence - Canada"
 )
 
 table_meta <- tibble::tibble(
@@ -99,8 +99,11 @@ them as empty fields.
 ### 4) Add codes lists when needed
 
 Only create `codes.csv` when a column uses categorical values (species,
-run_type, gear, etc.). Each row ties a `code_value` to a short label
-and, ideally, the ontology term that explains what the code means.
+run_type, gear, etc.). A dictionary with a `categorical` column needs
+one:
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+refuses the package without it. Each row ties a `code_value` to a short
+label and, ideally, the ontology term that explains what the code means.
 
 ``` r
 
@@ -125,7 +128,8 @@ factor and low-cardinality character source columns unless you opt into
 
 ``` r
 
-resources <- list(main = df)
+# Name each data frame with its table_id
+resources <- list("main-table" = df)
 
 pkg_path <- write_salmon_datapackage(
   resources = resources,

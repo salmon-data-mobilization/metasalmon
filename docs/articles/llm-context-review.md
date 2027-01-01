@@ -368,8 +368,11 @@ means the expected path is:
 1.  create the package,
 2.  review and finalize the metadata CSVs,
 3.  remove all `REVIEW:` prefixes,
-4.  run strict validation,
-5.  rebuild the EDH XML.
+4.  [rewrite the
+    package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation)
+    if you edited the CSVs by hand,
+5.  run strict validation,
+6.  rebuild the EDH XML.
 
 ## Setup Reminder
 

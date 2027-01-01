@@ -16,8 +16,9 @@ The migration itself needs no internet connection and no LLM. The
 complete worked example below runs offline in a few seconds, and the
 console output shown beside it is real output from that example. Code
 chunks are not executed when this page is built, so you can copy them
-and run them yourself. Two later sections — term search and term
-requests — do reach the network, and are marked where they appear.
+and run them yourself. Two later steps do reach the network, and are
+marked where they appear: term search, and the check of a method against
+the published vocabularies.
 
 If you are starting a brand-new package, you do not need this guide at
 all —
@@ -99,6 +100,25 @@ reported by
 [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
 rather than silently accepted.
 
+The IRI must also name a method that the Salmon Domain Ontology (`smn`)
+or the DFO Salmon Ontology (`gcdfo`) declares.
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+reads the published vocabulary, so it needs a network connection, and
+follows `skos:broader` from the term up to something typed
+`sosa:Procedure`. It reports three different problems:
+
+| Message | What it means | What to do |
+|----|----|----|
+| `is absent` | The vocabulary was read and does not contain the IRI | Correct the IRI |
+| `is unreachable` | The IRI exists and is not a kind of procedure | Choose a method term |
+| `was not checked` | The vocabulary could not be read, or is not one metasalmon reads | Try again online, or use an `smn` or `gcdfo` method |
+
+The first two are errors. The third is a warning, and an error under
+`require_iris = TRUE`. The `example.org` address above is a placeholder,
+so replace it with a published method. The same check covers the
+`term_iri` of every code in a `sosa:usedProcedure` column (placement 3),
+and a `protocol_iri` in `smn` or `gcdfo`.
+
 A table-level `method_iri` is a genuine vocabulary term, so it carries
 the same obligations as any other reviewed IRI when you export or
 publish: EML export requires an accepted semantic-review ledger row for
@@ -111,8 +131,9 @@ Do With the Old Registry](#what-to-do-with-the-old-registry) below.
 
 Use this when what you want to record is a **document** — a published
 field manual, a standard operating procedure, a methods paper — rather
-than a vocabulary concept. Protocols are citations, not vocabulary
-terms, so they are not checked against the ontology.
+than a vocabulary concept. A protocol is often cited by a DOI or a web
+page, so validation reports a protocol outside `smn` and `gcdfo` as not
+checked and accepts it.
 
 Put them on `tables.csv` when the protocol governs one table, and on
 `dataset.csv` when it governs the whole dataset.
@@ -475,10 +496,15 @@ the one metasalmon’s SDP schema declares.
 validate_salmon_datapackage(legacy_path, require_iris = FALSE)
 ```
 
-Run this after every migration. It is also worth knowing that a package
-still carrying a `metadata/methods.csv` is now refused by the surfaces
-that consume method metadata — EML export, KNB publication, and
-observation-structure validation — with an error pointing back at
+Run this after every migration. If you then edit the metadata CSVs by
+hand, as some examples on this page do, [rewrite the
+package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation)
+before strict validation, so that `datapackage.json` agrees with them.
+
+It is also worth knowing that a package still carrying a
+`metadata/methods.csv` is now refused by the surfaces that consume
+method metadata — EML export, KNB publication, and observation-structure
+validation — with an error pointing back at
 [`migrate_sdp_methods()`](https://salmon-data-mobilization.github.io/metasalmon/reference/migrate_sdp_methods.md).
 
 ### When the Migration Stops
@@ -607,37 +633,26 @@ other end of it.
 
 So if your registry described a method that has no shared term yet, the
 fix is to **request the term** rather than to keep a local copy of the
-definition. The package has a workflow for exactly this. It reaches
-GitHub, so it needs a network connection and the credentials from the
-[Setup and
-Credentials](https://salmon-data-mobilization.github.io/metasalmon/articles/setup.md)
-guide.
+definition.
 
 The migration *reports* the registry rows rather than relocating their
-labels, and that report is the input here — the migrated dictionary no
-longer carries the registry’s fields, so reading it back would find
-nothing to request.
+labels, and that report is what you request from.
+[`detect_semantic_term_gaps()`](https://salmon-data-mobilization.github.io/metasalmon/reference/detect_semantic_term_gaps.md)
+cannot help here: it reads search results for the package’s own fields,
+and the migrated package no longer holds the registry’s labels.
 
 ``` r
 
 # `report$registry` is what migrate_sdp_methods() returned above.
-reviewed_dict <- read_salmon_datapackage(legacy_path)$dictionary
-
-gaps <- detect_semantic_term_gaps(reviewed_dict)
-
-requests <- render_ontology_term_request(gaps, scope = "auto", ask = FALSE)
-
-# Review every draft, then preview the issues without submitting them:
-requests |>
-  dplyr::filter(request_scope %in% c("smn", "gcdfo")) |>
-  submit_term_request_issues(dry_run = TRUE)
+report$registry[c("method_label", "method_description")]
 ```
 
-Your old `method_label` becomes the proposed label and your
-`method_description` becomes the proposed definition, which is usually
-most of a good term request already. Route it by scope: terms that other
-organizations would also use go to the shared salmon-domain ontology,
-and DFO-specific operational terms go to the DFO salmon ontology.
+Open one term request for each method. Your old `method_label` becomes
+the proposed label and your `method_description` becomes the proposed
+definition, which is usually most of a good term request already. Route
+it by scope: terms that other organizations would also use go to the
+shared salmon-domain ontology, and DFO-specific operational terms go to
+the DFO salmon ontology.
 
 - shared cross-organization/domain terms -\>
   <https://github.com/salmon-data-mobilization/salmon-domain-ontology/issues/new/choose>

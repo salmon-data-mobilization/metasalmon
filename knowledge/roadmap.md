@@ -52,7 +52,7 @@ Rules that keep this from decaying:
   against the repos' own version sources and fixes drift.
 - **Mirror rule:** metasalmonpy mirrors metasalmon — same functionality, same
   version numbers, bumped only when parity actually lands. Stated firmly in
-  both repos' `AGENTS.md`. **Both packages read 0.6.3 for the joint patch, so
+  both repos' `AGENTS.md`. **Both packages read 0.6.4 for the joint patch, so
   no window is open.** The bumps merge Python first. The `0.4.0→0.5.0`
   window metasalmon's `v0.5.0` opened on
   2026-08-25 closed in two halves: **B-126** ported the S5 behaviour
@@ -329,7 +329,7 @@ never carried "nine sections for eight members" either. The tenth section,
 `smn-sci-plgn`, was added 2026-11-24 in the same change as its domain-card
 row, on Brett's word admitting it.
 
-### metasalmon (R) — current **0.6.3**
+### metasalmon (R) — current **0.6.4**
 
 *0.6.0 was ruled on 2026-09-25 (decision 3 of the S16 execplan) to ship in both
 packages together, so both bumps landed with no window. The removal is 0.7.0,
@@ -337,6 +337,7 @@ after at least one tagged 0.6.x. The `v0.6.0` tag points to `ab496ac`, `v0.6.1` 
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.4 | Approved 2027-01-01 | Joint release: both packages stop losing or changing data with no message when they read a damaged file or write a package again, and keep recorded review decisions; validation checks every rule of the specification and knows which `smn` and `gcdfo` terms exist; term searches offer better matches. `NEWS.md` has each change. |
 | 0.6.3 | Approved 2026-12-15 | Joint patch: a reviewed "not a match" in SSSOM (`predicate_modifier` `Not`) is validated as SSSOM defines it, and `verify_sdp_semantic_iris()` skips it (B-450, #302); the SDP schema pin and vendored bundle move to `sdp-0.3.3` (B-443, #295). R only and not mirrored: the CC BY 4.0 licence and `CITATION.cff` (#298), which carry no behaviour, so the parity claim holds. metasalmonpy has no licence or citation file (measured 2026-12-15: no `LICENSE`, no `CITATION.cff`, no `license` in `pyproject.toml`); stream S-06 requires both in every member repository. Brett ruled in chat on 2026-12-15 that metasalmonpy takes the same CC BY 4.0 licence and a `CITATION.cff` (B-459). |
 | 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target`, outside the term-request route (#296). |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: `find_terms()` reports unsupported sources; measurement vocabulary queries agree with Python, including paired-unit ties. The complete Fraser coho example is R-only (parity row 46). |
@@ -372,7 +373,7 @@ port had landed there and been documented (B-126, then B-153). 0.6.0 skips the
 two-step: it was ruled a joint release (decision 3 of the S16 execplan), so both
 packages bumped together.
 
-### metasalmonpy (Python mirror) — current **0.6.3** (= metasalmon 0.6.3 parity; joint patch)
+### metasalmonpy (Python mirror) — current **0.6.4** (= metasalmon 0.6.4 parity; joint patch)
 
 **Strict IRI-shape port landed, 2026-10-01.** `B-343` landed as metasalmonpy
 pull request **#92**, merged as `feb724a2809a808c32ffad1ba0e5844b389c6012`;
@@ -462,6 +463,7 @@ recorded in the same form as later port landings.
 
 | Version | Date | One line |
 |---|---|---|
+| 0.6.4 | Approved 2027-01-01 | Joint release: both packages stop losing or changing data with no message when they read a damaged file or write a package again, and keep recorded review decisions; validation checks every rule of the specification and knows which `smn` and `gcdfo` terms exist; term searches offer better matches. `CHANGELOG.md` has each change. |
 | 0.6.3 | Approved 2026-12-15 | Joint patch: SSSOM `predicate_modifier` `Not` is validated as metasalmon validates it (B-451, **landed 2026-12-15 as metasalmonpy #127**, `22c0130`), mirroring metasalmon #302; the `sdp-0.3.3` pin and bundle (B-444, #126, `c62a3f8`). |
 | 0.6.2 | Approved 2026-12-08 | Joint patch: the Commons gap reader holds a `mint_target: profile` gap as `profile-target` (#124), mirroring metasalmon #296. |
 | 0.6.1 | Approved 2026-12-02 | Joint patch: unsupported term sources, measurement and coverage inference, and the R measurement-query port, `B-446`, which **landed 2026-12-02 as metasalmonpy #122**, `47bd244`. |
@@ -1643,7 +1645,7 @@ S4's only remaining hard blocker. Ruling A holds the arrow as drawn.
 
 ## metasalmon current state
 
-**Tagged: 0.6.2** (`v0.6.2` at `7513097`). **Bumped: 0.6.3** together with
+**Tagged: 0.6.3** (`v0.6.3` at `8e7512c1`). **Bumped: 0.6.4** together with
 metasalmonpy. The release sequence:
 
 | Release | What |
@@ -1662,6 +1664,7 @@ metasalmonpy. The release sequence:
 | 0.6.1 | Joint patch — unsupported-source reporting, measurement queries and paired-unit ties; the complete Fraser coho example ships in R. |
 | 0.6.2 | Joint patch — the Commons gap reader holds `mint_target: profile` gaps as `profile-target`. |
 | 0.6.3 | Joint patch — SSSOM `predicate_modifier` `Not` validated as SSSOM defines it; the `sdp-0.3.3` pin and bundle; the CC BY 4.0 licence and `CITATION.cff`. |
+| 0.6.4 | Joint release — data loss and wrong reads repaired in both packages, recorded review decisions kept, and every rule of the specification checked. |
 
 S8's 0.3.0 merged 2026-08-15 (PR #39, merge `5a37b11`, five review rounds)
 and is tagged and released per the 0.3.0-forward tagging policy.

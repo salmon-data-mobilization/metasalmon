@@ -5,7 +5,9 @@ Quickstart](https://salmon-data-mobilization.github.io/metasalmon/articles/metas
 
 It covers three things:
 
-1.  GitHub credentials so `remotes::install_github()` works reliably.
+1.  GitHub credentials so
+    [`remotes::install_github()`](https://remotes.r-lib.org/reference/install_github.html)
+    works reliably.
 2.  Optional LLM provider setup if you want `llm_assess = TRUE` later.
 3.  Short-lived DataONE credentials for an explicit live KNB deposit.
 
@@ -67,6 +69,13 @@ That verifies private GitHub access for the repository you actually
 intend to read.
 
 ## 2) Optional LLM provider setup
+
+**From 0.6.0 the in-package model call is deprecated:**
+`llm_assess = TRUE` and the `llm_*` arguments warn on use, and 0.7.0
+removes them. For new work, skip this section and have your own harness
+judge the shortlists, as [Semantic Review in
+R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes. That way needs no provider key in R.
 
 The base quick example and quickstart do **not** require an API key.
 
@@ -160,7 +169,10 @@ the current R process and clear it immediately afterward:
 ``` r
 
 options(dataone_token = rstudioapi::askForPassword("Short-lived DataONE JWT"))
-on.exit(options(dataone_token = NULL), add = TRUE)
+
+# Run publish_sdp_to_knb() here. Then clear the token, whether the call worked
+# or stopped:
+options(dataone_token = NULL)
 ```
 
 The live KNB preflight verifies that DataONE reports the authenticated

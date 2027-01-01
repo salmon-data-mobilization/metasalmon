@@ -16,8 +16,8 @@ discover terms without drowning in jargon.
 ### Why reuse shared terms?
 
 - **Consistency**: Everyone who links to the same term knows they are
-  talking about the same thing. For example, connecting `SPAWN_EST` to a
-  DFO term called “Natural spawner count” removes guesswork.
+  talking about the same thing. For example, connecting `SPAWN_EST` to
+  the DFO term called “Spawner abundance” removes guesswork.
 - **Automation**: Tools can read a standard `IRI` (Internationalized
   Resource Identifier, a kind of web address for a definition) and know
   what to expect without human explanation.
@@ -28,13 +28,13 @@ discover terms without drowning in jargon.
 ### Choosing a term
 
 1.  **Look for a term that matches the column**. Use
-    `find_terms("spawner count")` to search DFO, OLS, and other
+    `find_terms("spawner abundance")` to search DFO, OLS, and other
     vocabularies.
 
 ``` r
 
 library(metasalmon)
-find_terms("spawner count",
+find_terms("spawner abundance",
            role = "property",
            sources = sources_for_role("property")) |>
   dplyr::select(label, source, ontology, score, alignment_only) |>
@@ -177,7 +177,7 @@ dict <- infer_dictionary(
   table_id = "main-table"
 )
 
-dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon#NaturalSpawnerCount"
+dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 ```
 
 ### Working with semantic web terms (plain language)
@@ -239,7 +239,9 @@ dict$term_iri[dict$column_name == "SPAWN_EST"] <- "https://w3id.org/gcdfo/salmon
 
 [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
 can look at your dictionary and offer `term_iri`, `entity_iri`, or
-I-ADOPT components based on the bundled catalog.
+I-ADOPT components. It searches the same vocabularies as
+[`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md),
+so it needs a network connection.
 
 ``` r
 

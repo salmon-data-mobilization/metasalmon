@@ -90,6 +90,14 @@ directly.
 
 ## Optional LLM Review Later
 
+**From 0.6.0 the in-package model call is deprecated:**
+`llm_assess = TRUE` and the `llm_*` arguments warn on use, and 0.7.0
+removes them. For new work, have your own harness judge the shortlists,
+as [Semantic Review in
+R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes. The rest of this section is for a script that still uses the
+call.
+
 The base quickstart does **not** require an API key. If you want
 `llm_assess = TRUE`, finish the one-time [Setup and
 Credentials](https://salmon-data-mobilization.github.io/metasalmon/articles/setup.html)
@@ -127,14 +135,16 @@ review <- review_semantics(pkg_path)
 review
 ```
 
-    ── escapement · spawner_count · variable ──────────────────────────
+    ── escapement · NATURAL_ADULT_SPAWNERS · variable ─────────────────
        field:   column_dictionary.csv · term_iri
-       current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+       current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 
-       [1] Spawner Abundance   smn   score 4.9
-           The number of mature salmon returning to spawn in a stream.
-           https://w3id.org/smn/SpawnerAbundance
-           review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
+       [1] Spawner abundance   gcdfo   score 10.87
+           The abundance (count) of adult salmon that reach spawning grounds in a
+           given system and time period (often operationalized as
+           escapement/spawning escapement).
+           https://w3id.org/gcdfo/salmon#SpawnerAbundance
+           review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
 
 Paste the line for the candidate you want, or the printed
 `reject_suggestion(..., reason = "…")` when none fits — the reason is
@@ -143,7 +153,7 @@ decisions back:
 
 ``` r
 
-review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
+review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
 apply_sdp_semantics(pkg_path, review)
 ```
 
@@ -184,6 +194,47 @@ and
 [`set_sdp_code()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md);
 each keeps `datapackage.json` in step in the same write.
 
+If you already have a data dictionary with one row per column, a term
+and its definition, copy each definition to the column of the same name:
+
+``` r
+
+# columns: term, definition
+definitions <- readr::read_csv("data-dictionary.csv", show_col_types = FALSE)
+definitions <- unique(definitions[c("term", "definition")])
+definitions <- definitions[stats::complete.cases(definitions), ]
+
+repeated <- unique(definitions$term[duplicated(definitions$term)])
+if (length(repeated) > 0) {
+  stop("More than one definition for: ", toString(repeated))
+}
+
+table_id <- "escapement"
+dictionary <- read_salmon_datapackage(pkg_path)$dictionary
+columns <- dictionary$column_name[dictionary$table_id == table_id]
+
+for (i in which(definitions$term %in% columns)) {
+  set_sdp_column(
+    pkg_path,
+    definitions$term[[i]],
+    table = table_id,
+    column_description = definitions$definition[[i]],
+    quiet = TRUE
+  )
+}
+
+setdiff(columns, definitions$term) # columns without a definition
+setdiff(definitions$term, columns) # terms that name no column
+```
+
+The names must match exactly, including upper and lower case. This
+replaces a description that is already there, and leaves your term
+decisions alone. Run it again after `create_sdp(..., overwrite = TRUE)`,
+which starts the descriptions afresh.
+[`apply_salmon_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_salmon_dictionary.md)
+is not for this: it renames, types and labels a data frame from a
+finished SDP dictionary, and never changes a package.
+
 When
 [`review_metadata()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_metadata.md)
 reports nothing, strict validation passes:
@@ -192,6 +243,17 @@ reports nothing, strict validation passes:
 
 validate_salmon_datapackage(pkg_path, require_iris = TRUE)
 ```
+
+Strict validation also refuses an `smn` or `gcdfo` IRI that names no
+term, such as a misspelled one.
+[`review_metadata()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_metadata.md)
+lists it where a `set_sdp_*()` call can correct it. In another file,
+such as the reviewed-selections ledger, only the message of
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+names it, with its file, row and field. Those addresses answer for any
+name, so validation compares each IRI with a list of the two
+vocabularies’ terms that ships with the package, and needs no network to
+do it.
 
 Editing `metadata/*.csv` in a spreadsheet still works and is still
 supported. It is the fallback rather than the recommended path, for one
@@ -263,9 +325,9 @@ When the top auto-applied suggestion is wrong,
 prints the whole shortlist with each candidate’s definition; accept a
 different one with the `rank =` it shows. When the right term exists but
 retrieval never surfaced it, pass it directly:
-`accept_suggestion(review, "spawner_count", "variable", iri = "…")`, or
-`set_sdp_column(pkg_path, "spawner_count", term_iri = "…")` for a slot
-with no shortlist at all.
+`accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", iri = "…")`,
+or `set_sdp_column(pkg_path, "NATURAL_ADULT_SPAWNERS", term_iri = "…")`
+for a slot with no shortlist at all.
 
 If no candidate fits, request a new term instead of forcing a bad match:
 
@@ -287,11 +349,15 @@ pkg <- read_salmon_datapackage(pkg_path)
 validate_salmon_datapackage(pkg_path, require_iris = FALSE)
 ```
 
-That review-state validation is the first follow-up check. For the full
-post-review workflow — reloading the package, detecting unresolved
-semantic gaps, deciding shared salmon-domain vs DFO-specific routing,
-drafting term requests, rebuilding EDH XML if needed, and only then
-running strict final validation — continue with:
+That review-state validation is the first follow-up check. It also warns
+when `datapackage.json` no longer agrees with the CSVs you edited;
+[rewrite the
+package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation)
+before strict validation. For the full post-review workflow — reloading
+the package, detecting unresolved semantic gaps, deciding shared
+salmon-domain vs DFO-specific routing, drafting term requests,
+rebuilding EDH XML if needed, and only then running strict final
+validation — continue with:
 
 - [After Excel Review: Finalize and Publish Your
   Package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html)
@@ -304,8 +370,12 @@ package, use:
 - [Publishing Data
   Packages](https://salmon-data-mobilization.github.io/metasalmon/articles/data-dictionary-publication.html)
 
-Two more guides are worth knowing about before you package real data:
+Three more guides are worth knowing about before you package real data:
 
+- [Worked
+  Example](https://salmon-data-mobilization.github.io/metasalmon/articles/worked-example.md)
+  takes a small table to strict validation, with the real output of
+  every step.
 - [Tidy Data for Salmon Data
   Packages](https://salmon-data-mobilization.github.io/metasalmon/articles/tidy-data-for-sdp.html)
   — what the primary-key and untidy-column-name checks mean, and how to

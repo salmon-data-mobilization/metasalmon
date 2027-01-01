@@ -214,7 +214,9 @@ Checked 2026-08-21: the bundled NuSEDS examples implement **neither** placement
 in the table below. The 173-row example ships no `tables.csv` at all, so it has
 nowhere to put a `protocol_iri`; the `tables.csv` in `inst/extdata/` belongs to
 the 30-row demo, and its `protocol_iri` is empty while its `method_iri` asserts
-one table-level `gcdfo:AerialSurveyCount`. No `sosa:usedProcedure` binding
+one table-level `gcdfo:AerialSurveyCount`. *(Corrected 2027-01-01, #373:
+that `method_iri` is now blank, because the 30 rows do not share one
+method.)* No `sosa:usedProcedure` binding
 exists in either example — `create_sdp()` writes no
 `metadata/structure/observation_structures.csv`, which is where that binding
 lives. What it does do is resolve most `ESTIMATE_METHOD` values to `gcdfo`

@@ -182,7 +182,7 @@ dict <- infer_dictionary(df, dataset_id = "my-data", table_id = "main")
 | Field | Scope | Example |
 |----|----|----|
 | `dataset_id` | The overall dataset (may contain multiple tables) | `"fraser-coho-monitoring-2024"` |
-| `table_id` | A specific table within the dataset | `"escapement"`, `"age-composition"`, `"catch"` |
+| `table_id` | A specific table within the dataset | `"escapement"`, `"age_composition"`, `"catch"` |
 
 If you have a single table, use the same approach but with descriptive
 IDs:
@@ -201,21 +201,34 @@ If you have multiple related tables:
 ``` r
 
 # Multi-table dataset
-dict_esc <- infer_dictionary(df_escapement,
+dict_escapement <- infer_dictionary(df_escapement,
   dataset_id = "fraser-coho-2024",
   table_id = "escapement"
 )
 
 dict_age <- infer_dictionary(df_age,
   dataset_id = "fraser-coho-2024",  # Same dataset_id
-  table_id = "age-composition"       # Different table_id
+  table_id = "age_composition"      # Different table_id
+)
+
+dict_catch <- infer_dictionary(df_catch,
+  dataset_id = "fraser-coho-2024",
+  table_id = "catch"
 )
 ```
 
 ### How do I add code lists for categorical columns?
 
-If you have columns with coded values (like `SPECIES = "CO"` for Coho),
-you can add a code list:
+A dictionary with a `categorical` column needs a code list.
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+refuses a package that has such a column and no `metadata/codes.csv`.
+[`infer_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/infer_dictionary.md)
+makes a column `categorical` when it is a factor, or text with only a
+few different values, such as `SPECIES = "CO"` for Coho.
+[`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+writes the code list for you. With
+[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md),
+you pass it as `codes`, as the example below shows.
 
 - In the default
   [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
@@ -242,17 +255,26 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict,
-  codes = codes,  # Add this parameter
+  codes = codes,  # Needed when dict has a categorical column
   path = "my-package"
 )
 ```
 
 ### Can I include multiple tables in one package?
 
-Yes! Just include multiple data frames in the `resources` list.
+Yes! Just include multiple data frames in the `resources` list, and give
+the code lists of all tables in one `codes` tibble, as in the question
+above.
 [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
 can take that same named list of data frames when you want table-aware
-semantic review across a multi-table package:
+semantic review across a multi-table package.
+
+This example uses the three data frames and the three dictionaries of
+the question on `dataset_id` and `table_id` above. The name of each data
+frame in `resources` is its `table_id`. Here the escapement table has
+one categorical column, `SPECIES`, and the catch table has one, `GEAR`.
+Write one row in a code list for each value of each categorical column
+of your own dictionaries:
 
 ``` r
 
@@ -262,11 +284,42 @@ resources <- list(
   catch = df_catch
 )
 
-# Create dictionaries for each table
+# The dictionaries of all tables
 dict_all <- dplyr::bind_rows(
   dict_escapement,
   dict_age,
   dict_catch
+)
+
+# The code lists of the categorical columns of all tables
+codes_escapement <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  table_id = "escapement",
+  column_name = "SPECIES",
+  code_value = c("CO", "CH"),
+  code_label = c("Coho Salmon", "Chinook Salmon")
+)
+codes_catch <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  table_id = "catch",
+  column_name = "GEAR",
+  code_value = c("GN", "SN"),
+  code_label = c("Gillnet", "Seine")
+)
+codes_all <- dplyr::bind_rows(
+  codes_escapement,
+  codes_catch
+)
+
+# Dataset metadata: one row for the whole package
+dataset_meta <- tibble::tibble(
+  dataset_id = "fraser-coho-2024",
+  title = "Fraser coho monitoring, 2024",
+  description = "Escapement, age composition and catch",
+  creator = "Your Name",
+  contact_name = "Your Name",
+  contact_email = "your.email@example.com",
+  license = "CC-BY-4.0"
 )
 
 # Create table metadata for each table
@@ -283,8 +336,11 @@ pkg_path <- write_salmon_datapackage(
   dataset_meta = dataset_meta,
   table_meta = table_meta,
   dict = dict_all,
+  codes = codes_all,
   path = "multi-table-package"
 )
+
+validate_salmon_datapackage(pkg_path)
 ```
 
 ------------------------------------------------------------------------
@@ -310,6 +366,14 @@ When using
 directly, also set `seed_semantics = TRUE`. Use `llm_context_text`
 instead when the context is already a character string rather than a
 file.
+
+From 0.6.0 the in-package model call is deprecated: `llm_assess = TRUE`
+and the `llm_*` arguments warn on use, and 0.7.0 removes them. For new
+work, pass the same files as `context_files` to
+[`write_semantic_review_packet()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_semantic_review_packet.md)
+and have your own harness judge the shortlists, as [Semantic Review in
+R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.html#have-your-own-harness-judge-the-shortlists)
+describes.
 
 ### Why did semantic review ignore or omit a vocabulary?
 
@@ -367,12 +431,20 @@ was it measured?”
 
 ### Do I need to fill in all the semantic fields (IRI, property_iri, etc.)?
 
-**No.** These fields are optional and are primarily for data stewards
-who want to link data to standard scientific vocabularies.
+**Not to make a package. Yes, for measurement columns, before you
+publish it.**
 
-For most users, the basic fields (`column_name`, `column_label`,
-`column_description`, `value_type`, `column_role`) are sufficient for
-creating useful, shareable data packages.
+The basic fields (`column_name`, `column_label`, `column_description`,
+`value_type`, `column_role`) are enough to create a package and share it
+with colleagues.
+
+Strict validation,
+`validate_salmon_datapackage(pkg_path, require_iris = TRUE)`, asks for
+more. Each measurement column needs `term_iri`, `property_iri`,
+`entity_iri` and `unit_iri`, and each table needs
+`observation_unit_iri`. `constraint_iri` and `statistical_modifier_iri`
+can stay blank when nothing fits. No `REVIEW:` marker may remain in any
+of them. `review_metadata(pkg_path)` lists what is still missing.
 
 ------------------------------------------------------------------------
 
@@ -408,4 +480,9 @@ Yes! Contributions are welcome:
 2.  Create a branch for your feature or fix
 3.  Submit a pull request
 
-See the repository’s CONTRIBUTING.md for guidelines.
+Open an
+[issue](https://github.com/salmon-data-mobilization/metasalmon/issues)
+to say what you want to change, or a pull request if the change is
+small.
+[AGENTS.md](https://github.com/salmon-data-mobilization/metasalmon/blob/main/AGENTS.md)
+has the rules for contributors and the commands that run the tests.

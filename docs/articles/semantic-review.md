@@ -1,12 +1,12 @@
 # Semantic Review in R
 
 [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
-produces review-ready metadata. This guide takes you through the 0.5.0
-review flow: decide the semantic IRIs, write those decisions, fill the
-remaining metadata and run strict validation. You can do this from R,
-keeping your choices in a script. The examples are displayed rather than
-run when the guide builds; candidate ranks and outstanding fields depend
-on your package.
+produces review-ready metadata. This guide takes you through the review:
+decide the semantic IRIs, write those decisions, fill the remaining
+metadata and run strict validation. You can do this from R, keeping your
+choices in a script. The examples are displayed rather than run when the
+guide builds; candidate ranks and outstanding fields depend on your
+package.
 
 Start with a package created by the
 [quickstart](https://salmon-data-mobilization.github.io/metasalmon/articles/metasalmon.md):
@@ -279,16 +279,18 @@ third pass.
 touches the metadata CSVs; you confirm each answer in the review queue,
 where the harness’s verdict now sits under the candidate it chose:
 
-    ── spawners · spawner_count · variable ───────────────────────────────────────
+    ── escapement · NATURAL_ADULT_SPAWNERS · variable ────────────────────────────
        field:   column_dictionary.csv · term_iri
-       current: REVIEW: https://w3id.org/smn/SpawnerAbundance
+       current: REVIEW: https://w3id.org/gcdfo/salmon#SpawnerAbundance
 
-       [1] Spawner Abundance   smn   score 4.9
-           Mature salmon returning to spawn.
-           https://w3id.org/smn/SpawnerAbundance
+       [1] Spawner abundance   gcdfo   score 10.87
+           The abundance (count) of adult salmon that reach spawning grounds in a
+           given system and time period (often operationalized as
+           escapement/spawning escapement).
+           https://w3id.org/gcdfo/salmon#SpawnerAbundance
            llm: accept (confidence 0.9)
                 Matches the column's definition.
-           review <- accept_suggestion(review, "spawner_count", "variable", rank = 1)
+           review <- accept_suggestion(review, "NATURAL_ADULT_SPAWNERS", "variable", rank = 1)
 
 A decision other than `accept` is printed once, under `current:`,
 because it judges the whole shortlist. Accept or reject as in section 2,
@@ -305,8 +307,8 @@ there.
 
 ## Optional decomposition dialogue
 
-In 0.5.0,
 [`chat_decomposition()`](https://salmon-data-mobilization.github.io/metasalmon/reference/chat_decomposition.md)
+is deprecated from 0.6.0: it warns on use, and 0.7.0 removes it. It
 provides a console dialogue for one measurement column’s variable term.
 It asks grouped questions, proposes a patch or term request, and
 requires explicit approval of the preview. It returns the proposal and
@@ -344,9 +346,12 @@ for writing your decisions.
 
 ## Spreadsheet fallback
 
-You can still edit `metadata/*.csv` in a spreadsheet, save them as CSV
-and run validation again. Preserve row keys and column names. This route
-requires you to keep the reasoning for your choices alongside the
-package; the R decision calls record shortlist rejections directly.
-Neither route makes a retrieved term or a passing validator a substitute
-for checking the source meaning.
+You can still edit `metadata/*.csv` in a spreadsheet, save them as CSV,
+[rewrite the
+package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.html#run-strict-final-validation)
+so that `datapackage.json` agrees with them, and run validation again.
+Preserve row keys and column names. This route requires you to keep the
+reasoning for your choices alongside the package; the R decision calls
+record shortlist rejections directly. Neither route makes a retrieved
+term or a passing validator a substitute for checking the source
+meaning.

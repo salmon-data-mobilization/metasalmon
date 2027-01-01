@@ -38,7 +38,7 @@ sdp_path <- create_sdp(
 #> ℹ If you want candidate IRIs later, run `suggest_semantics()` or recreate the
 #>   package with `seed_semantics = TRUE` before final validation.
 #> ✔ Dictionary validation passed
-#> ✔ Created Salmon Data Package at /tmp/RtmpYrwEpT/sdp-207d1d86723d
+#> ✔ Created Salmon Data Package at /tmp/RtmpABcONv/sdp-3099e63a15c172
 #> Created review-ready one-shot package with `create_sdp()`.
 #> ℹ Prefilled semantic values were written directly into the metadata CSVs only
 #>   where target fields were blank. Compatible table observation-unit drafts can
@@ -69,9 +69,9 @@ components <- data.frame(
   required_when_observed = c(TRUE, TRUE)
 )
 write_sdp_observation_structures(sdp_path, structures, components)
-#> ✔ Loaded Salmon Data Package from /tmp/RtmpYrwEpT/sdp-207d1d86723d
-#> ✔ Loaded Salmon Data Package from /tmp/RtmpYrwEpT/sdp-207d1d86723d
+#> ✔ Loaded Salmon Data Package from /tmp/RtmpABcONv/sdp-3099e63a15c172
+#> ✔ Loaded Salmon Data Package from /tmp/RtmpABcONv/sdp-3099e63a15c172
 validate_sdp_observation_structures(sdp_path)
-#> ✔ Loaded Salmon Data Package from /tmp/RtmpYrwEpT/sdp-207d1d86723d
+#> ✔ Loaded Salmon Data Package from /tmp/RtmpABcONv/sdp-3099e63a15c172
 unlink(sdp_path, recursive = TRUE)
 ```

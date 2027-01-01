@@ -29,7 +29,7 @@ implementation.
 
 ``` r
 nuseds_enumeration_method_crosswalk()
-#> # A tibble: 25 × 4
+#> # A tibble: 26 × 4
 #>    nuseds_value            method_family ontology_term                   notes
 #>    <chr>                   <chr>         <chr>                           <chr>
 #>  1 Fixed Wing Aircraft     A             gcdfo:AerialSurveyCount         ""
@@ -42,5 +42,5 @@ nuseds_enumeration_method_crosswalk()
 #>  8 Based on Angling Catch  P             gcdfo:EnumerationMethod         "Catch…
 #>  9 Electroshocking         P             gcdfo:ElectrofishingCount       ""
 #> 10 Redd Counts             R             gcdfo:ReddCount                 ""
-#> # ℹ 15 more rows
+#> # ℹ 16 more rows
 ```
