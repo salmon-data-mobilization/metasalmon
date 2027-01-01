@@ -693,6 +693,55 @@ test_that("a recorded decision reason becomes the review rationale", {
   )
 })
 
+test_that("a semantic_suggestions.csv that the reader stops for stops the closure (B-651)", {
+  # The closure took such a file for one with no decisions, and wrote a
+  # placeholder in place of the reason that a reviewer recorded.
+  path <- withr::local_tempdir()
+  make_eml_test_sdp(path)
+  closure_clear(path)
+  header <- "dataset_id,table_id,column_name,target_sdp_field,iri,search_query,decision,decision_reason"
+  row <- paste0(
+    "demo-salmon-2026,counts,count,term_iri,https://w3id.org/smn/ObservedRateOrAbundance,",
+    "observed rate or abundance,accepted,"
+  )
+  damaged <- list(
+    "a value with no column" = charToRaw(paste0(header, "\n", row, "Chosen, during review\n")),
+    "a quote that does not close" = charToRaw(paste0(header, "\n", row, "\"Chosen during review\n")),
+    "a NUL byte" = c(charToRaw(paste0(header, "\n", row, "Chosen")), as.raw(0x00), charToRaw(" during review\n"))
+  )
+  for (damage in names(damaged)) {
+    writeBin(damaged[[damage]], file.path(path, "semantic_suggestions.csv"))
+    stopped <- tryCatch(
+      suppressWarnings(write_sdp_semantic_closure(
+        path,
+        evidence = closure_qudt_evidence(),
+        search_fn = closure_search_stub(),
+        quiet = TRUE
+      )),
+      error = function(error) error
+    )
+    expect_s3_class(stopped, "metasalmon_damaged_csv")
+    expect_match(
+      if (inherits(stopped, "error")) conditionMessage(stopped) else "",
+      "semantic_suggestions.csv", fixed = TRUE, info = damage
+    )
+    expect_false(file.exists(file.path(path, "metadata", "semantic_vocabulary.csv")), info = damage)
+    expect_false(file.exists(file.path(path, "reviewed_semantic_selections.csv")), info = damage)
+  }
+  # The same file with no damage has the reason.
+  writeBin(charToRaw(paste0(header, "\n", row, "Chosen during review\n")), file.path(path, "semantic_suggestions.csv"))
+  closure <- suppressWarnings(write_sdp_semantic_closure(
+    path,
+    evidence = closure_qudt_evidence(),
+    search_fn = closure_search_stub(),
+    quiet = TRUE
+  ))
+  expect_identical(
+    closure$review$review_rationale[closure$review$target_sdp_field == "term_iri"],
+    "Chosen during review"
+  )
+})
+
 test_that("a target with no recorded rationale gets a REVIEW REQUIRED marker", {
   path <- withr::local_tempdir()
   make_eml_test_sdp(path)

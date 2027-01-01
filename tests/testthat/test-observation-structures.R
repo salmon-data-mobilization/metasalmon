@@ -1218,3 +1218,47 @@ test_that("write_sdp_observation_structures() keeps what a person added to datap
     c("sdp_observation_structures", "sdp_observation_components")
   )
 })
+
+test_that("a component_order that is too large for an integer of R is refused (B-651)", {
+  # `readr::type_convert()` wraps such a number with no message: 4294967298
+  # was read as 2, and the package passed.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+  lines <- readLines(paths[["components"]])
+  # The first row with the order 2, which is the fourth cell.
+  second <- "^([^,]*,[^,]*,[^,]*),2,"
+  at <- grep(second, lines)[[1L]]
+  # The orders that the reader gives for that cell, or what its stop says.
+  orders <- function(order) {
+    changed <- lines
+    changed[[at]] <- sub(second, paste0("\\1,", order, ","), lines[[at]])
+    writeLines(changed, paths[["components"]])
+    tryCatch(
+      paste(read_sdp_observation_structures(root)$components$component_order, collapse = " "),
+      error = function(error) conditionMessage(error)
+    )
+  }
+  whole <- orders("2")
+  expect_match(whole, "^[0-9 ]+$")
+  # White space and a plus sign are read, as metasalmonpy reads them.
+  expect_identical(orders(" 2"), whole)
+  expect_identical(orders("+2"), whole)
+  for (order in c("3000000000", "4294967298", "5000000000")) {
+    expect_match(orders(order), "component_order must contain positive whole numbers", fixed = TRUE, info = order)
+  }
+})
+
+test_that("the carriage return of a line end is no part of a structure (B-651)", {
+  # The files are read with no trim of white space. With CRLF line ends, one
+  # row with a blank cell after its last column put a carriage return at the
+  # end of the last value of each other row.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+  whole <- read_sdp_observation_structures(root)
+  lines <- readLines(paths[["structures"]])
+  lines[[2L]] <- paste0(lines[[2L]], ",")
+  writeBin(charToRaw(paste0(lines, "\r\n", collapse = "")), paths[["structures"]])
+  expect_identical(read_sdp_observation_structures(root), whole)
+})

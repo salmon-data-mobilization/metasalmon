@@ -46,20 +46,22 @@ warns where a row has a \code{file_name} and no \code{table_id}: that file is no
 read. \code{validate_salmon_datapackage()} refuses both. The function stops where
 \code{tables.csv} has rows and no \code{table_id} column, or no \code{file_name} column.
 
-In a data file with one column, each line below the header is a row, and an
+In a CSV file with one column, each line below the header is a row, and an
 empty line is a row with a missing value. That is also true for an empty
 line at the end of the file.
 
 The last line of a data file or of a metadata CSV file is a row, also where
-the line has no line end and fewer cells than the header. The cells that it
-does not have are missing values, and the function warns as for each other
-row with too few cells. Such a line is still left out, with no warning, in
-a packed file such as \code{.csv.gz}, in a file whose size is a multiple of
-131,071 bytes, and in a file with a name in the header that has a line
-break in it or white space beside its quotes. A file with a quote in the
-header that is open or in the middle of a name is also read as before. In a
-file with old Mac line ends (a carriage return alone) and one line feed at
-its end, the last line is left out even when it has all its cells.
+the line has no line end and fewer cells than the header. That is also true
+for a packed file such as \code{.csv.gz} and for a file with old Mac line ends (a
+carriage return alone). The cells that a row does not have are missing
+values, and one warning for each file names the file and the rows with too
+few cells.
+
+The function stops, and names the file and the row or the line, for a CSV
+file with a double quote that does not close, with a NUL byte, which a file
+in UTF-16 has, and with a row that has a value after the last column of the
+header. Cells after the last column that are all empty, such as after a
+comma at the end of each row, are left out.
 }
 \examples{
 # Read the bundled example package without a network call.

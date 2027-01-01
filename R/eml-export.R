@@ -1059,12 +1059,7 @@
     )
   }
 
-  review <- readr::read_csv(
-    .ms_csv_input(review_path),
-    col_types = readr::cols(.default = readr::col_character()),
-    show_col_types = FALSE,
-    progress = FALSE
-  )
+  review <- .ms_read_csv(review_path, na = c("", "NA"))
   required <- c(
     "dataset_id", "table_id", "column_name", "target_scope",
     "target_sdp_field", "dictionary_role", "decision", "confidence",
@@ -1229,12 +1224,7 @@
     )
   }
 
-  vocabulary <- readr::read_csv(
-    .ms_csv_input(vocabulary_path),
-    col_types = readr::cols(.default = readr::col_character()),
-    show_col_types = FALSE,
-    progress = FALSE
-  )
+  vocabulary <- .ms_read_csv(vocabulary_path, na = c("", "NA"))
   required <- c(
     "iri", "label", "definition", "source", "ontology", "resource_kind",
     "type_iris", "native_type", "source_url", "source_artifact_sha256",
@@ -1878,34 +1868,25 @@
 }
 
 .ms_eml_read_raw_csv_tokens <- function(path, table_id) {
-  # The same input as `.ms_read_resource_csv()` reads, so that the last line
-  # of a file with no line end is a row here too (B-649).
-  input <- .ms_csv_input(path)
-  read <- function(...) {
-    readr::read_csv(
-      input,
-      col_types = readr::cols(.default = readr::col_character()),
-      na = character(),
-      trim_ws = FALSE,
-      name_repair = "minimal",
-      locale = readr::locale(encoding = "UTF-8"),
-      progress = FALSE,
-      show_col_types = FALSE,
-      ...
+  # The same reader as `.ms_read_resource_csv()` has, so the same rows, which
+  # this is compared with. Each token is as the file has it: no text is a
+  # missing value, and no white space is trimmed.
+  #
+  # The audit stops for each file that the reader stops for, and also for a
+  # row with fewer cells than the header, which only gets a warning there: a
+  # cell that is not in the file has no token.
+  not_exact <- function(problem) {
+    cli::cli_abort(
+      "Could not audit the exact CSV tokens for EML table {.val {table_id}}.",
+      parent = problem
     )
   }
-  raw <- read()
-  parse_problems <- readr::problems(raw)
-  if (nrow(parse_problems) > 0L) {
-    first <- parse_problems[1, , drop = FALSE]
-    cli::cli_abort(c(
-      "Could not audit the exact CSV tokens for EML table {.val {table_id}}.",
-      "x" = "The first parse problem is at row {first$row[[1]]}, column {first$col[[1]]}: {first$expected[[1]]}."
-    ))
-  }
-  # The same rows as `.ms_read_resource_csv()` gives, which this is compared
-  # with: an empty line is a row in a table with one column (B-540).
-  .ms_one_column_rows(raw, read, path)
+  tryCatch(
+    .ms_read_csv(path, na = character(), trim_ws = FALSE, name_repair = "minimal"),
+    metasalmon_damaged_csv = not_exact,
+    metasalmon_short_rows = not_exact,
+    metasalmon_csv_problem = not_exact
+  )
 }
 
 .ms_eml_validate_raw_table <- function(raw, parsed, table_id) {

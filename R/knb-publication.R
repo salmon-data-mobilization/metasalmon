@@ -1315,12 +1315,7 @@
     "metadata",
     "semantic_vocabulary.csv"
   )
-  vocabulary <- readr::read_csv(
-    .ms_csv_input(vocabulary_path),
-    col_types = readr::cols(.default = readr::col_character()),
-    show_col_types = FALSE,
-    progress = FALSE
-  )
+  vocabulary <- .ms_read_csv(vocabulary_path, na = c("", "NA"))
   required <- c("iri", "source", "ontology")
   if (!all(required %in% names(vocabulary))) {
     cli::cli_abort(

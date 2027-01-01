@@ -344,14 +344,21 @@
                                        column_types) {
   path <- .ms_sdp_extension_assert_safe_file(root, relative_path)
   rows <- tryCatch(
-    readr::read_csv(
-      .ms_csv_input(path),
-      col_types = column_types,
-      na = "",
-      trim_ws = FALSE,
-      show_col_types = FALSE,
-      progress = FALSE
-    ),
+    {
+      # The cells as text first, as each reader of a package has them, and
+      # then the types of `column_types`.
+      text <- .ms_read_csv(path, trim_ws = FALSE)
+      rows <- readr::type_convert(text, col_types = column_types, na = "", trim_ws = FALSE)
+      # `readr::type_convert()` wraps a whole number that is too large for an
+      # integer of R, with no message: 4294967298 becomes 2. Such a cell is a
+      # missing value, which it is for `readr::read_csv()`, and the check of
+      # the column then refuses it.
+      for (name in names(rows)[vapply(rows, is.integer, logical(1))]) {
+        same <- rows[[name]] == suppressWarnings(as.numeric(text[[name]]))
+        rows[[name]][!same %in% TRUE] <- NA
+      }
+      rows
+    },
     error = function(error) {
       .ms_sdp_extension_abort(
         "Could not parse {.file {relative_path}}: {conditionMessage(error)}"
