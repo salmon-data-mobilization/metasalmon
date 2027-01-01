@@ -50,6 +50,27 @@
   )
 }
 
+# The keys a field entry may have besides `name`, `title`, `type`,
+# `description` and `constraints`: every other column of the dictionary, under
+# the name of the column, in the schema's order. The writer writes some of them
+# (`.ms_descriptor_field_keys()`); a person can add the rest, `column_role` and
+# `unit_label`.
+#
+# The schema is read as the setters read it (`.ms_metadata_schema_fields()`),
+# because they call this and must not reach a network under the default options.
+.ms_descriptor_optional_field_keys <- function() {
+  declared <- purrr::map_chr(
+    .ms_metadata_schema_fields("column_dictionary.csv"), "name"
+  )
+  # A field entry has these under its core keys, or they name its table.
+  core_columns <- c(
+    "dataset_id", "table_id", "column_name", "column_label",
+    "column_description", "value_type", "required"
+  )
+  # The writer's own keys stay permitted under a selected schema that lacks one.
+  setdiff(union(declared, names(.ms_descriptor_field_keys())), core_columns)
+}
+
 # One cell of a one-row metadata frame, or `NA` when the frame has no such
 # column. A package written by an older spec version legitimately lacks
 # columns this one knows about, and a missing column must read as absent

@@ -1,7 +1,7 @@
 id: B-661
 kind: defect
-title: 'write_sdp_sssom() of metasalmon writes only the first value of a header field that has several, and says nothing'
-state: review
+title: 'write_sdp_sssom() of metasalmon writes only the first value of a header field that has several, writes NA for a missing one, and can stop after it replaced the files of the package'
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -10,5 +10,5 @@ severity: P2
 blocked_by: []
 legacy: ''
 evidence: knowledge/backlog.md
-retires_when: 'IN METASALMON, write_sdp_sssom() loses no value of a mapping set that a person built in memory. A field of SSSOM that is a list, such as creator_label, gives the same bytes for c("Ann", "Bob") as for "Ann|Bob". For a field that takes one value, several values stop the call before a file changes, and the message names the field. The bytes for a set with one value do not change. Tests cover both kinds of field and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-662.'
-# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmon/pull/361, waits for metasalmonpy #159, #160 and #161, and for the maintainer.
+retires_when: 'IN METASALMON, write_sdp_sssom() loses no value of a mapping set built in memory. A field with several values, such as creator_label, gives the same bytes for c("Ann", "Bob") as for "Ann|Bob". These stop the call: a second value in a field that takes one, a field with no value or NA alone, and a field that is not in SSSOM; the message names the field. A call that stops leaves each file of the package as it was, also with overwrite = TRUE and for a set given as a path. The bytes for a set from a file do not change. Tests cover each case and fail without the change. NEWS.md has an entry. THE OTHER HALF: B-662.'
+# 2026-12-31: https://github.com/salmon-data-mobilization/metasalmon/pull/361, merged.

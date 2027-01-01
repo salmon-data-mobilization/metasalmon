@@ -3533,6 +3533,11 @@ read_salmon_datapackage <- function(path) {
 #' `overwrite = TRUE`. That keeps the declared observation structures and
 #' every file the writer does not own.
 #'
+#' A field entry of `datapackage.json` can also have a key that the
+#' specification does not permit there, such as `note`. Validation reports it
+#' in the same way. The rewrite leaves out such a key, and also a `unit_label`
+#' or a `column_role` that you added to the entry: the dictionary has both.
+#'
 #' @param path Character; directory containing the Salmon Data Package.
 #' @param require_iris Logical; if `TRUE`, require non-empty semantic IRIs for
 #'   measurement fields (`term_iri`, `property_iri`, `entity_iri`, and

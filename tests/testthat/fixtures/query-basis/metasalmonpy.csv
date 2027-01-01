@@ -1,0 +1,385 @@
+case,table_id,column_name,field,search_role,query,basis,context
+headers,trawl,fishWeightKg,term_iri,variable,fish weight,column_context,fish weight
+headers,trawl,fishWeightKg,property_iri,property,fish weight,column_context,fish weight
+headers,trawl,fishWeightKg,entity_iri,entity,fish weight,column_context,fish weight
+headers,trawl,fishWeightKg,unit_iri,unit,kilogram,unit_suffix,fish weight
+headers,trawl,fishWeightKg,constraint_iri,constraint,fish weight,column_context,fish weight
+headers,trawl,forkLengthCm,term_iri,variable,fork length,column_context,fork length
+headers,trawl,forkLengthCm,property_iri,property,fork length,column_context,fork length
+headers,trawl,forkLengthCm,entity_iri,entity,fork length,column_context,fork length
+headers,trawl,forkLengthCm,unit_iri,unit,centimeter,unit_suffix,fork length
+headers,trawl,forkLengthCm,constraint_iri,constraint,fork length,column_context,fork length
+headers,trawl,body_mass_kg,term_iri,variable,body mass,column_context,body mass
+headers,trawl,body_mass_kg,property_iri,property,body mass,column_context,body mass
+headers,trawl,body_mass_kg,entity_iri,entity,body mass,column_context,body mass
+headers,trawl,body_mass_kg,unit_iri,unit,kilogram,unit_suffix,body mass
+headers,trawl,body_mass_kg,constraint_iri,constraint,body mass,column_context,body mass
+headers,trawl,water_depth_meters,term_iri,variable,water depth,column_context,water depth
+headers,trawl,water_depth_meters,property_iri,property,water depth,column_context,water depth
+headers,trawl,water_depth_meters,entity_iri,entity,water depth,column_context,water depth
+headers,trawl,water_depth_meters,unit_iri,unit,meter,unit_suffix,water depth
+headers,trawl,water_depth_meters,constraint_iri,constraint,water depth,column_context,water depth
+headers,trawl,fork_length_cm,term_iri,variable,fork length,column_context,fork length
+headers,trawl,fork_length_cm,property_iri,property,fork length,column_context,fork length
+headers,trawl,fork_length_cm,entity_iri,entity,fork length,column_context,fork length
+headers,trawl,fork_length_cm,unit_iri,unit,centimeter,unit_suffix,fork length
+headers,trawl,fork_length_cm,constraint_iri,constraint,fork length,column_context,fork length
+headers,trawl,length_mm,term_iri,variable,length,column_context,length
+headers,trawl,length_mm,property_iri,property,length,column_context,length
+headers,trawl,length_mm,entity_iri,entity,length,column_context,length
+headers,trawl,length_mm,unit_iri,unit,millimeter,unit_suffix,length
+headers,trawl,length_mm,constraint_iri,constraint,length,column_context,length
+headers,trawl,mm,term_iri,variable,mm,column_context,mm
+headers,trawl,mm,property_iri,property,mm,column_context,mm
+headers,trawl,mm,entity_iri,entity,mm,column_context,mm
+headers,trawl,mm,unit_iri,unit,millimeter,unit_header,mm
+headers,trawl,mm,constraint_iri,constraint,mm,column_context,mm
+headers,trawl,total_weight_kg,term_iri,variable,total weight,column_context,total weight
+headers,trawl,total_weight_kg,property_iri,property,total weight,column_context,total weight
+headers,trawl,total_weight_kg,entity_iri,entity,total weight,column_context,total weight
+headers,trawl,total_weight_kg,unit_iri,unit,kilogram,unit_suffix,total weight
+headers,trawl,total_weight_kg,constraint_iri,constraint,total weight,column_context,total weight
+headers,trawl,total_weight_kg,statistical_modifier_iri,statistical_modifier,total,aggregation_evidence,total weight
+headers,trawl,mean_length_mm,term_iri,variable,mean length,column_context,mean length
+headers,trawl,mean_length_mm,property_iri,property,mean length,column_context,mean length
+headers,trawl,mean_length_mm,entity_iri,entity,mean length,column_context,mean length
+headers,trawl,mean_length_mm,unit_iri,unit,millimeter,unit_suffix,mean length
+headers,trawl,mean_length_mm,constraint_iri,constraint,mean length,column_context,mean length
+headers,trawl,mean_length_mm,statistical_modifier_iri,statistical_modifier,mean,aggregation_evidence,mean length
+headers,trawl,temp_c,term_iri,variable,temperature c,column_context,temperature c
+headers,trawl,temp_c,property_iri,property,temperature c,column_context,temperature c
+headers,trawl,temp_c,entity_iri,entity,temperature c,column_context,temperature c
+headers,trawl,temp_c,constraint_iri,constraint,temperature c,column_context,temperature c
+headers,trawl,water_temp_degC,term_iri,variable,water temperature deg c,column_context,water temperature deg c
+headers,trawl,water_temp_degC,property_iri,property,water temperature deg c,column_context,water temperature deg c
+headers,trawl,water_temp_degC,entity_iri,entity,water temperature deg c,column_context,water temperature deg c
+headers,trawl,water_temp_degC,unit_iri,unit,degree celsius,unit_header,water temperature deg c
+headers,trawl,water_temp_degC,constraint_iri,constraint,water temperature deg c,column_context,water temperature deg c
+headers,trawl,flow_cms,term_iri,variable,flow cms,column_context,flow cms
+headers,trawl,flow_cms,property_iri,property,flow cms,column_context,flow cms
+headers,trawl,flow_cms,entity_iri,entity,flow cms,column_context,flow cms
+headers,trawl,flow_cms,constraint_iri,constraint,flow cms,column_context,flow cms
+headers,trawl,area_m2,term_iri,variable,area m2,column_context,area m2
+headers,trawl,area_m2,property_iri,property,area m2,column_context,area m2
+headers,trawl,area_m2,entity_iri,entity,area m2,column_context,area m2
+headers,trawl,area_m2,constraint_iri,constraint,area m2,column_context,area m2
+headers,trawl,length_in_metres,term_iri,variable,length,column_context,length
+headers,trawl,length_in_metres,property_iri,property,length,column_context,length
+headers,trawl,length_in_metres,entity_iri,entity,length,column_context,length
+headers,trawl,length_in_metres,unit_iri,unit,meter,unit_header,length
+headers,trawl,length_in_metres,constraint_iri,constraint,length,column_context,length
+headers,trawl,egg_diameter_mm,term_iri,variable,egg diameter,column_context,egg diameter
+headers,trawl,egg_diameter_mm,property_iri,property,egg diameter,column_context,egg diameter
+headers,trawl,egg_diameter_mm,entity_iri,entity,egg diameter,column_context,egg diameter
+headers,trawl,egg_diameter_mm,unit_iri,unit,millimeter,unit_suffix,egg diameter
+headers,trawl,egg_diameter_mm,constraint_iri,constraint,egg diameter,column_context,egg diameter
+headers,trawl,girth_cm,term_iri,variable,girth,column_context,girth
+headers,trawl,girth_cm,property_iri,property,girth,column_context,girth
+headers,trawl,girth_cm,entity_iri,entity,girth,column_context,girth
+headers,trawl,girth_cm,unit_iri,unit,centimeter,unit_suffix,girth
+headers,trawl,girth_cm,constraint_iri,constraint,girth,column_context,girth
+headers,trawl,smolt_weight_g,term_iri,variable,smolt weight,column_context,smolt weight
+headers,trawl,smolt_weight_g,property_iri,property,smolt weight,column_context,smolt weight
+headers,trawl,smolt_weight_g,entity_iri,entity,smolt weight,column_context,smolt weight
+headers,trawl,smolt_weight_g,unit_iri,unit,gram,unit_suffix,smolt weight
+headers,trawl,smolt_weight_g,constraint_iri,constraint,smolt weight,column_context,smolt weight
+headers,trawl,fish_number_length_mm,term_iri,variable,count,role_shaping,fish number length
+headers,trawl,fish_number_length_mm,property_iri,property,count,role_shaping,fish number length
+headers,trawl,fish_number_length_mm,entity_iri,entity,fish number length,column_context,fish number length
+headers,trawl,fish_number_length_mm,unit_iri,unit,millimeter,unit_suffix,fish number length
+headers,trawl,fish_number_length_mm,constraint_iri,constraint,fish number length,column_context,fish number length
+headers,trawl,catch_kg,term_iri,variable,catch,column_context,catch
+headers,trawl,catch_kg,property_iri,property,catch,column_context,catch
+headers,trawl,catch_kg,entity_iri,entity,catch,column_context,catch
+headers,trawl,catch_kg,unit_iri,unit,kilogram,unit_suffix,catch
+headers,trawl,catch_kg,constraint_iri,constraint,catch,column_context,catch
+headers,trawl,gauge_height_m,term_iri,variable,gauge height,column_context,gauge height
+headers,trawl,gauge_height_m,property_iri,property,gauge height,column_context,gauge height
+headers,trawl,gauge_height_m,entity_iri,entity,gauge height,column_context,gauge height
+headers,trawl,gauge_height_m,unit_iri,unit,meter,unit_suffix,gauge height
+headers,trawl,gauge_height_m,constraint_iri,constraint,gauge height,column_context,gauge height
+headers,trawl,fish_length_in_metres,term_iri,variable,fish length,column_context,fish length
+headers,trawl,fish_length_in_metres,property_iri,property,fish length,column_context,fish length
+headers,trawl,fish_length_in_metres,entity_iri,entity,fish length,column_context,fish length
+headers,trawl,fish_length_in_metres,unit_iri,unit,meter,unit_header,fish length
+headers,trawl,fish_length_in_metres,constraint_iri,constraint,fish length,column_context,fish length
+headers,trawl,Water temp (°C),term_iri,variable,water temperature,column_context,water temperature
+headers,trawl,Water temp (°C),property_iri,property,water temperature,column_context,water temperature
+headers,trawl,Water temp (°C),entity_iri,entity,water temperature,column_context,water temperature
+headers,trawl,Water temp (°C),unit_iri,unit,degree celsius,unit_header,water temperature
+headers,trawl,Water temp (°C),constraint_iri,constraint,water temperature,column_context,water temperature
+headers,trawl,Runoff (m³/s),term_iri,variable,runoff,column_context,runoff
+headers,trawl,Runoff (m³/s),property_iri,property,runoff,column_context,runoff
+headers,trawl,Runoff (m³/s),entity_iri,entity,runoff,column_context,runoff
+headers,trawl,Runoff (m³/s),unit_iri,unit,cubic meter per second,unit_header,runoff
+headers,trawl,Runoff (m³/s),constraint_iri,constraint,runoff,column_context,runoff
+headers,trawl,Surface area in square metres,term_iri,variable,surface area,column_context,surface area
+headers,trawl,Surface area in square metres,property_iri,property,surface area,column_context,surface area
+headers,trawl,Surface area in square metres,entity_iri,entity,surface area,column_context,surface area
+headers,trawl,Surface area in square metres,unit_iri,unit,square meter,unit_header,surface area
+headers,trawl,Surface area in square metres,constraint_iri,constraint,surface area,column_context,surface area
+headers,trawl,Wind spd in km/h,term_iri,variable,wind speed,column_context,wind speed
+headers,trawl,Wind spd in km/h,property_iri,property,wind speed,column_context,wind speed
+headers,trawl,Wind spd in km/h,entity_iri,entity,wind speed,column_context,wind speed
+headers,trawl,Wind spd in km/h,unit_iri,unit,kilometer per hour,unit_header,wind speed
+headers,trawl,Wind spd in km/h,constraint_iri,constraint,wind speed,column_context,wind speed
+headers,trawl,max_grnd_spd,term_iri,variable,maximum ground speed,column_context,maximum ground speed
+headers,trawl,max_grnd_spd,property_iri,property,maximum ground speed,column_context,maximum ground speed
+headers,trawl,max_grnd_spd,entity_iri,entity,maximum ground speed,column_context,maximum ground speed
+headers,trawl,max_grnd_spd,constraint_iri,constraint,maximum ground speed,column_context,maximum ground speed
+headers,trawl,max_grnd_spd,statistical_modifier_iri,statistical_modifier,maximum,aggregation_evidence,maximum ground speed
+headers,trawl,min_wind_dir,term_iri,variable,minimum wind direction,column_context,minimum wind direction
+headers,trawl,min_wind_dir,property_iri,property,minimum wind direction,column_context,minimum wind direction
+headers,trawl,min_wind_dir,entity_iri,entity,minimum wind direction,column_context,minimum wind direction
+headers,trawl,min_wind_dir,constraint_iri,constraint,minimum wind direction,column_context,minimum wind direction
+headers,trawl,min_wind_dir,statistical_modifier_iri,statistical_modifier,minimum,aggregation_evidence,minimum wind direction
+headers,trawl,daily_total_rain,term_iri,variable,rainfall,column_context,rainfall
+headers,trawl,daily_total_rain,property_iri,property,rainfall,column_context,rainfall
+headers,trawl,daily_total_rain,entity_iri,entity,rainfall,column_context,rainfall
+headers,trawl,daily_total_rain,constraint_iri,constraint,rainfall,column_context,rainfall
+headers,trawl,daily_total_rain,statistical_modifier_iri,statistical_modifier,total,aggregation_evidence,rainfall
+headers,trawl,daily_total_snow,term_iri,variable,snowfall,column_context,snowfall
+headers,trawl,daily_total_snow,property_iri,property,snowfall,column_context,snowfall
+headers,trawl,daily_total_snow,entity_iri,entity,snowfall,column_context,snowfall
+headers,trawl,daily_total_snow,constraint_iri,constraint,snowfall,column_context,snowfall
+headers,trawl,daily_total_snow,statistical_modifier_iri,statistical_modifier,total,aggregation_evidence,snowfall
+headers,trawl,total rainé,term_iri,variable,total rainé,column_context,total rainé
+headers,trawl,total rainé,property_iri,property,total rainé,column_context,total rainé
+headers,trawl,total rainé,entity_iri,entity,total rainé,column_context,total rainé
+headers,trawl,total rainé,constraint_iri,constraint,total rainé,column_context,total rainé
+headers,trawl,total rainé,statistical_modifier_iri,statistical_modifier,total,aggregation_evidence,total rainé
+headers,trawl,Instantaneous water level (cm) / benchmark,term_iri,variable,water level,column_context,water level
+headers,trawl,Instantaneous water level (cm) / benchmark,property_iri,property,water level,column_context,water level
+headers,trawl,Instantaneous water level (cm) / benchmark,entity_iri,entity,water level,column_context,water level
+headers,trawl,Instantaneous water level (cm) / benchmark,unit_iri,unit,centimeter,unit_header,water level
+headers,trawl,Instantaneous water level (cm) / benchmark,constraint_iri,constraint,water level,column_context,water level
+headers,trawl,Max discharge / flow estimate,term_iri,variable,discharge,column_context,discharge
+headers,trawl,Max discharge / flow estimate,property_iri,property,discharge,column_context,discharge
+headers,trawl,Max discharge / flow estimate,entity_iri,entity,discharge,column_context,discharge
+headers,trawl,Max discharge / flow estimate,constraint_iri,constraint,discharge,column_context,discharge
+headers,trawl,Max discharge / flow estimate,statistical_modifier_iri,statistical_modifier,maximum,aggregation_evidence,discharge
+metadata,survey,depth_cm,term_iri,variable,river depth,column_context,river depth
+metadata,survey,depth_cm,property_iri,property,river depth,column_context,river depth
+metadata,survey,depth_cm,entity_iri,entity,river depth,column_context,river depth
+metadata,survey,depth_cm,unit_iri,unit,centimeter,unit_suffix,river depth
+metadata,survey,depth_cm,constraint_iri,constraint,river depth,column_context,river depth
+metadata,survey,width_cm,term_iri,variable,channel width,column_context,channel width
+metadata,survey,width_cm,property_iri,property,channel width,column_context,channel width
+metadata,survey,width_cm,entity_iri,entity,channel width,column_context,channel width
+metadata,survey,width_cm,unit_iri,unit,feet,unit_label,channel width
+metadata,survey,width_cm,constraint_iri,constraint,channel width,column_context,channel width
+metadata,survey,height_cm,term_iri,variable,gauge height,column_context,gauge height
+metadata,survey,height_cm,property_iri,property,gauge height,column_context,gauge height
+metadata,survey,height_cm,entity_iri,entity,gauge height,column_context,gauge height
+metadata,survey,height_cm,unit_iri,unit,centimeter,unit_suffix,gauge height
+metadata,survey,height_cm,constraint_iri,constraint,gauge height,column_context,gauge height
+metadata,survey,length_mm,term_iri,variable,fork length,column_context,fork length
+metadata,survey,length_mm,property_iri,property,fork length,column_context,fork length
+metadata,survey,length_mm,entity_iri,entity,fork length,column_context,fork length
+metadata,survey,length_mm,unit_iri,unit,centimeter,unit_header,fork length
+metadata,survey,length_mm,constraint_iri,constraint,fork length,column_context,fork length
+metadata,survey,fish_weight_g,term_iri,variable,fish weight,column_context,fish weight
+metadata,survey,fish_weight_g,property_iri,property,fish weight,column_context,fish weight
+metadata,survey,fish_weight_g,entity_iri,entity,fish weight,column_context,fish weight
+metadata,survey,fish_weight_g,unit_iri,unit,gram,unit_suffix,fish weight
+metadata,survey,fish_weight_g,constraint_iri,constraint,fish weight,column_context,fish weight
+metadata,survey,mass_kg,term_iri,variable,mass,column_context,mass
+metadata,survey,mass_kg,property_iri,property,mass,column_context,mass
+metadata,survey,mass_kg,entity_iri,entity,mass,column_context,mass
+metadata,survey,mass_kg,unit_iri,unit,kilogram,unit_suffix,mass
+metadata,survey,mass_kg,constraint_iri,constraint,mass,column_context,mass
+metadata,survey,depth_mm,term_iri,variable,Measured depth (main channel) in metre units,definition_and_name,Measured depth (main channel) in metre units
+metadata,survey,depth_mm,property_iri,property,Measured depth (main channel) in metre units,column_context,Measured depth (main channel) in metre units
+metadata,survey,depth_mm,entity_iri,entity,Measured depth (main channel) in metre units,column_context,Measured depth (main channel) in metre units
+metadata,survey,depth_mm,unit_iri,unit,meter,unit_header,Measured depth (main channel) in metre units
+metadata,survey,depth_mm,constraint_iri,constraint,Measured depth (main channel) in metre units,column_context,Measured depth (main channel) in metre units
+metadata,survey,speed_cms,term_iri,variable,cms,column_context,cms
+metadata,survey,speed_cms,property_iri,property,cms,column_context,cms
+metadata,survey,speed_cms,entity_iri,entity,cms,column_context,cms
+metadata,survey,speed_cms,unit_iri,unit,cubic meter per second,unit_header,cms
+metadata,survey,speed_cms,constraint_iri,constraint,cms,column_context,cms
+metadata,survey,river_width_mm,term_iri,variable,river width,column_context,river width
+metadata,survey,river_width_mm,property_iri,property,river width,column_context,river width
+metadata,survey,river_width_mm,entity_iri,entity,river width,column_context,river width
+metadata,survey,river_width_mm,unit_iri,unit,centimeter,unit_header,river width
+metadata,survey,river_width_mm,constraint_iri,constraint,river width,column_context,river width
+metadata,survey,speedValue,term_iri,variable,speed value,column_context,speed value
+metadata,survey,speedValue,property_iri,property,speed value,column_context,speed value
+metadata,survey,speedValue,entity_iri,entity,speed value,column_context,speed value
+metadata,survey,speedValue,unit_iri,unit,kilometer per hour,paired_unit,speed value
+metadata,survey,speedValue,constraint_iri,constraint,speed value,column_context,speed value
+modifier_descriptions,observations,depth,property_iri,property,depth,column_context,depth
+modifier_descriptions,observations,depth,entity_iri,entity,depth,column_context,depth
+modifier_descriptions,observations,depth,constraint_iri,constraint,depth,column_context,depth
+modifier_descriptions,observations,depth,statistical_modifier_iri,statistical_modifier,mean,aggregation_evidence,depth
+modifier_descriptions,observations,width,property_iri,property,width,column_context,width
+modifier_descriptions,observations,width,entity_iri,entity,width,column_context,width
+modifier_descriptions,observations,width,constraint_iri,constraint,width,column_context,width
+modifier_descriptions,observations,width,statistical_modifier_iri,statistical_modifier,mean,aggregation_evidence,width
+modifier_descriptions,observations,height,term_iri,variable,height,column_context,height
+modifier_descriptions,observations,height,property_iri,property,height,column_context,height
+modifier_descriptions,observations,height,entity_iri,entity,height,column_context,height
+modifier_descriptions,observations,height,constraint_iri,constraint,height,column_context,height
+modifier_descriptions,observations,length,term_iri,variable,length,column_context,length
+modifier_descriptions,observations,length,property_iri,property,length,column_context,length
+modifier_descriptions,observations,length,entity_iri,entity,length,column_context,length
+modifier_descriptions,observations,length,constraint_iri,constraint,length,column_context,length
+modifier_descriptions,observations,mass,term_iri,variable,mass,column_context,mass
+modifier_descriptions,observations,mass,property_iri,property,mass,column_context,mass
+modifier_descriptions,observations,mass,entity_iri,entity,mass,column_context,mass
+modifier_descriptions,observations,mass,constraint_iri,constraint,mass,column_context,mass
+modifier_descriptions,observations,velocity,property_iri,property, REVIEW REQUIRED: mean,column_context, REVIEW REQUIRED: mean
+modifier_descriptions,observations,velocity,entity_iri,entity, REVIEW REQUIRED: mean,column_context, REVIEW REQUIRED: mean
+modifier_descriptions,observations,velocity,constraint_iri,constraint, REVIEW REQUIRED: mean,column_context, REVIEW REQUIRED: mean
+modifier_descriptions,observations,velocity,statistical_modifier_iri,statistical_modifier,mean,aggregation_evidence, REVIEW REQUIRED: mean
+paired,north,depthValue,term_iri,variable,depth value,column_context,depth value
+paired,north,depthValue,property_iri,property,depth value,column_context,depth value
+paired,north,depthValue,entity_iri,entity,depth value,column_context,depth value
+paired,north,depthValue,unit_iri,unit,centimeter,paired_unit,depth value
+paired,north,depthValue,constraint_iri,constraint,depth value,column_context,depth value
+paired,north,lengthValue,term_iri,variable,length,column_context,length
+paired,north,lengthValue,property_iri,property,length,column_context,length
+paired,north,lengthValue,entity_iri,entity,length,column_context,length
+paired,north,lengthValue,unit_iri,unit,centimeter,unit_header,length
+paired,north,lengthValue,constraint_iri,constraint,length,column_context,length
+paired,north,heightValue,term_iri,variable,height,column_context,height
+paired,north,heightValue,property_iri,property,height,column_context,height
+paired,north,heightValue,entity_iri,entity,height,column_context,height
+paired,north,heightValue,unit_iri,unit,feet,unit_label,height
+paired,north,heightValue,constraint_iri,constraint,height,column_context,height
+paired,north,fishCountValue,term_iri,variable,count,role_shaping,fish count value
+paired,north,fishCountValue,property_iri,property,count,role_shaping,fish count value
+paired,north,fishCountValue,entity_iri,entity,fish count value,column_context,fish count value
+paired,north,fishCountValue,unit_iri,unit,kilogram,paired_unit,fish count value
+paired,north,fishCountValue,constraint_iri,constraint,fish count value,column_context,fish count value
+paired,north,unknownValue,term_iri,variable,unknown value,column_context,unknown value
+paired,north,unknownValue,property_iri,property,unknown value,column_context,unknown value
+paired,north,unknownValue,entity_iri,entity,unknown value,column_context,unknown value
+paired,north,unknownValue,constraint_iri,constraint,unknown value,column_context,unknown value
+paired,north,emptyValue,term_iri,variable,empty value,column_context,empty value
+paired,north,emptyValue,property_iri,property,empty value,column_context,empty value
+paired,north,emptyValue,entity_iri,entity,empty value,column_context,empty value
+paired,north,emptyValue,constraint_iri,constraint,empty value,column_context,empty value
+paired,north,massValue,term_iri,variable,mass value,column_context,mass value
+paired,north,massValue,property_iri,property,mass value,column_context,mass value
+paired,north,massValue,entity_iri,entity,mass value,column_context,mass value
+paired,north,massValue,unit_iri,unit,kilogram,paired_unit,mass value
+paired,north,massValue,constraint_iri,constraint,mass value,column_context,mass value
+paired,south,depthValue,term_iri,variable,depth value,column_context,depth value
+paired,south,depthValue,property_iri,property,depth value,column_context,depth value
+paired,south,depthValue,entity_iri,entity,depth value,column_context,depth value
+paired,south,depthValue,unit_iri,unit,meter,paired_unit,depth value
+paired,south,depthValue,constraint_iri,constraint,depth value,column_context,depth value
+paired,south,widthValue,term_iri,variable,width value,column_context,width value
+paired,south,widthValue,property_iri,property,width value,column_context,width value
+paired,south,widthValue,entity_iri,entity,width value,column_context,width value
+paired,south,widthValue,constraint_iri,constraint,width value,column_context,width value
+paired,unit_ties,massValue,term_iri,variable,mass value,column_context,mass value
+paired,unit_ties,massValue,property_iri,property,mass value,column_context,mass value
+paired,unit_ties,massValue,entity_iri,entity,mass value,column_context,mass value
+paired,unit_ties,massValue,unit_iri,unit,kilogram,paired_unit,mass value
+paired,unit_ties,massValue,constraint_iri,constraint,mass value,column_context,mass value
+paired,unit_ties,readingValue,term_iri,variable,reading value,column_context,reading value
+paired,unit_ties,readingValue,property_iri,property,reading value,column_context,reading value
+paired,unit_ties,readingValue,entity_iri,entity,reading value,column_context,reading value
+paired,unit_ties,readingValue,unit_iri,unit,meter,paired_unit,reading value
+paired,unit_ties,readingValue,constraint_iri,constraint,reading value,column_context,reading value
+paired,unit_ties,distanceValue,term_iri,variable,distance value,column_context,distance value
+paired,unit_ties,distanceValue,property_iri,property,distance value,column_context,distance value
+paired,unit_ties,distanceValue,entity_iri,entity,distance value,column_context,distance value
+paired,unit_ties,distanceValue,unit_iri,unit,centimeter,paired_unit,distance value
+paired,unit_ties,distanceValue,constraint_iri,constraint,distance value,column_context,distance value
+paired,unit_ties,weightValue,term_iri,variable,weight value,column_context,weight value
+paired,unit_ties,weightValue,property_iri,property,weight value,column_context,weight value
+paired,unit_ties,weightValue,entity_iri,entity,weight value,column_context,weight value
+paired,unit_ties,weightValue,unit_iri,unit,kilogram,paired_unit,weight value
+paired,unit_ties,weightValue,constraint_iri,constraint,weight value,column_context,weight value
+fish,counts,spawner_count,term_iri,variable,spawner abundance,role_shaping,spawner count
+fish,counts,spawner_count,property_iri,property,spawner abundance,role_shaping,spawner count
+fish,counts,spawner_count,entity_iri,entity,stock,role_shaping,spawner count
+fish,counts,spawner_count,unit_iri,unit,count,count_like_fallback,spawner count
+fish,counts,spawner_count,constraint_iri,constraint,spawner count,column_context,spawner count
+fish,counts,natural_spawners,term_iri,variable,spawner abundance,definition_and_name,Number of natural-origin spawners
+fish,counts,natural_spawners,property_iri,property,spawner abundance,role_shaping,Number of natural-origin spawners
+fish,counts,natural_spawners,entity_iri,entity,stock,role_shaping,Number of natural-origin spawners
+fish,counts,natural_spawners,unit_iri,unit,count,count_like_fallback,Number of natural-origin spawners
+fish,counts,natural_spawners,constraint_iri,constraint,natural origin,role_shaping,Number of natural-origin spawners
+fish,counts,hatchery_catch,term_iri,variable,count,definition_and_name,Catch of hatchery fish
+fish,counts,hatchery_catch,property_iri,property,count,role_shaping,Catch of hatchery fish
+fish,counts,hatchery_catch,entity_iri,entity,stock,role_shaping,Catch of hatchery fish
+fish,counts,hatchery_catch,unit_iri,unit,count,count_like_fallback,Catch of hatchery fish
+fish,counts,hatchery_catch,constraint_iri,constraint,hatchery origin,role_shaping,Catch of hatchery fish
+fish,counts,smolt_count,term_iri,variable,smolt abundance,definition_and_name,Count of smolts
+fish,counts,smolt_count,property_iri,property,count,role_shaping,Count of smolts
+fish,counts,smolt_count,entity_iri,entity,stock,role_shaping,Count of smolts
+fish,counts,smolt_count,unit_iri,unit,count,count_like_fallback,Count of smolts
+fish,counts,smolt_count,constraint_iri,constraint,Count of smolts,column_context,Count of smolts
+fish,counts,fry,term_iri,variable,fry abundance,definition_and_name,Number of fry counted
+fish,counts,fry,property_iri,property,count,role_shaping,Number of fry counted
+fish,counts,fry,entity_iri,entity,stock,role_shaping,Number of fry counted
+fish,counts,fry,unit_iri,unit,count,count_like_fallback,Number of fry counted
+fish,counts,fry,constraint_iri,constraint,Number of fry counted,column_context,Number of fry counted
+fish,counts,eff_fem,term_iri,variable,effective female spawner abundance,definition_and_name,Effective female spawners
+fish,counts,eff_fem,property_iri,property,spawner abundance,role_shaping,Effective female spawners
+fish,counts,eff_fem,entity_iri,entity,stock,role_shaping,Effective female spawners
+fish,counts,eff_fem,unit_iri,unit,count,count_like_fallback,Effective female spawners
+fish,counts,eff_fem,constraint_iri,constraint,Effective female spawners,column_context,Effective female spawners
+fish,counts,adults,term_iri,variable,adult spawner count,definition_and_name,Adult spawners counted
+fish,counts,adults,property_iri,property,spawner abundance,role_shaping,Adult spawners counted
+fish,counts,adults,entity_iri,entity,stock,role_shaping,Adult spawners counted
+fish,counts,adults,unit_iri,unit,count,count_like_fallback,Adult spawners counted
+fish,counts,adults,constraint_iri,constraint,Adult spawners counted,column_context,Adult spawners counted
+fish,counts,abundance,term_iri,variable,abundance,definition_and_name,Abundance of the stock
+fish,counts,abundance,property_iri,property,abundance,role_shaping,Abundance of the stock
+fish,counts,abundance,entity_iri,entity,stock,role_shaping,Abundance of the stock
+fish,counts,abundance,unit_iri,unit,count,count_like_fallback,Abundance of the stock
+fish,counts,abundance,constraint_iri,constraint,Abundance of the stock,column_context,Abundance of the stock
+fish,counts,fork_length,term_iri,variable,fork length,column_context,fork length
+fish,counts,fork_length,property_iri,property,fork length,column_context,fork length
+fish,counts,fork_length,entity_iri,entity,stock,role_shaping,fork length
+fish,counts,fork_length,constraint_iri,constraint,fork length,column_context,fork length
+fish,counts,fork_length2,term_iri,variable,Fork length of the fish,definition_and_name,Fork length of the fish
+fish,counts,fork_length2,property_iri,property,Fork length of the fish,column_context,Fork length of the fish
+fish,counts,fork_length2,entity_iri,entity,stock,role_shaping,Fork length of the fish
+fish,counts,fork_length2,unit_iri,unit,millimetre,unit_label,Fork length of the fish
+fish,counts,fork_length2,constraint_iri,constraint,Fork length of the fish,column_context,Fork length of the fish
+fish,counts,mean_length,term_iri,variable,Mean fork length of the fish,definition_and_name,Mean fork length of the fish
+fish,counts,mean_length,property_iri,property,Mean fork length of the fish,column_context,Mean fork length of the fish
+fish,counts,mean_length,entity_iri,entity,stock,role_shaping,Mean fork length of the fish
+fish,counts,mean_length,constraint_iri,constraint,Mean fork length of the fish,column_context,Mean fork length of the fish
+fish,counts,mean_length,statistical_modifier_iri,statistical_modifier,mean,aggregation_evidence,Mean fork length of the fish
+fish,counts,peak_count,term_iri,variable,count,definition_and_name,Peak live count
+fish,counts,peak_count,property_iri,property,count,role_shaping,Peak live count
+fish,counts,peak_count,entity_iri,entity,stock,role_shaping,Peak live count
+fish,counts,peak_count,unit_iri,unit,count,count_like_fallback,Peak live count
+fish,counts,peak_count,constraint_iri,constraint,Peak live count,column_context,Peak live count
+fish,counts,peak_count,statistical_modifier_iri,statistical_modifier,peak,aggregation_evidence,Peak live count
+fish,counts,exploitation_rate,term_iri,variable,Share of the return that was caught,definition_and_name,Share of the return that was caught
+fish,counts,exploitation_rate,property_iri,property,Share of the return that was caught,column_context,Share of the return that was caught
+fish,counts,exploitation_rate,entity_iri,entity,stock,role_shaping,Share of the return that was caught
+fish,counts,exploitation_rate,constraint_iri,constraint,Share of the return that was caught,column_context,Share of the return that was caught
+fish,counts,recruits,term_iri,variable,recruit abundance,definition_and_name,Recruits per brood year
+fish,counts,recruits,property_iri,property,count,role_shaping,Recruits per brood year
+fish,counts,recruits,entity_iri,entity,stock,role_shaping,Recruits per brood year
+fish,counts,recruits,unit_iri,unit,count,count_like_fallback,Recruits per brood year
+fish,counts,recruits,constraint_iri,constraint,Recruits per brood year,column_context,Recruits per brood year
+fish,counts,depth,term_iri,variable,depth,column_context,depth
+fish,counts,depth,property_iri,property,depth,column_context,depth
+fish,counts,depth,entity_iri,entity,stock,role_shaping,depth
+fish,counts,depth,constraint_iri,constraint,depth,column_context,depth
+fish,lengths,fork_length_mm,term_iri,variable,fork length,column_context,fork length
+fish,lengths,fork_length_mm,property_iri,property,fork length,column_context,fork length
+fish,lengths,fork_length_mm,entity_iri,entity,population,role_shaping,fork length
+fish,lengths,fork_length_mm,unit_iri,unit,millimeter,unit_header,fork length
+fish,lengths,fork_length_mm,constraint_iri,constraint,fork length,column_context,fork length
+fish,lengths,total_weight,term_iri,variable,Total weight of the catch,definition_and_name,Total weight of the catch
+fish,lengths,total_weight,property_iri,property,Total weight of the catch,column_context,Total weight of the catch
+fish,lengths,total_weight,entity_iri,entity,population,role_shaping,Total weight of the catch
+fish,lengths,total_weight,constraint_iri,constraint,Total weight of the catch,column_context,Total weight of the catch
+fish,lengths,total_weight,statistical_modifier_iri,statistical_modifier,total,aggregation_evidence,Total weight of the catch
+fish,lengths,pop_size,term_iri,variable,count,definition_and_name,Size of the population
+fish,lengths,pop_size,property_iri,property,count,role_shaping,Size of the population
+fish,lengths,pop_size,entity_iri,entity,Size of the population,column_context,Size of the population
+fish,lengths,pop_size,unit_iri,unit,count,count_like_fallback,Size of the population
+fish,lengths,pop_size,constraint_iri,constraint,Size of the population,column_context,Size of the population
+fish,counts,river,term_iri,entity,water body,controlled_non_measurement,water body
