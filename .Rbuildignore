@@ -39,3 +39,4 @@ inst/extdata/\.gitkeep$
 ^REVIEW\.md$
 ^queue(/|$)
 ^\.gitattributes$
+^tests/testthat/_problems(/|$)

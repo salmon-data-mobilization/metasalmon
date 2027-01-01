@@ -124,7 +124,9 @@
   if (!file.exists(file)) {
     return(.ms_no_semantic_iri_cells())
   }
-  rows <- .ms_read_metadata_csv(file, valid_utf8 = FALSE)
+  # A value with no column is left out with a warning that names its row, as
+  # metasalmonpy does here: the comma that made it can stand before the IRI.
+  rows <- .ms_read_metadata_csv(file, valid_utf8 = FALSE, damage = "leave_out_extra")
   if (accepted_only) {
     if (!all(c("decision", "iri") %in% names(rows))) {
       cli::cli_abort("Reviewed semantic selections need {.field decision} and {.field iri} in {.file {file}}.")

@@ -1689,13 +1689,16 @@ test_that("a table read from outside data/ does not replace the person's file (B
     expect_identical(readLines(own), c("n", "1"), info = folder)
   }
 
-  # A tables.csv saved with semicolons lists nothing, and the message allows for it.
+  # A tables.csv saved with semicolons has rows and no `file_name` column.
+  # The reader stops for it, and the message says so (B-651).
   tables <- file.path(root, "metadata", "tables.csv")
   writeLines(gsub(",", ";", readLines(tables)), tables)
-  expect_error(
+  stopped <- tryCatch(
     rewrite(c("raw/a.csv", "data/b.csv"), list(a = data.frame(n = 9), b = data.frame(n = 2))),
-    "or cannot be read"
+    error = function(error) conditionMessage(error)
   )
+  expect_match(stopped, "would replace a file that is there", fixed = TRUE)
+  expect_match(stopped, "has no file_name column", fixed = TRUE)
 })
 
 test_that("an old file that cannot be removed is named, and not called removed", {

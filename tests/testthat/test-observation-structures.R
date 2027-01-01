@@ -1219,6 +1219,77 @@ test_that("write_sdp_observation_structures() keeps what a person added to datap
   )
 })
 
+test_that("a component_order that is too large for an integer of R is refused (B-651)", {
+  # `readr::type_convert()` wraps such a number with no message: 4294967298
+  # was read as 2, and the package passed.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+  lines <- readLines(paths[["components"]])
+  # The first row with the order 2, which is the fourth cell.
+  second <- "^([^,]*,[^,]*,[^,]*),2,"
+  at <- grep(second, lines)[[1L]]
+  # The orders that the reader gives for that cell, or what its stop says.
+  orders <- function(order) {
+    changed <- lines
+    changed[[at]] <- sub(second, paste0("\\1,", order, ","), lines[[at]])
+    writeLines(changed, paths[["components"]])
+    tryCatch(
+      paste(read_sdp_observation_structures(root)$components$component_order, collapse = " "),
+      error = function(error) conditionMessage(error)
+    )
+  }
+  whole <- orders("2")
+  expect_match(whole, "^[0-9 ]+$")
+  # White space and a plus sign are read, as metasalmonpy reads them.
+  expect_identical(orders(" 2"), whole)
+  expect_identical(orders("+2"), whole)
+  for (order in c("3000000000", "4294967298", "5000000000")) {
+    expect_match(orders(order), "component_order must contain positive whole numbers", fixed = TRUE, info = order)
+  }
+})
+
+test_that("a structure file that the reader stops for stops the read of the structures (B-651, B-663)", {
+  # readr read such a file as it could, with a warning that named no file,
+  # and the structures had the wrong values.
+  for (kind in damaged_csv_kinds) {
+    for (name in c("structures", "components")) {
+      root <- withr::local_tempdir()
+      make_structure_test_sdp(root)
+      paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+      damage_csv_file(paths[[name]], kind)
+      error <- tryCatch(
+        suppressWarnings(read_sdp_observation_structures(root)),
+        error = function(error) error
+      )
+      expect_s3_class(error, "error")
+      said <- if (inherits(error, "error")) conditionMessage(error) else ""
+      expect_match(
+        said,
+        paste0("Could not parse 'metadata/structure/observation_", name, ".csv'"),
+        fixed = TRUE, info = paste(kind, name)
+      )
+      expect_match(said, "so it cannot be read", fixed = TRUE, info = paste(kind, name))
+    }
+  }
+})
+
+test_that("the carriage return of a line end is no part of a structure (B-651)", {
+  # The files are read with no trim of white space. With CRLF line ends, one
+  # row with a blank cell after its last column put a carriage return at the
+  # end of the last value of each other row.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+  whole <- read_sdp_observation_structures(root)
+  lines <- readLines(paths[["structures"]])
+  lines[[2L]] <- paste0(lines[[2L]], ",")
+  writeBin(charToRaw(paste0(lines, "\r\n", collapse = "")), paths[["structures"]])
+  # The blank cell is left out, and a warning names the file and the row.
+  expect_warning(read <- read_sdp_observation_structures(root), class = "metasalmon_extra_cells")
+  expect_identical(read, whole)
+})
+
 test_that("B-575: procedure codes with a numeric code_value pass after write_salmon_datapackage()", {
   # readr wrote the three as `1e-4`, `1e15` and `1.4748000000000001`, and
   # `write_sdp_observation_structures()` then reported each code of the data

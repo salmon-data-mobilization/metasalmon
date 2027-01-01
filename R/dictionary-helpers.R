@@ -2451,7 +2451,8 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
 
 # Whether `apply_salmon_dictionary()` makes text of a column of this
 # `value_type`: `string`, and each type that `.ms_apply_dictionary_coerce()`
-# does not convert.
+# does not convert. A missing `value_type` is no text type here, although the
+# coercer does not convert that column either.
 .ms_apply_dictionary_is_text_type <- function(value_type) {
   !is.na(value_type) &&
     !value_type %in% c("integer", "number", "boolean", "date", "datetime")

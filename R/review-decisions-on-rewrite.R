@@ -16,48 +16,44 @@
 # file are not read. A first line that is no such header proves nothing: it
 # can be a title, a comment or `sep=,` above the header, or the first part of
 # a header in two lines, and the column can be below it. A header that has the
-# word and gives no decision is a proof only where readr read each row and
-# each column name is one that this package writes.
+# word and gives no decision is a proof only where the reader read each row
+# with no warning and each column name is one that this package writes.
 #
 # `not_selected` marks a row beside the one that was accepted, so it is no
 # decision of its own.
 .ms_recorded_decisions <- function(suggestions_path) {
-  # The bytes first, because readr must not get each file (see below). NULL is
-  # a file that R cannot read, and also a packed one or one that is too long
-  # for one vector: the bytes of those are not their lines, so the header is
-  # not known. The warning of base R for a file that does not open stops here.
-  bytes <- tryCatch(
-    suppressWarnings(.ms_plain_file_bytes(suggestions_path)),
+  # The bytes of the file, as the reader of a CSV file has them
+  # (`.ms_csv_bytes()`). NULL is a file that R cannot read, and also a packed
+  # one or one that is too long for one vector: the header of those is not
+  # looked at. The warning of base R for a file that does not open stops here.
+  unpacked <- tryCatch(
+    suppressWarnings(suppressMessages(.ms_csv_bytes(suggestions_path))),
     error = function(error) NULL
   )
-  if (is.null(bytes)) {
+  if (is.null(unpacked$bytes) || unpacked$packed) {
     return(NULL)
   }
 
-  # The header: the first line with text, as readr finds it.
-  header <- .ms_csv_first_line(bytes)
-  if (is.null(header)) {
+  # The header: the first line of the text, which is the line that the reader
+  # takes for it (`.ms_csv_text()`).
+  text <- .ms_csv_text(unpacked$bytes)
+  if (length(text$bytes) == 0L) {
     # No line with text, so no column: an empty file is an old shortlist.
     return(character())
   }
+  header <- grepRaw("^[^\r\n]*", text$bytes, value = TRUE)
   # The line must be a plain list of cells, with or without the word. A line
   # that is none does not say which columns the file has: with a quote that
   # does not close there, the header goes on in the next line, as in
   # `"dataset<line end>id",table_id,decision`, or it is damaged.
-  #
-  # readr also never gets such a file. readr 2.2.0 with vroom 1.7.1 ends the R
-  # session for some of these headers, such as `iri,"decision,decision_reason`,
-  # and gives no row and no warning for others (measured 2027-01-01). No error
-  # handler sees the end of R. This test can go with the one in
-  # `.ms_csv_input()`, when readr stops with an error instead.
-  if (!.ms_csv_plain_cells(header$line)) {
+  if (!.ms_csv_plain_cells(header)) {
     return(NULL)
   }
   # The word is looked for in any case, so that `Decision` has it too. The
   # letters are spelled out: `ignore.case` follows the locale, and `I` is not
   # `i` in each of them.
   decision_word <- "[Dd][Ee][Cc][Ii][Ss][Ii][Oo][Nn]"
-  if (length(grepRaw(decision_word, header$line)) == 0L) {
+  if (length(grepRaw(decision_word, header)) == 0L) {
     # No such column in this line. That is an old shortlist only where the line
     # is the header of one: a cell of it is `iri`, with or without quotes and
     # white space at its ends. The cells before that one are whole cells, so
@@ -67,37 +63,38 @@
     cell <- "([^\",]*|\"([^\"]|\"\")*\")"
     iri_cell <- "([ \t]*iri[ \t]*|\"[ \t]*iri[ \t]*\")"
     shortlist_header <- paste0("^(", cell, ",)*", iri_cell, "(,|$)")
-    return(if (length(grepRaw(shortlist_header, header$line)) > 0L) character() else NULL)
+    return(if (length(grepRaw(shortlist_header, header)) > 0L) character() else NULL)
   }
   # From here the header has the word, so the file can hold decisions.
 
   # Whether the file has text after the header. A read with no row is then a
   # read that lost the rows.
-  header_end <- header$start + length(header$line) - 1L
-  text_after <- length(grepRaw("[^ \t\r\n]", bytes, offset = header_end + 1L)) > 0L
+  text_after <- length(grepRaw("[^ \t\r\n]", text$bytes, offset = length(header) + 1L)) > 0L
 
-  # readr does not stop for each damaged file. For a quote that does not close,
-  # it gives the rest of the file as one cell, with a warning, and the rows with
-  # the decisions are then in that cell and not in the column (measured with
-  # readr 2.2.0). So a warning puts the read in doubt. The warning stops here:
-  # the caller says in its own words what the doubt does to the file.
+  # The reader stops for a file whose rows it cannot tell apart, such as one
+  # with a quote that does not close: nobody knows what such a file holds. For
+  # a row with too few cells, with a value that has no column or with blank
+  # cells that have none, it gives a warning and the rows, and a decision can
+  # be in the wrong column or left out. So a warning puts the read in doubt.
+  # The warning stops here: the caller says in its own words what the doubt
+  # does to the file.
   in_doubt <- FALSE
   decisions <- tryCatch(
     withCallingHandlers(
       {
         # `valid_utf8 = FALSE`: a byte that is not UTF-8 in a label or a reason
         # is no cause to count the file as one with no decision.
-        # `suppressMessages()`: readr gives a message for a column name that it
-        # changes, such as an empty one, and the caller has its own words.
-        rows <- suppressMessages(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE))
-        # A second question to readr. With `options(readr.read_lazy = TRUE)`,
-        # readr 2.2.0 gives its warning only when a column is read, and no
-        # column is read below where the file has no column `decision`
-        # (measured 2027-01-01). `problems()` reads each column.
-        in_doubt <- in_doubt || nrow(readr::problems(rows)) > 0L
+        # `leave_out_extra`: a decision in a row with a value too many is
+        # still read, with the warning.
+        # `suppressMessages()`: the reader gives a message for a column name
+        # that it changes, such as an empty one, and the caller has its own
+        # words.
+        rows <- suppressMessages(
+          .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE, damage = "leave_out_extra")
+        )
         in_doubt <- in_doubt || (nrow(rows) == 0L && text_after)
 
-        # The column names. readr gives a name that is there twice as
+        # The column names. The reader gives a name that is there twice as
         # `decision...5` and `decision...6`, so neither is `decision`. The
         # bytes are compared, because a name can be text that is not UTF-8.
         columns <- names(rows)
@@ -218,4 +215,19 @@
     "i" = "The new metadata does not have the decisions: record them again where they still hold."
   ))
   TRUE
+}
+
+# Whether `line`, the first line with text of a CSV file, is a plain list of
+# cells: text with no quote and no comma, or text in quotes where each quote
+# inside is there twice. White space beside a cell in quotes makes it no such
+# list, and so does a NUL byte, which would end the text for the expression.
+#
+# `.ms_recorded_decisions()` asks, and it is stricter than the reader on
+# purpose (`.ms_csv_quotes()`): the reader takes `5" pipe` for a name with a
+# quote in it, and a name in quotes can go on in the next line there. A line
+# that is no plain list is not known to be the whole header.
+.ms_csv_plain_cells <- function(line) {
+  cell <- "([^\",]*|\"([^\"]|\"\")*\")"
+  cells <- paste0("^", cell, "(,", cell, ")*$")
+  !any(line == as.raw(0x00)) && length(grepRaw(cells, line)) > 0L
 }

@@ -1591,46 +1591,18 @@ test_that("a file with one column that a person made has the same header and row
   expect_identical(column("site"), character())
   expect_identical(dim(read_bytes("")), c(0L, 0L))
 
-  # A file with two or more columns is read as before.
+  # A file with two or more columns is read as before: an empty line is no
+  # row of it.
   two <- read_bytes("a,b\n1,2\n\n3,4\n\n")
   expect_identical(two$a, c("1", "3"))
-  expect_s3_class(two, "spec_tbl_df")
-  # So is a file with one column and no empty line.
-  expect_s3_class(read_bytes("site\nA\nB\n"), "spec_tbl_df")
-  # A header that is blank has no place that the reader can know: as before.
-  expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", "B"))
+  # A header that is blank is the header too: the reader now knows its place,
+  # because the header is the first record that it reads (B-651).
+  expect_identical(read_bytes("\"\"\nA\n\nB\n")[[1]], c("A", NA, "B"))
 })
 
-test_that("a file with one column and no empty line is read once (B-540)", {
-  file <- withr::local_tempfile(fileext = ".csv")
-  one_line_per_row <- function(text, rows) {
-    writeBin(charToRaw(text), file)
-    .ms_one_line_per_row(file, rows)
-  }
-  # A header and two rows, on one line each.
-  expect_true(one_line_per_row("site\nA\nB\n", 2L))
-  expect_true(one_line_per_row("site\r\nA\r\nB\r\n", 2L))
-  expect_true(one_line_per_row("site\n", 0L))
-  # An empty line, which the first read skips.
-  expect_false(one_line_per_row("site\nA\n\nB\n", 2L))
-  expect_false(one_line_per_row("\nsite\nA\nB\n", 2L))
-  expect_false(one_line_per_row("site\nA\nB\n\n", 2L))
-  # In doubt, the file is read again: no line end at the end, carriage returns
-  # only or with no line feed after one, a line break in quotes, and no bytes.
-  expect_false(one_line_per_row("site\nA\n\nB", 2L))
-  expect_false(one_line_per_row("site\rA\rB\r", 2L))
-  expect_false(one_line_per_row("site\nA\rB\n\n", 2L))
-  expect_false(one_line_per_row("site\n\"A\nA2\"\n", 1L))
-  expect_false(one_line_per_row("", 0L))
-  # A file that readr unpacks first is read again too: its bytes are not its lines.
+test_that("a packed file with one column keeps its empty lines as rows (B-540)", {
+  # The bytes of a file that readr unpacks first are not its lines.
   packed <- withr::local_tempfile(fileext = ".csv.gz")
-  writeBin(charToRaw("site\nA\nB\n"), packed)
-  expect_false(.ms_one_line_per_row(packed, 2L))
-  for (extension in c(".csv.GZ", ".csv.bz2", ".csv.xz", ".zip", ".tar", ".tgz", ".csv.zst", ".csv.Z")) {
-    named <- withr::local_tempfile(fileext = extension)
-    writeBin(charToRaw("site\nA\nB\n"), named)
-    expect_false(.ms_one_line_per_row(named, 2L), info = extension)
-  }
   connection <- gzfile(packed, "wb")
   writeBin(charToRaw("site\nA\n\nB\n"), connection)
   close(connection)
@@ -1644,79 +1616,26 @@ test_that("a file with one column and no empty line is read once (B-540)", {
   expect_identical(
     suppressMessages(.ms_read_resource_csv(plain_name, NULL))[[1]], c("A", NA, "B")
   )
-  # The lines of these bytes are a header and two rows, so only their start
-  # says that they are not the lines of the table.
-  lines <- charToRaw("te\nA\nB\n")
-  starts <- list(
-    plain = charToRaw("si"),
-    gzip = as.raw(c(0x1f, 0x8b)),
-    bzip2 = charToRaw("BZh"),
-    xz = as.raw(c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00)),
-    zip = as.raw(c(0x50, 0x4b, 0x03, 0x04)),
-    empty_zip = as.raw(c(0x50, 0x4b, 0x05, 0x06)),
-    spanned_zip = as.raw(c(0x50, 0x4b, 0x07, 0x08)),
-    # A header that starts with the letters PK is no ZIP file.
-    letters_pk = charToRaw("PK_id")
+  # A header that starts with the letters PK is no ZIP file.
+  writeBin(charToRaw("PK_id\nA\n\nB\n"), plain_name)
+  expect_identical(
+    suppressMessages(.ms_read_resource_csv(plain_name, NULL))[["PK_id"]], c("A", NA, "B")
   )
-  for (kind in names(starts)) {
-    writeBin(c(starts[[kind]], lines), plain_name)
-    expect_identical(
-      .ms_one_line_per_row(plain_name, 2L), kind %in% c("plain", "letters_pk"),
-      info = kind
-    )
-  }
 
-  # The second read is not made where it cannot change the rows, and is made
-  # where it can.
-  reads <- 0L
-  read <- function(...) {
-    reads <<- reads + 1L
-    readr::read_csv(
-      file, col_types = readr::cols(.default = readr::col_character()), na = "",
-      show_col_types = FALSE, ...
-    )
-  }
-  writeBin(charToRaw("site\nA\nB\n"), file)
-  expect_identical(.ms_one_column_rows(read(), read, file)[[1]], c("A", "B"))
-  expect_identical(reads, 1L)
-  writeBin(charToRaw("site\nA\n\nB\n"), file)
-  expect_identical(.ms_one_column_rows(read(), read, file)[[1]], c("A", NA, "B"))
-  expect_identical(reads, 3L)
-
-  # The read of the EML export asks about its own file, and reads it once too.
-  asked <- character()
-  one_line_per_row <- .ms_one_line_per_row
-  counted <- function(text) {
+  # The read of the EML export has the same rows, with the token of each: an
+  # empty line has no text.
+  file <- withr::local_tempfile(fileext = ".csv")
+  tokens <- function(text) {
     writeBin(charToRaw(text), file)
-    asked <<- character()
-    reads <<- 0L
-    read_csv <- readr::read_csv
-    testthat::local_mocked_bindings(
-      read_csv = function(...) {
-        reads <<- reads + 1L
-        read_csv(...)
-      },
-      .package = "readr"
-    )
-    testthat::local_mocked_bindings(
-      .ms_one_line_per_row = function(file, rows) {
-        asked <<- c(asked, file)
-        one_line_per_row(file, rows)
-      }
-    )
     .ms_eml_read_raw_csv_tokens(file, "t")[[1]]
   }
-  expect_identical(counted("site\nA\nB\n"), c("A", "B"))
-  expect_identical(asked, file)
-  expect_identical(reads, 1L)
-  expect_identical(counted("site\nA\n\nB\n"), c("A", "", "B"))
-  expect_identical(asked, file)
-  expect_identical(reads, 2L)
+  expect_identical(tokens("site\nA\nB\n"), c("A", "B"))
+  expect_identical(tokens("site\nA\n\nB\n"), c("A", "", "B"))
 })
 
 test_that("a data file with one column and a byte that is not UTF-8 stops the reader, and the row is counted with the empty lines (B-540, B-633)", {
   # `Rivi<e8>re`, as Excel saves it with the file type "CSV (Comma delimited)".
-  # The second read of a file with one column stopped on the byte with
+  # A read of a file with one column stopped on the byte with
   # `input string 2 is invalid UTF-8`. The reader now stops by itself, and
   # the row that it names is a row of the table that it would return: an empty
   # line above it is a row with a missing value.
@@ -1744,11 +1663,7 @@ test_that("a data file with one column and a byte that is not UTF-8 stops the re
     )
     # The rows of the file are still counted with the byte in it, and the EML
     # export counts the same rows.
-    values <- .ms_one_column_rows(
-      readr::read_csv(file, col_types = "c", na = "", show_col_types = FALSE),
-      function(...) readr::read_csv(file, col_types = "c", na = "", show_col_types = FALSE, ...),
-      file
-    )[[1]]
+    values <- .ms_read_metadata_csv(file, valid_utf8 = FALSE)[[1]]
     expect_identical(charToRaw(values[[cases[[case]]$row]]), name, info = case)
     expect_identical(is.na(values), if (case == "no_empty_line") c(FALSE, FALSE) else c(FALSE, TRUE, FALSE))
     expect_identical(nrow(.ms_eml_read_raw_csv_tokens(file, "sites")), length(values), info = case)
@@ -3193,7 +3108,7 @@ test_that("the writer does not choose the path of a data file that is not UTF-8 
   error <- expect_error(suppressMessages(row_safety_rewrite(row_safety_fresh_tables("c.csv"), root)))
   said <- row_safety_one_line(conditionMessage(error))
   expect_match(said, "Table \"z\" would be written to 'data/c.csv', and that would replace a file that is there.", fixed = TRUE)
-  expect_match(said, "The file there has bytes that are not valid UTF-8, so `read_salmon_datapackage()` stops for it.", fixed = TRUE)
+  expect_match(said, "The file there has text that is not UTF-8, so `read_salmon_datapackage()` stops for it.", fixed = TRUE)
   expect_match(said, "No file was changed.", fixed = TRUE)
   expect_identical(row_safety_bytes(root), before)
   # The file is replaced at a path that the caller gave. The file of a table
@@ -3437,20 +3352,29 @@ test_that("a data file that is not UTF-8 stops the reader and the validator, and
     )
   }
 
-  # A byte in no cell: readr leaves out the text of a cell after a NUL byte.
-  # The file is named, and no cell.
+  # A byte after a NUL byte: readr leaves out the text of a cell after a NUL
+  # byte, so no cell had the byte. The reader now stops for the NUL byte
+  # itself (B-651).
   writeBin(text("site,kind,count\nA,x,1.5\nB", as.raw(0x00), bad, ",y,2\n"), file)
-  cells <- suppressWarnings(readr::read_csv(file, col_types = "ccc", na = ""))
-  expect_null(.ms_first_invalid_utf8(cells))
   for (stopped in list(read_salmon_datapackage, validate_salmon_datapackage)) {
     error <- expect_error(
       suppressMessages(suppressWarnings(stopped(root))),
-      class = "metasalmon_invalid_utf8"
+      class = "metasalmon_damaged_csv"
     )
     said <- row_safety_one_line(conditionMessage(error))
-    expect_match(said, "data/sites.csv' has bytes that are not valid UTF-8, so it cannot be read.", fixed = TRUE)
-    expect_match(said, "No cell of the table holds them. They are in a part of the file that the reader leaves out, such as the text of a cell after a NUL byte.", fixed = TRUE)
+    expect_match(said, "data/sites.csv' has a NUL byte, so it cannot be read", fixed = TRUE)
+    expect_match(said, "Line 3 of the file has the first NUL byte.", fixed = TRUE)
   }
+  # A byte in no cell is still found: in a cell with no column, where a
+  # reader leaves such a cell out. The file is named, and no cell.
+  writeBin(text("site,kind,count\nA,x,1.5\nB,y,2,", bad, "\n"), file)
+  error <- expect_error(
+    suppressWarnings(.ms_read_csv(file, valid_utf8 = TRUE, damage = "leave_out_extra")),
+    class = "metasalmon_invalid_utf8"
+  )
+  said <- row_safety_one_line(conditionMessage(error))
+  expect_match(said, "data/sites.csv' has bytes that are not valid UTF-8, so it cannot be read.", fixed = TRUE)
+  expect_match(said, "No cell of the table holds them. They are in a part of the file that the reader leaves out, such as a cell with no column.", fixed = TRUE)
 
   # A file that readr unpacks first is tested by its cells.
   connection <- gzfile(file, "wb")
@@ -3462,8 +3386,8 @@ test_that("a data file that is not UTF-8 stops the reader and the validator, and
   )
   expect_match(conditionMessage(error), "Column site, row 2 below the header", fixed = TRUE)
 
-  # Text that is UTF-8 is read as before: with an accent, with a byte order
-  # mark, and with a NUL byte, which is valid UTF-8.
+  # Text that is UTF-8 is read as before: with an accent, and with a byte
+  # order mark.
   accent <- text("site,kind,count\nRivi", as.raw(c(0xC3, 0xA8)), "re,x,1.5\nB,y,2\n")
   writeBin(accent, file)
   expect_identical(
@@ -3473,9 +3397,6 @@ test_that("a data file that is not UTF-8 stops the reader and the validator, and
   expect_identical(
     suppressMessages(read_salmon_datapackage(root))$resources$sites$site, c("Rivi\u00e8re", "B")
   )
-  writeBin(text("site,kind,count\nA,x,1.5\nB", as.raw(0x00), ",y,2\n"), file)
-  package <- expect_no_error(suppressWarnings(suppressMessages(read_salmon_datapackage(root))))
-  expect_identical(nrow(package$resources$sites), 2L)
 })
 
 # A package of the table `sites`, with three columns and two rows, and of the
@@ -3581,33 +3502,14 @@ test_that("the last row of a data file with no line end and too few cells is rea
   header <- withr::local_tempfile(fileext = ".csv")
   writeBin(charToRaw("\"a\nb\",c\r1,2\r3,4"), header)
   expect_identical(.ms_read_resource_csv(header, NULL)$c, c("2", "4"))
-  # A quote that is open at the end of the file is read as before: no line
-  # end that the file does not have becomes a part of the cell.
-  expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,\"2"), list(rows = whole, warnings = 1L))
-  expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,\"y"), list(rows = short, warnings = 1L))
+  # A quote that is open at the end of the file, and a last line with too
+  # many cells, now stop the reader (B-651): `test-damaged-csv.R`.
   # A quote character in the middle of a cell is text, and opens no quote.
-  # So a quote is also open at the end where the file has two quote
-  # characters, and it is not open where the file has one.
   pipe <- function(count) rows(c("A", "B"), c("5\" pipe", "y"), count)
-  expect_identical(
-    read_sites("site,kind,count\nA,5\" pipe,1.5\nB,y,\"2"),
-    list(rows = pipe(c(1.5, 2)), warnings = 1L)
-  )
-  expect_identical(
-    read_sites("site,kind,count\nA,5\" pipe,1.5\nB,\"y"),
-    list(rows = pipe(c(1.5, NA)), warnings = 1L)
-  )
   expect_identical(
     read_sites("site,kind,count\nA,5\" pipe,1.5\nB,y"),
     list(rows = pipe(c(1.5, NA)), warnings = 1L)
   )
-  # A last line with too many cells is read as before, because readr finds
-  # no more rows with a line end after it: the cell after the last column is
-  # left out, with no warning. With a line end it is a part of the last cell.
-  expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,2,3"), list(rows = whole, warnings = 0L))
-  long <- read_sites("site,kind,count\nA,x,1.5\nB,y,2,3\n")
-  expect_identical(as.character(long$rows$count), c("1.5", "2,3"))
-  expect_identical(long$warnings, 1L)
   # A header with names in quotes, as `utils::write.csv()` makes it: the
   # short last line is a row, in the reader of one file and in the package.
   as_written <- withr::local_tempfile(fileext = ".csv")
@@ -3624,14 +3526,16 @@ test_that("the last row of a data file with no line end and too few cells is rea
     list(rows = short, warnings = 1L)
   )
   expect_identical(read_sites("site,\"kind\",count\nB")$rows, rows("B", NA_character_, NA_real_))
-  # A header with a quote that does not close, or with a quote in the middle
-  # of a name, gives the path, so the file is read as before: readr can end
-  # the R session for such a file, more often with a line end after it. So
-  # no test reads these files.
-  for (text in c("site,kind,\"count\nA,x,1.5\nB,y", "site,ki\"nd,count\nA,x,1.5\nB,y")) {
-    writeBin(charToRaw(text), as_written)
-    expect_identical(.ms_csv_input(as_written), as_written, info = text)
-  }
+  # A quote in the middle of a name is text of the name, and the short last
+  # line below such a header is a row too (B-663). The dictionary has no
+  # column of that name, so its values are text.
+  expect_identical(
+    read_sites("site,ki\"nd,count\nA,x,1.5\nB,y"),
+    list(
+      rows = data.frame(site = c("A", "B"), `ki"nd` = c("x", "y"), count = c(1.5, NA), check.names = FALSE),
+      warnings = 1L
+    )
+  )
   expect_identical(read_sites("site,kind,count")$rows, whole[0, ])
   expect_identical(read_sites("site,kind,count\nA,x,1.5\nB,y,")$rows$count, c(1.5, NA))
 
@@ -3642,168 +3546,6 @@ test_that("the last row of a data file with no line end and too few cells is rea
   expect_identical(readLines(file), c("site,kind,count", "A,x,1.5", "B,y,"))
   again <- suppressMessages(read_salmon_datapackage(root))
   expect_identical(again$resources$sites, package$resources$sites)
-})
-
-test_that("readr reads the file as it is where a line end gives no more rows (B-649)", {
-  file <- withr::local_tempfile(fileext = ".csv")
-  input <- function(text) {
-    writeBin(charToRaw(text), file)
-    found <- .ms_csv_input(file)
-    if (is.character(found)) "the file" else rawToChar(found)
-  }
-  # The bytes with a line end, where readr then finds one more row. The line
-  # end is the one that gives the row: a carriage return in a file with
-  # carriage returns and no line feed.
-  expect_identical(input("a,b\n1,2\n3"), "a,b\n1,2\n3\n")
-  expect_identical(input("a,b\r\n1,2\r\n3"), "a,b\r\n1,2\r\n3\n")
-  expect_identical(input("a,b\r\n1,2\r\n3\r"), "a,b\r\n1,2\r\n3\r\n")
-  expect_identical(input("a,b\r1,2\r3"), "a,b\r1,2\r3\r")
-  expect_identical(input("a,b\r1,\"p\nq\"\r3"), "a,b\r1,\"p\nq\"\r3\r")
-  expect_identical(input("a,b\n5\" pipe,2\n3"), "a,b\n5\" pipe,2\n3\n")
-  expect_identical(input("a,b\n\"1\""), "a,b\n\"1\"\n")
-  # Also below a header with names in quotes, where each quote character in
-  # a name is there twice.
-  expect_identical(input("a,\"b\"\n1"), "a,\"b\"\n1\n")
-  expect_identical(input("\n \n\"a\",b\n1"), "\n \n\"a\",b\n1\n")
-  expect_identical(input("\"a,b\",\"5\"\" pipe\",\"\"\r1"), "\"a,b\",\"5\"\" pipe\",\"\"\r1\r")
-  # The file, where readr finds as many rows in it as it is: a last line with
-  # all its cells or more, a line end at the end, an open quote, white space
-  # as the last line of a file with one column, and no line below the header.
-  for (text in c(
-    "a,b\n1,2\n3,4", "a,b\n1,2\n3,4,5", "a,b\n1,2\n3\n", "a,b\r1,2\r3,4", "a,b\r1,2\r3\r",
-    "a,b\n1,2\n3,\"4", "a\n1\n ", "a\n1\n2", "a,b", "a,b\r"
-  )) {
-    expect_identical(input(text), "the file", info = text)
-  }
-  # A first line with text that is no plain list of cells: readr 2.2.0 ends
-  # the R session for a line end after some of these, so it must get the file
-  # and nothing else. They are a quote that does not close, a quote in the
-  # middle of a cell, one quote character inside quotes, white space beside
-  # a cell in quotes, and a NUL byte.
-  for (text in c(
-    "\"a", "\"a\r", "a \",\"\r\nb\"b1,", "\ra \"\ra,b ,\"\r", "a,\"b\n1,2\n3", "a,b\"\n1,2\n3",
-    "a,5\" pipe\n1,2\n3", "\"a\"b\",c\n1,2\n3", "\"a\"\"\"b\",c\n1,2\n3", "\"a\" ,b\n1,2\n3",
-    "a, \"b\"\n1,2\n3", " \"a\",b\n1,2\n3"
-  )) {
-    expect_identical(input(text), "the file", info = text)
-  }
-  writeBin(c(charToRaw("a,"), as.raw(0x00), charToRaw("b\n1,2\n3")), file)
-  expect_identical(.ms_csv_input(file), file)
-  # A byte order mark and an empty line above that line: readr drops the
-  # mark, so the line with the quote is the first line with text. A good
-  # header below a mark gets its row, and a mark alone is the file.
-  marks <- list(c(0xef, 0xbb, 0xbf), c(0xff, 0xfe), c(0xfe, 0xff), c(0xff, 0xfe, 0x00, 0x00), c(0x00, 0x00, 0xfe, 0xff))
-  for (mark in marks) {
-    writeBin(c(as.raw(mark), charToRaw("\n\"a")), file)
-    expect_identical(.ms_csv_input(file), file, info = paste(mark, collapse = " "))
-    writeBin(as.raw(mark), file)
-    expect_identical(.ms_csv_input(file), file, info = paste(mark, collapse = " "))
-  }
-  writeBin(c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3")), file)
-  expect_identical(.ms_csv_input(file), c(as.raw(marks[[1]]), charToRaw("\na,b\n1,2\n3\n")))
-  # A file that Excel saves as "CSV UTF-8" has that mark, and its first name
-  # can be in quotes. The quote directly after the mark opens a cell that
-  # closes, so that line is a plain list of cells, and the file gets its row.
-  writeBin(c(as.raw(marks[[1]]), charToRaw("\"a\",b\n1,2\n3")), file)
-  expect_identical(.ms_csv_input(file), c(as.raw(marks[[1]]), charToRaw("\"a\",b\n1,2\n3\n")))
-  # A file that readr cannot count is the file, so that the reader gives the
-  # error of readr: a header line that is longer than the buffer of readr.
-  wide <- paste0(paste(sprintf("c%05d", 1:20000), collapse = ","), "\n", strrep("1,", 19999), "1\n2,3")
-  writeBin(charToRaw(wide), file)
-  expect_identical(.ms_csv_input(file), file)
-  expect_error(.ms_read_resource_csv(file, NULL), "connection buffer")
-  # The file can be removed after the count: readr holds nothing open.
-  writeBin(charToRaw("a,b\n1,2\n3"), file)
-  open_before <- nrow(showConnections(all = TRUE))
-  expect_type(.ms_csv_input(file), "raw")
-  expect_identical(nrow(showConnections(all = TRUE)), open_before)
-  expect_true(file.remove(file))
-})
-
-test_that("readr counts the rows of the bytes of a file, and never of its path (B-649)", {
-  # A lazy read of a path keeps the file open, so each count must get bytes.
-  # The real function reads, and this one keeps what it got to read.
-  read_csv <- readr::read_csv
-  inputs <- list()
-  real <- TRUE
-  local_mocked_bindings(
-    read_csv = function(file, ...) {
-      inputs[[length(inputs) + 1L]] <<- file
-      if (real) read_csv(file, ...) else data.frame()
-    },
-    .package = "readr"
-  )
-  file <- withr::local_tempfile(fileext = ".csv")
-  ends <- function(text) {
-    inputs <<- list()
-    writeBin(charToRaw(text), file)
-    .ms_csv_input(file)
-    expect_true(all(vapply(inputs, is.raw, logical(1))), info = text)
-    # The byte after the bytes of the file, in each input.
-    vapply(inputs, function(input) rawToChar(input[-seq_len(nchar(text))]), "")
-  }
-  # The file as it is, then one line end at a time, to the first that gives
-  # a row. No carriage return goes after a carriage return.
-  expect_identical(ends("a,b\n1,2\n3"), c("", "\n"))
-  expect_identical(ends("a,b\r1,2\r3"), c("", "\n", "\r"))
-  expect_identical(ends("a,b\n1,2\n3,4"), c("", "\n", "\r"))
-  expect_identical(ends("a,b\r1,2\r3,4\r"), c("", "\n"))
-  # No count for a file that ends with a line feed, or whose first line is no
-  # plain list of cells.
-  expect_identical(ends("a,b\n1,2\n3\n"), character())
-  expect_identical(ends("a,\"b\n1,2\n3"), character())
-  # No count where a byte that readr keeps is before the first name: a NUL, a
-  # part of a byte order mark, or a NUL after a whole mark. readr reads that
-  # byte as text of the first cell, so the quote after it is in the middle of
-  # a cell, and readr 2.2.0 ends the R session for the first three of these
-  # files with a line end after them. So the real function reads none here.
-  real <- FALSE
-  stray <- list(
-    c(0x00, 0x22, 0x2c, 0x22, 0x22, 0x22, 0x0a, 0x75, 0x6e, 0x22),
-    c(0xef, 0xbb, 0xbf, 0x00, 0x22, 0x2c, 0x22, 0x22, 0x22, 0x0a, 0x75, 0x6e, 0x22),
-    c(0xbb, as.integer(charToRaw("\"a,\",\"\"\",\",\"count\"\nx y,\"q\" ,2.5\n\"q,r\",\"q\""))),
-    c(0xef, 0xbb, as.integer(charToRaw("\"a\",b\n1,2\n3"))),
-    c(0xff, as.integer(charToRaw("\"a\",b\n1,2\n3"))),
-    c(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, as.integer(charToRaw("\"a\",b\n1,2\n3")))
-  )
-  for (bytes in stray) {
-    inputs <- list()
-    writeBin(as.raw(bytes), file)
-    expect_identical(.ms_csv_input(file), file, info = paste(as.raw(bytes), collapse = " "))
-    expect_length(inputs, 0L)
-  }
-  # No count where a line of white space is above a line with a quote that
-  # does not close. That line of white space is no line with text, so the
-  # line with the quote is the one to judge. If the white space were judged,
-  # it would be a plain cell, and readr would get these files with a line end
-  # after them. The real function reads none of them here, for the same cause
-  # as above.
-  for (text in c(" \n\"a", "\t\n\"a,b\n1,2\n3")) {
-    inputs <- list()
-    writeBin(charToRaw(text), file)
-    expect_identical(.ms_csv_input(file), file, info = text)
-    expect_length(inputs, 0L)
-  }
-})
-
-test_that("a byte order mark makes no other copy of the file (B-649)", {
-  # A file as Excel writes "CSV UTF-8", with no line end. The count of readr
-  # is replaced, so that the vectors of this package are all that R makes: the
-  # bytes, and one input at a time. A copy of the bytes with no mark, made
-  # with a negative index, took 16 times the size of the file.
-  local_mocked_bindings(read_csv = function(...) data.frame(), .package = "readr")
-  file <- withr::local_tempfile(fileext = ".csv")
-  mark <- as.raw(c(0xef, 0xbb, 0xbf))
-  writeBin(c(mark, charToRaw("a,b\n"), rep(charToRaw("1,2\n"), 250000L), charToRaw("3")), file)
-  before <- gc(reset = TRUE)
-  expect_identical(.ms_csv_input(file), file)
-  after <- gc()
-  # In bytes: a Vcell is 8 bytes. The peak has the bytes and both inputs,
-  # because R collects no garbage between them for a file as small as this one.
-  # The columns are read by name: where R has a limit on its vector heap, as on
-  # macOS or with R_MAX_VSIZE, the fifth column is that limit and not the peak.
-  peak <- (after[["Vcells", "max used"]] - before[["Vcells", "used"]]) * 8
-  expect_lt(peak, 6 * file.size(file))
 })
 
 test_that("a file with one column and no line end has the same rows (B-649)", {
@@ -3918,24 +3660,39 @@ test_that("the last row of a metadata CSV with no line end and too few cells is 
 
 test_that("the EML export counts the last row of a file with no line end (B-649)", {
   file <- withr::local_tempfile(fileext = ".csv")
+  # The number of rows as a text, or what the stop says.
   tokens <- function(text) {
     writeBin(charToRaw(text), file)
     tryCatch(
-      suppressWarnings(nrow(.ms_eml_read_raw_csv_tokens(file, "sites"))),
+      paste(suppressWarnings(nrow(.ms_eml_read_raw_csv_tokens(file, "sites"))), "rows"),
       error = function(error) row_safety_one_line(conditionMessage(error))
     )
   }
   # A last line with all its cells is a row, with a line end and without.
-  expect_identical(tokens("site,kind\nA,x\nB,y\n"), 2L)
-  expect_identical(tokens("site,kind\nA,x\nB,y"), 2L)
-  expect_identical(tokens("site,kind\rA,x\rB,y"), 2L)
+  expect_identical(tokens("site,kind\nA,x\nB,y\n"), "2 rows")
+  expect_identical(tokens("site,kind\nA,x\nB,y"), "2 rows")
+  expect_identical(tokens("site,kind\rA,x\rB,y"), "2 rows")
   # A line with too few cells stops the export, as it did where the line had
   # a line end. With no line end, the export compared one row less.
   stopped <- tokens("site,kind\nA,x\nB\n")
   expect_match(stopped, "Could not audit the exact CSV tokens for EML table \"sites\".", fixed = TRUE)
-  expect_match(stopped, "The first parse problem is at row 3", fixed = TRUE)
+  expect_match(stopped, "has 1 row with fewer cells than the header.", fixed = TRUE)
+  expect_match(stopped, "The numbers of the rows, counted from the first row below the header: 2.", fixed = TRUE)
   expect_identical(tokens("site,kind\nA,x\nB"), stopped)
   expect_identical(tokens("site,kind\r\nA,x\r\nB"), stopped)
+  # Blank cells after the last column stop the export too, as before: it
+  # compares each cell of the file. The reader leaves such cells out.
+  expect_identical(suppressWarnings(nrow(.ms_read_csv(file))), 2L)
+  stopped <- tokens("site,kind\nA,x\nB,y,\n")
+  expect_match(stopped, "Could not audit the exact CSV tokens for EML table \"sites\".", fixed = TRUE)
+  expect_match(stopped, paste0("'", file, "' has a row with more cells than the header"), fixed = TRUE)
+  expect_match(stopped, "Row 2 below the header has 3 cells, and the header has 2.", fixed = TRUE)
+  # The stop says what made the cell.
+  expect_match(stopped, "A comma at the end of a row makes a cell too. Where no value is after it, take it out.", fixed = TRUE)
+  expect_identical(tokens("site,kind\nA,x\nB,y,"), stopped)
+  expect_identical(tokens("site,kind\r\nA,x\r\nB,y,\r\n"), stopped)
+  expect_identical(tokens("site,kind\rA,x\rB,y,\r"), stopped)
+  expect_match(tokens("site,kind\nA,x,\nB,y,\n"), "Row 1 below the header has 3 cells, and the header has 2.", fixed = TRUE)
 })
 
 test_that("the KNB guard reads the last row of semantic_vocabulary.csv with no line end (B-649)", {
@@ -4073,4 +3830,451 @@ test_that("prune = FALSE removes only a data file whose rows the reader holds (B
   said <- row_safety_one_line(capture_messages(row_safety_rewrite(package, root)))
   expect_match(said, stays("data/b.csv"), fixed = TRUE)
   expect_identical(row_safety_bytes(root)["data/b.csv"], before["data/b.csv"])
+})
+
+test_that("a rewrite keeps a data file that the reader stops for (B-651)", {
+  # The reader stops for a data file with a quote that does not close, with a
+  # NUL byte and with a value that has no column, as it does for one that is
+  # not UTF-8 (B-652). So it gave the rows of no such file, and a write of
+  # table `a` alone removed the file.
+  as_given <- function(package) {
+    package <- row_safety_keep_rows(package, "with data")
+    package$dictionary <- package$dictionary[package$dictionary$table_id %in% names(package$resources), ]
+    package
+  }
+  damaged <- list(
+    "a double quote that does not close" = charToRaw("n\n\"2\n"),
+    "a NUL byte" = c(charToRaw("n\n2"), as.raw(0x00), charToRaw("\n")),
+    "a row with more cells than the header" = charToRaw("n\n2,9\n"),
+    # As Windows PowerShell 5 writes it. The repair of that file is to save
+    # it as UTF-8, as for a file that is not UTF-8.
+    "text in UTF-16" = c(as.raw(c(0xff, 0xfe)), as.vector(rbind(charToRaw("n\n2\n"), as.raw(0x00))))
+  )
+  for (reason in names(damaged)) {
+    repair <- if (reason == "text in UTF-16") "save it as UTF-8" else "repair it"
+    root <- row_safety_package()
+    package <- suppressMessages(read_salmon_datapackage(root))
+    package$resources$b <- NULL
+    writeBin(damaged[[reason]], file.path(root, "data", "b.csv"))
+    stopped <- tryCatch(suppressWarnings(suppressMessages(read_salmon_datapackage(root))), error = function(error) error)
+    expect_s3_class(stopped, "metasalmon_damaged_csv")
+    before <- row_safety_bytes(root)
+    said <- row_safety_one_line(capture_messages(suppressWarnings(row_safety_rewrite(as_given(package), root))))
+    expect_match(
+      said,
+      paste0(
+        "1 data file stays on disk, and the new 'tables.csv' does not list it: 'data/b.csv'. ",
+        "It has ", reason, ", so `read_salmon_datapackage()` stops for it, and this call did not have its rows. ",
+        "To read it, ", repair, " and add a row with a table_id of its own and this file_name to 'tables.csv', then read the package again."
+      ),
+      fixed = TRUE, info = reason
+    )
+    expect_no_match(said, "Removed data resource")
+    expect_identical(row_safety_bytes(root)["data/b.csv"], before["data/b.csv"], info = reason)
+
+    # A new table with a bare name is not written over such a file either.
+    root <- row_safety_three_tables()
+    writeBin(damaged[[reason]], file.path(root, "data", "c.csv"))
+    before <- row_safety_bytes(root)
+    error <- tryCatch(
+      suppressWarnings(suppressMessages(row_safety_rewrite(row_safety_fresh_tables("c.csv"), root))),
+      error = function(error) error
+    )
+    expect_s3_class(error, "error")
+    expect_match(
+      row_safety_one_line(if (inherits(error, "error")) conditionMessage(error) else ""),
+      paste0("The file there has ", reason, ", so `read_salmon_datapackage()` stops for it."),
+      fixed = TRUE, info = reason
+    )
+    expect_identical(row_safety_bytes(root), before, info = reason)
+  }
+  # The reason is true also for a stop that is not about the text of the
+  # file, such as for a file that the reader cannot open.
+  local_mocked_bindings(.ms_read_csv = function(...) stop("cannot open the connection"))
+  expect_identical(.ms_reader_refusal("data/b.csv"), "content that the reader could not read")
+})
+
+test_that("no file of a tables.csv with a value that has no column counts as read (B-651)", {
+  # The reader stops for that `tables.csv`, so it read no file that it lists.
+  # The rows of `b` and `c` have ids, so the writer took their files for
+  # read: a rewrite of table `a` alone removed both.
+  root <- row_safety_three_tables()
+  tables <- file.path(root, "metadata", "tables.csv")
+  lines <- readLines(tables)
+  writeLines(c(lines[-length(lines)], paste0(lines[[length(lines)]], ",9")), tables)
+  stopped <- tryCatch(suppressMessages(read_salmon_datapackage(root)), error = function(error) error)
+  expect_s3_class(stopped, "metasalmon_damaged_csv")
+  expect_named(.ms_previous_tables(root), c("", "", ""))
+  expect_identical(.ms_previous_tables(root, held = TRUE), character())
+  good <- row_safety_fresh_tables()
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_prune_stop(good, root)
+  expect_match(
+    row_safety_one_line(said),
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a row with more cells than the header: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  # Each row has an id, so the repair of the damage is all of the repair.
+  expect_match(
+    row_safety_one_line(said),
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it), then read the package again.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+  # A row with no id needs one too.
+  other <- row_safety_three_tables("d,b,data/b.csv", "d,,data/b.csv")
+  tables <- file.path(other, "metadata", "tables.csv")
+  writeLines(sub("^(d,c,.*)$", "\\1,9", readLines(tables)), tables)
+  expect_match(
+    row_safety_one_line(row_safety_prune_stop(good, other)),
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it) and give each row a table_id, then read the package again.",
+    fixed = TRUE
+  )
+
+  # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+  said <- capture_messages(row_safety_rewrite(good, root))
+  expect_match(
+    row_safety_one_line(said),
+    "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+})
+
+test_that("no file of a tables.csv that hides its rows from the writer counts as read (B-651, B-663)", {
+  # The reader stops for each of these `tables.csv` files, and the lenient
+  # read of the writer does not find the rows of `b` and `c` in them: they are
+  # in a value whose quote does not close, after a NUL byte, or in UTF-16. A
+  # quote at the start of the file hides the header too. So `prune = TRUE`
+  # deleted both files and said nothing, and `prune = FALSE` kept them and
+  # did not name them. Each text of such a file that names a file of the
+  # package now counts as a `file_name` with no id.
+  hidden <- list(
+    "a quote before a row" = list(
+      reason = "a double quote that does not close",
+      from = "d,b,data/b.csv", to = "\"d,b,data/b.csv"
+    ),
+    "a quote at the start of the file" = list(
+      reason = "a double quote that does not close",
+      from = "dataset_id,", to = "\"dataset_id,"
+    ),
+    "a NUL byte in a file_name" = list(
+      reason = "a NUL byte",
+      from = "d,b,data/b.csv", to = c(charToRaw("d,b,data/"), as.raw(0x00), charToRaw("b.csv"))
+    ),
+    # As Windows PowerShell 5 writes it.
+    "UTF-16" = list(reason = "text in UTF-16")
+  )
+  good <- row_safety_fresh_tables()
+  for (case in names(hidden)) {
+    root <- row_safety_three_tables(hidden[[case]]$from, hidden[[case]]$to)
+    if (case == "UTF-16") {
+      tables <- file.path(root, "metadata", "tables.csv")
+      bytes <- readBin(tables, "raw", file.size(tables))
+      writeBin(c(as.raw(c(0xff, 0xfe)), as.vector(rbind(bytes, as.raw(0x00)))), tables)
+    }
+    stopped <- tryCatch(suppressMessages(read_salmon_datapackage(root)), error = function(error) error)
+    expect_s3_class(stopped, "metasalmon_damaged_csv")
+    listed <- suppressMessages(.ms_previous_tables(root))
+    expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"), info = case)
+    expect_identical(unique(names(listed)), "", info = case)
+    expect_identical(suppressMessages(.ms_previous_tables(root, held = TRUE)), character(), info = case)
+
+    before <- row_safety_bytes(root)
+    said <- row_safety_one_line(row_safety_prune_stop(good, root))
+    expect_match(
+      said,
+      paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", hidden[[case]]$reason, ": "),
+      fixed = TRUE, info = case
+    )
+    expect_match(said, "'data/b.csv'", fixed = TRUE, info = case)
+    expect_match(said, "'data/c.csv'", fixed = TRUE, info = case)
+    expect_identical(row_safety_bytes(root), before, info = case)
+
+    # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+    said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+    expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: ", fixed = TRUE, info = case)
+    expect_match(said, "'data/b.csv'", fixed = TRUE, info = case)
+    expect_match(said, "'data/c.csv'", fixed = TRUE, info = case)
+    expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")], info = case)
+    expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a", info = case)
+  }
+})
+
+test_that("each file that a tables.csv with unknown rows names is kept, whatever its name is (B-651, B-663)", {
+  # The rows of such a file are not known, so the name of each file is looked
+  # for in its text. A name with a comma, a quote or a letter that is not
+  # ASCII, and a path with `\`, were not found: `prune = TRUE` deleted the
+  # file and said nothing. `file` is the file on disk, and `text` is the cell.
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  names_of_b <- list(
+    list(file = "data/b, 1.csv", text = "\"data/b, 1.csv\""),
+    list(file = "data/b\"1.csv", text = "\"data/b\"\"1.csv\""),
+    list(file = "data/rivi\u00e8re.csv", text = "data/rivi\u00e8re.csv"),
+    list(file = "data/b.csv", text = "data\\b.csv"),
+    list(file = "data/b.csv", text = "b.csv"),
+    list(file = "exports/b.csv", text = "exports/b.csv")
+  )
+  damage <- list(
+    "a NUL byte" = function(text) append(charToRaw(text), as.raw(0x00), after = nchar(text, "bytes") - 1L),
+    "text in UTF-16" = function(text) {
+      c(as.raw(c(0xff, 0xfe)), iconv(text, "UTF-8", "UTF-16LE", toRaw = TRUE)[[1]])
+    },
+    # A typing error in the header. The reader of a package stops for it too.
+    "no file_name column" = function(text) charToRaw(sub("file_name", "filename", text, fixed = TRUE))
+  )
+  good <- row_safety_fresh_tables()
+  for (name in names_of_b) {
+    for (reason in names(damage)) {
+      info <- paste(name$text, reason)
+      root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", name$text))
+      dir.create(file.path(root, dirname(name$file)), showWarnings = FALSE)
+      file.rename(file.path(root, "data", "b.csv"), file.path(root, name$file))
+      tables <- file.path(root, "metadata", "tables.csv")
+      text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+      writeBin(damage[[reason]](text), tables)
+      expect_error(suppressMessages(read_salmon_datapackage(root)), info = info)
+
+      before <- row_safety_bytes(root)
+      said <- row_safety_one_line(row_safety_prune_stop(good, root))
+      expect_match(
+        said,
+        paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", reason, ": "),
+        fixed = TRUE, info = info
+      )
+      expect_match(said, name$file, fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root), before, info = info)
+      # `prune = FALSE` leaves the file, and names it.
+      said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+      expect_match(said, name$file, fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root)[[name$file]], before[[name$file]], info = info)
+    }
+  }
+})
+
+test_that("a tables.csv in another encoding names its files, also with a letter that is not ASCII (B-651, B-663)", {
+  # The name of a file was looked for in the text as UTF-8 has it. A
+  # `tables.csv` in Windows-1252, or in UTF-16 with no byte order mark, has
+  # other bytes for `\u00e8`, so `prune = TRUE` named the other file only, and
+  # deleted this one in a call that writes the other. A NUL character in a
+  # file with the mark stopped the search, which then found no file at all:
+  # `prune = TRUE` deleted both files and said nothing.
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  utf16 <- function(text, encoding) iconv(text, "UTF-8", encoding, toRaw = TRUE)[[1]]
+  encodings <- list(
+    "Windows-1252" = list(
+      reason = "text that is not UTF-8", files = "data/rivi\u00e8re.csv",
+      bytes = function(text) iconv(text, "UTF-8", "CP1252", toRaw = TRUE)[[1]]
+    ),
+    "UTF-16LE with no mark" = list(
+      reason = "a NUL byte", files = c("data/rivi\u00e8re.csv", "data/\u0142oso\u015b.csv"),
+      bytes = function(text) utf16(text, "UTF-16LE")
+    ),
+    "UTF-16BE with no mark" = list(
+      reason = "a NUL byte", files = c("data/rivi\u00e8re.csv", "data/\u0142oso\u015b.csv"),
+      bytes = function(text) utf16(text, "UTF-16BE")
+    ),
+    # The character is the first one of the last line.
+    "UTF-16 with a NUL character" = list(
+      reason = "text in UTF-16", files = c("data/b.csv", "data/rivi\u00e8re.csv"),
+      bytes = function(text) {
+        c(as.raw(c(0xff, 0xfe)), utf16(sub("\nd,c,", "\n", text, fixed = TRUE), "UTF-16LE"), as.raw(c(0x00, 0x00)), utf16("d,c,data/c.csv\n", "UTF-16LE"))
+      }
+    )
+  )
+  good <- row_safety_fresh_tables()
+  for (encoding in names(encodings)) {
+    for (file in encodings[[encoding]]$files) {
+      info <- paste(encoding, file)
+      root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", file))
+      file.rename(file.path(root, "data", "b.csv"), file.path(root, file))
+      tables <- file.path(root, "metadata", "tables.csv")
+      text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+      writeBin(encodings[[encoding]]$bytes(text), tables)
+      expect_error(suppressMessages(read_salmon_datapackage(root)), info = info)
+
+      before <- row_safety_bytes(root)
+      said <- row_safety_one_line(row_safety_prune_stop(good, root))
+      expect_match(
+        said,
+        paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", encodings[[encoding]]$reason, ": "),
+        fixed = TRUE, info = info
+      )
+      expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = info)
+      expect_match(said, "'data/c.csv'", fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root), before, info = info)
+      # `prune = FALSE` leaves the file, and names it.
+      said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+      expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root)[[file]], before[[file]], info = info)
+    }
+  }
+})
+
+# A package of three tables whose `tables.csv` lists `file` for table `b` and
+# is in `encoding`, a name that `iconv()` knows: a rewrite of table `a` alone
+# keeps that file and names it, and `reason` is why the reader stops for the
+# `tables.csv`. The test is skipped where the file system cannot make the
+# file, or `iconv()` cannot write the text.
+row_safety_expect_kept_in_encoding <- function(encoding, file, reason) {
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", file))
+  made <- suppressWarnings(file.rename(file.path(root, "data", "b.csv"), file.path(root, file)))
+  if (!made || !enc2utf8(file) %in% enc2utf8(list.files(root, recursive = TRUE))) {
+    skip(paste0("The file system cannot make a file with the name of this test (", encoding, ")."))
+  }
+  tables <- file.path(root, "metadata", "tables.csv")
+  text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+  bytes <- tryCatch(iconv(text, "UTF-8", encoding, toRaw = TRUE)[[1]], error = function(error) NULL)
+  if (is.null(bytes)) {
+    skip(paste0("`iconv()` cannot write text in ", encoding, " here."))
+  }
+  writeBin(bytes, tables)
+  expect_error(suppressMessages(read_salmon_datapackage(root)), info = encoding)
+
+  good <- row_safety_fresh_tables()
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", reason, ": "),
+    fixed = TRUE, info = encoding
+  )
+  expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = encoding)
+  expect_match(said, "'data/c.csv'", fixed = TRUE, info = encoding)
+  expect_identical(row_safety_bytes(root), before, info = encoding)
+  # `prune = FALSE` leaves the file, and names it.
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = encoding)
+  expect_identical(row_safety_bytes(root)[[file]], before[[file]], info = encoding)
+}
+
+# The name of a file that is not ASCII was looked for in the text of such a
+# `tables.csv` as UTF-8, Windows-1252 and UTF-16 have it. A person also saves
+# the file in other encodings, and no list has them all. So `prune = TRUE`
+# named the other file only, and deleted this one in a call that writes the
+# other. Where the text has a NUL byte or is not UTF-8, each file with a name
+# that is not ASCII now counts as one that it lists.
+test_that("a tables.csv in Windows-1250 keeps a file with a name that is not ASCII (B-651)", {
+  row_safety_expect_kept_in_encoding("CP1250", "data/\u0142oso\u015b.csv", "text that is not UTF-8")
+})
+
+test_that("a tables.csv in Shift JIS keeps a file with a name that is not ASCII (B-651)", {
+  row_safety_expect_kept_in_encoding("CP932", "data/\u30b5\u30b1.csv", "text that is not UTF-8")
+})
+
+test_that("a tables.csv in UTF-16 with no mark keeps a file whose name has the byte of a backslash (B-651)", {
+  # The character U+5C71 is the bytes 71 5C in UTF-16LE, and 5C is `\`, which
+  # the search has as `/`. So the name was not in the text that was searched.
+  row_safety_expect_kept_in_encoding("UTF-16LE", "data/\u5c71.csv", "a NUL byte")
+})
+
+test_that("a search of a tables.csv that stops with an error does not say that the file lists nothing (B-651)", {
+  # The rows of a `tables.csv` that the reader stops for are not known, and an
+  # error in the search of its text was taken for a file that lists nothing.
+  # So `prune = TRUE` deleted each data file and said nothing. Each file of
+  # `data/` now counts as one that it lists.
+  root <- row_safety_three_tables("d,b,data/b.csv", "\"d,b,data/b.csv")
+  dir.create(file.path(root, "exports"))
+  writeLines("n", file.path(root, "exports", "x.csv"))
+  good <- row_safety_fresh_tables()
+  testthat::local_mocked_bindings(.ms_files_in_tables_text = function(...) stop("the search has an error"))
+  listed <- suppressMessages(.ms_previous_tables(root))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+  expect_identical(unique(names(listed)), "")
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a double quote that does not close: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+  # `prune = FALSE` leaves both files, and names them.
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+})
+
+test_that("a tables.csv that the lenient read of the writer stops for too does not list nothing (B-651)", {
+  # The writer reads `tables.csv` on disk with a read that allows damage. That
+  # read stops too for a file in Windows-1252 whose header has two names the
+  # same with a letter that is not ASCII: R cannot make such names unique.
+  # The error was taken for a file that lists nothing, so `prune = TRUE`
+  # deleted the data file of each other table and said nothing.
+  root <- row_safety_three_tables()
+  tables <- file.path(root, "metadata", "tables.csv")
+  lines <- readLines(tables)
+  # `#` is the byte E9, which is the letter e with an acute accent there.
+  bytes <- charToRaw(paste0(c(paste0(lines[[1]], ",caf#,caf#"), paste0(lines[-1], ",x,y")), "\n", collapse = ""))
+  bytes[bytes == charToRaw("#")] <- as.raw(0xe9)
+  writeBin(bytes, tables)
+  expect_error(suppressWarnings(suppressMessages(read_salmon_datapackage(root))))
+  expect_error(suppressWarnings(.ms_read_metadata_csv(tables, valid_utf8 = FALSE, damage = "allow")))
+  listed <- suppressWarnings(suppressMessages(.ms_previous_tables(root)))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+  expect_identical(unique(names(listed)), "")
+  expect_identical(suppressWarnings(suppressMessages(.ms_previous_tables(root, held = TRUE))), character())
+  good <- row_safety_fresh_tables()
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has text that is not UTF-8: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+  # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+  said <- row_safety_one_line(capture_messages(suppressWarnings(row_safety_rewrite(good, root))))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+})
+
+test_that("a tables.csv with unknown rows does not list a file that each write owns (B-651)", {
+  # The name of each file of the package is looked for in the text of such a
+  # `tables.csv`. A description that names `datapackage.json` made that file
+  # a data file with no id: `prune = TRUE` stopped for it, and `prune =
+  # FALSE` said that it stays on disk, though each write replaces it.
+  root <- row_safety_three_tables(
+    "d,b,data/b.csv",
+    "d,b,data/b.csv,\"see datapackage.json, metadata/tables.csv, metadata/dataset.csv and .sdp-package"
+  )
+  good <- row_safety_fresh_tables()
+  listed <- suppressMessages(.ms_previous_tables(root))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a double quote that does not close: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+})
+
+test_that("prune = TRUE still warns of decisions in a semantic_suggestions.csv that the reader stops for (B-651)", {
+  # A stop of that read was taken for a file with no decisions, and the
+  # warning that the decisions are about to be deleted would not come.
+  root <- row_safety_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  writeLines(
+    c("table_id,column_name,iri,decision", "a,n,https://example.org/a,accepted", "b,n,https://example.org/b,rejected,9"),
+    file.path(root, "semantic_suggestions.csv")
+  )
+  said <- capture_warnings(suppressMessages(row_safety_rewrite(package, root, prune = TRUE)))
+  expect_match(
+    row_safety_one_line(said),
+    "`prune = TRUE` is about to delete 'semantic_suggestions.csv', which records 2 review decisions.",
+    fixed = TRUE
+  )
 })

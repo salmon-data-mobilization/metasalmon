@@ -698,6 +698,34 @@ test_that("a binding naming an undeclared table stops before any writes", {
   )
 })
 
+test_that("migration stops for a methods registry that the reader stops for, with nothing changed (B-651, B-663)", {
+  # readr read such a registry as it could: the text of a value with no
+  # column went to the last cell, and the text after a NUL byte was lost. The
+  # migration then deleted the file.
+  for (kind in damaged_csv_kinds) {
+    root <- withr::local_tempdir()
+    make_migration_test_sdp(root)
+    set_dataset_spec_version(root, "sdp-0.2.0")
+    add_legacy_registry(root)
+    damage_csv_file(file.path(root, "metadata", "methods.csv"), kind)
+    before <- tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE))
+
+    error <- tryCatch(
+      suppressWarnings(suppressMessages(migrate_sdp_methods(root))),
+      error = function(error) error
+    )
+    expect_s3_class(error, "error")
+    said <- if (inherits(error, "error")) conditionMessage(error) else ""
+    expect_match(said, "Could not parse 'metadata/methods.csv'", fixed = TRUE, info = kind)
+    expect_match(said, "so it cannot be read", fixed = TRUE, info = kind)
+    expect_identical(
+      tools::md5sum(list.files(root, recursive = TRUE, full.names = TRUE)),
+      before,
+      info = kind
+    )
+  }
+})
+
 test_that("the legacy reader refuses a symlinked methods registry", {
   # Kept from the pre-0.3.0 hardening: the migration reads and then deletes
   # this path, so following a symlink would delete through it.

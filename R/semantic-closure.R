@@ -310,13 +310,17 @@
     return(empty)
   }
   suggestions <- tryCatch(
-    readr::read_csv(
-      .ms_csv_input(suggestions_path),
-      col_types = readr::cols(.default = readr::col_character()),
-      show_col_types = FALSE,
-      progress = FALSE
-    ),
-    error = function(e) NULL
+    .ms_read_csv(suggestions_path, na = c("", "NA")),
+    error = function(e) {
+      # A file that the reader stops for is not a file with no decisions: a
+      # closure would then have a placeholder in place of a recorded decision.
+      # The stop goes to the caller, and says what is wrong with the file.
+      # Not as a handler of its own before this one: this one would catch it.
+      if (inherits(e, "metasalmon_damaged_csv")) {
+        stop(e)
+      }
+      NULL
+    }
   )
   if (is.null(suggestions) || nrow(suggestions) == 0L ||
     !"iri" %in% names(suggestions)) {

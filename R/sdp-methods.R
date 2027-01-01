@@ -25,13 +25,7 @@
     return(NULL)
   }
   rows <- tryCatch(
-    readr::read_csv(
-      .ms_csv_input(target),
-      col_types = readr::cols(.default = readr::col_character()),
-      na = "",
-      show_col_types = FALSE,
-      progress = FALSE
-    ),
+    .ms_read_csv(target),
     error = function(error) {
       .ms_sdp_extension_abort(
         "Could not parse {.file metadata/methods.csv}: {conditionMessage(error)}"

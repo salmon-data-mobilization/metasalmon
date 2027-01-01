@@ -316,9 +316,10 @@ test_that("an old shortlist with no decision goes as before", {
 })
 
 test_that("a file that cannot be read in full can hold decisions", {
-  # readr reads each of these with a warning and no error, and gives one row
+  # readr read each of these with a warning and no error, and gave one row
   # with no decision: the rest of the file is one cell. Before the repair such a
-  # file was deleted.
+  # file was deleted. The reader of this package now stops for each of them
+  # (`.ms_read_csv()`), and the check takes that stop for a doubt.
   damaged <- list(
     # The quote that does not close is before the decision of its own row.
     quote_before_the_decision = review_decisions_bytes(
@@ -347,7 +348,7 @@ test_that("a file that cannot be read in full can hold decisions", {
       ),
       info = case
     )
-    # The warning of readr stops at the check: the one above is the only one.
+    # No warning of the reader passes the check: the one above is the only one.
     expect_identical(attr(said, "all"), as.character(said), info = case)
     expect_identical(
       review_decisions_shortlists(root),
@@ -375,8 +376,9 @@ test_that("a file that cannot be read in full can hold decisions", {
 })
 
 test_that("the decisions of a damaged file that can be read are counted", {
-  # A row with more cells than the header: readr warns, and still gives the
-  # decision. The file is one with decisions, and not one that cannot be read.
+  # A row with more cells than the header: the reader warns, and still gives
+  # the decision. The file is one with decisions, and not one that cannot be
+  # read.
   root <- review_decisions_package()
   old <- review_decisions_bytes(
     review_decisions_header,
@@ -393,6 +395,51 @@ test_that("the decisions of a damaged file that can be read are counted", {
     )
   )
   expect_identical(attr(said, "all"), as.character(said))
+  expect_identical(
+    review_decisions_shortlists(root),
+    review_decisions_files(semantic_suggestions.csv = old)
+  )
+})
+
+test_that("the warning of the reader for blank cells with no column stops at the check (B-651)", {
+  # A sheet writes commas at the end of each row, so each row has blank cells
+  # with no column. The reader of this package leaves them out, with a warning
+  # of its own that names the rows. The check takes that warning for a doubt,
+  # as each other one, and the caller hears only what the file holds.
+  root <- review_decisions_package()
+  # The decision was read, so the file is one with decisions.
+  old <- review_decisions_bytes(
+    review_decisions_header,
+    "demo,counts,fish,https://example.org/x,accept,checked,,\n"
+  )
+  review_decisions_put(root, old)
+  said <- review_decisions_write(root, overwrite = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste(
+      "'semantic_suggestions.csv' records 1 review decision, so it stays in the package.",
+      review_decisions_stays
+    )
+  )
+  expect_identical(
+    review_decisions_shortlists(root),
+    review_decisions_files(semantic_suggestions.csv = old)
+  )
+
+  # With no decision in a column, the doubt keeps the file.
+  old <- review_decisions_bytes(
+    review_decisions_header,
+    "demo,counts,fish,https://example.org/x,,,,\n"
+  )
+  review_decisions_put(root, old)
+  said <- review_decisions_write(root, overwrite = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste0(
+      "'semantic_suggestions.csv' ", review_decisions_in_doubt, ", so it stays in the package. ",
+      review_decisions_stays_in_doubt
+    )
+  )
   expect_identical(
     review_decisions_shortlists(root),
     review_decisions_files(semantic_suggestions.csv = old)
@@ -531,6 +578,32 @@ review_decisions_shapes <- list(
   # The first line is a part of the header, and `iri` is in the second part.
   header_in_two_lines = list(bytes = review_decisions_bytes(
     "dataset_id,table_id,column_name,\niri,decision,decision_reason\n", review_decisions_row
+  )),
+  # `iri` between two commas of a name in quotes is a part of that name too,
+  # and no cell.
+  iri_in_the_middle_of_a_name_in_quotes = list(bytes = review_decisions_bytes(
+    "\"column_name,iri,label\",x\nfish,accept\n"
+  )),
+  # A name in quotes that goes on in the second line, where the word is. The
+  # first line, `column_name,iri,"my`, has a cell `iri` and not the word. It is
+  # no plain list of cells, so it is not the header of an old shortlist.
+  decision_in_a_name_over_two_lines = list(readr = FALSE, bytes = review_decisions_bytes(
+    "column_name,iri,\"my\ndecision\"\nfish,https://example.org/x,accept\n"
+  )),
+  # The header ends with a line feed, and each row with a carriage return, so
+  # the rows are one line with eleven cells. readr gave no row for this file,
+  # and the reader of this package gives one, with a warning for its values
+  # with no column.
+  mixed_line_ends = list(bytes = review_decisions_bytes(
+    review_decisions_header,
+    "demo,counts,site,https://example.org/y,,\r",
+    "demo,counts,fish,https://example.org/x,accept,checked\r"
+  )),
+  # The decision is in a cell with no column, in a last line with no line end.
+  # readr lost such a line in some files, and the reader of this package gives
+  # it, with a warning for the value.
+  last_line_with_no_end_and_a_cell_too_many = list(bytes = review_decisions_bytes(
+    review_decisions_header, "demo,counts,fish,https://example.org/x,,,accept"
   ))
 )
 
@@ -621,12 +694,12 @@ test_that("a file whose header has no column of decisions goes, whatever its row
 })
 
 test_that("a damaged row below a header with llm_decision keeps the file, also with a lazy read", {
-  # The header has the word, so the file is read, and readr has a problem with
-  # the row. With `options(readr.read_lazy = TRUE)`, readr 2.2.0 gives its
+  # The header has the word, so the file is read, and the row has values with
+  # no column. With `options(readr.read_lazy = TRUE)`, readr 2.2.0 gives its
   # warning only when a column is read, and this file has no column `decision`
-  # to read: there the second question, `readr::problems()`, is the one that
-  # finds the doubt. A lazy read holds the file open, and Windows then cannot
-  # replace or delete it.
+  # to read. The reader of this package never reads lazily, whatever the
+  # option is, and its own warning for the row is the doubt. A lazy read holds
+  # the file open, and Windows then cannot replace or delete it.
   skip_on_os("windows")
   old <- review_decisions_bytes(
     "column_name,iri,llm_decision\nfish,https://example.org/x,accept,one cell,too many\n"
