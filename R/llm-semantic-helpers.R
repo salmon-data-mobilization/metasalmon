@@ -1909,8 +1909,13 @@
     selected_index <- NA_integer_
   } else if (selected_index != trunc(selected_index)) {
     # The text of the number is in the record file, so it does not follow the
-    # options of the session (hub B-591).
-    shown <- .ms_number_tokens(as.numeric(selected_index))
+    # options of the session (hub B-591): it is the text of a session with the
+    # default options.
+    shown <- rlang::with_options(
+      OutDec = ".",
+      scipen = 0,
+      format(selected_index, digits = 15)
+    )
     cli::cli_abort(
       "LLM assessment selected_candidate_index must be a whole number, not {shown}."
     )

@@ -1382,10 +1382,12 @@ test_that("B-591: the numbers of an EML document do not follow the session", {
     .ms_eml_add_text(root, "v", value)
     xml2::xml_text(xml2::xml_find_first(root, "v"))
   }
-  # `as.character()` gives "1e+05" for a file of 100000 bytes.
-  expect_identical(text_of(100000), "100000")
-  expect_identical(text_of(0.00001), "0.00001")
+  # The text of a session with the default options, which the document always
+  # had in such a session: "1e+05" for a file of 100000 bytes.
+  expect_identical(text_of(100000), "1e+05")
+  expect_identical(text_of(0.00001), "1e-05")
   expect_identical(text_of(-123.456789), "-123.456789")
+  expect_identical(text_of(148 / 3), "49.3333333333333")
   expect_identical(text_of(90L), "90")
   expect_identical(text_of("1e+05"), "1e+05")
 
@@ -1426,10 +1428,11 @@ test_that("B-591: the numbers of an EML document do not follow the session", {
     readBin(output_path, "raw", file.size(output_path))
   }
   # `as.character()` gave "5e-01", "1e+05" and "1,1e+02" for these three under
-  # the options below, and "1e+05" for the maximum under the default ones.
+  # the options below. The maximum is "1e+05" under the default ones, and it
+  # stays that text.
   numbers <- c(
     "<precision>0.5</precision>",
-    "<maximum exclusive=\"false\">100000</maximum>",
+    "<maximum exclusive=\"false\">1e+05</maximum>",
     "<size unit=\"byte\">110</size>"
   )
   default <- written()
@@ -1442,7 +1445,9 @@ test_that("B-591: the numbers of an EML document do not follow the session", {
   # "-1,23456789e+02", which is no valid EML. `as.character()` of a number
   # follows `scipen` and `OutDec`.
   withr::local_options(OutDec = ",", scipen = -9)
-  expect_identical(text_of(100000), "100000")
+  expect_identical(text_of(100000), "1e+05")
+  expect_identical(text_of(0.5), "0.5")
+  expect_identical(text_of(90L), "90")
   other <- written()
   for (number in numbers) {
     expect_match(rawToChar(other), number, fixed = TRUE)

@@ -341,6 +341,46 @@ test_that("write_edh_xml_from_sdp respects overwrite flag", {
   )
 })
 
+test_that("B-591: a dataset_id that is a number keeps the file identifier of its record", {
+  record <- function(dataset_id, title = "Bounds") {
+    out <- withr::local_tempfile(fileext = ".xml")
+    suppressWarnings(suppressMessages(edh_build_hnap_xml(
+      tibble::tibble(
+        dataset_id = dataset_id,
+        title = title,
+        description = "A record whose id is a number",
+        creator = "DFO Science",
+        contact_name = "Data Steward",
+        contact_email = "steward@example.org"
+      ),
+      output_path = out,
+      date_stamp = as.Date("2026-03-03")
+    )))
+    xml <- xml2::read_xml(out)
+    text_at <- function(xpath) {
+      xml2::xml_text(xml2::xml_find_first(xml, xpath, xml2::xml_ns(xml)))
+    }
+    c(
+      file_identifier = text_at(".//gmd:fileIdentifier/gco:CharacterString"),
+      title = text_at(".//gmd:citation//gmd:title/gco:CharacterString")
+    )
+  }
+  # The identifier is made of the text that R has for the id, "1e+05". Its
+  # value was measured on the merge base of this change, and it must not
+  # change: the plain text "100000" gives another identifier.
+  numbered <- record(100000, title = 100000)
+  expect_identical(numbered[["file_identifier"]], "bbe2dab2-fbea-5a5b-a845-0661d657d230")
+  expect_identical(record("1e+05")[["file_identifier"]], numbered[["file_identifier"]])
+  expect_false(identical(record("100000")[["file_identifier"]], numbered[["file_identifier"]]))
+  # Each other number has the text of a session with the default options, in
+  # each session. The title was "100000" under `scipen = 100`.
+  expect_identical(numbered[["title"]], "1e+05")
+  withr::local_options(scipen = 100)
+  expect_identical(record(2024, title = 100000)[["title"]], "1e+05")
+  withr::local_options(scipen = -9, OutDec = ",")
+  expect_identical(record(2024, title = 0.5)[["title"]], "0.5")
+})
+
 test_that("B-591: the bounding box does not follow the session", {
   dataset_meta <- tibble::tibble(
     dataset_id = "bounds-1",

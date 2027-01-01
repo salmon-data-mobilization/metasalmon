@@ -59,10 +59,11 @@
       "{.field component_order} must be an atomic integer vector."
     )
   }
-  # A number is taken as it is. Its text follows `scipen`, and that text does
-  # not have to be read again (hub B-591).
+  # The text of a number is that of a session with the default options. It
+  # follows `OutDec` and `scipen`, and the text of 123456789012345678 under a
+  # decimal comma is "1,23456789012346e+17", which is no number (hub B-591).
   numeric <- if (.ms_is_plain_number(value)) {
-    as.numeric(value)
+    as.numeric(.ms_default_number_text(value))
   } else {
     suppressWarnings(as.numeric(as.character(value)))
   }
@@ -502,8 +503,7 @@
       parsed,
       scientific = FALSE,
       trim = TRUE,
-      digits = 22,
-      decimal.mark = "."
+      digits = 22
     )
   } else if (identical(value_type, "number")) {
     parsed <- if (is.null(numbers)) {

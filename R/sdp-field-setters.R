@@ -824,6 +824,28 @@ print.ms_metadata_review <- function(x, ...) {
 # The setters
 # --------------------------------------------------------------------------
 
+# The text of a value or an address that a person types in a setter call.
+#
+# A number has its one text (`.ms_number_tokens()`). `as.character()` writes
+# 100000 as `1e+05` and follows `scipen` and `OutDec`, so
+# `set_sdp_dataset(title = 100000)` wrote `1e+05`, and
+# `set_sdp_code(code_value = 100000)` found no row, because the file has
+# `100000` (hub B-575).
+#
+# Only here, and not in `.ms_scalar_text()`: that function also renders the
+# ids of a package in memory, where the other side of the comparison has the
+# text of `as.character()`. An address is compared with both texts, see
+# `.ms_resolve_metadata_row()`.
+#
+# What has no token (`NA`, `NaN`) and each other class keep the text of
+# `.ms_scalar_text()`.
+.ms_setter_text <- function(value) {
+  if (.ms_is_plain_number(value) && length(value) > 0L && !is.na(value[[1]])) {
+    return(.ms_number_tokens(as.numeric(value[[1]])))
+  }
+  .ms_scalar_text(value)
+}
+
 .ms_assert_metadata_value <- function(value, field, call = parent.frame()) {
   if (length(value) != 1L) {
     cli::cli_abort(
@@ -834,7 +856,7 @@ print.ms_metadata_review <- function(x, ...) {
   if (is.na(value)) {
     return(NA_character_)
   }
-  text <- .ms_scalar_text(value)
+  text <- .ms_setter_text(value)
   if (.ms_is_metadata_value_template(text)) {
     cli::cli_abort(
       c(
@@ -862,8 +884,18 @@ print.ms_metadata_review <- function(x, ...) {
 # `.ms_review_match_slot_rows()` records: `df[NA, ]` inserts a phantom all-NA
 # row instead of dropping it, and the visible symptom is an error message that
 # names rows the package does not have.
+#
+# A key that is a number is looked for by two texts. First by the text that R
+# has for it (`.ms_scalar_text()`): `create_sdp(table_id = 100000)` writes the
+# id of the table as `1e+05`, so that is the id in the files of that package.
+# Then, only where that text is the address of no row, also by its plain text
+# (`.ms_setter_text()`): a `code_value` of 100000 is `100000` in
+# `metadata/codes.csv` (hub B-575). So a call that found its row before finds
+# the same row. *Retires when:* hub B-687 gives an id that is a number one
+# text; then only the plain text is compared.
 .ms_resolve_metadata_row <- function(frame, file_name, keys, call = parent.frame()) {
   keep <- rep(TRUE, nrow(frame))
+  keep_plain <- keep
   for (key in names(keys)) {
     value <- keys[[key]]
     if (is.null(value)) {
@@ -875,17 +907,23 @@ print.ms_metadata_review <- function(x, ...) {
         call = call
       )
     }
-    column <- as.character(frame[[key]])
-    keep <- keep & !is.na(column) & trimws(column) == .ms_scalar_text(value)
+    column <- trimws(as.character(frame[[key]]))
+    text <- .ms_scalar_text(value)
+    keep <- keep & !is.na(column) & column == text
+    keep_plain <- keep_plain & !is.na(column) & column %in% c(text, .ms_setter_text(value))
   }
   hits <- which(keep)
+  if (length(hits) == 0L) {
+    hits <- which(keep_plain)
+  }
 
   if (length(hits) == 1L) {
     return(hits)
   }
   asked <- paste(
     vapply(names(keys), function(key) {
-      paste0(key, " = ", .ms_review_quote(.ms_scalar_text(keys[[key]] %||% "")))
+      # A number is shown as its plain text, which is what the caller typed.
+      paste0(key, " = ", .ms_review_quote(.ms_setter_text(keys[[key]] %||% "")))
     }, character(1)),
     collapse = ", "
   )

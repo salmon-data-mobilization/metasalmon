@@ -436,10 +436,11 @@
     rows[[column]] <- enc2utf8(value)
   }
 
-  # `.ms_apply_dictionary_text()`: a number has its plain text. Its
-  # `as.character()` text follows `scipen`, and is "1e+05" for 100000, so a
-  # whole number was refused (hub B-591).
-  order_text <- trimws(.ms_apply_dictionary_text(rows$component_order))
+  # The text of an order that is a number is the one of a session with the
+  # default options (`.ms_default_text()`). With the options of the session,
+  # the text of 11 is "1.1e+01" under a negative `scipen`, and that was refused
+  # as no whole number (hub B-591).
+  order_text <- trimws(.ms_default_text(rows$component_order))
   component_order <- suppressWarnings(as.integer(order_text))
   if (any(
     is.na(component_order) |
@@ -452,7 +453,7 @@
   }
   rows$component_order <- component_order
 
-  related_text <- trimws(.ms_apply_dictionary_text(rows$related_component_order))
+  related_text <- trimws(.ms_default_text(rows$related_component_order))
   related_missing <- is.na(rows$related_component_order) | !nzchar(related_text)
   related_component_order <- rep(NA_integer_, nrow(rows))
   related_component_order[!related_missing] <- suppressWarnings(as.integer(

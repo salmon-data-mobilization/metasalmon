@@ -193,12 +193,13 @@
   trimws(values)
 }
 
-# `.ms_canonical_character()`, and the plain text of a number. `as.character()`
-# of a number follows `scipen`, so a number in the evidence had another text in
-# another session (hub B-591).
+# `.ms_canonical_character()`, with the text of a number as a session with the
+# default options has it. `as.character()` of a number follows `scipen` and
+# `OutDec`, so a number in the evidence had another text in another session
+# (hub B-591).
 .ms_closure_character <- function(x) {
   if (.ms_is_plain_number(x)) {
-    return(.ms_number_tokens(as.numeric(x)))
+    return(.ms_default_number_text(x))
   }
   .ms_canonical_character(x)
 }

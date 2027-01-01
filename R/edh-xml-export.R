@@ -85,13 +85,20 @@ edh_build_hnap_xml <- function(dataset_meta,
       # platform, so a `temporal_start` of year 999 emitted
       # `<gml:beginPosition>999-01-01</gml:beginPosition>` -- not a valid
       # `xs:date`, and schema-invalid HNAP. See R/platform-time.R.
-      # A number has its plain text. `as.character()` of a number follows
-      # `scipen` and `OutDec`: "-123,5" and "-1,235e+02" are no numbers, and
-      # the bounding box was left out with no message (hub B-591).
+      # A number has the text of a session with the default options.
+      # `as.character()` of a number follows `scipen` and `OutDec`: "-123,5"
+      # and "-1,235e+02" are no numbers, and the bounding box was left out
+      # with no message (hub B-591).
+      #
+      # A numeric `dataset_id` is left out of that branch. It keeps the text
+      # that `as.character()` gives it in this session, as it always did,
+      # because the `fileIdentifier` of the record is made of that text, and
+      # the identifier of a record must not change. Hub B-687 has the text of
+      # an id that is a number.
       value <- if (inherits(value, c("POSIXct", "POSIXt", "Date"))) {
         .ms_iso_character(value)
-      } else if (.ms_is_plain_number(value)) {
-        .ms_number_tokens(as.numeric(value))
+      } else if (.ms_is_plain_number(value) && !identical(candidate, "dataset_id")) {
+        .ms_default_number_text(value)
       } else {
         as.character(value)
       }

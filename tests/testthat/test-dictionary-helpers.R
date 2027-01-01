@@ -2805,12 +2805,16 @@ test_that("B-592: the last whole numbers below a power of ten are numbers", {
     .ms_numeric_tokens_lossy(tokens, tokens, rep(TRUE, length(tokens)))
   }
   # R holds each of these exactly. `floor(log10())` of the number is one too
-  # large, and they were refused for that.
+  # large for the five that are whole numbers with each of their digits, and
+  # those five were refused for that. The other three were accepted before,
+  # and they still are.
   accepted <- c(
-    "9999999999999998", "9999999999999996", "9.999999999999998e15",
-    "99999999999999984", "999999999999999868928", "-9999999999999998",
-    # The shortest text of a double just below a power of ten rounds up.
-    "100000000000000000000000", "1e23"
+    "9999999999999998", "9999999999999996", "99999999999999984",
+    "999999999999999868928", "-9999999999999998",
+    # Accepted before: the same number with an exponent, and the two texts of
+    # 1e23, the shortest text of a double just below a power of ten, which
+    # rounds up.
+    "9.999999999999998e15", "100000000000000000000000", "1e23"
   )
   expect_identical(lossy(accepted), rep(FALSE, length(accepted)))
   expect_identical(.ms_nearest_double("9999999999999998"), 9999999999999998)
@@ -2882,10 +2886,11 @@ test_that("B-577: a number in a text column is compared by its plain text", {
     as.character(applied$gear),
     c("seine", "gillnet", "troll", "trap", NA)
   )
-  # With no code list the column is the plain text.
+  # With no code list the column is the text that R has for each number, as
+  # it always was. Only the comparison with a code is by the plain text.
   expect_identical(
     suppressMessages(apply_salmon_dictionary(df, dict))$gear,
-    c("100000", "3000000", "0.0001", "2", NA)
+    c("1e+05", "3e+06", "1e-04", "2", NA)
   )
   # A `code_value` column of numbers is compared by the same text.
   codes$code_value <- c(100000, 3000000, 0.0001, 2)
@@ -2910,13 +2915,13 @@ test_that("B-577: a number in a text column is compared by its plain text", {
   expect_no_match(warned, "e+05", fixed = TRUE)
   expect_identical(as.character(applied$gear), c(NA, "gillnet", "troll", "trap", NA))
 
-  # The fallback "keeping as character" has the plain text too. 1e10 is too
-  # large for an integer.
+  # The fallback "keeping as character" has the text of R too, as it always
+  # had. 1e10 is too large for an integer.
   dict$value_type[dict$column_name == "gear"] <- "integer"
   kept <- suppressWarnings(suppressMessages(apply_salmon_dictionary(
     data.frame(gear = c(1e10, 100000), n = 1:2), dict, strict = FALSE
   )))
-  expect_identical(kept$gear, c("10000000000", "100000"))
+  expect_identical(kept$gear, c("1e+10", "1e+05"))
 
   # The validation of a package in memory compares the same text.
   canon <- .ms_canonical_value_tokens
@@ -2928,6 +2933,87 @@ test_that("B-577: a number in a text column is compared by its plain text", {
   expect_identical(canon(c("1e+05", " a "), "string"), c("1e+05", "a"))
   withr::local_options(OutDec = ",", scipen = -9)
   expect_identical(canon(c(100000, 0.5), "string"), c("100000", "0.5"))
+})
+
+test_that("B-577: the text that R has for a number finds a code_value of numbers", {
+  # The column `gear` of one table, with a code list for it.
+  labelled <- function(data, code_value, value_type = "string") {
+    df <- data.frame(gear = data)
+    dict <- suppressMessages(infer_dictionary(df, dataset_id = "d", table_id = "t"))
+    dict$value_type[dict$column_name == "gear"] <- value_type
+    codes <- tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = code_value, code_label = paste("code", seq_along(code_value))
+    )
+    suppressMessages(apply_salmon_dictionary(df, dict, codes))$gear
+  }
+  numbers <- c(1, 100000, 0.0001, 1e15, 123456.7)
+  labels <- paste("code", 1:5)
+  # Text as `as.character()` makes it of the numbers: "1e+05", "1e-04" and
+  # "1e+15". `factor()` compared it with the same text of the codes, so each
+  # value had its label. With only the plain text for a code they were
+  # missing.
+  expect_identical(as.character(numbers), c("1", "1e+05", "1e-04", "1e+15", "123456.7"))
+  expect_no_warning(applied <- labelled(as.character(numbers), numbers))
+  expect_identical(as.character(applied), labels)
+  # One level for each code.
+  expect_identical(levels(applied), labels)
+  # A factor of the numbers has that text as its levels, with a type and with
+  # none.
+  for (value_type in c("string", NA)) {
+    expect_no_warning(applied <- labelled(factor(numbers[1:3]), numbers[1:3], value_type))
+    expect_identical(as.character(applied), labels[1:3])
+    expect_identical(levels(applied), labels[1:3])
+  }
+  # The text of R has 15 digits: "0.3" and "0.333333333333333" are the codes
+  # 0.1 + 0.2 and 1/3, whose plain texts have 17 and 16 digits.
+  thirds <- c(0.1 + 0.2, 1 / 3)
+  expect_identical(as.character(thirds), c("0.3", "0.333333333333333"))
+  expect_no_warning(applied <- labelled(as.character(thirds), thirds))
+  expect_identical(as.character(applied), labels[1:2])
+  # The numbers themselves in a text column, and a number that had the label
+  # of a code because R has one text for the two.
+  expect_no_warning(applied <- labelled(thirds, thirds))
+  expect_identical(as.character(applied), labels[1:2])
+  expect_no_warning(applied <- labelled(c(0.1 + 0.2, 0.3), 0.3))
+  expect_identical(as.character(applied), labels[c(1, 1)])
+  # The plain text is the first spelling: each of two codes with one text in R
+  # is found by its own plain text.
+  expect_no_warning(applied <- labelled(c(0.3, 0.1 + 0.2, NA), c(0.1 + 0.2, 0.3)))
+  expect_identical(as.character(applied), c(labels[2:1], NA))
+  # The plain text of a code that is a number finds it too.
+  expect_no_warning(
+    applied <- labelled(c("1", "100000", "0.0001", "1000000000000000", "123456.7"), numbers)
+  )
+  expect_identical(as.character(applied), labels)
+
+  # Only a `code_value` of numbers has the second spelling. Text is the code
+  # that has the same text: "1e+05" is not the code "100000", and the numbers
+  # 100000 and 0.1 + 0.2 are not the codes "1e+05" and "0.3".
+  expect_warning(
+    applied <- labelled(c("1e+05", "100000", "7"), c("100000", "7")),
+    "1 value not in its code list"
+  )
+  expect_identical(as.character(applied), c(NA, labels[1:2]))
+  expect_warning(
+    applied <- labelled(c(100000, 0.1 + 0.2, 7), c("1e+05", "0.3", "7")),
+    "2 values not in its code list"
+  )
+  expect_identical(as.character(applied), c(NA, NA, labels[3]))
+  # An ordered factor stays ordered, and the names of the column stay.
+  applied <- labelled(factor(c("b", "a"), levels = c("a", "b"), ordered = TRUE), c("a", "b"), NA)
+  expect_true(is.ordered(applied))
+  expect_identical(as.character(applied), labels[2:1])
+  expect_false(is.ordered(labelled(factor(c("b", "a")), c("a", "b"), NA)))
+
+  # R has another text for each number under these options ("1e+00" for 1),
+  # for the data and for the code.
+  withr::local_options(scipen = -9, OutDec = ",")
+  expect_identical(as.character(numbers[c(1, 5)]), c("1e+00", "1,234567e+05"))
+  expect_no_warning(applied <- labelled(as.character(numbers), numbers))
+  expect_identical(as.character(applied), labels)
+  expect_no_warning(applied <- labelled(numbers, numbers))
+  expect_identical(as.character(applied), labels)
 })
 
 test_that("a number written with 15, 16 or 17 digits is that number", {

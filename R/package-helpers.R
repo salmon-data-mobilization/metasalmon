@@ -183,9 +183,6 @@ write_salmon_datapackage <- function(
   # The rows as the caller gave them, for the rule of B-538 below. The reader
   # compares the rows as the file has them, so a blank field is not to count
   # here as the text that the next line puts in it.
-  # The names of `resources` first: the next line gives a numeric id its plain
-  # text. See `.ms_resource_names_of_ids()`.
-  names(resources) <- .ms_resource_names_of_ids(names(resources), table_meta$table_id)
   given_table_meta <- .ms_normalize_table_meta(table_meta)
   table_meta <- .ms_fill_review_placeholders_table_meta(given_table_meta)
   dict <- .ms_fill_review_placeholders_dictionary(.ms_normalize_dictionary(dict))
@@ -682,7 +679,9 @@ write_salmon_datapackage <- function(
   writes[[.ms_metadata_path(path, "tables.csv")]] <- .ms_sdp_extension_csv_bytes(table_meta)
   writes[[.ms_metadata_path(path, "column_dictionary.csv")]] <- .ms_sdp_extension_csv_bytes(dict)
   if (!is.null(codes)) {
-    writes[[.ms_metadata_path(path, "codes.csv")]] <- .ms_sdp_extension_csv_bytes(codes)
+    writes[[.ms_metadata_path(path, "codes.csv")]] <- .ms_sdp_extension_csv_bytes(
+      .ms_codes_number_text(codes)
+    )
   }
 
   if (isTRUE(write_datapackage)) {
@@ -855,22 +854,23 @@ write_salmon_datapackage <- function(
   invisible(resources)
 }
 
-# The names of the resources, with the plain text of a numeric `table_id` in
-# place of the text that R has for it. A name is a text, and `as.character()`
-# makes "1e+05" of the id 100000, so that is the name a caller gives its data.
-# The id is "100000" in `metadata/tables.csv` and, from `.ms_align_cols()` on,
-# in the writer (hub B-575), and without this the data found no table.
-.ms_resource_names_of_ids <- function(resource_names, ids) {
-  if (is.null(resource_names) || !is.double(ids) || !.ms_is_plain_number(ids)) {
-    return(resource_names)
+# The codes as `metadata/codes.csv` has them: a `code_value` column of numbers
+# has the plain text of each number. readr writes 1e15 as `1e15`, 0.0001 as
+# `1e-4` and 1.4748 as `1.4748000000000001`, and a reader of the file gets
+# that text back. So the column was no text of its codes in the data, and
+# `write_sdp_observation_structures()` refused the package (hub B-575).
+#
+# Only for the bytes of the file, and only that column. The frame in memory
+# keeps the column that the caller gave, so `infer_salmon_datapackage_artifacts()`
+# returns a `code_value` of numbers as numbers. A whole number (`integer`) and
+# `integer64` stay with readr, which writes each of their digits, and so does
+# a column with a dimension, which has no one text for each row.
+.ms_codes_number_text <- function(codes) {
+  code_value <- codes[["code_value"]]
+  if (is.double(code_value) && .ms_is_plain_number(code_value) && is.null(dim(code_value))) {
+    codes[["code_value"]] <- .ms_number_tokens(as.numeric(code_value))
   }
-  ids <- ids[!is.na(ids)]
-  at <- match(resource_names, as.character(ids))
-  plain <- .ms_number_tokens(as.numeric(ids[at]))
-  # Not where another resource has the plain text as its name already.
-  renamed <- !is.na(at) & !plain %in% resource_names
-  resource_names[renamed] <- plain[renamed]
-  resource_names
+  codes
 }
 
 # The table with a text in place of each number that readr writes in a way
@@ -913,10 +913,6 @@ write_salmon_datapackage <- function(
       fixed = TRUE
     )[[1L]][-1L]
     text[text == "NA"] <- NA_character_
-    if (length(text) != length(col)) {
-      # Not one line for each row: the column stays with readr.
-      next
-    }
     text[large] <- .ms_shortest_round_trip(as.numeric(col[large]))
     table[[at]] <- text
   }
@@ -1302,17 +1298,13 @@ write_salmon_datapackage <- function(
   )
 }
 
-# The ids as a reader of their CSV gives them. A missing id is an empty cell.
-#
-# Each caller gives text now, because `.ms_align_cols()` makes the plain text
-# of a numeric id before any of them runs. A number gets that same text here,
-# which is the text of the file: `as.character()` spells 100000 as `1e+05`,
-# and readr spells 1e15 as `1e15`, where the file has `1000000000000000`.
+# The ids as a reader of their CSV gives them. R spells the number 100000 as
+# `1e+05`, and the file has `100000`. A missing id is an empty cell.
 .ms_ids_as_written <- function(ids) {
-  written <- if (.ms_is_plain_number(ids)) {
-    .ms_number_tokens(as.numeric(ids))
-  } else {
-    trimws(as.character(ids))
+  written <- trimws(as.character(ids))
+  if (is.numeric(ids) && !all(is.na(ids))) {
+    bytes <- .ms_sdp_extension_csv_bytes(tibble::tibble(id = ids[!is.na(ids)]))
+    written[!is.na(ids)] <- strsplit(rawToChar(bytes), "\n", fixed = TRUE)[[1]][-1]
   }
   written[is.na(written)] <- ""
   written
@@ -3769,19 +3761,6 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   # readr's POSIXct output is already correct and coercing it would change
   # bytes. See .ms_iso_date_columns().
   df <- .ms_iso_date_columns(df)
-  # A number too. readr writes 1e15 as `1e15`, 0.0001 as `1e-4` and 1.4748 as
-  # `1.4748000000000001`, and a reader of the file gets that text back. So a
-  # `code_value` column of numbers was no text of its codes in the data, and
-  # `write_sdp_observation_structures()` refused the package (hub B-575).
-  is_number <- vapply(
-    df,
-    function(col) is.double(col) && .ms_is_plain_number(col) && !all(is.na(col)),
-    logical(1)
-  )
-  df[is_number] <- lapply(
-    df[is_number],
-    function(col) .ms_number_tokens(as.numeric(col))
-  )
   missing_cols <- setdiff(cols, names(df))
   for (col in missing_cols) {
     df[[col]] <- NA_character_
@@ -5345,21 +5324,8 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   )
 }
 
-# The text of one value of the metadata: a cell, or what a caller gave.
-#
-# A number gets its one text (`.ms_number_tokens()`). `as.character()` writes
-# 100000 as `1e+05` and follows `scipen` and `OutDec`, so
-# `set_sdp_dataset(title = 100000)` wrote `1e+05`, and
-# `set_sdp_code(code_value = 100000)` found no row, because the file has
-# `100000`. A value of another class, and the first element of a list, keep
-# the text of `as.character()`. A missing value is "".
 .ms_scalar_text <- function(value) {
-  first <- value[[1]] %||% ""
-  text <- if (.ms_is_plain_number(value)) {
-    .ms_number_tokens(as.numeric(first))
-  } else {
-    as.character(first)
-  }
+  text <- as.character(value[[1]] %||% "")
   if (is.na(text)) {
     return("")
   }

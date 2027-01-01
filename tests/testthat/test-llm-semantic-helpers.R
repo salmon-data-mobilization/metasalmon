@@ -2518,8 +2518,13 @@ test_that("B-591: the text of a fractional index in the record does not follow t
       )
     )))
   }
+  # The text of a session with the default options, which the record always
+  # had in such a session.
   expect_match(refuse(1.5), "must be a whole number, not 1.5.", fixed = TRUE)
+  expect_match(refuse(0.00001), "must be a whole number, not 1e-05.", fixed = TRUE)
+  expect_match(refuse(1 / 3), "must be a whole number, not 0.333333333333333.", fixed = TRUE)
+  # Under these options the texts were "1,5e+00" and "1e-05".
   withr::local_options(OutDec = ",", scipen = -9)
   expect_match(refuse(1.5), "must be a whole number, not 1.5.", fixed = TRUE)
-  expect_match(refuse(0.00001), "must be a whole number, not 0.00001.", fixed = TRUE)
+  expect_match(refuse(0.00001), "must be a whole number, not 1e-05.", fixed = TRUE)
 })

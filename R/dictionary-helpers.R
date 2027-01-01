@@ -764,13 +764,16 @@ infer_dataset_metadata_from_resources <- function(resources, dataset_id = "datas
   lons <- lons[!is.na(lons)]
 
   spatial_extent <- if (length(lats) > 0 && length(lons) > 0) {
-    # `.ms_number_tokens()`, so that no option of the session is in the text.
-    # Under `options(OutDec = ",")` it was "lon=-123,5..-122,25", where the
-    # comma also divides the two ranges (hub B-591).
-    bounds <- .ms_number_tokens(c(min(lons), max(lons), min(lats), max(lats)))
-    # Still a `glue` text, as `glue::glue()` gave it.
-    glue::as_glue(
-      sprintf("lon=%s..%s, lat=%s..%s", bounds[1], bounds[2], bounds[3], bounds[4])
+    # With the two options that the text of a number follows at their default.
+    # Under `options(OutDec = ",")` the text was "lon=-123,5..-122,25", where
+    # the comma also divides the two ranges, and under a negative `scipen` it
+    # had exponents (hub B-591). So the text is the one of a session with the
+    # default options, in each session: 15 significant digits, which is also
+    # what metasalmonpy writes (`_extent_coordinate()` in its `metadata.py`).
+    rlang::with_options(
+      OutDec = ".",
+      scipen = 0,
+      glue::glue("lon={min(lons)}..{max(lons)}, lat={min(lats)}..{max(lats)}")
     )
   } else {
     NA_character_
@@ -980,6 +983,31 @@ infer_value_type <- function(col) {
   is.numeric(x) && !inherits(x, "integer64")
 }
 
+# The text that `as.character()` gives a number in a session with the default
+# options of R, in each session. That text follows two options: 100000 is
+# "1e+05", and "100000" under `scipen = 100`; 12 is "1.2e+01" under
+# `scipen = -9`; and 0.5 is "0,5" under `OutDec = ","`. Where such a text goes
+# to a file, the file differed from one session to the next (hub B-591).
+#
+# This is the text that the file had before in a session with the default
+# options, so that file does not change. It has 15 significant digits and it
+# can have an exponent. The one plain text of a number is another one:
+# `.ms_number_tokens()`.
+.ms_default_number_text <- function(numbers) {
+  rlang::with_options(OutDec = ".", scipen = 0, as.character(numbers))
+}
+
+# `as.character()` of a value of any class, with the text of a number as
+# `.ms_default_number_text()` gives it. For a place that made its text with
+# `as.character()`: what it gets in a session with the default options is what
+# it got before.
+.ms_default_text <- function(value) {
+  if (.ms_is_plain_number(value)) {
+    return(.ms_default_number_text(value))
+  }
+  as.character(value)
+}
+
 # One canonical text key per value, so a parsed data column and a raw
 # `codes.csv` token compare symmetrically. Without this, `"0.10"` read back as
 # a double stringifies to `"0.1"` and `100000` to `"1e+05"`, and a package
@@ -1007,9 +1035,12 @@ infer_value_type <- function(col) {
   if (identical(value_type, "string") || !value_type %in% .ms_value_types()) {
     # A number in a text column is compared by its plain text, which is the
     # text that the writer gives it in the file and in `codes.csv`.
-    # `as.character()` made "1e+05" of 100000 (hub B-577).
+    # `as.character()` made "1e+05" of 100000 (hub B-577). What has no plain
+    # text (`NaN`) keeps the text that it had.
     if (.ms_is_plain_number(x)) {
-      return(.ms_number_tokens(as.numeric(x)))
+      tokens <- .ms_number_tokens(as.numeric(x))
+      tokens[is.na(tokens)] <- original[is.na(tokens)]
+      return(tokens)
     }
     return(original)
   }
@@ -1028,10 +1059,22 @@ infer_value_type <- function(col) {
     x
   }
 
-  # What is no number under a number type keeps its text, as a text that does
-  # not parse does.
+  # A column that is no number under a number type (a Date, a factor, a
+  # logical) keeps the text that `format()` gives each of its values, as it
+  # did when `.ms_format_number_token()` took one value of each class.
   number_key <- function(parsed) {
-    if (.ms_is_plain_number(parsed)) .ms_format_number_token(parsed) else original
+    if (.ms_is_plain_number(parsed)) {
+      return(.ms_format_number_token(parsed))
+    }
+    vapply(parsed, function(value) {
+      if (is.na(value)) {
+        return(NA_character_)
+      }
+      if (!is.finite(value)) {
+        return(as.character(value))
+      }
+      format(value, scientific = FALSE, trim = TRUE, digits = 17, decimal.mark = ".")
+    }, character(1), USE.NAMES = FALSE)
   }
   rendered <- switch(
     value_type,
@@ -1445,7 +1488,8 @@ infer_value_type <- function(col) {
   values <- as.numeric(values)
   distinct <- unique(values)
   # `.ms_number_tokens()` renders only the values that take its text. Its text
-  # from 1e16 is another one, and it costs three renderings for each value.
+  # from 1e16 is another one, and takes up to three renderings, each with an
+  # exact read.
   large <- is.finite(distinct) & abs(distinct) >= 1e16
   tokens <- rep(NA_character_, length(distinct))
   tokens[!large] <- .ms_number_tokens(distinct[!large])
@@ -2270,7 +2314,7 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
           "Failed to coerce column {.field {col_name}} to {.val {value_type}}, keeping as character: {reason}",
           "i" = if (length(failed) > 0) "{length(failed)} value{?s} cannot be read as {.val {value_type}}: {.val {failed}}"
         ))
-        coerced <- .ms_apply_dictionary_text(col)
+        coerced <- as.character(col)
       }
       result[[new_name]] <- coerced
     }
@@ -2301,8 +2345,7 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
       }
 
       if (nrow(col_codes) > 0 && !vocabulary_backed) {
-        # A `code_value` column of numbers is compared by the same text.
-        code_values <- .ms_apply_dictionary_text(col_codes$code_value)
+        code_values <- col_codes$code_value
         code_labels <- col_codes$code_label
 
         # Convert to factor with levels from codes. A value the code list does
@@ -2311,7 +2354,31 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
         # because `strict` governs type coercion, and the defect was the
         # silence rather than the conversion.
         if (inherits(result[[new_name]], "character") || inherits(result[[new_name]], "factor")) {
-          observed <- as.character(result[[new_name]])
+          # The text of each value, which `factor()` compared with the codes.
+          given <- as.character(result[[new_name]])
+          observed <- given
+          # A number in a text column is compared by its plain text, which is
+          # the text of its code in `metadata/codes.csv`. The text that the
+          # column has here is "1e+05" for 100000 and "1e-04" for 0.0001, so
+          # those values found no code and became missing (hub B-577).
+          if (.ms_apply_dictionary_is_text_type(value_type) && .ms_is_plain_number(col)) {
+            observed <- .ms_apply_dictionary_number_text(col)
+          }
+          # A `code_value` column of numbers has the same plain text, and that
+          # is the first spelling of each code. The text that R has for such a
+          # code is its second spelling. `factor()` compared that text with the
+          # text of the value, so text such as "1e+05", which `as.character()`
+          # and `factor()` make of 100000 in the data, has the label of the
+          # number 100000, and each value that had the label of a number keeps
+          # a label. Only for a `code_value` of numbers: a `code_value` that is
+          # text is equal to itself only, so "1e5" and "1e+05" in a code list
+          # are the codes of no number.
+          if (.ms_is_plain_number(code_values)) {
+            second <- match(given, code_values)
+            code_values <- .ms_apply_dictionary_number_text(code_values)
+            second[observed %in% code_values] <- NA
+            observed[!is.na(second)] <- code_values[second[!is.na(second)]]
+          }
           unlisted <- unique(observed[
             .ms_apply_dictionary_present(observed) & !observed %in% code_values
           ])
@@ -2321,10 +2388,14 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
               "i" = "{.val {unlisted}}"
             ))
           }
+          # One level for each code, with its label. The names of the column
+          # stay, and an ordered factor stays ordered, as `factor()` keeps
+          # both for the column itself.
           result[[new_name]] <- factor(
-            result[[new_name]],
+            stats::setNames(observed, names(result[[new_name]])),
             levels = code_values,
-            labels = code_labels
+            labels = code_labels,
+            ordered = is.ordered(result[[new_name]])
           )
         }
       }
@@ -2363,20 +2434,26 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
     if (inherits(col, "POSIXt")) col else as.POSIXct(col)
   } else {
     # string - keep as is or convert to character
-    .ms_apply_dictionary_text(col)
+    as.character(col)
   }
 }
 
-# The text of a column for `apply_salmon_dictionary()`. A number has its plain
-# text, which is the text of the code in `metadata/codes.csv`:
-# `as.character()` makes "1e+05" of 100000 and "1e-04" of 0.0001, and those
-# values found no code and became missing (hub B-577). Every other column
-# keeps `as.character()`.
-.ms_apply_dictionary_text <- function(col) {
-  if (.ms_is_plain_number(col)) {
-    return(.ms_number_tokens(as.numeric(col)))
-  }
-  as.character(col)
+# Whether `apply_salmon_dictionary()` makes text of a column of this
+# `value_type`: `string`, and each type that `.ms_apply_dictionary_coerce()`
+# does not convert.
+.ms_apply_dictionary_is_text_type <- function(value_type) {
+  !is.na(value_type) &&
+    !value_type %in% c("integer", "number", "boolean", "date", "datetime")
+}
+
+# The text by which `apply_salmon_dictionary()` compares a number with a code:
+# its plain text (`.ms_number_tokens()`). What has no such text (`NaN`) keeps
+# the text of `as.character()`, and a missing value stays missing.
+.ms_apply_dictionary_number_text <- function(numbers) {
+  text <- .ms_number_tokens(as.numeric(numbers))
+  no_token <- is.na(text)
+  text[no_token] <- as.character(numbers)[no_token]
+  text
 }
 
 # The `boolean` conversion. `as.logical()` reads eight spellings of text and

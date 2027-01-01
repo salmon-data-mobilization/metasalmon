@@ -281,17 +281,21 @@ test_that("B-575: a setter takes a number as its plain text", {
   # that is a number found no row, because `metadata/codes.csv` has `100000`
   # and `0.0001`.
   expect_identical(
-    vapply(list(100000, 0.0001, 1e15, 0.1 + 0.2, 12L, NA_real_, NaN), .ms_scalar_text, character(1)),
-    c("100000", "0.0001", "1000000000000000", "0.30000000000000004", "12", "", "")
+    vapply(list(100000, 0.0001, 1e15, 0.1 + 0.2, 12L, 100000L, Inf), .ms_setter_text, character(1)),
+    c("100000", "0.0001", "1000000000000000", "0.30000000000000004", "12", "100000", "Inf")
   )
-  # Each other class keeps the text of `as.character()`.
+  # What has no token, and each other class, keep the text of
+  # `.ms_scalar_text()`.
+  others <- list(
+    NA_real_, NaN, " a ", TRUE, factor("b"), as.Date("2024-05-06"), list(" x ", 2), NULL, NA
+  )
   expect_identical(
-    vapply(
-      list(" a ", TRUE, factor("b"), as.Date("2024-05-06"), list(" x ", 2), NULL, NA),
-      .ms_scalar_text,
-      character(1)
-    ),
-    c("a", "TRUE", "b", "2024-05-06", "x", "", "")
+    vapply(others, .ms_setter_text, character(1)),
+    c("", "NaN", "a", "TRUE", "b", "2024-05-06", "x", "", "")
+  )
+  expect_identical(
+    vapply(others, .ms_setter_text, character(1)),
+    vapply(others, .ms_scalar_text, character(1))
   )
 
   pkg <- file.path(withr::local_tempdir(), "numbered")
@@ -333,10 +337,122 @@ test_that("B-575: a setter takes a number as its plain text", {
   }
   expect_identical(.ms_number_tokens(c(100000, 250000)), c("100000", "250000"))
   set_and_check(100000, c("a net", "a trap"))
+  # `NaN` is no number to write or to look for. As a value it clears the
+  # field, as `NA` does, and as an address it is the text "NaN", which is the
+  # code of no row here.
+  set_sdp_dataset(pkg, creator = "A person", quiet = TRUE)
+  set_sdp_dataset(pkg, creator = NaN, quiet = TRUE)
+  expect_identical(read_meta(pkg, "dataset.csv")$creator, NA_character_)
+  expect_error(
+    set_sdp_code(pkg, column = "gear", code_value = NaN, code_label = "none", quiet = TRUE),
+    "code_value = \"NaN\""
+  )
   # No option of the session changes the text or the row that is found.
   withr::local_options(scipen = -9, OutDec = ",")
   set_and_check(250000, c("a seine", "a weir"))
-  expect_identical(.ms_scalar_text(1.5), "1.5")
+  expect_identical(.ms_setter_text(1.5), "1.5")
+})
+
+test_that("B-575: the address that a setter asked for is shown as its plain text", {
+  pkg <- file.path(withr::local_tempdir(), "numbered")
+  data <- tibble::tibble(id = 1:2, gear = c(100000, 2))
+  dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+  dict$column_role[dict$column_name == "gear"] <- "categorical"
+  suppressMessages(write_salmon_datapackage(
+    list(t = data),
+    tibble::tibble(dataset_id = "d", title = "Numbered codes", description = "Codes that are numbers."),
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", file_name = "data/t.csv",
+      table_label = "t", description = "One table."
+    ),
+    dict,
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "gear",
+      code_value = c(100000, 2), code_label = c("first", "second")
+    ),
+    path = pkg
+  ))
+  asked <- function(code_value) {
+    failure <- expect_error(
+      set_sdp_code(pkg, column = "gear", code_value = code_value, code_label = "none", quiet = TRUE),
+      "row matches that address"
+    )
+    # cli breaks a long line, so the spaces are made one.
+    gsub("\\s+", " ", cli::ansi_strip(conditionMessage(failure)))
+  }
+  # 500000 is the code of no row. R has the text "5e+05" for it, which is not
+  # what the caller typed, and not what a code list has.
+  expect_match(asked(500000), "code_value = \"500000\"", fixed = TRUE)
+  expect_match(asked(0.00005), "code_value = \"0.00005\"", fixed = TRUE)
+  expect_match(asked("5e+05"), "code_value = \"5e+05\"", fixed = TRUE)
+  withr::local_options(scipen = -9, OutDec = ",")
+  expect_match(asked(500000), "code_value = \"500000\"", fixed = TRUE)
+  expect_match(asked(2.5), "code_value = \"2.5\"", fixed = TRUE)
+})
+
+test_that("B-575: a setter takes an integer64 by each of its digits", {
+  skip_if_not_installed("bit64")
+  # 9007199254740993 is 2^53 + 1, which no double holds. Only the method of
+  # bit64 knows the digits of an `integer64`, so it has no number text here.
+  tags <- bit64::as.integer64(c("9007199254740993", "100000"))
+  expect_identical(.ms_setter_text(tags[[1]]), "9007199254740993")
+  pkg <- file.path(withr::local_tempdir(), "tagged")
+  data <- tibble::tibble(id = 1:2, tag = tags)
+  dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+  dict$value_type[dict$column_name == "tag"] <- "string"
+  dict$column_role[dict$column_name == "tag"] <- "categorical"
+  suppressWarnings(suppressMessages(write_salmon_datapackage(
+    list(t = data),
+    tibble::tibble(dataset_id = "d", title = "Tags", description = "Codes that are integer64."),
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", file_name = "data/t.csv",
+      table_label = "t", description = "One table."
+    ),
+    dict,
+    tibble::tibble(
+      dataset_id = "d", table_id = "t", column_name = "tag",
+      code_value = tags, code_label = c("first", "second")
+    ),
+    path = pkg
+  )))
+  expect_identical(read_meta(pkg, "codes.csv")$code_value, c("9007199254740993", "100000"))
+  set_sdp_code(pkg, column = "tag", code_value = tags[[1]], code_label = "by each digit", quiet = TRUE)
+  set_sdp_code(pkg, column = "tag", code_value = tags[[2]], code_label = "a small one", quiet = TRUE)
+  expect_identical(read_meta(pkg, "codes.csv")$code_label, c("by each digit", "a small one"))
+  # The next whole number is the code of no row. As a double it is the same
+  # number as the first code, 9007199254740992.
+  expect_error(
+    set_sdp_code(
+      pkg, column = "tag", code_value = bit64::as.integer64("9007199254740992"),
+      code_label = "none", quiet = TRUE
+    ),
+    "row matches that address"
+  )
+  set_sdp_dataset(pkg, title = tags[[1]], quiet = TRUE)
+  expect_identical(read_meta(pkg, "dataset.csv")$title, "9007199254740993")
+})
+
+test_that("B-575: a setter finds the table that create_sdp() named by a number", {
+  # `create_sdp(table_id = 100000)` writes the id as the text that R has for
+  # the number, "1e+05" (2026-12-31). So the address `table = 100000` is looked
+  # for by that text first, and by the plain text "100000" only where that
+  # finds no row.
+  path <- file.path(withr::local_tempdir(), "numbered-table")
+  suppressWarnings(suppressMessages(create_sdp(
+    data.frame(id = 1:2, n = 3:4),
+    path = path, dataset_id = "d", table_id = 100000,
+    seed_semantics = FALSE, check_updates = FALSE
+  )))
+  set_sdp_table(path, table = 100000, table_label = "By the number", quiet = TRUE)
+  expect_identical(read_meta(path, "tables.csv")$table_label, "By the number")
+  set_sdp_column(path, column = "n", table = 100000, column_label = "A count", quiet = TRUE)
+  dictionary <- read_meta(path, "column_dictionary.csv")
+  expect_identical(dictionary$column_label[dictionary$column_name == "n"], "A count")
+  # Neither text is the id of a table.
+  expect_error(
+    set_sdp_table(path, table = 250000, table_label = "None", quiet = TRUE),
+    "table_id = \"250000\""
+  )
 })
 
 test_that("set_sdp_column() names the disambiguating argument when a column repeats", {
