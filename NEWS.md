@@ -4,7 +4,7 @@ metasalmon (development version)
 * **`create_sdp(overwrite = TRUE)` no longer loses recorded review decisions** (issue #371). Releases up to 0.6.3 deleted or replaced a `semantic_suggestions.csv` with decisions and their reasons, and said nothing. Now a warning says where they are.
   - Where the call makes no new suggestions, such as with `seed_semantics = FALSE`, the file stays as it is. The new metadata does not have the decisions. `review_semantics(pkg_path, include_filled = TRUE)` shows them, and `apply_sdp_semantics()` writes them again.
   - Where it makes new ones, the old file is first saved as `semantic_suggestions-reviewed.csv`, or `semantic_suggestions-reviewed-2.csv` and so on where that name is taken. The new metadata does not have the decisions, so record them again where they still hold.
-  - A file that can hide a decision is kept in the same way. That is a file that cannot be read in full, one where a row has too few or too many cells, and one that another program saved with semicolons or with `Decision` in the header. Any other file with no decision is replaced or deleted as before.
+  - A file that can hide a decision is kept in the same way. That is a file that cannot be read in full, one where a row has too few or too many cells, one that another program saved with semicolons or with `Decision` in the header, and one with another line above its header, such as a title. Any other file with no decision is replaced or deleted as before.
   - `prune = TRUE` still deletes the file. Its warning now also names a file that can hide a decision, and each saved `semantic_suggestions-reviewed.csv`.
 
   metasalmonpy has the same rule (metasalmonpy issue #166).
