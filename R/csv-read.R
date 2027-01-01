@@ -475,9 +475,10 @@
   on.exit(unlink(path))
   # `.ms_write_bytes()` stops where the disk is full: a file that is cut short
   # there would be read as a file with fewer rows.
+  copy <- if (length(text$drop) > 0L) text$bytes[-text$drop] else text$bytes
   write <- function(width) {
     first_line <- charToRaw(paste0(strrep("x,", width - 1L), "x\n"))
-    .ms_write_bytes(c(first_line, text$bytes, text$end), path)
+    .ms_write_bytes(c(first_line, copy, text$end), path)
   }
   # The header is the first record. It is read by itself at its own width,
   # and no text is a missing value in it or in the rows: a column with the
@@ -567,23 +568,35 @@
 
 # The CSV text `bytes` as the temporary copy of `.ms_csv_under_header()` has
 # it, so that vroom reads the cells that the rule of `.ms_csv_quotes()` has,
-# whose answer is `quotes`: the `bytes`, the `end` that goes after them, and
-# `lines`, the number of the line breaks and one more.
+# whose answer is `quotes`: the `bytes`, the places `drop` of those that the
+# copy leaves out, the `end` that goes after them, and `lines`, the number of
+# the line breaks and one more. The bytes keep their places, so that those of
+# `quotes` are still true for them.
 #
 #   - Each carriage return that is a line break of an old Mac becomes a line
 #     feed, so the line end of the copy is always a line feed. vroom reads a
 #     file with the line ends of an old Mac through a connection, in parts of
 #     131,071 bytes, and loses a short row that ends at the end of a part. A
 #     blank line is also a row for it there, and a line feed stays in a cell.
+#   - A carriage return directly before CRLF is left out: the three are one
+#     line end, as Python on Windows writes it to a file that it did not open
+#     with `newline = ""`. As a line feed it made an empty line after each
+#     row, which is a row of missing values in a table with one column. As it
+#     is, it would be text of the last value in a read with no trim.
 #   - A quote that opens a cell after spaces and tabs goes before them: vroom
 #     opens a cell in quotes only at its first byte. It trims them in the
 #     cell, as it does with those after the quote that closes a cell.
 #   - A last line with no line end gets one: readr can lose such a line.
 .ms_csv_text_for_readr <- function(bytes, quotes) {
   last <- length(bytes)
+  drop <- integer()
   if (quotes$old_mac) {
     alone <- quotes$returns[bytes[pmin(quotes$returns + 1L, last)] != as.raw(0x0a)]
-    bytes[alone[findInterval(alone, quotes$edges) %% 2L == 0L]] <- as.raw(0x0a)
+    alone <- alone[findInterval(alone, quotes$edges) %% 2L == 0L]
+    before_crlf <- alone + 2L <= last & bytes[pmin(alone + 1L, last)] == as.raw(0x0d) &
+      bytes[pmin(alone + 2L, last)] == as.raw(0x0a)
+    drop <- alone[before_crlf]
+    bytes[alone[!before_crlf]] <- as.raw(0x0a)
   }
   if (length(quotes$quote) > 0L) {
     # Each space and tab goes one place to the right, and the quote is first.
@@ -592,7 +605,7 @@
     bytes[quotes$blank] <- as.raw(0x22)
   }
   lines <- length(quotes$returns) + length(quotes$feeds) + 1L
-  list(bytes = bytes, end = if (bytes[[last]] != as.raw(0x0a)) as.raw(0x0a), lines = lines)
+  list(bytes = bytes, drop = drop, end = if (bytes[[last]] != as.raw(0x0a)) as.raw(0x0a), lines = lines)
 }
 
 # Whether `bytes` has a line end of a carriage return and a line feed.
@@ -664,9 +677,10 @@
 }
 
 # How a message names the line of the file that has the byte at the place
-# `at` of its `bytes`.
+# `at` of its `bytes`. A carriage return before CRLF is a part of that line
+# end (`.ms_csv_text_for_readr()`).
 .ms_csv_line_name <- function(bytes, at) {
-  paste("Line", length(grepRaw("\r\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
+  paste("Line", length(grepRaw("\r\r\n|\r\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
 }
 
 # The first five of the row numbers `rows`, as a message lists them.

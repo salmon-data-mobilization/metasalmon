@@ -898,6 +898,35 @@ test_that("the carriage return of a line end is no part of a value (B-651)", {
   expect_identical(damaged_csv_read("a,b,c\n1,\"x\r\"\n3,y,z\n", read = read)$rows$b, c("x\r", "y"))
 })
 
+test_that("a carriage return before CRLF is a part of that line end (B-651)", {
+  # Python on Windows writes CR CR LF for each line end of a file that it did
+  # not open with `newline = ""`. The first of the three was read as a line
+  # end of its own, so each row had an empty line after it. That line is a row
+  # of missing values in a table with one column: `a` was NA, 1, NA, 2, NA.
+  keep_ws <- function(file) .ms_read_csv(file, trim_ws = FALSE)
+  for (read in list(function(file) .ms_read_resource_csv(file, NULL), keep_ws)) {
+    expect_identical(damaged_csv_read("a\r\r\n1\r\r\n2\r\r\n", read = read)$rows, data.frame(a = c("1", "2")))
+    # With no line end after the last row, and with each value in quotes.
+    expect_identical(damaged_csv_read("a\r\r\n1\r\r\n2", read = read)$rows, data.frame(a = c("1", "2")))
+    expect_identical(damaged_csv_read("a\r\r\n\"1\"\r\r\n\"2\"\r\r\n", read = read)$rows, data.frame(a = c("1", "2")))
+    # A line with no text is still a row of such a table (B-540).
+    expect_identical(damaged_csv_read("a\r\r\n1\r\r\n\r\r\n2\r\r\n", read = read)$rows$a, c("1", NA, "2"))
+    # A table with two columns has no carriage return in its last value, also
+    # in a read that trims no white space, and a short row has its warning.
+    found <- damaged_csv_read("a,b\r\r\n1,x\r\r\n3\r\r\n5,z\r\r\n", read = read)
+    expect_identical(found$rows, data.frame(a = c("1", "3", "5"), b = c("x", NA, "z")))
+    expect_identical(damaged_csv_classes(found$warnings), "metasalmon_short_rows")
+    # The three bytes in a value in quotes are text of the value.
+    expect_identical(damaged_csv_read("a\r\r\n\"p\r\r\nq\"\r\r\n2\r\r\n", read = read)$rows$a, c("p\r\r\nq", "2"))
+  }
+  # A message counts the three bytes as one line end: it said line 5.
+  open <- damaged_csv_read("a\r\r\n1\r\r\n\"x\r\r\n")
+  expect_s3_class(open$error, "metasalmon_damaged_csv")
+  expect_match(damaged_csv_said(open$error), "Line 3 of the file has that quote.", fixed = TRUE)
+  nul <- damaged_csv_read(c(charToRaw("a\r\r\n1\r\r\n2"), as.raw(0x00), charToRaw("\r\r\n")))
+  expect_match(damaged_csv_said(nul$error), "Line 3 of the file has the first NUL byte.", fixed = TRUE)
+})
+
 test_that("a header line of more than 64 KiB does not hide the line ends of a file (B-663)", {
   # The rule that finds the line end of a file looked at its first 64 KiB. A
   # file with old Mac line ends, a longer header line and a line feed in a
