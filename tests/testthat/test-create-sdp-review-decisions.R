@@ -401,6 +401,51 @@ test_that("the decisions of a damaged file that can be read are counted", {
   )
 })
 
+test_that("the warning of the reader for blank cells with no column stops at the check (B-651)", {
+  # A sheet writes commas at the end of each row, so each row has blank cells
+  # with no column. The reader of this package leaves them out, with a warning
+  # of its own that names the rows. The check takes that warning for a doubt,
+  # as each other one, and the caller hears only what the file holds.
+  root <- review_decisions_package()
+  # The decision was read, so the file is one with decisions.
+  old <- review_decisions_bytes(
+    review_decisions_header,
+    "demo,counts,fish,https://example.org/x,accept,checked,,\n"
+  )
+  review_decisions_put(root, old)
+  said <- review_decisions_write(root, overwrite = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste(
+      "'semantic_suggestions.csv' records 1 review decision, so it stays in the package.",
+      review_decisions_stays
+    )
+  )
+  expect_identical(
+    review_decisions_shortlists(root),
+    review_decisions_files(semantic_suggestions.csv = old)
+  )
+
+  # With no decision in a column, the doubt keeps the file.
+  old <- review_decisions_bytes(
+    review_decisions_header,
+    "demo,counts,fish,https://example.org/x,,,,\n"
+  )
+  review_decisions_put(root, old)
+  said <- review_decisions_write(root, overwrite = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste0(
+      "'semantic_suggestions.csv' ", review_decisions_in_doubt, ", so it stays in the package. ",
+      review_decisions_stays_in_doubt
+    )
+  )
+  expect_identical(
+    review_decisions_shortlists(root),
+    review_decisions_files(semantic_suggestions.csv = old)
+  )
+})
+
 test_that("a copy that cannot be written leaves the old file", {
   root <- review_decisions_package()
   review_decisions_put(root, review_decisions_accepted)
