@@ -9,7 +9,8 @@
 #     `semantic_suggestions-reviewed.csv`, then `-reviewed-2.csv`, and so on;
 #   * a file that cannot be read in full can hold decisions, so it is kept in
 #     the same way. A file counts as one with no decision only where its header
-#     proves it (`.ms_recorded_decisions()`);
+#     proves it: the first line is the header of a shortlist, with a cell `iri`,
+#     and has no `decision` (`.ms_recorded_decisions()`);
 #   * a file with no decision goes as before, and `prune = TRUE` deletes as
 #     before, after a warning that names each file with decisions.
 #
@@ -445,8 +446,8 @@ test_that("prune still deletes after its warning", {
   expect_identical(review_decisions_shortlists(root), review_decisions_files())
 })
 
-# The file shapes of the review of the first repair. Each has the decision of a
-# person, and readr gives none of them as a value of a column `decision`.
+# The file shapes of the two reviews of the first repair. Each can have the
+# decision of a person, and readr gives none as a value of a column `decision`.
 # `readr = FALSE`: the header is no plain list of cells, so readr must not get
 # the file. `quote_that_ended_r` ended the R session before this repair.
 review_decisions_row <- "demo,counts,fish,https://example.org/x,accept,checked by a person\n"
@@ -463,6 +464,13 @@ review_decisions_shapes <- list(
   )),
   decision_with_a_capital = list(bytes = review_decisions_bytes(
     "dataset_id,table_id,column_name,iri,Decision,decision_reason\n", review_decisions_row
+  )),
+  # No other name of this header has the word, so the capital alone must find
+  # it. A search for `decision` in small letters would take this line for the
+  # header of an old shortlist, and the file would go.
+  decision_with_a_capital_alone = list(bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,Decision\n",
+    "demo,counts,fish,https://example.org/x,accept\n"
   )),
   decision_twice = list(bytes = review_decisions_bytes(
     "dataset_id,table_id,column_name,iri,decision,decision\n", review_decisions_row
@@ -481,14 +489,52 @@ review_decisions_shapes <- list(
   )),
   # A name in quotes that goes over two lines. The first line has one quote and
   # not the word: the word is in the second line, which is header too. So the
-  # quotes are counted before the word is looked for, and an odd number keeps
-  # the file.
+  # line is tested as a plain list of cells before the word is looked for, and
+  # a quote that does not close there makes it none.
   name_over_two_lines = list(readr = FALSE, bytes = review_decisions_bytes(
     "\"dataset\nid\",table_id,column_name,iri,decision,decision_reason\n", review_decisions_row
+  )),
+  # Each shape above with `readr = FALSE` has one quote in its first line, so
+  # a count of the quotes would keep it from readr too. This one has two, and
+  # the word. Only the test for a plain list of cells keeps it from readr:
+  # `a"b` is a cell with a quote inside and none around it.
+  two_quotes_and_no_plain_list = list(readr = FALSE, bytes = review_decisions_bytes(
+    "a\"b,\"decision\nx,accept\n"
+  )),
+  # Two quotes and not the word. The line is no plain list of cells, so it is
+  # not known to be the whole header, and the file can be no old shortlist.
+  header_with_two_quotes = list(readr = FALSE, bytes = review_decisions_bytes(
+    "column_name,i\"r\"i,label\nfish,https://example.org/x,Spawner\n"
+  )),
+  # `iri` after a comma in a name in quotes is a part of that name, and no
+  # cell. So the line is not the header of a shortlist.
+  iri_inside_a_name_in_quotes = list(bytes = review_decisions_bytes(
+    "\"column_name,iri\",label\nfish,Spawner\n"
+  )),
+  # A line above the header. It has no `decision`, and the header below it has
+  # the column. Such a line is the header of no shortlist, because no cell of
+  # it is `iri`. Before the second repair each of these files went, and the
+  # call said nothing.
+  excel_hint_above_the_header = list(bytes = review_decisions_bytes(
+    "sep=,\n", review_decisions_header, review_decisions_row
+  )),
+  title_above_the_header = list(bytes = review_decisions_bytes(
+    "My review of the counts table\n", review_decisions_header, review_decisions_row
+  )),
+  comment_above_the_header = list(bytes = review_decisions_bytes(
+    "# reviewed 2026-12-30\n", review_decisions_header, review_decisions_row
+  )),
+  # An empty row of a sheet.
+  commas_above_the_header = list(bytes = review_decisions_bytes(
+    ",,,,,\n", review_decisions_header, review_decisions_row
+  )),
+  # The first line is a part of the header, and `iri` is in the second part.
+  header_in_two_lines = list(bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,\niri,decision,decision_reason\n", review_decisions_row
   ))
 )
 
-test_that("a file whose header has a column of decisions in another form stays", {
+test_that("a file whose first line does not prove that it has no decision stays", {
   for (case in names(review_decisions_shapes)) {
     shape <- review_decisions_shapes[[case]]
     old <- shape$bytes
@@ -508,7 +554,9 @@ test_that("a file whose header has a column of decisions in another form stays",
         said <- review_decisions_write(root, seed = seed, overwrite = TRUE)
       }
 
-      # One warning, and no message or warning of readr beside it.
+      # One warning, and no warning of readr beside it. A message of readr is
+      # not looked for: `review_decisions_write()` stops each message of the
+      # call, so this test cannot see one.
       expect_identical(
         attr(said, "all"),
         if (seed) {
@@ -537,11 +585,11 @@ test_that("a file whose header has a column of decisions in another form stays",
 })
 
 test_that("a file whose header has no column of decisions goes, whatever its rows", {
-  # `create_sdp()` writes a shortlist with no column `decision`: the review
-  # adds it. So a header with no such name, and with each quote closed in its
-  # first line, is the proof that nobody decided, and a damaged row below it is
-  # no cause to keep the file. Before this repair the warning of readr for the
-  # first of these kept it, with a warning.
+  # `create_sdp()` writes a shortlist with the column `iri` and no column
+  # `decision`: the review adds it. So a first line that is a plain list of
+  # cells with a cell `iri` and no such name is the proof that nobody decided,
+  # and a damaged row below it is no cause to keep the file. Before this repair
+  # the warning of readr for the first of these kept it, with a warning.
   olds <- list(
     quote_that_does_not_close = list(bytes = review_decisions_bytes(
       "column_name,iri,label\n",
@@ -551,11 +599,9 @@ test_that("a file whose header has no column of decisions goes, whatever its row
     too_many_cells = list(bytes = review_decisions_bytes(
       "column_name,iri\nfish,https://example.org/x,one cell,too many\n"
     )),
-    # A header that is no plain list of cells, with each quote closed in its
-    # line and no such name: the whole header is there, and readr does not get
-    # the file.
-    header_with_two_quotes = list(readr = FALSE, bytes = review_decisions_bytes(
-      "column_name,i\"r\"i,label\nfish,https://example.org/x,Spawner\n"
+    # The cell `iri` in quotes, with white space at its ends.
+    iri_in_quotes = list(bytes = review_decisions_bytes(
+      "\"column_name\",\" iri \",\"label\"\nfish,https://example.org/x,Spawner\n"
     )),
     # The decision of a model is no decision of a person, and the package
     # writes this column itself. This file went before the repair too.
@@ -568,12 +614,7 @@ test_that("a file whose header has no column of decisions goes, whatever its row
     old <- olds[[case]]$bytes
     review_decisions_put(root, old)
 
-    if (isFALSE(olds[[case]]$readr)) {
-      reads <- review_decisions_readr_reads(old, said <- review_decisions_write(root, overwrite = TRUE))
-      expect_identical(reads, 0L, info = case)
-    } else {
-      said <- review_decisions_write(root, overwrite = TRUE)
-    }
+    said <- review_decisions_write(root, overwrite = TRUE)
     expect_identical(attr(said, "all"), character(), info = case)
     expect_identical(review_decisions_shortlists(root), review_decisions_files(), info = case)
   }

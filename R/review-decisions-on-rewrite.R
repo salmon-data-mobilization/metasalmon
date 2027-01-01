@@ -9,13 +9,15 @@
 # decision, and `NULL` is a file that cannot be read in full, so nobody knows.
 #
 # A file counts as one with no decision only where its header proves it.
-# `create_sdp()` writes a shortlist with no column `decision`, and the review
-# adds the column (`apply_sdp_semantics()`, `ingest_semantic_assessments()`).
-# So a header that does not have the word is the proof, and the rows of such a
-# file are not read. The header must be all in its first line for that: a name
-# in quotes can go over two lines, and the word can then be in the second. A
-# header that has the word and gives no decision is a proof only where readr
-# read each row and each column name is one that this package writes.
+# `create_sdp()` writes a shortlist with the column `iri` and no column
+# `decision`, and the review adds that column (`apply_sdp_semantics()`,
+# `ingest_semantic_assessments()`). So a first line that is the header of a
+# shortlist and does not have the word is the proof, and the rows of such a
+# file are not read. A first line that is no such header proves nothing: it
+# can be a title, a comment or `sep=,` above the header, or the first part of
+# a header in two lines, and the column can be below it. A header that has the
+# word and gives no decision is a proof only where readr read each row and
+# each column name is one that this package writes.
 #
 # `not_selected` marks a row beside the one that was accepted, so it is no
 # decision of its own.
@@ -38,33 +40,37 @@
     # No line with text, so no column: an empty file is an old shortlist.
     return(character())
   }
-  # The quotes before the word. With an odd number of quotes in that line, one
-  # of them does not close there: the header goes on in the next line, as in
-  # `"dataset<line end>id",table_id,decision`, or it is damaged. Then this line
-  # does not say which columns the file has. Such a line is also no plain list
-  # of cells (see below), so readr does not get the file.
-  if (sum(header$line == as.raw(0x22)) %% 2L == 1L) {
-    return(NULL)
-  }
-  # The word is looked for in any case and without the NUL bytes, so that
-  # `Decision` and a file in UTF-16 have it too. The letters are spelled out:
-  # `ignore.case` follows the locale, and `I` is not `i` in each of them.
-  decision_word <- "[Dd][Ee][Cc][Ii][Ss][Ii][Oo][Nn]"
-  if (length(grepRaw(decision_word, header$line[header$line != as.raw(0x00)])) == 0L) {
-    # A whole header with no such column: whatever the rows look like, the file
-    # is an old shortlist.
-    return(character())
-  }
-  # From here the header has the word, so the file can hold decisions.
+  # The line must be a plain list of cells, with or without the word. A line
+  # that is none does not say which columns the file has: with a quote that
+  # does not close there, the header goes on in the next line, as in
+  # `"dataset<line end>id",table_id,decision`, or it is damaged.
   #
-  # readr 2.2.0 with vroom 1.7.1 ends the R session for some headers that are
-  # no plain list of cells, such as `iri,"decision,decision_reason`, and gives
-  # no row and no warning for others (measured 2027-01-01). No error handler
-  # sees the end of R, so readr never gets such a file. This test can go with
-  # the one in `.ms_csv_input()`, when readr stops with an error instead.
+  # readr also never gets such a file. readr 2.2.0 with vroom 1.7.1 ends the R
+  # session for some of these headers, such as `iri,"decision,decision_reason`,
+  # and gives no row and no warning for others (measured 2027-01-01). No error
+  # handler sees the end of R. This test can go with the one in
+  # `.ms_csv_input()`, when readr stops with an error instead.
   if (!.ms_csv_plain_cells(header$line)) {
     return(NULL)
   }
+  # The word is looked for in any case, so that `Decision` has it too. The
+  # letters are spelled out: `ignore.case` follows the locale, and `I` is not
+  # `i` in each of them.
+  decision_word <- "[Dd][Ee][Cc][Ii][Ss][Ii][Oo][Nn]"
+  if (length(grepRaw(decision_word, header$line)) == 0L) {
+    # No such column in this line. That is an old shortlist only where the line
+    # is the header of one: a cell of it is `iri`, with or without quotes and
+    # white space at its ends. The cells before that one are whole cells, so
+    # `iri` after a comma in a name in quotes is no such cell. Whatever the rows
+    # look like, the file then has no decision. Each other line can be above
+    # the header that has the column, so nobody knows.
+    cell <- "([^\",]*|\"([^\"]|\"\")*\")"
+    iri_cell <- "([ \t]*iri[ \t]*|\"[ \t]*iri[ \t]*\")"
+    shortlist_header <- paste0("^(", cell, ",)*", iri_cell, "(,|$)")
+    return(if (length(grepRaw(shortlist_header, header$line)) > 0L) character() else NULL)
+  }
+  # From here the header has the word, so the file can hold decisions.
+
   # Whether the file has text after the header. A read with no row is then a
   # read that lost the rows.
   header_end <- header$start + length(header$line) - 1L
