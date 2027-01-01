@@ -399,10 +399,11 @@ test_that("descriptor drift is caught wherever the descriptor repeats the CSVs",
   }
 
   # Omitting an annotation is not contradicting it, and neither is carrying
-  # something the CSVs have no column for.
+  # something the CSVs have no column for. A field entry is the exception, and
+  # has its own tests below.
   agrees <- edit_descriptor(function(d, i) {
     d$resources[[i]]$schema$fields[[5]]$unit_iri <- NULL
-    d$resources[[i]]$schema$fields[[5]]$note <- "added by hand"
+    d$resources[[i]]$note <- "added by hand"
     d$keywords <- list("salmon")
     d
   })
@@ -440,6 +441,477 @@ edit_descriptor_file <- function(root, change) {
   writeBin(.ms_datapackage_json_bytes(change(descriptor)), path)
   root
 }
+
+# The entry of one column of `stock_recruit`, and the same entry changed.
+field_entry <- function(root, column) {
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  resource <- purrr::detect(descriptor$resources, ~ identical(.x$name, "stock_recruit"))
+  purrr::detect(resource$schema$fields, ~ identical(.x$name, column))
+}
+
+edit_field_entry <- function(root, column, change) {
+  edit_descriptor_file(root, function(descriptor) {
+    descriptor$resources <- lapply(descriptor$resources, function(resource) {
+      if (identical(resource$name, "stock_recruit")) {
+        resource$schema$fields <- lapply(resource$schema$fields, function(field) {
+          if (identical(field$name, column)) change(field) else field
+        })
+      }
+      resource
+    })
+    descriptor
+  })
+}
+
+# `list(NULL)` keeps the key, with a null value.
+carry_key <- function(root, column, key, value) {
+  edit_field_entry(root, column, function(field) {
+    field[key] <- list(value)
+    field
+  })
+}
+
+# The text of a refusal on one line, because cli breaks a long message. A
+# package that is not refused fails the expectation here, and gives no text.
+refusal_text <- function(root) {
+  condition <- validation_condition(root)
+  expect_s3_class(condition, "condition")
+  if (is.null(condition)) {
+    return("")
+  }
+  gsub("[[:space:]]+", " ", conditionMessage(condition))
+}
+
+test_that("a field entry may carry any other column of its dictionary row", {
+  # The writer adds neither key, and the specification permits both.
+  root <- conforming_package()
+  held <- c(unit_label = "individual", column_role = "measurement")
+  for (key in names(held)) {
+    expect_null(
+      validation_condition(carry_key(root, "total_spawners", key, held[[key]])),
+      info = key
+    )
+    # Another value disagrees with the cell, and so does a null: the cell is
+    # not blank.
+    for (value in list("count", NULL)) {
+      expect_match(
+        refusal_text(carry_key(root, "total_spawners", key, value)),
+        sprintf(
+          "field 'total_spawners' does not match metadata/column_dictionary.csv: %s.",
+          key
+        ),
+        fixed = TRUE, info = key
+      )
+    }
+    carry_key(root, "total_spawners", key, held[[key]])
+  }
+
+  # `stock_id` has no unit, and an empty cell may be carried empty.
+  expect_null(validation_condition(carry_key(root, "stock_id", "unit_label", "")))
+  expect_null(validation_condition(carry_key(root, "stock_id", "unit_label", NULL)))
+  expect_true("unit_label" %in% names(field_entry(root, "stock_id")))
+  expect_match(
+    refusal_text(carry_key(root, "stock_id", "unit_label", "count")),
+    "field 'stock_id' does not match metadata/column_dictionary.csv: unit_label.",
+    fixed = TRUE
+  )
+})
+
+test_that("a field entry has no key of its own", {
+  # The braces are for cli and the percent sign for `sprintf()`: the key is a
+  # person's text. `required` and `column_label` are columns that the core keys
+  # already express, and `method_iri` is a column of another file.
+  keys <- c("note{1}", "100%", "format", "required", "column_label", "method_iri")
+  for (key in keys) {
+    root <- carry_key(conforming_package(), "total_spawners", key, "x")
+    expect_identical(
+      validation_condition(root)$sdp_rule_ids,
+      "datapackage_consistent_with_csv_metadata",
+      info = key
+    )
+    message <- refusal_text(root)
+    expect_match(
+      message,
+      sprintf(
+        "field 'total_spawners' has a key that a field entry may not have: %s.",
+        key
+      ),
+      fixed = TRUE, info = key
+    )
+    expect_match(message, "column_role", fixed = TRUE, info = key)
+    expect_match(message, "unit_label", fixed = TRUE, info = key)
+    # The message sends to the migration only where the entry holds a method.
+    expect_identical(
+      grepl("migrate_sdp_methods", message, fixed = TRUE), key == "method_iri",
+      info = key
+    )
+  }
+
+  # A method key that holds nothing has no method to lose, and a `custom` that
+  # is a text has no place for one. Each is still a key that the entry may not
+  # have, and reading the text as an object would be an R error.
+  no_method <- list(
+    list(key = "method_iri", value = ""),
+    list(key = "method_iri", value = " "),
+    list(key = "custom", value = "not an object")
+  )
+  for (case in no_method) {
+    info <- sprintf("%s = '%s'", case$key, case$value)
+    root <- carry_key(conforming_package(), "total_spawners", case$key, case$value)
+    expect_identical(
+      validation_condition(root)$sdp_rule_ids,
+      "datapackage_consistent_with_csv_metadata",
+      info = info
+    )
+    message <- refusal_text(root)
+    expect_match(
+      message,
+      sprintf(
+        "field 'total_spawners' has a key that a field entry may not have: %s.",
+        case$key
+      ),
+      fixed = TRUE, info = info
+    )
+    expect_false(grepl("migrate_sdp_methods", message, fixed = TRUE), info = info)
+  }
+})
+
+test_that("a method that only the descriptor holds is not lost by the advice", {
+  # sdp-0.2.0 had the method of a column in its field entry. The hint of the
+  # rule asks for a rewrite, and a rewrite drops the key.
+  method <- "https://w3id.org/gcdfo/salmon#FixedSiteCensusManual"
+  legacy <- list(method_iri = method, custom = list(`iAdopt:methodIri` = method))
+  for (key in names(legacy)) {
+    root <- conforming_package()
+    # Both measurement columns, because a method of one table is for all of them.
+    for (column in c("total_spawners", "recruits")) {
+      carry_key(root, column, key, legacy[[key]])
+    }
+    edit_csv(root, "metadata/tables.csv", function(tables) {
+      tables$method_iri <- NA_character_
+      tables
+    })
+    expect_match(
+      refusal_text(root),
+      paste(
+        "Run migrate_sdp_methods() before a rewrite, which would lose the",
+        "method: it moves the method to metadata/tables.csv."
+      ),
+      fixed = TRUE, info = key
+    )
+    suppressMessages(migrate_sdp_methods(root))
+    tables <- readr::read_csv(
+      file.path(root, "metadata", "tables.csv"),
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    expect_identical(tables$method_iri, method, info = key)
+    expect_false(key %in% names(field_entry(root, "total_spawners")), info = key)
+    expect_null(validation_condition(root, require_iris = TRUE), info = key)
+  }
+})
+
+test_that("the keys of the writer are permitted under a schema that lacks one", {
+  # The selected schema is the shipped one without `entity_iri`, built from the
+  # raw documents as `licence_optional_bundle()` of the setter tests builds its.
+  shipped <- .ms_load_vendored_sdp_schema()
+  schemas <- shipped$metadata_schemas
+  schemas$column_dictionary$fields <- purrr::discard(
+    schemas$column_dictionary$fields, ~ identical(.x$name, "entity_iri")
+  )
+  bundle <- .ms_validate_sdp_schema(list(
+    metadata_schemas = schemas, profile = shipped$profile, rules = shipped$rules
+  ))
+  bundle$source <- "remote"
+  # The package is written under the shipped schema, and so has the key.
+  root <- conforming_package()
+  expect_true("entity_iri" %in% names(field_entry(root, "total_spawners")))
+
+  # A source that is not the default sends every reader through the loader.
+  withr::local_options(metasalmon.sdp_schema_source = "remote")
+  local_mocked_bindings(.ms_load_sdp_schema = function(...) bundle)
+  expect_false("entity_iri" %in% purrr::map_chr(
+    .ms_metadata_schema_fields("column_dictionary.csv"), "name"
+  ))
+  expect_null(validation_condition(root))
+})
+
+test_that("a setter keeps the keys a person added in step", {
+  # Without this, a package with `unit_label` in its descriptor is refused
+  # after `set_sdp_column()`, which wrote the dictionary alone.
+  root <- edit_field_entry(conforming_package(), "total_spawners", function(field) {
+    c(field, list(unit_label = "individual", column_role = "measurement"))
+  })
+  set_sdp_column(root, "total_spawners", unit_label = "fish", quiet = TRUE)
+  expect_identical(field_entry(root, "total_spawners")$unit_label, "fish")
+  expect_null(validation_condition(root))
+  set_sdp_column(root, "total_spawners", unit_label = NA, quiet = TRUE)
+  expect_false("unit_label" %in% names(field_entry(root, "total_spawners")))
+  expect_identical(field_entry(root, "total_spawners")$column_role, "measurement")
+  expect_null(validation_condition(root))
+
+  # An entry without the key gets none, and the file keeps its bytes: the
+  # space at its end is not what a rewrite would put there.
+  descriptor <- file.path(root, "datapackage.json")
+  cat(" \n", file = descriptor, append = TRUE)
+  written <- readBin(descriptor, "raw", file.size(descriptor))
+  set_sdp_column(root, "recruits", unit_label = "fish", quiet = TRUE)
+  expect_identical(readBin(descriptor, "raw", file.size(descriptor)), written)
+})
+
+test_that("a setter passes over an entry that is not an object", {
+  # A string where a resource or a field must be: no writer of this package
+  # makes it, and the walk of the setter stopped on it. It stopped also on an
+  # object whose `name` is an empty array, which is `{"name": []}` in the file.
+  nameless <- list(name = list())
+  root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor$resources <- lapply(descriptor$resources, function(resource) {
+      if (identical(resource$name, "stock_recruit")) {
+        resource$schema$fields <- c(
+          resource$schema$fields, list("not a field", nameless)
+        )
+      }
+      resource
+    })
+    descriptor$resources <- c(
+      list("not a resource", nameless), descriptor$resources
+    )
+    descriptor
+  })
+  cell <- function(field) {
+    dictionary <- readr::read_csv(
+      file.path(root, "metadata", "column_dictionary.csv"),
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    dictionary[[field]][dictionary$column_name == "recruits"]
+  }
+  # The entry of `recruits`, read past the two strings.
+  entry <- function() {
+    descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+    fields <- purrr::keep(descriptor$resources, is.list) |>
+      purrr::detect(~ identical(.x$name, "stock_recruit")) |>
+      purrr::pluck("schema", "fields")
+    purrr::detect(purrr::keep(fields, is.list), ~ identical(.x$name, "recruits"))
+  }
+
+  # A key that no entry carries, then one the entry carries, then a mirrored one.
+  expect_no_error(set_sdp_column(root, "recruits", unit_label = "kg", quiet = TRUE))
+  expect_identical(cell("unit_label"), "kg")
+  carry_recruits <- function(descriptor) {
+    at <- which(purrr::map_lgl(descriptor$resources, is.list))
+    descriptor$resources[at] <- lapply(descriptor$resources[at], function(resource) {
+      if (identical(resource$name, "stock_recruit")) {
+        fields <- resource$schema$fields
+        named <- which(purrr::map_lgl(fields, is.list))
+        fields[named] <- lapply(fields[named], function(field) {
+          if (identical(field$name, "recruits")) field$unit_label <- "kg"
+          field
+        })
+        resource$schema$fields <- fields
+      }
+      resource
+    })
+    descriptor
+  }
+  edit_descriptor_file(root, carry_recruits)
+  expect_no_error(set_sdp_column(root, "recruits", unit_label = "fish", quiet = TRUE))
+  expect_identical(cell("unit_label"), "fish")
+  expect_identical(entry()$unit_label, "fish")
+  expect_no_error(
+    set_sdp_column(root, "recruits", column_label = "Adult recruits", quiet = TRUE)
+  )
+  expect_identical(cell("column_label"), "Adult recruits")
+  expect_identical(entry()$title, "Adult recruits")
+
+  # The two strings, and the two objects with no name, are still where they
+  # were.
+  descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))
+  expect_identical(descriptor$resources[[1]], "not a resource")
+  expect_identical(descriptor$resources[[2]], nameless)
+  fields <- purrr::detect(
+    purrr::keep(descriptor$resources, is.list),
+    ~ identical(.x$name, "stock_recruit")
+  )$schema$fields
+  expect_true(any(purrr::map_lgl(fields, ~ identical(.x, "not a field"))))
+  expect_true(any(purrr::map_lgl(fields, ~ identical(.x, nameless))))
+
+  # An entry whose name is an array of one text is not passed over. A person
+  # who saves the descriptor with `jsonlite::write_json()` and its defaults gets
+  # `"name": ["recruits"]`. A setter has always found that entry, and one that
+  # does not leaves the descriptor behind the dictionary, with no message.
+  boxed <- edit_descriptor_file(conforming_package(), function(descriptor) {
+    descriptor$resources <- lapply(descriptor$resources, function(resource) {
+      if (identical(resource$name, "stock_recruit")) {
+        resource$name <- list("stock_recruit")
+        resource$schema$fields <- lapply(resource$schema$fields, function(field) {
+          if (identical(field$name, "recruits")) {
+            field$name <- list("recruits")
+            field$unit_label <- "individual"
+          }
+          field
+        })
+      }
+      resource
+    })
+    descriptor
+  })
+  # Found by the two arrays, so the file has them, before and after.
+  boxed_entry <- function() {
+    jsonlite::read_json(file.path(boxed, "datapackage.json"))$resources |>
+      purrr::detect(~ identical(.x$name, list("stock_recruit"))) |>
+      purrr::pluck("schema", "fields") |>
+      purrr::detect(~ identical(.x$name, list("recruits")))
+  }
+  expect_identical(boxed_entry()$unit_label, "individual")
+  set_sdp_column(boxed, "recruits", column_label = "Adult recruits", quiet = TRUE)
+  expect_identical(boxed_entry()$title, "Adult recruits")
+  set_sdp_column(boxed, "recruits", unit_label = "fish", quiet = TRUE)
+  expect_identical(boxed_entry()$unit_label, "fish")
+
+  # The reading itself, form by form: the first element as text, and no name
+  # (`NA`) for a value on which the old reading stopped.
+  read_as <- list(
+    "\"recruits\"" = "recruits",
+    "\" recruits\\n\"" = "recruits",
+    "5" = "5",
+    "true" = "TRUE",
+    "null" = "",
+    "\"\"" = "",
+    "[\"recruits\"]" = "recruits",
+    "[\"recruits\", \"x\"]" = "recruits",
+    "[5]" = "5",
+    "[null]" = "",
+    "[[\"recruits\"]]" = "recruits",
+    "{\"a\": \"recruits\"}" = "recruits",
+    "[]" = NA_character_,
+    "{}" = NA_character_,
+    "[[]]" = NA_character_,
+    "[{}]" = NA_character_,
+    "[[\"a\", \"b\"]]" = NA_character_
+  )
+  # Where the helper stops, the answer is its message, which equals no name.
+  # So the expectation of that form fails, with the form in `info`, and the
+  # forms after it are still read.
+  entry_name <- function(value) {
+    tryCatch(
+      .ms_descriptor_entry_name(value),
+      error = function(error) paste("stopped:", conditionMessage(error))
+    )
+  }
+  for (form in names(read_as)) {
+    expect_identical(
+      entry_name(jsonlite::fromJSON(form, simplifyVector = FALSE)),
+      read_as[[form]],
+      info = form
+    )
+  }
+  # Half of a surrogate pair, which `"a\udc00b"` in the file becomes: the bytes
+  # are not valid UTF-8, and `trimws()` stops on them.
+  half_pair <- "a\xed\xb0\x80b"
+  Encoding(half_pair) <- "UTF-8"
+  expect_identical(entry_name(half_pair), NA_character_, info = "\"a\\udc00b\"")
+  expect_identical(entry_name(list(half_pair)), NA_character_, info = "[\"a\\udc00b\"]")
+})
+
+test_that("a setter leaves a descriptor that is not an object as it is", {
+  # A number, a text or a boolean where the object of the package must be: the
+  # file parses, and it has no resource and no field entry to change.
+  for (top_level in c("5", "\"a text\"", "true")) {
+    root <- conforming_package()
+    descriptor <- file.path(root, "datapackage.json")
+    # The space is not in the form of the writer, so a rewrite changes the bytes.
+    writeLines(paste0(top_level, " "), descriptor)
+    written <- readBin(descriptor, "raw", file.size(descriptor))
+    # The two columns that a field entry carries only where a person added
+    # them, and one that every entry mirrors. With the last one the setter has
+    # a change for the descriptor, so the bytes show whether it wrote the file.
+    values <- list(
+      unit_label = "kg", column_role = "attribute", column_label = "Adult recruits"
+    )
+    for (field in names(values)) {
+      info <- paste(top_level, field)
+      expect_no_error(
+        do.call(
+          set_sdp_column,
+          c(list(root, "recruits", quiet = TRUE), values[field])
+        )
+      )
+      dictionary <- readr::read_csv(
+        file.path(root, "metadata", "column_dictionary.csv"),
+        col_types = readr::cols(.default = readr::col_character())
+      )
+      expect_identical(
+        dictionary[[field]][dictionary$column_name == "recruits"],
+        values[[field]],
+        info = info
+      )
+      expect_identical(
+        readBin(descriptor, "raw", file.size(descriptor)), written,
+        info = info
+      )
+    }
+
+    # The row of `dataset.csv` is the same. Here the old patch did not stop: R
+    # made a list of the value, with the warning "Coercing LHS to a list", and
+    # the setter wrote the file back as an object with the old value under the
+    # key "1".
+    info <- paste(top_level, "title")
+    expect_no_warning(
+      expect_no_error(set_sdp_dataset(root, title = "A new title", quiet = TRUE))
+    )
+    dataset <- readr::read_csv(
+      file.path(root, "metadata", "dataset.csv"),
+      col_types = readr::cols(.default = readr::col_character())
+    )
+    expect_identical(dataset$title, "A new title", info = info)
+    expect_identical(
+      readBin(descriptor, "raw", file.size(descriptor)), written,
+      info = info
+    )
+  }
+
+  # The same for `resources`, and for the `fields` of the table, in a package
+  # that is an object: a number, a text or a boolean there holds no entry. The
+  # walk made an array of it, so `"resources": 1` came back as
+  # `"resources": [1]`. `column_label` is a column that every entry mirrors, so
+  # the setter writes the file again, and the file is the same: the writer of
+  # this package wrote it before, too.
+  for (place in c("resources", "fields")) {
+    for (value in list(1L, "a text", TRUE)) {
+      info <- paste(place, "=", format(value))
+      root <- edit_descriptor_file(conforming_package(), function(descriptor) {
+        if (identical(place, "resources")) {
+          descriptor$resources <- value
+          return(descriptor)
+        }
+        descriptor$resources <- lapply(descriptor$resources, function(resource) {
+          if (identical(resource$name, "stock_recruit")) {
+            resource$schema$fields <- value
+          }
+          resource
+        })
+        descriptor
+      })
+      descriptor <- file.path(root, "datapackage.json")
+      written <- readBin(descriptor, "raw", file.size(descriptor))
+      expect_no_error(
+        set_sdp_column(root, "recruits", column_label = "Adult recruits", quiet = TRUE)
+      )
+      dictionary <- readr::read_csv(
+        file.path(root, "metadata", "column_dictionary.csv"),
+        col_types = readr::cols(.default = readr::col_character())
+      )
+      expect_identical(
+        dictionary$column_label[dictionary$column_name == "recruits"],
+        "Adult recruits",
+        info = info
+      )
+      expect_identical(
+        readBin(descriptor, "raw", file.size(descriptor)), written,
+        info = info
+      )
+    }
+  }
+})
 
 resource_paths <- function(root) {
   descriptor <- jsonlite::read_json(file.path(root, "datapackage.json"))

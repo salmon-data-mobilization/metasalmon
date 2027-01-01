@@ -1,0 +1,13 @@
+id: B-683
+kind: defect
+title: 'migrate_sdp_methods() of metasalmonpy loses a method when one field entry of datapackage.json names two'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, migrate_sdp_methods() stops and changes no file where custom.iAdopt:methodIri and method_iri of one field entry name two different methods, as it does for two carriers in two files. A blank one of the two is no method, and the other is moved. A method that is a list is not written to tables.csv as the text []: it stops and names the column and the key. Tests cover each case, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-682.'
