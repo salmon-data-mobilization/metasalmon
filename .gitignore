@@ -81,3 +81,7 @@ __pycache__/
 # A Cloudflare bot-check page that lands here when a fetch is blocked.
 # Not part of the package; it reappears whenever `git add .` is run.
 bhl.html
+
+# What testthat writes for a test that fails: a copy of the test, for a debugger.
+# Retires when testthat stops writing the folder.
+tests/testthat/_problems/
