@@ -1,6 +1,14 @@
 metasalmon (development version)
 --------------------------------
 
+* **`create_sdp(overwrite = TRUE)` no longer loses recorded review decisions** (issue #371). Releases up to 0.6.3 deleted or replaced a `semantic_suggestions.csv` with decisions and their reasons, and said nothing. Now a warning says where they are.
+  - Where the call makes no new suggestions, such as with `seed_semantics = FALSE`, the file stays as it is. The new metadata does not have the decisions. `review_semantics(pkg_path, include_filled = TRUE)` shows them, and `apply_sdp_semantics()` writes them again.
+  - Where it makes new ones, the old file is first saved as `semantic_suggestions-reviewed.csv`, or `semantic_suggestions-reviewed-2.csv` and so on where that name is taken. The new metadata does not have the decisions, so record them again where they still hold.
+  - A file that can hide a decision is kept in the same way. That is a file that cannot be read in full, one where a row has too few or too many cells, and one that another program saved with semicolons or with `Decision` in the header. Any other file with no decision is replaced or deleted as before.
+  - `prune = TRUE` still deletes the file. Its warning now also names a file that can hide a decision, and each saved `semantic_suggestions-reviewed.csv`.
+
+  metasalmonpy has the same rule (metasalmonpy issue #166).
+
 * **A code that is a number has one plain text in each file and in each comparison** (hub items B-575, B-577, B-591, B-592 and B-594). R has several texts for one number, such as `1e+05` and `100000`, and the writers and the checks did not always use the same one.
   - **Codes that are numbers** (B-575). `write_salmon_datapackage()` wrote a numeric `code_value` as `1e15`, `1e-4` or `1.4748000000000001`, and `write_sdp_observation_structures()` then refused the code. It is now written `1000000000000000`, `0.0001` or `1.4748`. So is a number in a data column that the dictionary declares as `string` or gives no type, where -0 is now `0`. `set_sdp_code(code_value = 100000)` now finds its row.
   - **Labels** (B-577). `apply_salmon_dictionary()` compared `1e+05` with `100000`, so the codes 100000, 3000000 and 0.0001 of a `string` column in a package became missing. They get their labels now. A code that the code list has in another spelling, such as `1e5`, is still reported and missing.
