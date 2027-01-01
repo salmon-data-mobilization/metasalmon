@@ -1,0 +1,13 @@
+id: B-686
+kind: defect
+title: 'suggest_semantics() of metasalmonpy stops with a pandas error for a code whose column is not in the dictionary'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: []
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, suggest_semantics() with a row of codes whose column_name has no row in the dictionary does not stop with "boolean value of NA is ambiguous": it gives the targets that metasalmon gives for the same tables, or stops with a message that names the column. A test covers it, and fails without the change. CHANGELOG.md has an entry. There is no metasalmon half, because metasalmon gives targets.'

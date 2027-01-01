@@ -388,7 +388,9 @@ test_that("SMN module role hints classify concepts by their identity, not incide
 
 # Hub item B-510. The text below is copied from smn at 38a58ad: the method
 # concepts of module 07, two length properties and one length measurement of
-# module 02, and the relation of the module alignment-research.
+# module 02, and the relation of the module alignment-research. For hub item
+# B-647 it also has smn:NaturalOrigin of module 07, a constraint concept that
+# is no method, with its label, parent, scheme and definition.
 .ms_test_smn_method_excerpt <- function(dir) {
   prefixes <- c(
     "@prefix smn: <https://w3id.org/smn/> .",
@@ -460,6 +462,13 @@ test_that("SMN module role hints classify concepts by their identity, not incide
       '  skos:prefLabel "Fork-length lab method"@en ;',
       "  skos:inScheme smn:MethodScheme ;",
       "  skos:broader smn:ForkLengthMeasurementMethod ;",
+      "  rdfs:isDefinedBy <https://w3id.org/smn> .",
+      "",
+      "smn:NaturalOrigin a skos:Concept ;",
+      '  skos:prefLabel "Natural-origin"@en ;',
+      "  skos:broader smn:SalmonOrigin ;",
+      "  skos:inScheme smn:SalmonOriginScheme ;",
+      '  skos:definition "Individuals that are born and reared in the wild (natural environment)."@en ;',
       "  rdfs:isDefinedBy <https://w3id.org/smn> ."
     ),
     "alignment-research" = c(
@@ -494,7 +503,7 @@ test_that("an smn method has no property hint, and the relation with 'procedure'
   hints <- stats::setNames(strsplit(index$role_hints, "|", fixed = TRUE), index$iri)
   methods <- c("https://w3id.org/smn/EnumerationMethod", .ms_test_smn_length_methods)
 
-  # The excerpt was read: each of its eleven terms is there.
+  # The excerpt was read: each of its twelve terms is there.
   expect_setequal(
     index$iri,
     c(
@@ -503,7 +512,7 @@ test_that("an smn method has no property hint, and the relation with 'procedure'
         "https://w3id.org/smn/",
         c(
           "FishLength", "forkLength", "ForkLengthMeasurement", "MethodScheme",
-          "usesObservationProcedure"
+          "NaturalOrigin", "usesObservationProcedure"
         )
       )
     )
@@ -512,8 +521,10 @@ test_that("an smn method has no property hint, and the relation with 'procedure'
   for (iri in methods) {
     expect_false("property" %in% hints[[iri]], info = iri)
     expect_false(index$is_property[index$iri == iri], info = iri)
-    # No other role changes: each is still a method and a module 07 constraint.
-    expect_true(all(c("constraint", "method") %in% hints[[iri]]), info = iri)
+    # Each is still a method. B-647 changed the rule that B-510 left: a method
+    # is no constraint, although it is in module 07.
+    expect_identical(hints[[iri]], "method", info = iri)
+    expect_false(index$is_constraint[index$iri == iri], info = iri)
   }
 
   # The property that the methods measure keeps its role, and so does the
@@ -554,15 +565,16 @@ test_that("find_terms('fork length', role = 'property') lists smn:forkLength fir
   expect_true("https://w3id.org/smn/ForkLengthMeasurement" %in% property$iri)
 
   # The methods are still found where a method is asked for, with the same
-  # hints for each.
+  # hint for each. B-647 changed the rule that B-510 left: the hint is the
+  # method role alone, and a search for a constraint offers no method.
   method <- search("fork length", "method")
   expect_true(all(.ms_test_smn_length_methods %in% method$iri))
   expect_setequal(
     method$role_hints[method$iri %in% .ms_test_smn_length_methods],
-    "constraint|method"
+    "method"
   )
   constraint <- search("fork length", "constraint")
-  expect_true(all(.ms_test_smn_length_methods %in% constraint$iri))
+  expect_length(intersect(constraint$iri, .ms_test_smn_length_methods), 0L)
 })
 
 test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", {
@@ -593,7 +605,9 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
   typed <- flags(paste(concept, procedure, sep = " | "))
   expect_false(typed$is_property)
   expect_true(typed$is_method)
-  expect_true(typed$is_constraint)
+  # B-647 changed the rule that B-510 left: the type also removes the
+  # constraint role that module 07 gives.
+  expect_false(typed$is_constraint)
   expect_false(flags(paste(concept, toupper(procedure), sep = " | "))$is_property)
   # Each type is read, and not only the first or the last one of the list. The
   # function also takes a vector of types, although no caller gives one today.
@@ -643,6 +657,190 @@ test_that(".smn_role_flags() reads sosa:Procedure from the types only (B-510)", 
       parent_iris = parent_class
     )
     expect_false(typed_with_parent$is_property, info = parent_class)
+  }
+})
+
+# Hub item B-647. A method says how a value was made, and a constraint limits
+# what the value is about, so a term typed sosa:Procedure is no constraint.
+test_that(".smn_role_flags() gives no constraint role to a term typed sosa:Procedure (B-647)", {
+  flags <- function(type_iris, parent_iris = "") {
+    .smn_role_flags(
+      label = "Fork-length field method",
+      definition = "",
+      resource_kind = "Concept",
+      module_name = "07-controlled-vocabularies",
+      in_scheme = "https://w3id.org/smn/MethodScheme",
+      parent_iris = parent_iris,
+      type_iris = type_iris,
+      iri = "https://w3id.org/smn/ForkLengthMeasurementFieldMethod"
+    )
+  }
+  concept <- "http://www.w3.org/2004/02/skos/core#Concept"
+  procedure <- "http://www.w3.org/ns/sosa/Procedure"
+
+  # Only the type decides. Without it the words "method" in the label and in
+  # the scheme remove nothing: the term keeps the constraint role of module 07.
+  untyped <- flags(concept)
+  expect_true(untyped$is_method)
+  expect_true(untyped$is_constraint)
+  # sosa:Procedure as a parent is no type.
+  expect_true(flags(concept, parent_iris = procedure)$is_constraint)
+  # A longer name, or the name in another vocabulary, is not sosa:Procedure.
+  expect_true(flags(paste0(procedure, "Step"))$is_constraint)
+  expect_true(flags("http://example.org/notsosa/Procedure")$is_constraint)
+
+  # With the type the role goes, wherever the type is in the list.
+  expect_false(flags(paste(concept, procedure, sep = " | "))$is_constraint)
+  expect_false(flags(paste(procedure, concept, sep = " | "))$is_constraint)
+  expect_false(flags(c(concept, toupper(procedure)))$is_constraint)
+
+  # A property type keeps the property role (B-510) and keeps no constraint
+  # role: a procedure is no constraint, whatever else it is.
+  for (property_class in c(
+    "http://www.w3.org/ns/sosa/Property",
+    "http://www.w3.org/ns/sosa/ObservableProperty"
+  )) {
+    both <- flags(paste(procedure, property_class, sep = " | "))
+    expect_true(both$is_property, info = property_class)
+    expect_true(both$is_method, info = property_class)
+    expect_false(both$is_constraint, info = property_class)
+  }
+})
+
+test_that("both smn readers give a method no constraint hint and a constraint concept its hint (B-647)", {
+  smn <- "https://w3id.org/smn/"
+  methods <- c(paste0(smn, "EnumerationMethod"), .ms_test_smn_length_methods)
+
+  # The module reader, on the excerpt.
+  modules <- .parse_smn_ttl_modules(.ms_test_smn_method_excerpt(withr::local_tempdir()))
+  expect_setequal(modules$role_hints[modules$iri %in% methods], "method")
+  expect_length(modules$iri[modules$iri %in% methods], 6L)
+  expect_identical(modules$role_hints[modules$iri == paste0(smn, "NaturalOrigin")], "constraint")
+
+  # The reader of one release, on the same two kinds of term as a serializer
+  # writes them. Both readers build their rows with `.smn_index_row()`.
+  release <- .smn_release_index(xml2::read_xml(paste0(
+    '<?xml version="1.0"?>',
+    '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"',
+    ' xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#"',
+    ' xmlns:owl="http://www.w3.org/2002/07/owl#"',
+    ' xmlns:skos="http://www.w3.org/2004/02/skos/core#">',
+    '<owl:NamedIndividual rdf:about="', smn, 'ForkLengthMeasurementFieldMethod">',
+    '<rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#Concept"/>',
+    '<rdf:type rdf:resource="http://www.w3.org/ns/sosa/Procedure"/>',
+    '<skos:prefLabel xml:lang="en">Fork-length field method</skos:prefLabel>',
+    '<skos:inScheme rdf:resource="', smn, 'MethodScheme"/>',
+    '<skos:broader rdf:resource="', smn, 'ForkLengthMeasurementMethod"/>',
+    "</owl:NamedIndividual>",
+    '<owl:NamedIndividual rdf:about="', smn, 'NaturalOrigin">',
+    '<rdf:type rdf:resource="http://www.w3.org/2004/02/skos/core#Concept"/>',
+    '<skos:prefLabel xml:lang="en">Natural-origin</skos:prefLabel>',
+    '<skos:inScheme rdf:resource="', smn, 'SalmonOriginScheme"/>',
+    '<skos:broader rdf:resource="', smn, 'SalmonOrigin"/>',
+    "</owl:NamedIndividual>",
+    "</rdf:RDF>"
+  )))
+  hints <- stats::setNames(release$role_hints, sub(smn, "", release$iri, fixed = TRUE))
+  expect_identical(hints[["ForkLengthMeasurementFieldMethod"]], "method")
+  expect_identical(hints[["NaturalOrigin"]], "constraint")
+})
+
+test_that("find_terms(role = 'constraint') offers no smn method and still offers a constraint (B-647)", {
+  smn_index <- .parse_smn_ttl_modules(.ms_test_smn_method_excerpt(withr::local_tempdir()))
+  methods <- c("https://w3id.org/smn/EnumerationMethod", .ms_test_smn_length_methods)
+  search <- function(query, role) {
+    with_mocked_bindings(
+      .smn_term_index = function(refresh = FALSE) smn_index,
+      .gcdfo_term_index = function(refresh = FALSE) smn_index[0, , drop = FALSE],
+      .safe_json = function(...) stop("the network must not be read"),
+      find_terms(query, role = role, sources = c("smn", "gcdfo"))
+    )
+  }
+
+  # The queries find the methods where a method is asked for, so an empty list
+  # for a constraint is the rule at work and not a query that finds nothing.
+  for (query in c("fork length", "fork length measurement method", "enumeration method")) {
+    expect_gt(length(intersect(search(query, "method")$iri, methods)), 0L)
+    constraint <- search(query, "constraint")
+    # Neither the flag nor the words that `.gcdfo_filter_for_role()` reads in
+    # the scheme, the label and the hints bring a method back. Only the six
+    # terms typed sosa:Procedure are looked for: smn:MethodScheme is a
+    # skos:ConceptScheme of module 07 with no such type, so it keeps the hints
+    # that it had and a query with the word "method" still lists it.
+    expect_length(intersect(constraint$iri, methods), 0L)
+  }
+
+  # A real constraint is still offered, and it is no method.
+  natural <- search("natural origin", "constraint")
+  expect_identical(natural$iri[[1]], "https://w3id.org/smn/NaturalOrigin")
+  expect_false("https://w3id.org/smn/NaturalOrigin" %in% search("natural origin", "method")$iri)
+})
+
+test_that("suggest_semantics() offers no method for constraint_iri, and the codes of a method column get the methods (B-647)", {
+  smn_index <- .parse_smn_ttl_modules(.ms_test_smn_method_excerpt(withr::local_tempdir()))
+  local_mocked_bindings(
+    .smn_term_index = function(refresh = FALSE) smn_index,
+    .gcdfo_term_index = function(refresh = FALSE) smn_index[0, , drop = FALSE],
+    .safe_json = function(...) stop("the network must not be read")
+  )
+  dict <- dplyr::bind_rows(
+    test_dictionary(
+      column_name = "fork_length",
+      column_label = "Fork length",
+      column_description = NA_character_,
+      value_type = "number"
+    ),
+    test_dictionary(
+      column_name = "survey_method",
+      column_label = "Survey method",
+      column_description = NA_character_,
+      column_role = "categorical",
+      value_type = "string"
+    )
+  )
+  codes <- tibble::tibble(
+    dataset_id = "d1",
+    table_id = "t1",
+    column_name = "survey_method",
+    code_value = c("FIELD", "LAB"),
+    code_label = c("Fork length in the field", "Fork length in the lab"),
+    code_description = NA_character_,
+    term_iri = NA_character_
+  )
+  df <- tibble::tibble(fork_length = c(41.5, 52), survey_method = c("FIELD", "LAB"))
+
+  suggested <- suppressMessages(suggest_semantics(
+    df, dict,
+    sources = c("smn", "gcdfo"), max_per_role = 10, codes = codes
+  ))
+  suggestions <- attr(suggested, "semantic_suggestions")
+  targets <- attr(suggested, "semantic_targets")
+  column <- suggestions[suggestions$column_name == "fork_length", , drop = FALSE]
+
+  # The constraint slot was searched, for the words of the header.
+  constraint_target <- targets[
+    targets$column_name == "fork_length" & targets$target_sdp_field == "constraint_iri", ,
+    drop = FALSE
+  ]
+  expect_identical(constraint_target$search_query, "fork length")
+  # It offers no method. The property slot of the same column shows that the
+  # search did answer.
+  expect_length(
+    intersect(column$iri[column$target_sdp_field == "constraint_iri"], .ms_test_smn_length_methods),
+    0L
+  )
+  expect_true("https://w3id.org/smn/forkLength" %in% column$iri[column$target_sdp_field == "property_iri"])
+  expect_length(intersect(column$iri, .ms_test_smn_length_methods), 0L)
+
+  # The codes of a column that names a method are searched for a method, and
+  # each code gets the fork-length methods.
+  code <- suggestions[suggestions$target_scope == "code", , drop = FALSE]
+  expect_setequal(code$dictionary_role, "method")
+  for (value in c("FIELD", "LAB")) {
+    expect_true(
+      all(.ms_test_smn_length_methods %in% code$iri[code$code_value == value]),
+      info = value
+    )
   }
 })
 

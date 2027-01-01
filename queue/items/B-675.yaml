@@ -1,0 +1,13 @@
+id: B-675
+kind: defect
+title: 'metasalmonpy accepts a field entry of datapackage.json that the validator of the specification refuses'
+state: icebox
+claimable: false
+repo: metasalmonpy
+venue: claude-code
+stream: S1
+severity: P3
+blocked_by: [B-515]
+legacy: ''
+evidence: knowledge/backlog.md
+retires_when: 'IN METASALMONPY, strict validation gives the answer of validate_package.py of smn-data-pkg for the seven cases of the backlog. Or PARITY.md says why not. metasalmon and metasalmonpy give one answer for each. It also compares the members of constraints other than required, and reports an entry of schema.fields that is no object. The setters of both packages find the same entry for each form of a name in the backlog, and write the same file for its other cases. Tests cover each case, and fail without the change. CHANGELOG.md has an entry. THE OTHER HALF: B-674.'

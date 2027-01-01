@@ -914,9 +914,12 @@ print.ms_metadata_review <- function(x, ...) {
 }
 
 # Which descriptor keys one metadata field mirrors. A field with no entry has
-# no descriptor twin and needs no patch -- `observation_unit_iri` is the
-# clearest case: strict validation requires it and `datapackage.json` has
-# nowhere to put it.
+# no descriptor twin and needs no patch -- `observation_unit_iri` of
+# `tables.csv` is the clearest case: strict validation requires it and
+# `datapackage.json` has nowhere to put it. Two columns of
+# `column_dictionary.csv`, `unit_label` and `column_role`, are in a field entry
+# only where a person added them, and `.ms_descriptor_sync_metadata_row()`
+# patches those only where it finds them.
 .ms_descriptor_mirrored_fields <- function(file_name) {
   switch(
     file_name,
@@ -933,6 +936,44 @@ print.ms_metadata_review <- function(x, ...) {
   )
 }
 
+# The name of a resource or of a field entry as a setter has always read it:
+# the first element of the value, as text, with the white space around it gone.
+# So `"name": ["recruits"]` names `recruits`. `jsonlite::write_json()` writes
+# that form by default, and metasalmonpy finds such an entry too. Strict
+# validation reads a text alone (`.ms_descriptor_text()`) and refuses the
+# package. A setter that passed over the entry would change the CSV and leave
+# the descriptor, with no message.
+#
+# `NA_character_` is the answer for a value that names nothing, and it equals
+# no id of a CSV. Those are the values on which `.ms_scalar_text()` stops. Each
+# one is named below with the form it has in the file, and not caught with
+# `tryCatch()`, which would give the same answer for an error that nobody knows
+# of. `test-sdp-rule-dispatch.R` has the answer for each form.
+.ms_descriptor_entry_name <- function(value) {
+  # A key that is missing, and a JSON null: the empty text.
+  if (is.null(value)) {
+    return("")
+  }
+  # `[]` and `{}`: there is no first element ("subscript out of bounds").
+  if (length(value) == 0L) {
+    return(NA_character_)
+  }
+  first <- value[[1]]
+  # `[[]]`, `[{}]` and `[["a", "b"]]`: the first element is an array or an
+  # object with no value or with more than one, and that is not one text ("the
+  # condition has length > 1", "argument is of length zero"). `[null]` is the
+  # empty text, and `[["a"]]` is `a`.
+  if (!is.null(first) && length(first) != 1L) {
+    return(NA_character_)
+  }
+  # `"a\udc00b"`: one half of a surrogate pair. The parser gives bytes that
+  # are not valid UTF-8, and `trimws()` stops on them ("invalid UTF-8").
+  if (!all(validUTF8(as.character(first)))) {
+    return(NA_character_)
+  }
+  .ms_scalar_text(value)
+}
+
 # Patch the descriptor for the row that changed, narrowly. NOT a rebuild: a
 # rebuild would discard descriptor content a user added by hand, which is the
 # decision `apply_sdp_semantics()` already made and this follows. Where the
@@ -942,13 +983,29 @@ print.ms_metadata_review <- function(x, ...) {
 # unit. The CSVs are canonical and `datapackage.json` is the derived export, so
 # resyncing it from the row is the documented direction of truth.
 .ms_descriptor_sync_metadata_row <- function(descriptor, file_name, frame, row, fields) {
-  if (is.null(descriptor)) {
+  # A top level that is not a JSON object (a text, a number, a boolean) has no
+  # key to patch, and such a file is left as it is, as in metasalmonpy. Before,
+  # the answer was different for each file. For a table or a column, the walk
+  # read `resources` from the value with `[[` by a name, and that is a base R
+  # error. For `dataset.csv` there was no error: `$<-` made a list of the value,
+  # with the R warning "Coercing LHS to a list", and the setter wrote the file
+  # back as an object with the old value under the key "1"
+  # (`{"1": "a text", "title": ...}`).
+  if (!is.list(descriptor)) {
     return(NULL)
   }
   mirrored <- intersect(fields, .ms_descriptor_mirrored_fields(file_name))
-  if (length(mirrored) == 0L) {
+  # Strict validation compares these too, so one that a person added follows its
+  # cell. Where the entry has none, the file is left as it is.
+  added_by_hand <- if (identical(file_name, "column_dictionary.csv")) {
+    intersect(setdiff(fields, mirrored), .ms_descriptor_optional_field_keys())
+  } else {
+    character()
+  }
+  if (length(mirrored) == 0L && length(added_by_hand) == 0L) {
     return(NULL)
   }
+  changed <- length(mirrored) > 0L
 
   if (identical(file_name, "dataset.csv")) {
     return(.ms_descriptor_apply_dataset_meta(descriptor, frame[row, , drop = FALSE]))
@@ -958,20 +1015,41 @@ print.ms_metadata_review <- function(x, ...) {
   # schema and of a field, are read by their whole names, with `[[` (hub item
   # B-526; see `.ms_descriptor_is_data_table()`).
   table_id <- .ms_scalar_text(frame$table_id[[row]])
+  # A `resources` that is a number, a text or a boolean holds no resource, and
+  # `lapply()` over it would write `"resources": 1` back as `"resources": [1]`.
+  # It stays as it is, as in metasalmonpy. A missing or null `resources` still
+  # goes through the walk, which adds `"resources": []` as it always has; hub
+  # item B-674 has that, and the top level that is an array.
+  if (!is.null(descriptor[["resources"]]) && !is.list(descriptor[["resources"]])) {
+    return(if (changed) descriptor else NULL)
+  }
   descriptor$resources <- lapply(descriptor[["resources"]], function(resource) {
-    if (!identical(.ms_scalar_text(resource[["name"]] %||% ""), table_id)) {
+    # An entry that is not a JSON object names no table, and stays as it is.
+    if (!is.list(resource)) {
+      return(resource)
+    }
+    # `.ms_descriptor_entry_name()` and not `.ms_scalar_text()`, which stops on
+    # `"name": []`. It reads every other name as a setter always has, so the
+    # entry of this table is found also where its name is an array of one.
+    if (!identical(.ms_descriptor_entry_name(resource[["name"]]), table_id)) {
       return(resource)
     }
     if (identical(file_name, "tables.csv")) {
       return(.ms_descriptor_apply_resource_meta(resource, frame[row, , drop = FALSE]))
     }
     schema <- resource[["schema"]]
-    if (!is.list(schema) || is.null(schema[["fields"]])) {
+    # The same for a `fields` that is a number, a text or a boolean: `lapply()`
+    # would make an array of it. A missing or null one is no list either.
+    if (!is.list(schema) || !is.list(schema[["fields"]])) {
       return(resource)
     }
     column_name <- .ms_scalar_text(frame$column_name[[row]])
     schema$fields <- lapply(schema[["fields"]], function(field) {
-      if (!identical(.ms_scalar_text(field[["name"]] %||% ""), column_name)) {
+      # The same for an entry of `fields`, which then names no column.
+      if (!is.list(field)) {
+        return(field)
+      }
+      if (!identical(.ms_descriptor_entry_name(field[["name"]]), column_name)) {
         return(field)
       }
       rebuilt <- .ms_descriptor_field_entry(frame[row, , drop = FALSE])
@@ -988,12 +1066,18 @@ print.ms_metadata_review <- function(x, ...) {
         descriptor_key <- .ms_descriptor_field_keys()[[key]]
         field[[descriptor_key]] <- rebuilt[[descriptor_key]]
       }
+      for (key in intersect(added_by_hand, names(field))) {
+        changed <<- TRUE
+        value <- .ms_meta_cell(frame[row, , drop = FALSE], key)
+        # Assigning `NULL` removes the key, as the writer leaves out a blank cell.
+        field[[key]] <- if (!is.na(value) && value != "") value
+      }
       field
     })
     resource$schema <- schema
     resource
   })
-  descriptor
+  if (changed) descriptor else NULL
 }
 
 # The engine every `set_sdp_*()` wrapper delegates to. One logical edit changes

@@ -15,19 +15,7 @@
 # validation refuses its package, so the entry goes in the same change that
 # closes the gap. A gap here that metasalmonpy does not have is a parity
 # deviation and needs its row in both registers.
-#
-# Hub item B-514 asks for these two, and B-515 for the same two in metasalmonpy.
-conformance_known_gaps <- list(
-  datapackage_consistent_with_csv_metadata__unit_label = paste(
-    "A field entry of datapackage.json is compared on the keys that",
-    "write_salmon_datapackage() writes, and it does not write unit_label or",
-    "column_role. Retires with B-514: a carried one must equal its dictionary cell."
-  ),
-  datapackage_consistent_with_csv_metadata__unknown_field_key = paste(
-    "A key of a field entry that is no column of the dictionary is ignored.",
-    "Retires with B-514, which refuses it, as SPECIFICATION.md asks."
-  )
-)
+conformance_known_gaps <- list()
 
 conformance_path <- function(name) {
   testthat::test_path("fixtures", "sdp-conformance", name)

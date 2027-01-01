@@ -447,11 +447,19 @@
 
     list(unit = unit, stem = stem)
   }
+  # The unit that a header names, and which reader found it (hub item B-623).
+  # Each header is tried with every reader before the next header. Returns
+  # `unit`, the normalized unit query ("" when there is none), and `basis`:
+  # "unit_header" when the unit is in parentheses, is the whole header or
+  # follows "in" ("length in metres"), and "unit_suffix" when it is the last
+  # token of the header (`fork_length_cm`). The basis is NA when no unit is
+  # found. The names are the ones that metasalmonpy records.
   extract_measurement_header_unit <- function(...) {
+    none <- list(unit = "", basis = NA_character_)
     texts <- unlist(list(...), use.names = FALSE)
     texts <- as.character(texts)
     texts <- texts[!is.na(texts) & nzchar(trimws(texts))]
-    if (length(texts) == 0) return("")
+    if (length(texts) == 0) return(none)
 
     for (text in texts) {
       matches <- gregexpr("\\(([^)]{1,20})\\)", text, perl = TRUE)
@@ -462,14 +470,14 @@
         if (length(pieces) > 0) {
           normalized <- normalize_measurement_unit_query(utils::tail(pieces, 1))
           if (nzchar(normalized)) {
-            return(normalized)
+            return(list(unit = normalized, basis = "unit_header"))
           }
         }
       }
 
       normalized_full_text <- normalize_measurement_unit_query(text)
       if (nzchar(normalized_full_text)) {
-        return(normalized_full_text)
+        return(list(unit = normalized_full_text, basis = "unit_header"))
       }
 
       suffix_text <- tolower(clean_query(gsub("\\([^)]*\\)", " ", text)))
@@ -480,17 +488,17 @@
       if (length(suffix_match) == 1 && nzchar(suffix_match)) {
         normalized <- normalize_measurement_unit_query(sub("^in\\s+", "", suffix_match))
         if (nzchar(normalized)) {
-          return(normalized)
+          return(list(unit = normalized, basis = "unit_header"))
         }
       }
 
       trailing_unit <- trailing_unit_token(text)$unit
       if (nzchar(trailing_unit)) {
-        return(trailing_unit)
+        return(list(unit = trailing_unit, basis = "unit_suffix"))
       }
     }
 
-    ""
+    none
   }
   paired_unit_query_from_data <- function(row) {
     column_name <- as.character(row$column_name[[1]] %||% "")
@@ -595,7 +603,30 @@
       (grepl("\\babundance\\b", text) && (has_organism || looks_integer)) ||
       (looks_integer && has_organism)
   }
+  # The query of one role of a measurement column, and how the query was made
+  # (hub item B-623). Returns `query` ("" when the role has no target) and
+  # `basis`, which each `return()` states where the query is chosen. A second
+  # function that reads the basis from the finished query cannot do this:
+  # "stock" is the query that the role shaped when another column of the table
+  # names a stock, and the header as it is for a column named `stock`. The
+  # values are the ones that metasalmonpy records for the same target:
+  #
+  # * "role_shaping": the role gave the query ("natural origin", "stock",
+  #   "population", or a count query of the roles variable and property);
+  # * "aggregation_evidence": a statistical modifier that the column names;
+  # * "unit_label": the unit is the `unit_label` of the dictionary;
+  # * "unit_header" and "unit_suffix": the unit is in the header, as
+  #   `extract_measurement_header_unit()` says;
+  # * "paired_unit": the unit is from the paired unit column of the data;
+  # * "count_like_fallback": the unit is "count" because the column counts;
+  # * "column_context": the description, or the header, as it is.
+  #
+  # A query of "" has the basis NA, because no target records it. The caller
+  # replaces the basis of a `term_iri` that is searched for its definition and
+  # for its name with "definition_and_name" (hub item B-601).
   measurement_role_query <- function(row, dict, role_name) {
+    answer <- function(query, basis) list(query = query, basis = basis)
+    no_target <- answer("", NA_character_)
     desc_query <- if (is_review_placeholder(row$column_description[[1]])) {
       ""
     } else {
@@ -608,7 +639,7 @@
     } else {
       normalize_measurement_header_query(first_non_empty(list(label_query, name_query)))
     }
-    if (!nzchar(base_query)) return("")
+    if (!nzchar(base_query)) return(no_target)
 
     base_lower <- tolower(base_query)
     # The full column text, for evidence checks that must not depend on which
@@ -619,25 +650,27 @@
 
     if (identical(role_name, "unit")) {
       unit_query <- strip_review_placeholder(row$unit_label[[1]])
-      if (!nzchar(unit_query)) {
-        unit_query <- extract_measurement_header_unit(row$column_label[[1]], row$column_name[[1]])
-      }
-      if (!nzchar(unit_query)) {
-        unit_query <- paired_unit_query_from_data(row)
-      }
       if (nzchar(unit_query)) {
-        return(unit_query)
+        return(answer(unit_query, "unit_label"))
+      }
+      header_unit <- extract_measurement_header_unit(row$column_label[[1]], row$column_name[[1]])
+      if (nzchar(header_unit$unit)) {
+        return(answer(header_unit$unit, header_unit$basis))
+      }
+      unit_query <- paired_unit_query_from_data(row)
+      if (nzchar(unit_query)) {
+        return(answer(unit_query, "paired_unit"))
       }
       if (is_count_like_measurement(row, base_query)) {
-        return("count")
+        return(answer("count", "count_like_fallback"))
       }
-      return("")
+      return(no_target)
     }
 
     if (identical(role_name, "constraint")) {
-      if (grepl("\\bnatural\\b", base_lower)) return("natural origin")
-      if (grepl("\\bhatchery\\b", base_lower)) return("hatchery origin")
-      return(base_query)
+      if (grepl("\\bnatural\\b", base_lower)) return(answer("natural origin", "role_shaping"))
+      if (grepl("\\bhatchery\\b", base_lower)) return(answer("hatchery origin", "role_shaping"))
+      return(answer(base_query, "column_context"))
     }
 
     if (identical(role_name, "statistical_modifier")) {
@@ -648,23 +681,24 @@
       # often only in the column name (`mean_temperature`), and underscores
       # do not form \b word boundaries, so they are split first.
       modifier_text <- gsub("[_.]", " ", all_text_lower)
-      if (grepl("\\b(total|cumulative|sum)\\b", modifier_text)) return("total")
-      if (grepl("\\b(mean|average)\\b", modifier_text)) return("mean")
-      if (grepl("\\bmax(imum)?\\b", modifier_text)) return("maximum")
-      if (grepl("\\bmin(imum)?\\b", modifier_text)) return("minimum")
-      if (grepl("\\bpeak\\b", modifier_text)) return("peak")
-      return("")
+      if (grepl("\\b(total|cumulative|sum)\\b", modifier_text)) return(answer("total", "aggregation_evidence"))
+      if (grepl("\\b(mean|average)\\b", modifier_text)) return(answer("mean", "aggregation_evidence"))
+      if (grepl("\\bmax(imum)?\\b", modifier_text)) return(answer("maximum", "aggregation_evidence"))
+      if (grepl("\\bmin(imum)?\\b", modifier_text)) return(answer("minimum", "aggregation_evidence"))
+      if (grepl("\\bpeak\\b", modifier_text)) return(answer("peak", "aggregation_evidence"))
+      return(no_target)
     }
 
     if (identical(role_name, "entity")) {
-      if (context_has(ctx, "stock")) return("stock")
-      if (context_has(ctx, "population")) return("population")
-      if (grepl("spawner", base_lower)) return("population")
-      return(base_query)
+      if (context_has(ctx, "stock")) return(answer("stock", "role_shaping"))
+      if (context_has(ctx, "population")) return(answer("population", "role_shaping"))
+      if (grepl("spawner", base_lower)) return(answer("population", "role_shaping"))
+      return(answer(base_query, "column_context"))
     }
 
     if (role_name %in% c("variable", "property")) {
       if (is_count_like_measurement(row, base_query)) {
+        # Each query of this block is a count query that the role shaped.
         if (grepl("spawner", base_lower)) {
           if (identical(role_name, "variable")) {
             if (
@@ -674,38 +708,38 @@
               ) ||
                 grepl("\\beggs?\\s+not\\s+spawned\\b", base_lower)
             ) {
-              return("effective female spawner abundance")
+              return(answer("effective female spawner abundance", "role_shaping"))
             }
-            if (grepl("adult", base_lower)) return("adult spawner count")
-            return("spawner abundance")
+            if (grepl("adult", base_lower)) return(answer("adult spawner count", "role_shaping"))
+            return(answer("spawner abundance", "role_shaping"))
           }
-          return("spawner abundance")
+          return(answer("spawner abundance", "role_shaping"))
         }
 
         if (identical(role_name, "variable")) {
           if (grepl("\\brecruits?\\b", base_lower)) {
-            return("recruit abundance")
+            return(answer("recruit abundance", "role_shaping"))
           }
           if (grepl("\\bsmolts?\\b", base_lower)) {
-            return("smolt abundance")
+            return(answer("smolt abundance", "role_shaping"))
           }
           if (grepl("\\bfry\\b", base_lower)) {
-            return("fry abundance")
+            return(answer("fry abundance", "role_shaping"))
           }
         }
 
         if (grepl("\\babundance\\b", base_lower)) {
-          return("abundance")
+          return(answer("abundance", "role_shaping"))
         }
 
         if (identical(role_name, "variable")) {
-          return("count")
+          return(answer("count", "role_shaping"))
         }
-        return("count")
+        return(answer("count", "role_shaping"))
       }
     }
 
-    base_query
+    answer(base_query, "column_context")
   }
   expand_attribute_tokens <- function(x) {
     text <- clean_query(x)
@@ -985,12 +1019,18 @@
         if (is_present(row[[col_name]][[1]])) return(tibble::tibble())
 
         dictionary_role <- roles[[col_name]] %||% search_role
-        role_query <- if (identical(row$column_role[[1]], "measurement")) {
+        is_measurement <- identical(row$column_role[[1]], "measurement")
+        # The query, and how it was made (hub item B-623). A column that is no
+        # measurement has one basis, the one that metasalmonpy records.
+        role_query <- if (is_measurement) {
           measurement_role_query(row, dict, search_role)
         } else {
-          non_measurement_query(row, dict, search_role = search_role)
+          list(
+            query = non_measurement_query(row, dict, search_role = search_role),
+            basis = "controlled_non_measurement"
+          )
         }
-        if (!nzchar(role_query)) return(tibble::tibble())
+        if (!nzchar(role_query$query)) return(tibble::tibble())
         tibble::tibble(
           dataset_id = row$dataset_id[[1]],
           table_id = row$table_id[[1]],
@@ -1004,18 +1044,30 @@
           target_row_key = paste(row$dataset_id[[1]], row$table_id[[1]], row$column_name[[1]], sep = "/"),
           target_label = row$column_label[[1]],
           target_description = row$column_description[[1]],
-          search_query = role_query,
+          search_query = role_query$query,
           # Searched for its definition and for its name (hub item B-601).
           target_query_basis = if (
-            identical(row$column_role[[1]], "measurement") &&
+            is_measurement &&
               identical(col_name, "term_iri") &&
               nzchar(strip_review_placeholder(row$column_description[[1]])) &&
               !is_review_placeholder(row$column_description[[1]])
           ) {
             "definition_and_name"
           } else {
-            NA_character_
+            role_query$basis
           },
+          # The context of a column that is no measurement is its query, as in
+          # metasalmonpy. A measurement column records none, as before, and
+          # there the two packages differ (hub item B-679): metasalmonpy records
+          # the base query of the column, and the bundle validators read this
+          # column as evidence (`.ms_semantic_bundle_validator_evidence()`).
+          # The base query splits a header into words, so `fish_age` becomes
+          # "fish age" and gives constraint evidence that the header as it is
+          # does not give. To record it would change what the validators
+          # answer for an accepted constraint or statistical modifier, and
+          # only measurement columns reach those validators.
+          # Retires when: B-679 is done, and both packages give one answer.
+          target_query_context = if (is_measurement) NA_character_ else role_query$query,
           column_label = row$column_label[[1]],
           column_description = row$column_description[[1]],
           code_label = NA_character_,

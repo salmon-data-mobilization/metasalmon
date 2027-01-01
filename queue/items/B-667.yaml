@@ -1,8 +1,8 @@
 id: B-667
 kind: defect
 title: 'read_github_csv() of metasalmonpy moves the values one column to the right when each row has one cell more than the header'
-state: icebox
-claimable: false
+state: done
+claimable: true
 repo: metasalmonpy
 venue: claude-code
 stream: S1
@@ -11,3 +11,4 @@ blocked_by: [B-650]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMONPY, read_github_csv() and read_github_csv_dir() give each value of a CSV file under its own column name where each row ends with a comma and the header does not. Where a cell with no column has a value, the call stops and names the file and the row, as read_sdp_csv() does after B-650. An index_col, header or names that the caller gives keeps its effect. Tests cover the three, and fail without the change. CHANGELOG.md has an entry. metasalmon does not move the values: B-651 has what it does.'
+# 2026-12-31: merged as https://github.com/salmon-data-mobilization/metasalmonpy/pull/164.
