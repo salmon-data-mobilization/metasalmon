@@ -1,6 +1,14 @@
 metasalmon (development version)
 --------------------------------
 
+* **`create_sdp(overwrite = TRUE)` no longer loses recorded review decisions** (issue #371). Releases up to 0.6.3 deleted or replaced a `semantic_suggestions.csv` with decisions and their reasons, and said nothing. Now a warning says where they are.
+  - Where the call makes no new suggestions, such as with `seed_semantics = FALSE`, the file stays as it is. The new metadata does not have the decisions. `review_semantics(pkg_path, include_filled = TRUE)` shows them, and `apply_sdp_semantics()` writes them again.
+  - Where it makes new ones, the old file is first saved as `semantic_suggestions-reviewed.csv`, or `semantic_suggestions-reviewed-2.csv` and so on where that name is taken. The new metadata does not have the decisions, so record them again where they still hold.
+  - A file that can hide a decision is kept in the same way. That is a file that cannot be read in full, one where a row has too few or too many cells, one that another program saved with semicolons or with `Decision` in the header, and one with another line above its header, such as a title. Any other file with no decision is replaced or deleted as before.
+  - `prune = TRUE` still deletes the file. Its warning now also names a file that can hide a decision, and each saved `semantic_suggestions-reviewed.csv`.
+
+  metasalmonpy has the same rule (metasalmonpy issue #166).
+
 * **metasalmon reads a damaged CSV file of a package right, or stops and names the file and the row** (hub items B-651, B-663 and B-672). `read_salmon_datapackage()` read a part of such a file, or changed a value, and the warning of readr named no file and no row. Some files ended the R session. The data files and the metadata CSVs of a package now go through one reader.
   - **A row with more cells than the header** (B-651). The surplus cells were joined to the value of the last column, so `1.5,x` became the value of a row `A,1,1.5,x`. If one of them has a value, the read now stops. If all of them are empty, they are left out, and one warning names the file and the rows. Look at those rows: a value with a comma and no double quotes, such as `Counts by site, and year`, moves each later value of its row one column. For a data file, `write_eml_from_sdp()` and `publish_sdp_to_knb()` still stop for an empty one too, and now name the row.
   - **A double quote in the wrong place, or a NUL byte** (B-663). The read stops for a quote that does not close, and for a value in quotes with a quote that is not written twice, such as `"5" pipe"`. The message names the line. Such a quote joined rows or moved values, often with no message, and a NUL byte lost the text after it. A quote in a value that is not in quotes, such as `5" pipe`, is part of the value.

@@ -207,17 +207,21 @@ test_that("no create-owned sidecar is written by a direct filesystem call", {
   # been added beside them, which is the regression the injections cannot see.
   #
   # Scope, stated because a guard claiming more than it checks is worse than no
-  # guard: exactly the two functions that write the three sidecars, and nothing
-  # else. `create_sdp()` holds the suggestions and EDH writes; the README write
-  # lives in `.ms_write_sdp_review_readme()`. A sidecar write moved into a third
+  # guard: exactly the three functions that write the three sidecars, and
+  # nothing else. `create_sdp()` holds the EDH write; the suggestions are
+  # written in `.ms_install_suggestions()`, with the saved copy of a file that
+  # records review decisions (issue #371); the README write lives in
+  # `.ms_write_sdp_review_readme()`. A sidecar write moved into another
   # function escapes this guard entirely -- so add that function here when one
   # appears.
   #
   # Two tokens are exempted, each for a reason rather than for convenience:
-  #   `unlink(`     -- `create_sdp()` DELETES `semantic_suggestions.csv` when
-  #                    there is no shortlist to write, and deleting a file is
-  #                    already atomic. `.ms_sdp_extension_atomic_write_set()`
-  #                    has no delete operation to route it through.
+  #   `unlink(`     -- `.ms_install_suggestions()` DELETES
+  #                    `semantic_suggestions.csv` when there is no shortlist to
+  #                    write and the old one records no decision, and deleting
+  #                    a file is already atomic.
+  #                    `.ms_sdp_extension_atomic_write_set()` has no delete
+  #                    operation to route it through.
   #   `dir.create(` -- the EDH XML's `metadata/` directory, which the builder
   #                    used to create as a side effect of writing there.
   #                    Creating a directory destroys nothing.
@@ -232,7 +236,7 @@ test_that("no create-owned sidecar is written by a direct filesystem call", {
       "dir.create(", "file.create("),
     exempt
   )
-  writers <- c("create_sdp", ".ms_write_sdp_review_readme")
+  writers <- c("create_sdp", ".ms_install_suggestions", ".ms_write_sdp_review_readme")
 
   for (writer in writers) {
     body_text <- paste(
@@ -249,11 +253,19 @@ test_that("no create-owned sidecar is written by a direct filesystem call", {
 
   # The exemptions are asserted to be REACHED, not merely permitted. An
   # exemption for a call that is no longer there is a hole nobody can see.
-  create_body <- paste(deparse(body(create_sdp)), collapse = "\n")
+  # Each is reached in one function: the delete in `.ms_install_suggestions()`,
+  # and the folder in `create_sdp()`.
+  reached_in <- c("unlink(" = ".ms_install_suggestions", "dir.create(" = "create_sdp")
+  expect_setequal(names(reached_in), exempt)
   for (token in exempt) {
+    writer <- reached_in[[token]]
+    body_text <- paste(
+      deparse(body(get(writer, envir = asNamespace("metasalmon")))),
+      collapse = "\n"
+    )
     expect_true(
-      grepl(token, create_body, fixed = TRUE),
-      label = sprintf("create_sdp() still needs the %s exemption", token)
+      grepl(token, body_text, fixed = TRUE),
+      label = sprintf("%s() still needs the %s exemption", writer, token)
     )
   }
 })
