@@ -4055,6 +4055,118 @@ test_that("each file that a tables.csv with unknown rows names is kept, whatever
   }
 })
 
+test_that("a tables.csv in another encoding names its files, also with a letter that is not ASCII (B-651, B-663)", {
+  # The name of a file was looked for in the text as UTF-8 has it. A
+  # `tables.csv` in Windows-1252, or in UTF-16 with no byte order mark, has
+  # other bytes for `\u00e8`, so `prune = TRUE` named the other file only, and
+  # deleted this one in a call that writes the other. A NUL character in a
+  # file with the mark stopped the search, which then found no file at all:
+  # `prune = TRUE` deleted both files and said nothing.
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  utf16 <- function(text, encoding) iconv(text, "UTF-8", encoding, toRaw = TRUE)[[1]]
+  encodings <- list(
+    "Windows-1252" = list(
+      reason = "text that is not UTF-8", files = "data/rivi\u00e8re.csv",
+      bytes = function(text) iconv(text, "UTF-8", "CP1252", toRaw = TRUE)[[1]]
+    ),
+    "UTF-16LE with no mark" = list(
+      reason = "a NUL byte", files = c("data/rivi\u00e8re.csv", "data/\u0142oso\u015b.csv"),
+      bytes = function(text) utf16(text, "UTF-16LE")
+    ),
+    "UTF-16BE with no mark" = list(
+      reason = "a NUL byte", files = c("data/rivi\u00e8re.csv", "data/\u0142oso\u015b.csv"),
+      bytes = function(text) utf16(text, "UTF-16BE")
+    ),
+    # The character is the first one of the last line.
+    "UTF-16 with a NUL character" = list(
+      reason = "text in UTF-16", files = c("data/b.csv", "data/rivi\u00e8re.csv"),
+      bytes = function(text) {
+        c(as.raw(c(0xff, 0xfe)), utf16(sub("\nd,c,", "\n", text, fixed = TRUE), "UTF-16LE"), as.raw(c(0x00, 0x00)), utf16("d,c,data/c.csv\n", "UTF-16LE"))
+      }
+    )
+  )
+  good <- row_safety_fresh_tables()
+  for (encoding in names(encodings)) {
+    for (file in encodings[[encoding]]$files) {
+      info <- paste(encoding, file)
+      root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", file))
+      file.rename(file.path(root, "data", "b.csv"), file.path(root, file))
+      tables <- file.path(root, "metadata", "tables.csv")
+      text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+      writeBin(encodings[[encoding]]$bytes(text), tables)
+      expect_error(suppressMessages(read_salmon_datapackage(root)), info = info)
+
+      before <- row_safety_bytes(root)
+      said <- row_safety_one_line(row_safety_prune_stop(good, root))
+      expect_match(
+        said,
+        paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", encodings[[encoding]]$reason, ": "),
+        fixed = TRUE, info = info
+      )
+      expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = info)
+      expect_match(said, "'data/c.csv'", fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root), before, info = info)
+      # `prune = FALSE` leaves the file, and names it.
+      said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+      expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root)[[file]], before[[file]], info = info)
+    }
+  }
+})
+
+test_that("a search of a tables.csv that stops with an error does not say that the file lists nothing (B-651)", {
+  # The rows of a `tables.csv` that the reader stops for are not known, and an
+  # error in the search of its text was taken for a file that lists nothing.
+  # So `prune = TRUE` deleted each data file and said nothing. Each file of
+  # `data/` now counts as one that it lists.
+  root <- row_safety_three_tables("d,b,data/b.csv", "\"d,b,data/b.csv")
+  dir.create(file.path(root, "exports"))
+  writeLines("n", file.path(root, "exports", "x.csv"))
+  good <- row_safety_fresh_tables()
+  testthat::local_mocked_bindings(.ms_files_in_tables_text = function(...) stop("the search has an error"))
+  listed <- suppressMessages(.ms_previous_tables(root))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+  expect_identical(unique(names(listed)), "")
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a double quote that does not close: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+  # `prune = FALSE` leaves both files, and names them.
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+})
+
+test_that("a tables.csv with unknown rows does not list a file that each write owns (B-651)", {
+  # The name of each file of the package is looked for in the text of such a
+  # `tables.csv`. A description that names `datapackage.json` made that file
+  # a data file with no id: `prune = TRUE` stopped for it, and `prune =
+  # FALSE` said that it stays on disk, though each write replaces it.
+  root <- row_safety_three_tables(
+    "d,b,data/b.csv",
+    "d,b,data/b.csv,\"see datapackage.json, metadata/tables.csv, metadata/dataset.csv and .sdp-package"
+  )
+  good <- row_safety_fresh_tables()
+  listed <- suppressMessages(.ms_previous_tables(root))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a double quote that does not close: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+})
+
 test_that("prune = TRUE still warns of decisions in a semantic_suggestions.csv that the reader stops for (B-651)", {
   # A stop of that read was taken for a file with no decisions, and the
   # warning that the decisions are about to be deleted would not come.

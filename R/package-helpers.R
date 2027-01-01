@@ -1101,15 +1101,7 @@ write_salmon_datapackage <- function(
 # as the single source of truth for the KNB inventory. This one answers "what
 # this call owns", and must degrade rather than abort.
 .ms_package_managed_paths <- function(path, data_file_names = character()) {
-  metadata_names <- c("dataset.csv", "tables.csv", "column_dictionary.csv", "codes.csv")
-
-  managed <- c(
-    file.path(path, "datapackage.json"),
-    .ms_metadata_path(path, metadata_names),
-    # Legacy root-level shadows, which `.ms_locate_metadata_file()` still accepts.
-    file.path(path, metadata_names),
-    .ms_package_sentinel_file(path)
-  )
+  managed <- .ms_package_own_paths(path)
 
   data_file_names <- data_file_names[!is.na(data_file_names) & nzchar(data_file_names)]
   previous <- .ms_previous_declared_data_paths(path)
@@ -1121,6 +1113,19 @@ write_salmon_datapackage <- function(
   }
 
   unique(managed)
+}
+
+# The files that a write of the package at `path` owns whatever its tables
+# are: the descriptor, the metadata files and the mark of a package.
+.ms_package_own_paths <- function(path) {
+  metadata_names <- c("dataset.csv", "tables.csv", "column_dictionary.csv", "codes.csv")
+  c(
+    file.path(path, "datapackage.json"),
+    .ms_metadata_path(path, metadata_names),
+    # Legacy root-level shadows, which `.ms_locate_metadata_file()` still accepts.
+    file.path(path, metadata_names),
+    .ms_package_sentinel_file(path)
+  )
 }
 
 # Windows accepts `\` as a path separator, so the trailing-`.`, trailing-`..`,
@@ -1299,9 +1304,33 @@ write_salmon_datapackage <- function(
   )
 }
 
-# The files of the package at `path` that the text of the `tables.csv` at
-# `tables_path` names. For a file that the reader stops for: its rows are not
-# known, so each such file counts as one that it lists. Two ways find them:
+# The files of the package at `path` that the `tables.csv` at `tables_path`
+# names. For a file that the reader stops for: its rows are not known, so
+# each file that its text names counts as one that it lists
+# (`.ms_files_in_tables_text()`).
+#
+# A file that each write owns is none of them (`.ms_package_own_paths()`): a
+# text with `datapackage.json` in it would else stop `prune = TRUE` for a
+# file that the call writes itself.
+#
+# An error in the search never means that the file names nothing, because
+# `prune = TRUE` then deletes each data file. So each file of `data/` counts
+# as named where the search stops.
+.ms_refused_tables_files <- function(path, tables_path) {
+  files <- list.files(path, recursive = TRUE, all.files = TRUE)
+  tryCatch(
+    {
+      named <- .ms_files_in_tables_text(path, tables_path, files)
+      own <- substring(.ms_package_own_paths(path), nchar(path) + 2L)
+      named[is.na(.ms_match_file(path, named, own))]
+    },
+    error = function(error) files[startsWith(files, "data/")]
+  )
+}
+
+# Those of `files`, the files of the package at `path`, that the text of the
+# `tables.csv` at `tables_path` names, and each other file that it names.
+# Two ways find them:
 #
 #   - Each text between commas, quotes and line breaks for which the reader
 #     finds a file, also where the system takes `B.csv` for `b.csv`.
@@ -1309,25 +1338,34 @@ write_salmon_datapackage <- function(
 #     hides where a cell ends, and a name can have a comma. The text there
 #     has `/` for `\`, and one quote for two.
 #
-# The text is decoded where it has the byte order mark of UTF-16, and else
-# its NUL bytes are left out.
-.ms_refused_tables_files <- function(path, tables_path) {
+# The text is decoded where it has the byte order mark of UTF-16, and its NUL
+# bytes are left out. So a name is looked for as each encoding has it that a
+# person saves such a file in: UTF-8, Windows-1252, and UTF-16 with no mark,
+# also without its NUL bytes.
+.ms_files_in_tables_text <- function(path, tables_path, files) {
   bytes <- readBin(tables_path, "raw", file.size(tables_path))
   mark <- paste(bytes[1:2], collapse = "")
-  text <- if (mark %in% c("fffe", "feff")) {
-    iconv(list(bytes[-(1:2)]), if (mark == "fffe") "UTF-16LE" else "UTF-16BE", "UTF-8", sub = "byte")
-  } else {
-    rawToChar(bytes[bytes != as.raw(0x00)])
+  if (mark %in% c("fffe", "feff")) {
+    # To bytes: a NUL character in the text stops `iconv()` to text.
+    encoding <- if (mark == "fffe") "UTF-16LE" else "UTF-16BE"
+    bytes <- iconv(list(bytes[-(1:2)]), encoding, "UTF-8", sub = "byte", toRaw = TRUE)[[1L]] %||% bytes
   }
+  text <- rawToChar(bytes[bytes != as.raw(0x00)])
   cells <- strsplit(text, "[,\"\r\n]", useBytes = TRUE)[[1]]
   cells <- unique(trimws(cells[validUTF8(cells)]))
   cells <- cells[nzchar(cells)]
   text <- gsub("\\", "/", gsub("\"\"", "\"", text, fixed = TRUE, useBytes = TRUE), fixed = TRUE, useBytes = TRUE)
   text <- charToRaw(text)
-  files <- list.files(path, recursive = TRUE, all.files = TRUE)
   is_named <- function(file) {
     name <- charToRaw(enc2utf8(file))
-    length(grepRaw(if (startsWith(file, "data/")) name[-(1:5)] else name, text, fixed = TRUE)) > 0L
+    name <- list(if (startsWith(file, "data/")) name[-(1:5)] else name)
+    written <- c(name, lapply(c("CP1252", "UTF-16LE", "UTF-16BE"), function(encoding) {
+      iconv(name, "UTF-8", encoding, toRaw = TRUE)[[1L]]
+    }))
+    any(vapply(written, function(bytes) {
+      bytes <- bytes[bytes != as.raw(0x00)]
+      length(bytes) > 0L && length(grepRaw(bytes, text, fixed = TRUE)) > 0L
+    }, logical(1)))
   }
   union(
     cells[.ms_is_file(file.path(path, .ms_read_path(path, cells)))],
