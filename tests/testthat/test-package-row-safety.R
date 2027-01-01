@@ -4115,6 +4115,65 @@ test_that("a tables.csv in another encoding names its files, also with a letter 
   }
 })
 
+# A package of three tables whose `tables.csv` lists `file` for table `b` and
+# is in `encoding`, a name that `iconv()` knows: a rewrite of table `a` alone
+# keeps that file and names it, and `reason` is why the reader stops for the
+# `tables.csv`. The test is skipped where the file system cannot make the
+# file, or `iconv()` cannot write the text.
+row_safety_expect_kept_in_encoding <- function(encoding, file, reason) {
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", file))
+  made <- suppressWarnings(file.rename(file.path(root, "data", "b.csv"), file.path(root, file)))
+  if (!made || !enc2utf8(file) %in% enc2utf8(list.files(root, recursive = TRUE))) {
+    skip(paste0("The file system cannot make a file with the name of this test (", encoding, ")."))
+  }
+  tables <- file.path(root, "metadata", "tables.csv")
+  text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+  bytes <- tryCatch(iconv(text, "UTF-8", encoding, toRaw = TRUE)[[1]], error = function(error) NULL)
+  if (is.null(bytes)) {
+    skip(paste0("`iconv()` cannot write text in ", encoding, " here."))
+  }
+  writeBin(bytes, tables)
+  expect_error(suppressMessages(read_salmon_datapackage(root)), info = encoding)
+
+  good <- row_safety_fresh_tables()
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", reason, ": "),
+    fixed = TRUE, info = encoding
+  )
+  expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = encoding)
+  expect_match(said, "'data/c.csv'", fixed = TRUE, info = encoding)
+  expect_identical(row_safety_bytes(root), before, info = encoding)
+  # `prune = FALSE` leaves the file, and names it.
+  said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+  expect_match(said, paste0("'", file, "'"), fixed = TRUE, info = encoding)
+  expect_identical(row_safety_bytes(root)[[file]], before[[file]], info = encoding)
+}
+
+# The name of a file that is not ASCII was looked for in the text of such a
+# `tables.csv` as UTF-8, Windows-1252 and UTF-16 have it. A person also saves
+# the file in other encodings, and no list has them all. So `prune = TRUE`
+# named the other file only, and deleted this one in a call that writes the
+# other. Where the text has a NUL byte or is not UTF-8, each file with a name
+# that is not ASCII now counts as one that it lists.
+test_that("a tables.csv in Windows-1250 keeps a file with a name that is not ASCII (B-651)", {
+  row_safety_expect_kept_in_encoding("CP1250", "data/\u0142oso\u015b.csv", "text that is not UTF-8")
+})
+
+test_that("a tables.csv in Shift JIS keeps a file with a name that is not ASCII (B-651)", {
+  row_safety_expect_kept_in_encoding("CP932", "data/\u30b5\u30b1.csv", "text that is not UTF-8")
+})
+
+test_that("a tables.csv in UTF-16 with no mark keeps a file whose name has the byte of a backslash (B-651)", {
+  # The character U+5C71 is the bytes 71 5C in UTF-16LE, and 5C is `\`, which
+  # the search has as `/`. So the name was not in the text that was searched.
+  row_safety_expect_kept_in_encoding("UTF-16LE", "data/\u5c71.csv", "a NUL byte")
+})
+
 test_that("a search of a tables.csv that stops with an error does not say that the file lists nothing (B-651)", {
   # The rows of a `tables.csv` that the reader stops for are not known, and an
   # error in the search of its text was taken for a file that lists nothing.
@@ -4141,6 +4200,42 @@ test_that("a search of a tables.csv that stops with an error does not say that t
   said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
   expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
   expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+})
+
+test_that("a tables.csv that the lenient read of the writer stops for too does not list nothing (B-651)", {
+  # The writer reads `tables.csv` on disk with a read that allows damage. That
+  # read stops too for a file in Windows-1252 whose header has two names the
+  # same with a letter that is not ASCII: R cannot make such names unique.
+  # The error was taken for a file that lists nothing, so `prune = TRUE`
+  # deleted the data file of each other table and said nothing.
+  root <- row_safety_three_tables()
+  tables <- file.path(root, "metadata", "tables.csv")
+  lines <- readLines(tables)
+  # `#` is the byte E9, which is the letter e with an acute accent there.
+  bytes <- charToRaw(paste0(c(paste0(lines[[1]], ",caf#,caf#"), paste0(lines[-1], ",x,y")), "\n", collapse = ""))
+  bytes[bytes == charToRaw("#")] <- as.raw(0xe9)
+  writeBin(bytes, tables)
+  expect_error(suppressWarnings(suppressMessages(read_salmon_datapackage(root))))
+  expect_error(suppressWarnings(.ms_read_metadata_csv(tables, valid_utf8 = FALSE, damage = "allow")))
+  listed <- suppressWarnings(suppressMessages(.ms_previous_tables(root)))
+  expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"))
+  expect_identical(unique(names(listed)), "")
+  expect_identical(suppressWarnings(suppressMessages(.ms_previous_tables(root, held = TRUE))), character())
+  good <- row_safety_fresh_tables()
+
+  before <- row_safety_bytes(root)
+  said <- row_safety_one_line(row_safety_prune_stop(good, root))
+  expect_match(
+    said,
+    "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has text that is not UTF-8: 'data/b.csv' and 'data/c.csv'.",
+    fixed = TRUE
+  )
+  expect_identical(row_safety_bytes(root), before)
+  # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+  said <- row_safety_one_line(capture_messages(suppressWarnings(row_safety_rewrite(good, root))))
+  expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: 'data/b.csv' and 'data/c.csv'.", fixed = TRUE)
+  expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
+  expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
 })
 
 test_that("a tables.csv with unknown rows does not list a file that each write owns (B-651)", {

@@ -927,6 +927,43 @@ test_that("a carriage return before CRLF is a part of that line end (B-651)", {
   expect_match(damaged_csv_said(nul$error), "Line 3 of the file has the first NUL byte.", fixed = TRUE)
 })
 
+test_that("a carriage return before CRLF is a part of that line end after some rows only (B-651)", {
+  # Only a file whose first line ends with CR CR LF had the rule of the test
+  # above. Below a header that ends with CRLF or LF, the carriage return
+  # before CRLF was text: after a value in quotes the reader stopped and said
+  # that the value has a quote that is not written twice, and after another
+  # value a read that trims no white space had it in the value.
+  for (trim_ws in c(TRUE, FALSE)) {
+    read <- function(file) .ms_read_csv(file, trim_ws = trim_ws)
+    info <- paste("trim_ws", trim_ws)
+    found <- damaged_csv_read("a,b\r\n1,\"x, y\"\r\r\n2,z\r\r\n", read = read)
+    expect_null(found$error, info = info)
+    expect_identical(found$rows, data.frame(a = c("1", "2"), b = c("x, y", "z")), info = info)
+    expect_length(found$warnings, 0L)
+    # A mixture of line ends: LF, CR CR LF after a value with no quotes and
+    # after one in quotes, CRLF, and none after the last row.
+    found <- damaged_csv_read("a,b\n1,x\r\r\n2,\"y, z\"\r\r\n3,w\r\n4,\"v\"\n5,u\r\r\n6,t", read = read)
+    expect_null(found$error, info = info)
+    expect_identical(
+      found$rows,
+      data.frame(a = c("1", "2", "3", "4", "5", "6"), b = c("x", "y, z", "w", "v", "u", "t")),
+      info = info
+    )
+    expect_length(found$warnings, 0L)
+    # The three bytes in a value in quotes are text of the value.
+    found <- damaged_csv_read("a,b\r\n1,\"x\r\r\ny\"\r\r\n2,z\r\n", read = read)
+    expect_identical(found$rows$b, c("x\r\r\ny", "z"), info = info)
+    # A longer run of carriage returns before a line feed is one line end too,
+    # also in a file with old Mac line ends: `a` was 1, NA, 2 there.
+    expect_identical(damaged_csv_read("a\r\n1\r\r\r\n2\r\r\r\n", read = read)$rows, data.frame(a = c("1", "2")), info = info)
+    expect_identical(damaged_csv_read("a\r1\r\r\r\n2\r", read = read)$rows, data.frame(a = c("1", "2")), info = info)
+  }
+  # A message counts such a run as one line end: it said line 4.
+  open <- damaged_csv_read("a\r\n1\r\r\r\n\"x\r\r\r\n")
+  expect_s3_class(open$error, "metasalmon_damaged_csv")
+  expect_match(damaged_csv_said(open$error), "Line 3 of the file has that quote.", fixed = TRUE)
+})
+
 test_that("a header line of more than 64 KiB does not hide the line ends of a file (B-663)", {
   # The rule that finds the line end of a file looked at its first 64 KiB. A
   # file with old Mac line ends, a longer header line and a line feed in a

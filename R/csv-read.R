@@ -266,7 +266,8 @@
 #     break or the end of the file.
 #   - A quote in any other cell is text, such as the inch mark of `5" pipe`.
 #   - A carriage return with no line feed after it is a line break only in a
-#     file whose first line ends with one (an old Mac). Else it is text.
+#     file whose first line ends with one (an old Mac). Else it is text. One
+#     that is directly before CRLF is a part of that line end in each file.
 #
 # The answer has `damage`, which is NULL, or the `reason` and the place `at`
 # of the first quote that the rule has no cell for: "inner" for a quote in a
@@ -317,7 +318,11 @@
   odd <- (final - first) %% 2L == 0L
   # What is before the runs `runs`, and what is after them: whether that is
   # an `edge` of a cell, or a `bare` carriage return, with no line feed after
-  # it, which is an edge of a cell only in a file with old Mac line ends.
+  # it, which is an edge of a cell only in a file with old Mac line ends. A
+  # carriage return directly before CRLF is not `bare`: the three are one
+  # line end, in each file (`.ms_csv_text_for_readr()`). The first one of a
+  # longer run before a line feed still is, so the reader stops for CR CR CR
+  # LF after a cell in quotes, in a file that is no old Mac.
   # `before` is the place before each run and its spaces and tabs.
   left_of <- function(runs) {
     before <- if (trim_ws) past_blank(first[runs] - 1L, -1L) else first[runs] - 1L
@@ -328,7 +333,8 @@
     after <- past_blank(final[runs] + 1L, 1L)
     kind <- byte(after)
     bare <- kind == carriage
-    bare[bare] <- byte(after[bare] + 1L) != feed
+    bare[bare] <- byte(after[bare] + 1L) != feed &
+      !(byte(after[bare] + 1L) == carriage & byte(after[bare] + 2L) == feed)
     list(edge = kind == comma | kind == feed | (kind == carriage & !bare), bare = bare)
   }
   # The runs that open and close a cell, in a file with old Mac line ends or
@@ -424,7 +430,9 @@
 # each quote in it opens or closes a name, or is in a name in quotes. No
 # quote of the text is one that the rule has no cell for, or opens a cell
 # after spaces or tabs: only the read under our own line moves such a quote
-# to where vroom opens a cell.
+# to where vroom opens a cell. Nor has the text a carriage return directly
+# before CRLF: only that read leaves it out, and a read of the path with no
+# trim has it as text of the last value of its row.
 #
 # A first line with one name is not plain, because an empty line below it is
 # a row with a missing value (B-540), and readr skips empty lines of a path.
@@ -438,7 +446,8 @@
   end <- quotes$line_end
   if (last == 0L || bytes[[last]] != as.raw(0x0a) || is.na(end) || quotes$old_mac ||
       !is.null(quotes$damage) || length(quotes$quote) > 0L || isTRUE(quotes$text < end) ||
-      end != grepRaw("[\r\n]", bytes) || length(grepRaw(as.raw(0x00), bytes, fixed = TRUE)) > 0L) {
+      end != grepRaw("[\r\n]", bytes) || length(grepRaw(as.raw(0x00), bytes, fixed = TRUE)) > 0L ||
+      length(grepRaw("\r\r\n", bytes, fixed = TRUE)) > 0L) {
     return(FALSE)
   }
   # The commas of the line from the place `from` that are not in quotes.
@@ -578,25 +587,32 @@
 #     file with the line ends of an old Mac through a connection, in parts of
 #     131,071 bytes, and loses a short row that ends at the end of a part. A
 #     blank line is also a row for it there, and a line feed stays in a cell.
-#   - A carriage return directly before CRLF is left out: the three are one
-#     line end, as Python on Windows writes it to a file that it did not open
-#     with `newline = ""`. As a line feed it made an empty line after each
-#     row, which is a row of missing values in a table with one column. As it
-#     is, it would be text of the last value in a read with no trim.
+#   - A carriage return directly before CRLF is left out, in each file: the
+#     three are one line end, as Python on Windows writes it to a file that it
+#     did not open with `newline = ""`. As a line feed it made an empty line
+#     after each row, which is a row of missing values in a table with one
+#     column. As it is, it would be text of the last value in a read with no
+#     trim. A file can have it after some rows only, such as one that was
+#     written in two parts. So is each one of a longer run of them that ends
+#     with a line feed, such as CR CR CR LF.
 #   - A quote that opens a cell after spaces and tabs goes before them: vroom
 #     opens a cell in quotes only at its first byte. It trims them in the
 #     cell, as it does with those after the quote that closes a cell.
 #   - A last line with no line end gets one: readr can lose such a line.
 .ms_csv_text_for_readr <- function(bytes, quotes) {
   last <- length(bytes)
-  drop <- integer()
+  # The carriage returns that are not in quotes and have no line feed
+  # directly after them.
+  alone <- quotes$returns[bytes[pmin(quotes$returns + 1L, last)] != as.raw(0x0a)]
+  alone <- alone[findInterval(alone, quotes$edges) %% 2L == 0L]
+  # Whether each of them is in a run of carriage returns that ends with a
+  # line feed: as many bytes that are no carriage return are then before it
+  # as before that line feed.
+  before_feed <- (alone - findInterval(alone, quotes$returns)) %in%
+    (quotes$feeds - 1L - findInterval(quotes$feeds, quotes$returns))
+  drop <- alone[before_feed]
   if (quotes$old_mac) {
-    alone <- quotes$returns[bytes[pmin(quotes$returns + 1L, last)] != as.raw(0x0a)]
-    alone <- alone[findInterval(alone, quotes$edges) %% 2L == 0L]
-    before_crlf <- alone + 2L <= last & bytes[pmin(alone + 1L, last)] == as.raw(0x0d) &
-      bytes[pmin(alone + 2L, last)] == as.raw(0x0a)
-    drop <- alone[before_crlf]
-    bytes[alone[!before_crlf]] <- as.raw(0x0a)
+    bytes[alone[!before_feed]] <- as.raw(0x0a)
   }
   if (length(quotes$quote) > 0L) {
     # Each space and tab goes one place to the right, and the quote is first.
@@ -677,10 +693,10 @@
 }
 
 # How a message names the line of the file that has the byte at the place
-# `at` of its `bytes`. A carriage return before CRLF is a part of that line
+# `at` of its `bytes`. Each carriage return before CRLF is a part of that line
 # end (`.ms_csv_text_for_readr()`).
 .ms_csv_line_name <- function(bytes, at) {
-  paste("Line", length(grepRaw("\r\r\n|\r\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
+  paste("Line", length(grepRaw("\r+\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
 }
 
 # The first five of the row numbers `rows`, as a message lists them.

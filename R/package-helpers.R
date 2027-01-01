@@ -1300,7 +1300,19 @@ write_salmon_datapackage <- function(
       }
       .ms_named_paths(file_names, .ms_ids_as_written(ids), read_at = if (as_read) path)
     },
-    error = function(e) character()
+    # An error here never means that the file lists nothing, because `prune =
+    # TRUE` then deletes each data file. The lenient read stops too for some
+    # files, such as one in Windows-1252 with two names of the header the same
+    # that have a letter with an accent. The rows are then not known, as for a
+    # file that the reader stops for: no file is held, and each file that the
+    # text names is a `file_name` with no id.
+    error = function(e) {
+      if (isTRUE(held)) {
+        return(character())
+      }
+      files <- .ms_refused_tables_files(path, tables_path)
+      .ms_named_paths(files, rep("", length(files)), read_at = if (as_read) path)
+    }
   )
 }
 
@@ -1339,9 +1351,15 @@ write_salmon_datapackage <- function(
 #     has `/` for `\`, and one quote for two.
 #
 # The text is decoded where it has the byte order mark of UTF-16, and its NUL
-# bytes are left out. So a name is looked for as each encoding has it that a
-# person saves such a file in: UTF-8, Windows-1252, and UTF-16 with no mark,
-# also without its NUL bytes.
+# bytes are left out. So a name that is ASCII is found in UTF-16 with the
+# mark and with none.
+#
+# A text with a NUL byte, or one that is not UTF-8, is in an encoding that is
+# not known: Windows-1252, Windows-1250, Shift JIS, UTF-16 with no mark, and
+# more. The bytes of a name that is not ASCII are then not known, so each
+# file with such a name counts as named. `prune = TRUE` thus also stops for
+# such a file that the `tables.csv` does not list. That false stop is
+# accepted: the other answer deletes a file that the `tables.csv` lists.
 .ms_files_in_tables_text <- function(path, tables_path, files) {
   bytes <- readBin(tables_path, "raw", file.size(tables_path))
   mark <- paste(bytes[1:2], collapse = "")
@@ -1351,6 +1369,7 @@ write_salmon_datapackage <- function(
     bytes <- iconv(list(bytes[-(1:2)]), encoding, "UTF-8", sub = "byte", toRaw = TRUE)[[1L]] %||% bytes
   }
   text <- rawToChar(bytes[bytes != as.raw(0x00)])
+  unknown <- any(bytes == as.raw(0x00)) || !validUTF8(text)
   cells <- strsplit(text, "[,\"\r\n]", useBytes = TRUE)[[1]]
   cells <- unique(trimws(cells[validUTF8(cells)]))
   cells <- cells[nzchar(cells)]
@@ -1358,14 +1377,10 @@ write_salmon_datapackage <- function(
   text <- charToRaw(text)
   is_named <- function(file) {
     name <- charToRaw(enc2utf8(file))
-    name <- list(if (startsWith(file, "data/")) name[-(1:5)] else name)
-    written <- c(name, lapply(c("CP1252", "UTF-16LE", "UTF-16BE"), function(encoding) {
-      iconv(name, "UTF-8", encoding, toRaw = TRUE)[[1L]]
-    }))
-    any(vapply(written, function(bytes) {
-      bytes <- bytes[bytes != as.raw(0x00)]
-      length(bytes) > 0L && length(grepRaw(bytes, text, fixed = TRUE)) > 0L
-    }, logical(1)))
+    if (unknown && any(name > as.raw(0x7f))) {
+      return(TRUE)
+    }
+    length(grepRaw(if (startsWith(file, "data/")) name[-(1:5)] else name, text, fixed = TRUE)) > 0L
   }
   union(
     cells[.ms_is_file(file.path(path, .ms_read_path(path, cells)))],
