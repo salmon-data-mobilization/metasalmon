@@ -119,8 +119,9 @@ and macOS;
 \item whose rows a later row with the same \code{table_id} replaced;
 \item that the reader stops for, or that a \code{tables.csv} lists for which the
 reader stops. It stops for a CSV file with text that is not UTF-8, with a
-double quote that does not close, with a NUL byte, or with a row that has
-a value after the last column of the header;
+double quote that does not close, with a NUL byte, with a row that has a
+value after the last column of the header, or with packed content that is
+cut short;
 \item that \code{tables.csv} lists and \code{datapackage.json} does not, where the
 package is read from \code{datapackage.json}.
 }

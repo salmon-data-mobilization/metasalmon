@@ -1874,7 +1874,9 @@
   #
   # The audit stops for each file that the reader stops for, and also for a
   # row with fewer cells than the header, which only gets a warning there: a
-  # cell that is not in the file has no token.
+  # cell that is not in the file has no token. It also stops for blank cells
+  # after the last column (`blank_extra`), which the reader leaves out: such a
+  # cell is a token with no attribute.
   not_exact <- function(problem) {
     cli::cli_abort(
       "Could not audit the exact CSV tokens for EML table {.val {table_id}}.",
@@ -1882,7 +1884,7 @@
     )
   }
   tryCatch(
-    .ms_read_csv(path, na = character(), trim_ws = FALSE, name_repair = "minimal"),
+    .ms_read_csv(path, na = character(), trim_ws = FALSE, name_repair = "minimal", blank_extra = "stop"),
     metasalmon_damaged_csv = not_exact,
     metasalmon_short_rows = not_exact,
     metasalmon_csv_problem = not_exact

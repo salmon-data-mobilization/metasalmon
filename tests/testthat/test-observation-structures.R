@@ -1249,6 +1249,31 @@ test_that("a component_order that is too large for an integer of R is refused (B
   }
 })
 
+test_that("a structure file that the reader stops for stops the read of the structures (B-651, B-663)", {
+  # readr read such a file as it could, with a warning that named no file,
+  # and the structures had the wrong values.
+  for (kind in damaged_csv_kinds) {
+    for (name in c("structures", "components")) {
+      root <- withr::local_tempdir()
+      make_structure_test_sdp(root)
+      paths <- write_sdp_observation_structures(root, structure_test_rows(), component_test_rows())
+      damage_csv_file(paths[[name]], kind)
+      error <- tryCatch(
+        suppressWarnings(read_sdp_observation_structures(root)),
+        error = function(error) error
+      )
+      expect_s3_class(error, "error")
+      said <- if (inherits(error, "error")) conditionMessage(error) else ""
+      expect_match(
+        said,
+        paste0("Could not parse 'metadata/structure/observation_", name, ".csv'"),
+        fixed = TRUE, info = paste(kind, name)
+      )
+      expect_match(said, "so it cannot be read", fixed = TRUE, info = paste(kind, name))
+    }
+  }
+})
+
 test_that("the carriage return of a line end is no part of a structure (B-651)", {
   # The files are read with no trim of white space. With CRLF line ends, one
   # row with a blank cell after its last column put a carriage return at the

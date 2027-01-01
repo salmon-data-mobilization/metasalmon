@@ -36,8 +36,9 @@
 #' * whose rows a later row with the same `table_id` replaced;
 #' * that the reader stops for, or that a `tables.csv` lists for which the
 #'   reader stops. It stops for a CSV file with text that is not UTF-8, with a
-#'   double quote that does not close, with a NUL byte, or with a row that has
-#'   a value after the last column of the header;
+#'   double quote that does not close, with a NUL byte, with a row that has a
+#'   value after the last column of the header, or with packed content that is
+#'   cut short;
 #' * that `tables.csv` lists and `datapackage.json` does not, where the
 #'   package is read from `datapackage.json`.
 #'
@@ -1180,27 +1181,54 @@ write_salmon_datapackage <- function(
     {
       # Lenient: the rewrite from good R objects is the repair of this file.
       previous <- .ms_read_metadata_csv(tables_path, valid_utf8 = FALSE, damage = "allow")
+      refused <- !is.null(.ms_reader_refusal(tables_path))
       if (!"file_name" %in% names(previous)) {
-        return(character())
+        if (!refused) {
+          return(character())
+        }
+        # The damage that the reader stops for can hide the header too.
+        previous <- list(file_name = character(), table_id = character())
       }
       # Normalize (which rejects `..` and absolute paths) but do NOT force into
       # `data/`: a previous write may legitimately have declared `exports/x.csv`.
       # Relocating it would leave the real orphan behind and delete an unrelated
       # `data/x.csv` that this write does not own.
       ids <- previous[["table_id"]] %||% rep("", nrow(previous))
+      file_names <- previous$file_name
       # The reader stops for a `tables.csv` with text that is not UTF-8 in
       # any column, and for one with a row that does not fit its header. So it
       # read the file of no row, and no row has an id here (B-588, B-651).
-      if (!is.null(.ms_reader_refusal(tables_path))) {
-        ids[] <- NA
+      #
+      # A quote that does not close, a NUL byte and UTF-16 hide rows from the
+      # lenient read too. So each text of such a file that names a file of the
+      # package is a `file_name` with no id.
+      if (refused) {
+        file_names <- union(file_names, .ms_refused_tables_files(path, tables_path))
+        ids <- rep(NA_character_, length(file_names))
       }
       if (isTRUE(held)) {
-        return(.ms_held_files(path, ids, previous$file_name))
+        return(.ms_held_files(path, ids, file_names))
       }
-      .ms_named_paths(previous$file_name, .ms_ids_as_written(ids), read_at = if (as_read) path)
+      .ms_named_paths(file_names, .ms_ids_as_written(ids), read_at = if (as_read) path)
     },
     error = function(e) character()
   )
+}
+
+# The texts between the commas, quotes and line breaks of the `tables.csv` at
+# `tables_path`, with its NUL bytes left out, that name a file of the package
+# at `path`. For a file that the reader stops for: its rows are not known, so
+# each such text counts as a `file_name`.
+.ms_refused_tables_files <- function(path, tables_path) {
+  bytes <- readBin(tables_path, "raw", file.size(tables_path))
+  bytes <- bytes[bytes != as.raw(0x00)]
+  if (length(bytes) == 0L) {
+    return(character())
+  }
+  texts <- strsplit(rawToChar(bytes), "[,\"\r\n]", useBytes = TRUE)[[1]]
+  texts <- unique(trimws(texts[validUTF8(texts)]))
+  texts <- texts[nzchar(texts)]
+  texts[.ms_is_file(file.path(path, .ms_read_path(path, texts)))]
 }
 
 # Why the reader stops for `tables.csv` on disk (`.ms_reader_refusal()`), or
@@ -1628,7 +1656,20 @@ write_salmon_datapackage <- function(
   tables_refused <- !is.null(refusal)
   # What the reader does: it stops for that file only where it reads it.
   refused <- tables_refused && !from_descriptor
-  repair <- if (.ms_refusal_is_encoding(refusal)) "save {.file tables.csv} as UTF-8" else "repair {.file tables.csv}"
+  repair <- if (.ms_refusal_is_encoding(refusal)) {
+    "save {.file tables.csv} as UTF-8"
+  } else {
+    "repair {.file tables.csv} ({.fn read_salmon_datapackage} names the row)"
+  }
+  # A row with no id needs one too, as far as the lenient read finds the rows.
+  no_id <- refused && tryCatch(
+    {
+      tables_path <- .ms_locate_metadata_file(path, "tables.csv")
+      rows <- .ms_read_metadata_csv(tables_path, valid_utf8 = FALSE, damage = "allow")
+      any(.ms_blank_text(rows[["table_id"]]))
+    },
+    error = function(error) FALSE
+  )
   # The call deletes such a file, or writes another table to it.
   loss <- if (all(is.na(.ms_match_file(path, unread, chosen)))) "delete" else "delete or replace"
   # A reader stops on a `datapackage.json` that is no JSON, so a name there
@@ -1662,7 +1703,7 @@ write_salmon_datapackage <- function(
     } else if (from_descriptor) {
       "To keep the rows, list the file in {.file datapackage.json} as a resource with a {.field name}, then read the package again."
     } else if (refused) {
-      paste0("To keep the rows, ", repair, " and give each row a {.field table_id}, then read the package again.")
+      paste0("To keep the rows, ", repair, if (no_id) " and give each row a {.field table_id}", ", then read the package again.")
     } else {
       "To keep the rows, give the row a {.field table_id} in {.file tables.csv}, then read the package again."
     },
@@ -2723,7 +2764,9 @@ create_sdp <- function(
 #' file with a double quote that does not close, with a NUL byte, which a file
 #' in UTF-16 has, and with a row that has a value after the last column of the
 #' header. Cells after the last column that are all empty, such as after a
-#' comma at the end of each row, are left out.
+#' comma at the end of each row, are left out. The function also stops, and
+#' names the file, for a packed file such as `.csv.gz` with content that is cut
+#' short, as after a download that did not end.
 #'
 #' @param path Character; path to directory containing Salmon Data Package files
 #'

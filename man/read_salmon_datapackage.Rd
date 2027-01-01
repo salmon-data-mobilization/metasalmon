@@ -61,7 +61,9 @@ The function stops, and names the file and the row or the line, for a CSV
 file with a double quote that does not close, with a NUL byte, which a file
 in UTF-16 has, and with a row that has a value after the last column of the
 header. Cells after the last column that are all empty, such as after a
-comma at the end of each row, are left out.
+comma at the end of each row, are left out. The function also stops, and
+names the file, for a packed file such as \code{.csv.gz} with content that is cut
+short, as after a download that did not end.
 }
 \examples{
 # Read the bundled example package without a network call.

@@ -3680,8 +3680,17 @@ test_that("the EML export counts the last row of a file with no line end (B-649)
   expect_match(stopped, "The numbers of the rows, counted from the first row below the header: 2.", fixed = TRUE)
   expect_identical(tokens("site,kind\nA,x\nB"), stopped)
   expect_identical(tokens("site,kind\r\nA,x\r\nB"), stopped)
-  # Blank cells with no column are no token of a column, and do not stop it.
-  expect_identical(tokens("site,kind\nA,x,\nB,y,\n"), "2 rows")
+  # Blank cells after the last column stop the export too, as before: it
+  # compares each cell of the file. The reader leaves such cells out.
+  expect_identical(suppressWarnings(nrow(.ms_read_csv(file))), 2L)
+  stopped <- tokens("site,kind\nA,x\nB,y,\n")
+  expect_match(stopped, "Could not audit the exact CSV tokens for EML table \"sites\".", fixed = TRUE)
+  expect_match(stopped, paste0("'", file, "' has a row with more cells than the header"), fixed = TRUE)
+  expect_match(stopped, "Row 2 below the header has 3 cells, and the header has 2.", fixed = TRUE)
+  expect_identical(tokens("site,kind\nA,x\nB,y,"), stopped)
+  expect_identical(tokens("site,kind\r\nA,x\r\nB,y,\r\n"), stopped)
+  expect_identical(tokens("site,kind\rA,x\rB,y,\r"), stopped)
+  expect_match(tokens("site,kind\nA,x,\nB,y,\n"), "Row 1 below the header has 3 cells, and the header has 2.", fixed = TRUE)
 })
 
 test_that("the KNB guard reads the last row of semantic_vocabulary.csv with no line end (B-649)", {
@@ -3904,8 +3913,22 @@ test_that("no file of a tables.csv with a value that has no column counts as rea
     "`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has a row with more cells than the header: 'data/b.csv' and 'data/c.csv'.",
     fixed = TRUE
   )
-  expect_match(row_safety_one_line(said), "To keep the rows, repair 'tables.csv' and give each row a table_id, then read the package again.", fixed = TRUE)
+  # Each row has an id, so the repair of the damage is all of the repair.
+  expect_match(
+    row_safety_one_line(said),
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row), then read the package again.",
+    fixed = TRUE
+  )
   expect_identical(row_safety_bytes(root), before)
+  # A row with no id needs one too.
+  other <- row_safety_three_tables("d,b,data/b.csv", "d,,data/b.csv")
+  tables <- file.path(other, "metadata", "tables.csv")
+  writeLines(sub("^(d,c,.*)$", "\\1,9", readLines(tables)), tables)
+  expect_match(
+    row_safety_one_line(row_safety_prune_stop(good, other)),
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row) and give each row a table_id, then read the package again.",
+    fixed = TRUE
+  )
 
   # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
   said <- capture_messages(row_safety_rewrite(good, root))
@@ -3916,6 +3939,66 @@ test_that("no file of a tables.csv with a value that has no column counts as rea
   )
   expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")])
   expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a")
+})
+
+test_that("no file of a tables.csv that hides its rows from the writer counts as read (B-651, B-663)", {
+  # The reader stops for each of these `tables.csv` files, and the lenient
+  # read of the writer does not find the rows of `b` and `c` in them: they are
+  # in a value whose quote does not close, after a NUL byte, or in UTF-16. A
+  # quote at the start of the file hides the header too. So `prune = TRUE`
+  # deleted both files and said nothing, and `prune = FALSE` kept them and
+  # did not name them. Each text of such a file that names a file of the
+  # package now counts as a `file_name` with no id.
+  hidden <- list(
+    "a quote before a row" = list(
+      reason = "a double quote that does not close",
+      from = "d,b,data/b.csv", to = "\"d,b,data/b.csv"
+    ),
+    "a quote at the start of the file" = list(
+      reason = "a double quote that does not close",
+      from = "dataset_id,", to = "\"dataset_id,"
+    ),
+    "a NUL byte in a file_name" = list(
+      reason = "a NUL byte",
+      from = "d,b,data/b.csv", to = c(charToRaw("d,b,data/"), as.raw(0x00), charToRaw("b.csv"))
+    ),
+    # As Windows PowerShell 5 writes it.
+    "UTF-16" = list(reason = "text in UTF-16")
+  )
+  good <- row_safety_fresh_tables()
+  for (case in names(hidden)) {
+    root <- row_safety_three_tables(hidden[[case]]$from, hidden[[case]]$to)
+    if (case == "UTF-16") {
+      tables <- file.path(root, "metadata", "tables.csv")
+      bytes <- readBin(tables, "raw", file.size(tables))
+      writeBin(c(as.raw(c(0xff, 0xfe)), as.vector(rbind(bytes, as.raw(0x00)))), tables)
+    }
+    stopped <- tryCatch(suppressMessages(read_salmon_datapackage(root)), error = function(error) error)
+    expect_s3_class(stopped, "metasalmon_damaged_csv")
+    listed <- suppressMessages(.ms_previous_tables(root))
+    expect_identical(sort(unname(listed)), c("data/a.csv", "data/b.csv", "data/c.csv"), info = case)
+    expect_identical(unique(names(listed)), "", info = case)
+    expect_identical(suppressMessages(.ms_previous_tables(root, held = TRUE)), character(), info = case)
+
+    before <- row_safety_bytes(root)
+    said <- row_safety_one_line(row_safety_prune_stop(good, root))
+    expect_match(
+      said,
+      paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", hidden[[case]]$reason, ": "),
+      fixed = TRUE, info = case
+    )
+    expect_match(said, "'data/b.csv'", fixed = TRUE, info = case)
+    expect_match(said, "'data/c.csv'", fixed = TRUE, info = case)
+    expect_identical(row_safety_bytes(root), before, info = case)
+
+    # `prune = FALSE` leaves both files, and names them. It repairs `tables.csv`.
+    said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+    expect_match(said, "2 data files stay on disk, and the new 'tables.csv' does not list them: ", fixed = TRUE, info = case)
+    expect_match(said, "'data/b.csv'", fixed = TRUE, info = case)
+    expect_match(said, "'data/c.csv'", fixed = TRUE, info = case)
+    expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")], info = case)
+    expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a", info = case)
+  }
 })
 
 test_that("prune = TRUE still warns of decisions in a semantic_suggestions.csv that the reader stops for (B-651)", {
