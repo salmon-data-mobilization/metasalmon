@@ -1261,9 +1261,19 @@ test_that("B-591: a component_order column of numbers does not follow the sessio
   write_sdp_observation_structures(default_root, structure_test_rows(), components)
   integers <- .ms_sdp_observation_normalize_typed_values(c(40, 100000, 2^60), "integer", "v")
 
+  # A number that differs from a whole number only after its 15 digits is
+  # that whole number, as it always was: the text of 11 + 2^-49 is "11".
+  expect_identical(as.character(11 + 2^-49), "11")
+  expect_false(11 + 2^-49 == 11)
+  near <- NULL
+  expect_no_error(near <- order(c(1, 11 + 2^-49)))
+  expect_identical(near, c(1L, 11L))
+
   # The text of 11 is "1,1e+01" here, which is no number.
   withr::local_options(OutDec = ",", scipen = -9)
-  expect_identical(order(numbers), c(1L, 2L, 11L, 12L, 100000L))
+  parsed <- NULL
+  expect_no_error(parsed <- order(c(numbers, 11 + 2^-49)))
+  expect_identical(parsed, c(1L, 2L, 11L, 12L, 100000L, 11L))
   expect_identical(order(c("1", "11")), c(1L, 11L))
   expect_error(order(c(1, 1.5)), "positive whole numbers")
   expect_error(order(c(0, 1)), "positive whole numbers")

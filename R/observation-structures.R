@@ -60,8 +60,12 @@
     )
   }
   # The text of a number is that of a session with the default options. It
-  # follows `OutDec` and `scipen`, and the text of 123456789012345678 under a
-  # decimal comma is "1,23456789012346e+17", which is no number (hub B-591).
+  # follows `OutDec` and `scipen`, and the text of 11 under a decimal comma and
+  # a negative `scipen` is "1,1e+01", which is no number (hub B-591).
+  #
+  # The number is read from its text, and not taken as it is, because that text
+  # has 15 digits: a number that differs from a whole number only after them,
+  # such as 11 + 2^-49, is that whole number, as it always was.
   numeric <- if (.ms_is_plain_number(value)) {
     as.numeric(.ms_default_number_text(value))
   } else {

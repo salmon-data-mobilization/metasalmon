@@ -1195,9 +1195,9 @@ infer_value_type <- function(col) {
 }
 
 # The one text of each number: what the package writes for a number that
-# becomes text (a code in `metadata/codes.csv`, a number in a text column, the
-# spatial extent), what it compares such a text with, and what a message
-# shows. No option of the session changes it.
+# becomes text (a code in `metadata/codes.csv`, a number in a text column),
+# what it compares such a text with, and what a message shows. No option of
+# the session changes it.
 #
 # Below 1e16 it is the shortest plain decimal that reads back as this double:
 # 15 significant digits, else 16, else 17. `.ms_nearest_double()` is the
@@ -2363,6 +2363,17 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
           # those values found no code and became missing (hub B-577).
           if (.ms_apply_dictionary_is_text_type(value_type) && .ms_is_plain_number(col)) {
             observed <- .ms_apply_dictionary_number_text(col)
+            # The text that R has for the number is its second spelling, for a
+            # value whose plain text is no code. A code list in memory can have
+            # that text ("1e+05", "1e-04", or a factor of the numbers):
+            # `factor()` compared the two, and the value had its label. A
+            # `code_value` that is text is equal to itself only, and "1e5" is
+            # the text of no number in R, so such a code is still reported and
+            # missing.
+            if (!.ms_is_plain_number(code_values)) {
+              as_r <- !observed %in% code_values & given %in% code_values
+              observed[as_r] <- given[as_r]
+            }
           }
           # A `code_value` column of numbers has the same plain text, and that
           # is the first spelling of each code. The text that R has for such a
@@ -2370,9 +2381,9 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
           # text of the value, so text such as "1e+05", which `as.character()`
           # and `factor()` make of 100000 in the data, has the label of the
           # number 100000, and each value that had the label of a number keeps
-          # a label. Only for a `code_value` of numbers: a `code_value` that is
-          # text is equal to itself only, so "1e5" and "1e+05" in a code list
-          # are the codes of no number.
+          # a label. Text in the data is compared with the two spellings of a
+          # number only: text is no number, so "1e5" in the data finds no code
+          # 100000.
           if (.ms_is_plain_number(code_values)) {
             second <- match(given, code_values)
             code_values <- .ms_apply_dictionary_number_text(code_values)

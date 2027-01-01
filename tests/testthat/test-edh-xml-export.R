@@ -341,7 +341,7 @@ test_that("write_edh_xml_from_sdp respects overwrite flag", {
   )
 })
 
-test_that("B-591: a dataset_id that is a number keeps the file identifier of its record", {
+test_that("B-591: a dataset_id that is a number has one file identifier in each session", {
   record <- function(dataset_id, title = "Bounds") {
     out <- withr::local_tempfile(fileext = ".xml")
     suppressWarnings(suppressMessages(edh_build_hnap_xml(
@@ -365,20 +365,33 @@ test_that("B-591: a dataset_id that is a number keeps the file identifier of its
       title = text_at(".//gmd:citation//gmd:title/gco:CharacterString")
     )
   }
-  # The identifier is made of the text that R has for the id, "1e+05". Its
-  # value was measured on the merge base of this change, and it must not
-  # change: the plain text "100000" gives another identifier.
+  # The identifier is made of the text that R has for the id with the default
+  # options, "1e+05". The two values were measured on main (e6505e21) with the
+  # default options, and they must not change: the plain text "100000" gives
+  # another identifier.
   numbered <- record(100000, title = 100000)
   expect_identical(numbered[["file_identifier"]], "bbe2dab2-fbea-5a5b-a845-0661d657d230")
   expect_identical(record("1e+05")[["file_identifier"]], numbered[["file_identifier"]])
   expect_false(identical(record("100000")[["file_identifier"]], numbered[["file_identifier"]]))
-  # Each other number has the text of a session with the default options, in
-  # each session. The title was "100000" under `scipen = 100`.
   expect_identical(numbered[["title"]], "1e+05")
-  withr::local_options(scipen = 100)
-  expect_identical(record(2024, title = 100000)[["title"]], "1e+05")
-  withr::local_options(scipen = -9, OutDec = ",")
-  expect_identical(record(2024, title = 0.5)[["title"]], "0.5")
+  half <- record(0.5, title = 0.5)
+  expect_identical(half[["file_identifier"]], "b6cd923e-3b9f-501a-b14b-c69acc4568a8")
+  expect_identical(half[["title"]], "0.5")
+  # Each session gives that identifier and that title. Under `scipen = 100`
+  # the id and the title were "100000", so the record of one dataset had the
+  # identifier 63a98316-f78c-5127-a702-db8fbea612a6 there; and under a decimal
+  # comma the id 0.5 was "0,5".
+  withr::with_options(list(scipen = 100), {
+    expect_identical(record(100000, title = 100000), numbered)
+  })
+  withr::with_options(list(OutDec = ","), {
+    expect_identical(record(100000, title = 100000), numbered)
+    expect_identical(record(0.5, title = 0.5), half)
+  })
+  withr::with_options(list(scipen = -9, OutDec = ","), {
+    expect_identical(record(100000, title = 100000), numbered)
+    expect_identical(record(0.5, title = 0.5), half)
+  })
 })
 
 test_that("B-591: the bounding box does not follow the session", {
@@ -408,8 +421,16 @@ test_that("B-591: the bounding box does not follow the session", {
   # Seven digits, as `format()` gives them with the default options.
   default <- bounds()
   expect_identical(default, c("-123.4568", "-122.25", "49.25", "50.5"))
-  # Under a decimal comma the first was "-123,4568", and with three digits
-  # "-123".
+  # Bounds that are text have the same box.
+  as_text <- c("bbox_west", "bbox_east", "bbox_south", "bbox_north")
+  numbers <- dataset_meta
+  dataset_meta[as_text] <- lapply(dataset_meta[as_text], as.character)
+  expect_identical(bounds(), default)
+  # Under a decimal comma, the box was left out with no message for bounds
+  # that are numbers: their text ("-123,456789") was no number. For bounds that
+  # are text the first was "-123,4568", and with three digits "-123".
   withr::local_options(OutDec = ",", digits = 3L, scipen = -9)
+  expect_identical(bounds(), default)
+  dataset_meta <- numbers
   expect_identical(bounds(), default)
 })

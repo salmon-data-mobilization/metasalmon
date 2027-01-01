@@ -275,29 +275,10 @@ test_that("a setter is re-runnable and does not touch anything it was not asked 
   expect_true(grepl("^MISSING METADATA", tables$observation_unit[[1]]))
 })
 
-test_that("B-575: a setter takes a number as its plain text", {
+test_that("B-575: a setter finds a code by its number, and writes a number as R does by default", {
   # `as.character()` writes 100000 as "1e+05" and 0.0001 as "1e-04", and
-  # follows `scipen` and `OutDec`. The title was written that way, and a code
-  # that is a number found no row, because `metadata/codes.csv` has `100000`
-  # and `0.0001`.
-  expect_identical(
-    vapply(list(100000, 0.0001, 1e15, 0.1 + 0.2, 12L, 100000L, Inf), .ms_setter_text, character(1)),
-    c("100000", "0.0001", "1000000000000000", "0.30000000000000004", "12", "100000", "Inf")
-  )
-  # What has no token, and each other class, keep the text of
-  # `.ms_scalar_text()`.
-  others <- list(
-    NA_real_, NaN, " a ", TRUE, factor("b"), as.Date("2024-05-06"), list(" x ", 2), NULL, NA
-  )
-  expect_identical(
-    vapply(others, .ms_setter_text, character(1)),
-    c("", "NaN", "a", "TRUE", "b", "2024-05-06", "x", "", "")
-  )
-  expect_identical(
-    vapply(others, .ms_setter_text, character(1)),
-    vapply(others, .ms_scalar_text, character(1))
-  )
-
+  # follows `scipen` and `OutDec`. So a code that is a number found no row:
+  # `metadata/codes.csv` has `100000` and `0.0001`.
   pkg <- file.path(withr::local_tempdir(), "numbered")
   data <- tibble::tibble(id = 1:2, gear = c(100000, 0.0001))
   dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
@@ -320,12 +301,12 @@ test_that("B-575: a setter takes a number as its plain text", {
 
   # The title as a number, and a label for each of the two codes, which are
   # found by their numbers.
-  set_and_check <- function(title, labels) {
+  set_and_check <- function(title, title_text, labels) {
     set_sdp_dataset(pkg, title = title, quiet = TRUE)
-    expect_identical(read_meta(pkg, "dataset.csv")$title, .ms_number_tokens(title))
+    expect_identical(read_meta(pkg, "dataset.csv")$title, title_text)
     expect_identical(
       jsonlite::read_json(file.path(pkg, "datapackage.json"))$title,
-      .ms_number_tokens(title)
+      title_text
     )
     expect_no_error(
       set_sdp_code(pkg, column = "gear", code_value = 100000, code_label = labels[[1]], quiet = TRUE)
@@ -335,8 +316,10 @@ test_that("B-575: a setter takes a number as its plain text", {
     )
     expect_identical(read_meta(pkg, "codes.csv")$code_label, labels)
   }
-  expect_identical(.ms_number_tokens(c(100000, 250000)), c("100000", "250000"))
-  set_and_check(100000, c("a net", "a trap"))
+  # A value that is a number is written as the text that R has for it with
+  # the default options: the title 100000 is `1e+05`, as it is on main
+  # (e6505e21) in such a session.
+  set_and_check(100000, "1e+05", c("a net", "a trap"))
   # `NaN` is no number to write or to look for. As a value it clears the
   # field, as `NA` does, and as an address it is the text "NaN", which is the
   # code of no row here.
@@ -347,10 +330,81 @@ test_that("B-575: a setter takes a number as its plain text", {
     set_sdp_code(pkg, column = "gear", code_value = NaN, code_label = "none", quiet = TRUE),
     "code_value = \"NaN\""
   )
-  # No option of the session changes the text or the row that is found.
-  withr::local_options(scipen = -9, OutDec = ",")
-  set_and_check(250000, c("a seine", "a weir"))
-  expect_identical(.ms_setter_text(1.5), "1.5")
+  # No option of the session changes the text that is written or the row that
+  # is found. The title 100000 was `100000` under `scipen = 100`, and 250000
+  # and 0.5 were `2,5e+05` and `5e-01` under a negative `scipen` and a decimal
+  # comma.
+  withr::with_options(list(scipen = 100), {
+    set_and_check(100000, "1e+05", c("a seine", "a weir"))
+  })
+  withr::with_options(list(scipen = -9, OutDec = ","), {
+    set_and_check(250000, "250000", c("a pot", "a line"))
+    set_and_check(0.5, "0.5", c("a reel", "a fence"))
+  })
+
+  # The two texts. An address that is a number has its plain text.
+  numbers <- list(100000, 0.0001, 1e15, 0.1 + 0.2, 12L, 100000L, Inf, 0.5)
+  address_texts <- c(
+    "100000", "0.0001", "1000000000000000", "0.30000000000000004", "12", "100000", "Inf", "0.5"
+  )
+  # A value that is a number has the text of R with the default options,
+  # which is what a setter always wrote in such a session.
+  value_texts <- c("1e+05", "1e-04", "1e+15", "0.3", "12", "100000", "Inf", "0.5")
+  # What has no token, and each other class, keep the text of
+  # `.ms_scalar_text()` as an address and as a value.
+  others <- list(
+    NA_real_, NaN, " a ", TRUE, factor("b"), as.Date("2024-05-06"), list(" x ", 2), NULL, NA
+  )
+  other_texts <- c("", "NaN", "a", "TRUE", "b", "2024-05-06", "x", "", "")
+  texts <- function(values, text) vapply(values, text, character(1))
+  expect_identical(texts(numbers, .ms_setter_text), address_texts)
+  expect_identical(texts(others, .ms_setter_text), other_texts)
+  expect_identical(texts(others, .ms_scalar_text), other_texts)
+  expect_identical(texts(numbers, .ms_setter_value_text), value_texts)
+  expect_identical(texts(numbers, .ms_scalar_text), value_texts)
+  expect_identical(texts(others, .ms_setter_value_text), other_texts)
+  for (options in list(list(scipen = 100), list(scipen = -9, OutDec = ","))) {
+    withr::with_options(options, {
+      expect_identical(texts(numbers, .ms_setter_text), address_texts)
+      expect_identical(texts(numbers, .ms_setter_value_text), value_texts)
+      expect_identical(texts(others, .ms_setter_value_text), other_texts)
+    })
+  }
+})
+
+test_that("B-575: a number finds the row with the text of R before the row with its plain text", {
+  # A code list can have both texts of 100000 as codes that are text. With the
+  # default options R has the text "1e+05" for that number, so the number is
+  # the address of the row "1e+05" only, which is the row that it found before.
+  # That is so in each order of the two rows.
+  for (codes in list(c("1e+05", "100000"), c("100000", "1e+05"))) {
+    pkg <- file.path(withr::local_tempdir(), "two-texts")
+    data <- tibble::tibble(id = 1:2, gear = codes)
+    dict <- suppressMessages(infer_dictionary(data, dataset_id = "d", table_id = "t"))
+    dict$column_role[dict$column_name == "gear"] <- "categorical"
+    suppressMessages(write_salmon_datapackage(
+      list(t = data),
+      tibble::tibble(dataset_id = "d", title = "Two texts", description = "Two codes of one number."),
+      tibble::tibble(
+        dataset_id = "d", table_id = "t", file_name = "data/t.csv",
+        table_label = "t", description = "One table."
+      ),
+      dict,
+      tibble::tibble(
+        dataset_id = "d", table_id = "t", column_name = "gear",
+        code_value = codes, code_label = c("first", "second")
+      ),
+      path = pkg
+    ))
+    expect_identical(read_meta(pkg, "codes.csv")$code_value, codes)
+    expect_no_error(
+      set_sdp_code(pkg, column = "gear", code_value = 100000, code_label = "changed", quiet = TRUE)
+    )
+    expect_identical(
+      read_meta(pkg, "codes.csv")$code_label,
+      ifelse(codes == "1e+05", "changed", c("first", "second"))
+    )
+  }
 })
 
 test_that("B-575: the address that a setter asked for is shown as its plain text", {
@@ -419,8 +473,8 @@ test_that("B-575: a setter takes an integer64 by each of its digits", {
   set_sdp_code(pkg, column = "tag", code_value = tags[[1]], code_label = "by each digit", quiet = TRUE)
   set_sdp_code(pkg, column = "tag", code_value = tags[[2]], code_label = "a small one", quiet = TRUE)
   expect_identical(read_meta(pkg, "codes.csv")$code_label, c("by each digit", "a small one"))
-  # The next whole number is the code of no row. As a double it is the same
-  # number as the first code, 9007199254740992.
+  # The whole number before the first code is the code of no row. As a double
+  # the two are one number, 9007199254740992.
   expect_error(
     set_sdp_code(
       pkg, column = "tag", code_value = bit64::as.integer64("9007199254740992"),

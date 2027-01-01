@@ -4300,6 +4300,22 @@ test_that("B-575: the codes in memory keep the code_value that the caller gave",
     .ms_codes_number_text(seed_codes(c(100000, 0.0001, 1e15)))$code_value,
     c("100000", "0.0001", "1000000000000000")
   )
+  # A `code_value` with a dimension has no one text for each row. It stays as
+  # it is, and the writer refuses it with the message of readr, as it always
+  # did, and writes no file.
+  as_matrix <- seed_codes(c(100000, 0.0001, 1e15))
+  as_matrix$code_value <- matrix(c(100000, 0.0001, 1e15), ncol = 1L)
+  expect_identical(.ms_codes_number_text(as_matrix), as_matrix)
+  refused <- file.path(withr::local_tempdir(), "matrix-codes")
+  expect_error(
+    suppressWarnings(suppressMessages(create_sdp(
+      resources,
+      path = refused, dataset_id = "d", seed_codes = as_matrix,
+      seed_semantics = FALSE, check_updates = FALSE
+    ))),
+    "matrix columns"
+  )
+  expect_false(file.exists(file.path(refused, "metadata", "codes.csv")))
 })
 
 test_that("B-575: integer64 numbers are written with each of their digits", {
@@ -4356,7 +4372,11 @@ test_that("B-592: the texts of the file are looked for only where a number colum
   expect_identical(reads, 1L)
   # A number column whose file is absent, or has no such column, and a package
   # in memory: the keys as they are.
-  expect_identical(texts(keys, root, "data/absent.csv", "rate", "number"), keys)
+  # The read of a file that is absent stops, and that is no error of this
+  # call.
+  absent <- NULL
+  expect_no_error(absent <- texts(keys, root, "data/absent.csv", "rate", "number"))
+  expect_identical(absent, keys)
   expect_identical(texts(keys, root, "data/t.csv", "none", "number"), keys)
   expect_identical(reads, 3L)
   expect_identical(texts(keys, NULL, "data/t.csv", "rate", "number"), keys)
@@ -4423,10 +4443,12 @@ test_that("B-594: a whole number of 16 to 22 digits is written with a text that 
     data = tibble::tibble(id = seq_along(tags), tag = tags, small = small, mixed = c(tags[1:500], small[1:500])),
     value_types = c(tag = "number", small = "number", mixed = "number")
   )
-  # The placeholders of a new package are a warning.
-  result <- suppressWarnings(suppressMessages(
+  # The placeholders of a new package are a warning. The check refused the
+  # text that readr writes, so the call is in an expectation.
+  result <- NULL
+  expect_no_error(result <- suppressWarnings(suppressMessages(
     validate_salmon_datapackage(root, require_iris = FALSE)
-  ))
+  )))
   expect_identical(nrow(result$issues), 0L)
   back <- suppressMessages(read_salmon_datapackage(root))$resources$t
   expect_null(attr(back, "ms_value_type_mismatches"))

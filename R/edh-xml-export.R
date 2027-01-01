@@ -90,14 +90,16 @@ edh_build_hnap_xml <- function(dataset_meta,
       # and "-1,235e+02" are no numbers, and the bounding box was left out
       # with no message (hub B-591).
       #
-      # A numeric `dataset_id` is left out of that branch. It keeps the text
-      # that `as.character()` gives it in this session, as it always did,
-      # because the `fileIdentifier` of the record is made of that text, and
-      # the identifier of a record must not change. Hub B-687 has the text of
-      # an id that is a number.
+      # A `dataset_id` that is a number has that text too, which is the text
+      # of R ("1e+05" for 100000) and not the plain one. The `fileIdentifier`
+      # of the record is made of it, so the identifier is the one that a
+      # session with the default options always gave, and it is the same in
+      # each session: under `scipen = 100` the record of 100000 had another
+      # identifier. The text of an id that is a number is
+      # https://github.com/salmon-data-mobilization/metasalmon/issues/368.
       value <- if (inherits(value, c("POSIXct", "POSIXt", "Date"))) {
         .ms_iso_character(value)
-      } else if (.ms_is_plain_number(value) && !identical(candidate, "dataset_id")) {
+      } else if (.ms_is_plain_number(value)) {
         .ms_default_number_text(value)
       } else {
         as.character(value)

@@ -863,8 +863,9 @@ write_salmon_datapackage <- function(
 # Only for the bytes of the file, and only that column. The frame in memory
 # keeps the column that the caller gave, so `infer_salmon_datapackage_artifacts()`
 # returns a `code_value` of numbers as numbers. A whole number (`integer`) and
-# `integer64` stay with readr, which writes each of their digits, and so does
-# a column with a dimension, which has no one text for each row.
+# `integer64` stay with readr, which writes each of their digits. A column
+# with a dimension (a matrix) stays with readr too, which refuses it, as it
+# always did: it has no one text for each row.
 .ms_codes_number_text <- function(codes) {
   code_value <- codes[["code_value"]]
   if (is.double(code_value) && .ms_is_plain_number(code_value) && is.null(dim(code_value))) {
@@ -895,7 +896,9 @@ write_salmon_datapackage <- function(
 .ms_resource_number_text <- function(table, text_columns = character()) {
   for (at in seq_along(table)) {
     col <- table[[at]]
-    if (!is.double(col) || !.ms_is_plain_number(col) || !is.null(dim(col))) {
+    # A column with a dimension does not come here: the writer refuses it
+    # before it renders a file (`.ms_assert_writable_columns()`).
+    if (!is.double(col) || !.ms_is_plain_number(col)) {
       next
     }
     if (names(table)[[at]] %in% text_columns) {

@@ -824,24 +824,41 @@ print.ms_metadata_review <- function(x, ...) {
 # The setters
 # --------------------------------------------------------------------------
 
-# The text of a value or an address that a person types in a setter call.
+# The plain text of an address that a person types in a setter call.
 #
 # A number has its one text (`.ms_number_tokens()`). `as.character()` writes
 # 100000 as `1e+05` and follows `scipen` and `OutDec`, so
-# `set_sdp_dataset(title = 100000)` wrote `1e+05`, and
-# `set_sdp_code(code_value = 100000)` found no row, because the file has
-# `100000` (hub B-575).
+# `set_sdp_code(code_value = 100000)` found no row where the file has `100000`,
+# which is what `write_salmon_datapackage()` writes for that code (hub B-575).
 #
 # Only here, and not in `.ms_scalar_text()`: that function also renders the
 # ids of a package in memory, where the other side of the comparison has the
 # text of `as.character()`. An address is compared with both texts, see
-# `.ms_resolve_metadata_row()`.
+# `.ms_resolve_metadata_row()`. A value that a setter writes has another text:
+# `.ms_setter_value_text()`.
 #
 # What has no token (`NA`, `NaN`) and each other class keep the text of
 # `.ms_scalar_text()`.
 .ms_setter_text <- function(value) {
   if (.ms_is_plain_number(value) && length(value) > 0L && !is.na(value[[1]])) {
     return(.ms_number_tokens(as.numeric(value[[1]])))
+  }
+  .ms_scalar_text(value)
+}
+
+# The text of a value that a setter writes into a field.
+#
+# A number has the text that `as.character()` gives it in a session with the
+# default options (`.ms_default_number_text()`), in each session. So
+# `set_sdp_dataset(title = 100000)` writes `1e+05`, as it always did, and it
+# writes that under `scipen = 100` too, where it wrote `100000`; and 0.5 is
+# `0.5` under `OutDec = ","`, where it was `0,5` (hub B-591). The plain text of
+# a number is for an address only (`.ms_setter_text()`).
+#
+# Each other class keeps the text of `.ms_scalar_text()`.
+.ms_setter_value_text <- function(value) {
+  if (.ms_is_plain_number(value)) {
+    return(.ms_scalar_text(.ms_default_number_text(value[[1]])))
   }
   .ms_scalar_text(value)
 }
@@ -856,7 +873,7 @@ print.ms_metadata_review <- function(x, ...) {
   if (is.na(value)) {
     return(NA_character_)
   }
-  text <- .ms_setter_text(value)
+  text <- .ms_setter_value_text(value)
   if (.ms_is_metadata_value_template(text)) {
     cli::cli_abort(
       c(
@@ -891,8 +908,9 @@ print.ms_metadata_review <- function(x, ...) {
 # Then, only where that text is the address of no row, also by its plain text
 # (`.ms_setter_text()`): a `code_value` of 100000 is `100000` in
 # `metadata/codes.csv` (hub B-575). So a call that found its row before finds
-# the same row. *Retires when:* hub B-687 gives an id that is a number one
-# text; then only the plain text is compared.
+# the same row. *Retires when:*
+# https://github.com/salmon-data-mobilization/metasalmon/issues/368 gives an id
+# that is a number one text; then only the plain text is compared.
 .ms_resolve_metadata_row <- function(frame, file_name, keys, call = parent.frame()) {
   keep <- rep(TRUE, nrow(frame))
   keep_plain <- keep

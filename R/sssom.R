@@ -1323,6 +1323,26 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
   is.list(value) && all(class(value) %in% c("list", "AsIs", "vctrs_list_of", "vctrs_vctr"))
 }
 
+# Whether a value in memory is a number that gets the one text of a number.
+#
+# A plain number (`.ms_is_plain_number()`), also with a class that has no text
+# of its own. `I(100000)` is such a number: the test was for a double with no
+# class, so `as.character()` made its text, which is "1e+05", and "0,5" for
+# `I(0.5)` under `options(OutDec = ",")` (hub B-591).
+#
+# A class with a text of its own keeps that text, as a person and a version
+# do: `as.hexmode(255L)` is "ff". An `integer64` is no plain number, so the
+# method of bit64 gives each of its digits.
+.ms_sssom_is_number <- function(value) {
+  if (!.ms_is_plain_number(value) || isS4(value)) {
+    return(FALSE)
+  }
+  own_text <- vapply(class(value), function(class) {
+    !is.null(utils::getS3method("as.character", class, optional = TRUE))
+  }, logical(1))
+  !any(own_text)
+}
+
 # The text of a value that a person put in a set in memory, one element for
 # each value. Each header field, expansion of `curie_map`, column and cell of
 # a list column is captured here, so they all follow one rule. `kind` and
@@ -1336,9 +1356,9 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
   }
   values <- if (!is.data.frame(value) && !is.function(value) && !is.language(value)) {
     tryCatch(
-      if (is.double(value) && !is.object(value)) {
-        # A plain number, one value at a time: 100000 and not 1e+05.
-        vapply(value, .ms_format_number_token, character(1), USE.NAMES = FALSE)
+      if (.ms_sssom_is_number(value)) {
+        # A number has its one text: 100000 and not 1e+05.
+        .ms_format_number_token(value)
       } else {
         # Text stays as it is. A date, a time, a factor and each class that has
         # text of its own (a person, a version) give that text.
