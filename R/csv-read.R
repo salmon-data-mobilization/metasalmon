@@ -276,8 +276,9 @@
 # open and close a cell, in turn; `quote` and `blank`, the place of each
 # quote that opens a cell after spaces or tabs, and of the first of those;
 # `text`, the place of the first quote that is text, or NA; `line_end`, the
-# place of the first line break that is not in quotes, or NA; and `old_mac`,
-# whether that break is a carriage return with no line feed.
+# place of the first line break that is not in quotes, or NA; `old_mac`,
+# whether that break is a carriage return with no line feed; and the places
+# of the `returns` and the line `feeds` of the text.
 #
 # The rule looks at runs of quotes with nothing between them. A run of an odd
 # number opens or closes a cell. A run of an even number does not: in a cell
@@ -292,19 +293,16 @@
   carriage <- as.raw(0x0d)
   # The byte at each place of `at`. A place before the first byte or after
   # the last one is an edge of a cell, as a comma is.
-  byte <- function(at) {
-    found <- rep(comma, length(at))
-    in_file <- at >= 1L & at <= last
-    found[in_file] <- bytes[at[in_file]]
-    found
-  }
+  padded <- c(comma, bytes, comma, comma)
+  byte <- function(at) padded[at + 1L]
   # Each place of `at`, or the first place past the spaces and tabs that it
   # is in, in the direction `step`. They are looked for only where a place is
   # in them, and as runs, so that a long run costs no more than a short one.
   blank <- NULL
   past_blank <- function(at, step) {
-    in_run <- byte(at) %in% as.raw(c(0x20, 0x09))
-    if (any(in_run)) {
+    found <- byte(at)
+    in_run <- which(found == as.raw(0x20) | found == as.raw(0x09))
+    if (length(in_run) > 0L) {
       blank <<- blank %||% sort(c(grepRaw(" ", bytes, fixed = TRUE, all = TRUE), grepRaw("\t", bytes, fixed = TRUE, all = TRUE)))
       apart <- diff(blank) != 1L
       run <- findInterval(at[in_run], blank[c(TRUE, apart)])
@@ -313,41 +311,51 @@
     at
   }
   # The first and the last quote of each run, and whether the run is odd.
-  # `rep_len()`, because a logical index that is longer than its vector gives
-  # a missing value.
   quotes <- grepRaw("\"", bytes, fixed = TRUE, all = TRUE)
-  apart <- diff(quotes) != 1L
-  first <- quotes[rep_len(c(TRUE, apart), length(quotes))]
-  final <- quotes[rep_len(c(apart, TRUE), length(quotes))]
+  first <- quotes[byte(quotes - 1L) != as.raw(0x22)]
+  final <- quotes[byte(quotes + 1L) != as.raw(0x22)]
   odd <- (final - first) %% 2L == 0L
-  # Whether each run is at the start and at the end of a cell. A carriage
-  # return with no line feed after it is an edge of a cell only in a file
-  # with old Mac line ends, so a run beside one is told apart.
-  before <- if (trim_ws) past_blank(first - 1L, -1L) else first - 1L
-  after <- past_blank(final + 1L, 1L)
-  left <- byte(before)
-  right <- byte(after)
-  bare_left <- left == carriage
-  bare_right <- right == carriage & byte(after + 1L) != feed
-  at_start <- left == comma | left == feed
-  at_end <- right == comma | right == feed | (right == carriage & !bare_right)
+  # What is before the runs `runs`, and what is after them: whether that is
+  # an `edge` of a cell, or a `bare` carriage return, with no line feed after
+  # it, which is an edge of a cell only in a file with old Mac line ends.
+  # `before` is the place before each run and its spaces and tabs.
+  left_of <- function(runs) {
+    before <- if (trim_ws) past_blank(first[runs] - 1L, -1L) else first[runs] - 1L
+    kind <- byte(before)
+    list(before = before, edge = kind == comma | kind == feed, bare = kind == carriage)
+  }
+  right_of <- function(runs) {
+    after <- past_blank(final[runs] + 1L, 1L)
+    kind <- byte(after)
+    bare <- kind == carriage
+    bare[bare] <- byte(after[bare] + 1L) != feed
+    list(edge = kind == comma | kind == feed | (kind == carriage & !bare), bare = bare)
+  }
   # The runs that open and close a cell, in a file with old Mac line ends or
   # in another one.
   cells <- function(old_mac) {
-    starts <- at_start | (old_mac & bare_left)
-    ends <- at_end | (old_mac & bare_right)
-    # The fast way. `whole` is the even runs that are not in a cell.
+    edge <- function(side) if (old_mac) side$edge | side$bare else side$edge
+    # The fast way, which looks only at what is before a run that opens a
+    # cell and after one that closes a cell. `whole` is the even runs that
+    # are not in a cell.
     turns <- which(odd)
     whole <- if (length(turns) == length(odd)) integer() else which(!odd & cumsum(odd) %% 2L == 0L)
     opens <- c(turns[rep_len(c(TRUE, FALSE), length(turns))], whole)
     closes <- c(turns[rep_len(c(FALSE, TRUE), length(turns))], whole)
+    left <- left_of(opens)
+    right <- right_of(closes)
+    before <- left$before
     damage <- NULL
     text <- NA_integer_
-    if (length(turns) %% 2L == 1L || !all(starts[opens]) || !all(ends[closes])) {
+    if (length(turns) %% 2L == 1L || !all(edge(left)) || !all(edge(right))) {
       # One run at a time. `role` is 1 for a run that opens a cell, 2 for one
       # that closes a cell and 3 for a whole cell. `open` is the run that
       # opened the cell that the loop is in, and `bad` is the run with the
       # quote that no cell has, or 0.
+      left <- left_of(seq_along(odd))
+      right <- right_of(seq_along(odd))
+      starts <- edge(left)
+      ends <- edge(right)
       role <- integer(length(odd))
       open <- bad <- 0L
       for (run in seq_along(odd)) {
@@ -376,20 +384,20 @@
       }
       opens <- which(role %in% c(1L, 3L))
       closes <- which(role >= 2L)
+      before <- left$before[opens]
     }
-    list(damage = damage, opens = opens, edges = sort(c(first[opens], final[closes])), text = text)
+    moved <- before + 1L < first[opens]
+    list(
+      damage = damage, edges = sort(c(first[opens], final[closes])), quote = first[opens][moved],
+      blank = before[moved] + 1L, text = text, bare = any(left$bare) || any(right$bare)
+    )
   }
   # The place of the first line break that is not in a cell in quotes.
+  returns <- grepRaw("\r", bytes, fixed = TRUE, all = TRUE)
+  feeds <- grepRaw("\n", bytes, fixed = TRUE, all = TRUE)
   first_line_end <- function(edges) {
-    at <- 0L
-    repeat {
-      at <- grepRaw("[\r\n]", bytes, offset = at + 1L)
-      cell <- findInterval(at, edges)
-      if (length(at) == 0L || cell %% 2L == 0L || cell == length(edges)) {
-        return(if (isTRUE(cell %% 2L == 0L)) at else NA_integer_)
-      }
-      at <- edges[[cell + 1L]]
-    }
+    first_outside <- function(at) at[findInterval(at, edges) %% 2L == 0L][1L]
+    sort(c(first_outside(returns), first_outside(feeds)))[1L]
   }
   # Up to the first line break, each carriage return that is not in quotes is
   # a line break, so the cells of an old Mac file say where that break is.
@@ -399,14 +407,13 @@
   line_end <- first_line_end(found$edges)
   old_mac <- !is.na(line_end) && bytes[[line_end]] == carriage &&
     (line_end == last || bytes[[line_end + 1L]] != feed)
-  if (!old_mac && any(bare_left | bare_right)) {
+  if (!old_mac && found$bare) {
     found <- cells(old_mac = FALSE)
     line_end <- first_line_end(found$edges)
   }
-  moved <- found$opens[before[found$opens] + 1L < first[found$opens]]
-  list(
-    damage = found$damage, edges = found$edges, quote = first[moved], blank = before[moved] + 1L,
-    text = found$text, line_end = line_end, old_mac = old_mac
+  c(
+    found[c("damage", "edges", "quote", "blank", "text")],
+    list(line_end = line_end, old_mac = old_mac, returns = returns, feeds = feeds)
   )
 }
 
@@ -421,8 +428,9 @@
 #
 # A first line with one name is not plain, because an empty line below it is
 # a row with a missing value (B-540), and readr skips empty lines of a path.
-# Nor is a text whose second line has more commas than its first: its rows
-# are probably wider than its header, as with a comma at the end of each row.
+# Nor is a text whose second line has more commas that are not in quotes than
+# its first: its rows are probably wider than its header, as with a comma at
+# the end of each row.
 # readr has a problem for each such row of a path, a million of them take
 # seconds, and the read under our own line has none.
 .ms_csv_is_plain <- function(bytes, quotes) {
@@ -433,10 +441,14 @@
       end != grepRaw("[\r\n]", bytes) || length(grepRaw(as.raw(0x00), bytes, fixed = TRUE)) > 0L) {
     return(FALSE)
   }
-  commas <- function(line) which(line == as.raw(0x2c))
-  first_line <- commas(bytes[seq_len(end - 1L)])
-  second_line <- grepRaw("[^\r\n]*", bytes, offset = end + 1L + (bytes[[end]] == as.raw(0x0d)), value = TRUE)
-  any(findInterval(first_line, quotes$edges) %% 2L == 0L) && length(commas(second_line)) <= length(first_line)
+  # The commas of the line from the place `from` that are not in quotes.
+  commas <- function(from) {
+    line <- grepRaw("[^\r\n]*", bytes, offset = from, value = TRUE)
+    at <- from - 1L + which(line == as.raw(0x2c))
+    sum(findInterval(at, quotes$edges) %% 2L == 0L)
+  }
+  names <- commas(1L)
+  names > 0L && commas(end + 1L + (bytes[[end]] == as.raw(0x0d))) <= names
 }
 
 # Read the CSV text `bytes` (`.ms_csv_text()`) under a first line of our own,
@@ -569,10 +581,8 @@
 #   - A last line with no line end gets one: readr can lose such a line.
 .ms_csv_text_for_readr <- function(bytes, quotes) {
   last <- length(bytes)
-  returns <- grepRaw("\r", bytes, fixed = TRUE, all = TRUE)
-  feeds <- grepRaw("\n", bytes, fixed = TRUE, all = TRUE)
   if (quotes$old_mac) {
-    alone <- returns[bytes[pmin(returns + 1L, last)] != as.raw(0x0a)]
+    alone <- quotes$returns[bytes[pmin(quotes$returns + 1L, last)] != as.raw(0x0a)]
     bytes[alone[findInterval(alone, quotes$edges) %% 2L == 0L]] <- as.raw(0x0a)
   }
   if (length(quotes$quote) > 0L) {
@@ -581,10 +591,8 @@
     bytes[blank + 1L] <- bytes[blank]
     bytes[quotes$blank] <- as.raw(0x22)
   }
-  list(
-    bytes = bytes, end = if (bytes[[last]] != as.raw(0x0a)) as.raw(0x0a),
-    lines = length(returns) + length(feeds) + 1L
-  )
+  lines <- length(quotes$returns) + length(quotes$feeds) + 1L
+  list(bytes = bytes, end = if (bytes[[last]] != as.raw(0x0a)) as.raw(0x0a), lines = lines)
 }
 
 # Whether `bytes` has a line end of a carriage return and a line feed.
