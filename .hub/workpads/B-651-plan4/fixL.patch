@@ -1,0 +1,228 @@
+diff -ru head/R/csv-read.R fixL/R/csv-read.R
+--- head/R/csv-read.R	2026-12-31 22:34:27.000000000 -0700
++++ fixL/R/csv-read.R	2026-12-31 22:58:52.222552108 -0700
+@@ -726,7 +726,7 @@
+   # cells has the one quote at its start or at its end.
+   in_row <- vapply(c(rows, extra), function(cells) cells[[row]], character(1))
+   unopened <- if (any(grepl("^[ \t]*\"[^\"]*$|^[^\"]*\"[ \t]*$", in_row))) {
+-    "{place} has a double quote that is not the start or the end of a value in quotes. If the file has a space or a tab before that quote, take the white space out: the quote then opens a value."
++    "{place} has a double quote that is not the start or the end of a value in quotes. If that quote is text of a value in quotes, write it twice. If the file has a space or a tab before it, take the white space out: the quote then opens a value."
+   }
+   if (stop) {
+     cli::cli_abort(
+@@ -738,6 +738,7 @@
+           "{place} has {cells} cells, the header has {columns}, and the value {.val {value}} has no column."
+         },
+         "i" = "Put a value that has a comma in double quotes, or give each value a column in the header, then try again.",
++        "i" = if (is.null(value)) "A comma at the end of a row makes a cell too. Where no value is after it, take it out.",
+         "i" = unopened
+       ),
+       class = "metasalmon_damaged_csv",
+diff -ru head/R/package-helpers.R fixL/R/package-helpers.R
+--- head/R/package-helpers.R	2026-12-31 22:34:27.000000000 -0700
++++ fixL/R/package-helpers.R	2026-12-31 22:42:29.819935799 -0700
+@@ -1264,12 +1264,9 @@
+     {
+       # Lenient: the rewrite from good R objects is the repair of this file.
+       previous <- .ms_read_metadata_csv(tables_path, valid_utf8 = FALSE, damage = "allow")
+-      refused <- !is.null(.ms_reader_refusal(tables_path))
++      refused <- !is.null(.ms_previous_refusal(path))
+       if (!"file_name" %in% names(previous)) {
+-        if (!refused) {
+-          return(character())
+-        }
+-        # The damage that the reader stops for can hide the header too.
++        # A header with a typing error, or damage that hides the header.
+         previous <- list(file_name = character(), table_id = character())
+       }
+       # Normalize (which rejects `..` and absolute paths) but do NOT force into
+@@ -1298,27 +1295,47 @@
+   )
+ }
+ 
+-# The texts between the commas, quotes and line breaks of the `tables.csv` at
+-# `tables_path`, with its NUL bytes left out, that name a file of the package
+-# at `path`. For a file that the reader stops for: its rows are not known, so
+-# each such text counts as a `file_name`.
++# The files of the package at `path` whose name is in the text of the
++# `tables.csv` at `tables_path`, also where the name is there with no `data/`.
++# For a file that the reader stops for: its rows are not known, so each such
++# file counts as one that it lists.
++#
++# The name is looked for in the text and not in the cells, because the damage
++# hides where a cell ends, and a name can have a comma. The text can have `\`
++# for `/`, and it has two quotes for one. It is decoded where it has the byte
++# order mark of UTF-16, and else its NUL bytes are left out.
+ .ms_refused_tables_files <- function(path, tables_path) {
+   bytes <- readBin(tables_path, "raw", file.size(tables_path))
+-  bytes <- bytes[bytes != as.raw(0x00)]
+-  if (length(bytes) == 0L) {
+-    return(character())
+-  }
+-  texts <- strsplit(rawToChar(bytes), "[,\"\r\n]", useBytes = TRUE)[[1]]
+-  texts <- unique(trimws(texts[validUTF8(texts)]))
+-  texts <- texts[nzchar(texts)]
+-  texts[.ms_is_file(file.path(path, .ms_read_path(path, texts)))]
+-}
+-
+-# Why the reader stops for `tables.csv` on disk (`.ms_reader_refusal()`), or
+-# NULL: it reads the file, or no such file is there.
++  mark <- paste(bytes[1:2], collapse = "")
++  text <- if (mark %in% c("fffe", "feff")) {
++    iconv(list(bytes[-(1:2)]), if (mark == "fffe") "UTF-16LE" else "UTF-16BE", "UTF-8", sub = "byte")
++  } else {
++    rawToChar(bytes[bytes != as.raw(0x00)])
++  }
++  text <- gsub("\\", "/", gsub("\"\"", "\"", text, fixed = TRUE, useBytes = TRUE), fixed = TRUE, useBytes = TRUE)
++  text <- charToRaw(text)
++  files <- list.files(path, recursive = TRUE)
++  is_named <- function(file) {
++    name <- charToRaw(enc2utf8(file))
++    length(grepRaw(if (startsWith(file, "data/")) name[-(1:5)] else name, text, fixed = TRUE)) > 0L
++  }
++  files[vapply(files, is_named, logical(1))]
++}
++
++# Why the reader stops for `tables.csv` on disk, as the words after "has"
++# (`.ms_reader_refusal()`), or NULL: it reads the file, or no such file is
++# there. The reader of a package also stops where the file has rows and no
++# `file_name` column.
+ .ms_previous_refusal <- function(path) {
+   tables_path <- tryCatch(.ms_locate_metadata_file(path, "tables.csv"), error = function(e) NA_character_)
+-  if (length(tables_path) == 1L && .ms_is_file(tables_path)) .ms_reader_refusal(tables_path)
++  if (length(tables_path) != 1L || !.ms_is_file(tables_path)) {
++    return(NULL)
++  }
++  no_names <- function() {
++    rows <- .ms_read_metadata_csv(tables_path, damage = "allow")
++    if (nrow(rows) > 0L && !"file_name" %in% names(rows)) "no file_name column"
++  }
++  .ms_reader_refusal(tables_path) %||% no_names()
+ }
+ 
+ # Each `file_name` of `tables.csv` on disk that is not UTF-8 and names a file
+@@ -1742,7 +1759,7 @@
+   repair <- if (.ms_refusal_is_encoding(refusal)) {
+     "save {.file tables.csv} as UTF-8"
+   } else {
+-    "repair {.file tables.csv} ({.fn read_salmon_datapackage} names the row)"
++    "repair {.file tables.csv} ({.fn read_salmon_datapackage} says what is wrong with it)"
+   }
+   # A row with no id needs one too, as far as the lenient read finds the rows.
+   no_id <- refused && tryCatch(
+Only in fixL/tests/testthat: _snaps
+diff -ru head/tests/testthat/test-damaged-csv.R fixL/tests/testthat/test-damaged-csv.R
+--- head/tests/testthat/test-damaged-csv.R	2026-12-31 22:34:27.000000000 -0700
++++ fixL/tests/testthat/test-damaged-csv.R	2026-12-31 23:02:36.102196958 -0700
+@@ -757,6 +757,8 @@
+     found <- damaged_csv_read(paste0("a,b\n5, \"x\ny,z\"", end))
+     expect_identical(found$rows, data.frame(a = "5", b = "x\ny,z"), info = encodeString(end))
+     expect_length(found$warnings, 0L)
++    found <- damaged_csv_read(paste0("a,b\n5,\t\"x\ny,z\"", end))
++    expect_identical(found$rows, data.frame(a = "5", b = "x\ny,z"), info = encodeString(end))
+     found <- damaged_csv_read(paste0("a,b,c\n1, \"x, y\"", end))
+     expect_identical(found$rows, data.frame(a = "1", b = "x, y", c = NA_character_), info = encodeString(end))
+     expect_identical(vapply(found$warnings, function(w) class(w)[[1]], ""), "metasalmon_short_rows")
+@@ -775,7 +777,8 @@
+   }
+   hint <- paste(
+     "Row 1 below the header has a double quote that is not the start or the end of a value in quotes.",
+-    "If the file has a space or a tab before that quote, take the white space out: the quote then opens a value."
++    "If that quote is text of a value in quotes, write it twice.",
++    "If the file has a space or a tab before it, take the white space out: the quote then opens a value."
+   )
+   found <- damaged_csv_read("a,b\nA, \"x, y\"\n", read = no_trim)
+   expect_s3_class(found$error, "metasalmon_damaged_csv")
+@@ -789,6 +792,12 @@
+   leave_out <- function(file) .ms_read_csv(file, damage = "leave_out_extra")
+   found <- damaged_csv_read("a,b\n6\" net, \"x, y\"\n", read = leave_out)
+   expect_match(damaged_csv_said(found$warnings[[1L]]), hint, fixed = TRUE)
++  # An inch mark that is not written twice in a value in quotes splits that
++  # value at its comma. Written twice, as the message says, the file is read.
++  found <- damaged_csv_read("a,b,c\n1,\"6\" net, small\",3\n")
++  expect_match(damaged_csv_said(found$error), "If that quote is text of a value in quotes, write it twice.", fixed = TRUE)
++  found <- damaged_csv_read("a,b,c\n1,\"6\"\" net, small\",3\n")
++  expect_identical(found$rows, data.frame(a = "1", b = "6\" net, small", c = "3"))
+   # A row with no such quote has no such hint.
+   found <- damaged_csv_read("a,b\n1,2,3\n")
+   expect_no_match(damaged_csv_said(found$error), "take the white space out", fixed = TRUE)
+diff -ru head/tests/testthat/test-package-row-safety.R fixL/tests/testthat/test-package-row-safety.R
+--- head/tests/testthat/test-package-row-safety.R	2026-12-31 22:34:27.000000000 -0700
++++ fixL/tests/testthat/test-package-row-safety.R	2026-12-31 22:42:43.702577732 -0700
+@@ -3916,7 +3916,7 @@
+   # Each row has an id, so the repair of the damage is all of the repair.
+   expect_match(
+     row_safety_one_line(said),
+-    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row), then read the package again.",
++    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it), then read the package again.",
+     fixed = TRUE
+   )
+   expect_identical(row_safety_bytes(root), before)
+@@ -3926,7 +3926,7 @@
+   writeLines(sub("^(d,c,.*)$", "\\1,9", readLines(tables)), tables)
+   expect_match(
+     row_safety_one_line(row_safety_prune_stop(good, other)),
+-    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row) and give each row a table_id, then read the package again.",
++    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it) and give each row a table_id, then read the package again.",
+     fixed = TRUE
+   )
+ 
+@@ -4001,6 +4001,58 @@
+   }
+ })
+ 
++test_that("each file that a tables.csv with unknown rows names is kept, whatever its name is (B-651, B-663)", {
++  # The rows of such a file are not known, so the name of each file is looked
++  # for in its text. A name with a comma, a quote or a letter that is not
++  # ASCII, and a path with `\`, were not found: `prune = TRUE` deleted the
++  # file and said nothing. `file` is the file on disk, and `text` is the cell.
++  skip_on_os("windows")
++  skip_if_not(l10n_info()[["UTF-8"]])
++  names_of_b <- list(
++    list(file = "data/b, 1.csv", text = "\"data/b, 1.csv\""),
++    list(file = "data/b\"1.csv", text = "\"data/b\"\"1.csv\""),
++    list(file = "data/rivi\u00e8re.csv", text = "data/rivi\u00e8re.csv"),
++    list(file = "data/b.csv", text = "data\\b.csv"),
++    list(file = "data/b.csv", text = "b.csv"),
++    list(file = "exports/b.csv", text = "exports/b.csv")
++  )
++  damage <- list(
++    "a NUL byte" = function(text) append(charToRaw(text), as.raw(0x00), after = nchar(text, "bytes") - 1L),
++    "text in UTF-16" = function(text) {
++      c(as.raw(c(0xff, 0xfe)), iconv(text, "UTF-8", "UTF-16LE", toRaw = TRUE)[[1]])
++    },
++    # A typing error in the header. The reader of a package stops for it too.
++    "no file_name column" = function(text) charToRaw(sub("file_name", "filename", text, fixed = TRUE))
++  )
++  good <- row_safety_fresh_tables()
++  for (name in names_of_b) {
++    for (reason in names(damage)) {
++      info <- paste(name$text, reason)
++      root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", name$text))
++      dir.create(file.path(root, dirname(name$file)), showWarnings = FALSE)
++      file.rename(file.path(root, "data", "b.csv"), file.path(root, name$file))
++      tables <- file.path(root, "metadata", "tables.csv")
++      text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
++      writeBin(damage[[reason]](text), tables)
++      expect_error(suppressMessages(read_salmon_datapackage(root)), info = info)
++
++      before <- row_safety_bytes(root)
++      said <- row_safety_one_line(row_safety_prune_stop(good, root))
++      expect_match(
++        said,
++        paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", reason, ": "),
++        fixed = TRUE, info = info
++      )
++      expect_match(said, name$file, fixed = TRUE, info = info)
++      expect_identical(row_safety_bytes(root), before, info = info)
++      # `prune = FALSE` leaves the file, and names it.
++      said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
++      expect_match(said, name$file, fixed = TRUE, info = info)
++      expect_identical(row_safety_bytes(root)[[name$file]], before[[name$file]], info = info)
++    }
++  }
++})
++
+ test_that("prune = TRUE still warns of decisions in a semantic_suggestions.csv that the reader stops for (B-651)", {
+   # A stop of that read was taken for a file with no decisions, and the
+   # warning that the decisions are about to be deleted would not come.
