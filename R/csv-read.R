@@ -7,6 +7,11 @@
 #   - A row with more cells than the header: the surplus text is joined to the
 #     last cell, so `A,5,` gives `5,`.
 #   - A quote that does not close: the rest of the file is one cell.
+#   - A quote in a value in quotes that is not written twice, or text after
+#     the quote that closes a value: rows are joined or lost. `"x" y"` in two
+#     rows was one row, and the row between them was gone.
+#   - A quote after spaces or tabs: it opens no value, so `A, "x, y"` had
+#     three cells.
 #   - A NUL byte: the rest of the cell is lost.
 #   - A first line with a quote in the middle of a cell: R can end. vroom finds
 #     the end of the first line with one rule and splits its cells with
@@ -14,31 +19,39 @@
 #     `delimited_index.cc`), and the two do not agree for such a line.
 #   - A file with no line end at its end, and a packed file: they are read
 #     through a connection in blocks, and that path can lose the last line.
+#   - A file with old Mac line ends: it is read in blocks too, and it loses a
+#     short row at the end of a block. A line feed in such a file stays in a
+#     cell.
 #   - A packed file that is cut short: the text up to the cut is all that is
 #     read.
 #   - Several threads: a thread can start at a carriage return in a cell with
 #     no quotes, and then rows are wrong with nothing reported.
 #
-# So readr gets only what it reads right: one thread, and a first line whose
-# quotes, if it has them, are around whole cells. A plain file
+# So this reader says which quotes open and close a value, by one rule
+# (`.ms_csv_quotes()`), and it stops for a file that the rule has no cells
+# for. readr gets only what it reads by that rule: one thread, and a first
+# line whose quotes, if it has them, are around whole cells. A plain file
 # (`.ms_csv_is_plain()`) goes to readr as its path. The bytes of each other
 # file go to a temporary file under a first line of our own
 # (`.ms_csv_under_header()`), so that the header of the file is a row of data
-# for readr, and only data rows are read by the rule that is right.
+# for readr, with each quote where vroom opens a value and with line feeds
+# for the line ends of an old Mac (`.ms_csv_text_for_readr()`).
 #
 # `damage` says what a file gets whose rows do not fit its header:
 #
-#   "stop":            stop for a quote that does not close, for a NUL byte and
-#                      for a value with no column. metasalmonpy stops too. Also
-#                      stop for a pack that is cut short.
+#   "stop":            stop for a quote that the rule has no cell for, for a
+#                      NUL byte and for a value with no column. metasalmonpy
+#                      stops too. Also stop for a pack that is cut short.
 #   "leave_out_extra": the same, but a value with no column is left out with a
 #                      warning that names its row.
 #   "allow":           no stop and no message. For a caller that asks only what
 #                      is in a file that it is about to replace.
 #
-# Cells with no column that are all blank are left out with no message: a
-# spreadsheet writes them. With `blank_extra` "stop" they stop the read too,
-# for the EML export, which compares each cell of the file. A row with fewer
+# Cells with no column that are all blank are left out, and one warning of
+# class `metasalmon_extra_cells` names the file and the rows: a spreadsheet
+# writes such cells, and so does a comma in a value with no quotes, before
+# cells that are blank. With `blank_extra` "stop" they stop the read, for
+# the EML export, which compares each cell of the file. A row with fewer
 # cells than the header has missing values, and one warning of class
 # `metasalmon_short_rows` names the rows.
 #
@@ -79,10 +92,17 @@
     .ms_abort_csv_cut_pack(file, unpacked)
     .ms_abort_csv_nul(file, bytes)
   }
+  # The text of the file, and which of its quotes open and close a value.
+  text <- .ms_csv_text(bytes)
+  quotes <- .ms_csv_quotes(text$bytes, trim_ws)
+  if (damage != "allow") {
+    .ms_abort_csv_quotes(file, bytes, quotes$damage, above = text$above)
+  }
   # readr gets the path of a plain file, and of a file with no bytes to look
   # at: an empty one, one in a pack that only readr opens, and one that is too
   # long for one vector.
-  from_path <- length(bytes) == 0L || (!unpacked$packed && .ms_csv_is_plain(bytes))
+  from_path <- length(bytes) == 0L ||
+    (!unpacked$packed && !text$lines_above && .ms_csv_is_plain(text$bytes, quotes))
   if (from_path) {
     rows <- read(file)
     found <- .ms_csv_problems(rows, header_row = 1L)
@@ -99,7 +119,10 @@
       list(width = ncol(rows), widest = max(found$cells, na.rm = TRUE), rows = nrow(rows))
     }
     rows <- NULL
-    under <- .ms_csv_under_header(bytes, read, known, trim_ws = trim_ws, na = na, widen = blank_extra == "leave_out")
+    under <- .ms_csv_under_header(
+      text$bytes, quotes, read, known,
+      trim_ws = trim_ws, na = na, widen = blank_extra == "leave_out"
+    )
     rows <- under$rows
     extra <- under$extra
     found <- under$found
@@ -111,8 +134,8 @@
   }
   if (damage != "allow") {
     .ms_abort_csv_nul(file, found = found)
-    .ms_abort_csv_open_quote(file, found)
-    .ms_csv_extra_cells(file, rows, extra, found, stop = damage == "stop")
+    .ms_abort_csv_quotes(file, found = found)
+    .ms_csv_extra_cells(file, rows, extra, found, stop = damage == "stop", trim_ws = trim_ws)
     .ms_warn_csv_short_rows(file, rows, found)
   }
   .ms_warn_csv_other_problems(file, found)
@@ -214,43 +237,211 @@
   )
 }
 
-# Whether readr reads the file with these bytes right from its path: no NUL
-# byte, a line feed at the end, and a first line that is a plain list of two
-# or more cells with a line feed, or a carriage return and a line feed, after
-# it. A cell of that list has no quote, or it is in quotes and each quote
-# inside is there twice.
-#
-# A file with a quote after a space or a tab is not plain: such a quote can
-# open a cell, and only the read under our own line moves it to where vroom
-# opens one (`.ms_csv_moved_quotes()`). From its path, `a,b\n5, "x\ny,z"\n`
-# had two rows and no message.
-#
-# A first line with one cell is not plain, because an empty line below it is a
-# row with a missing value (B-540), and readr skips empty lines of a path.
-#
-# A file whose second line has more commas than its first is not plain
-# either: its rows are probably wider than its header, as with a comma at the
-# end of each row. readr has a problem for each such row of a path, a million
-# of them take seconds, and the read under our own line has none.
-.ms_csv_is_plain <- function(bytes) {
-  has <- function(text) length(grepRaw(text, bytes, fixed = TRUE)) > 0L
-  if (bytes[[length(bytes)]] != as.raw(0x0a) || has(as.raw(0x00)) || has(" \"") || has("\t\"")) {
-    return(FALSE)
+# The CSV text of `bytes`, the bytes of a file: `bytes` without a UTF-8 byte
+# order mark at the start and without the blank lines above the header, which
+# readr skips. Under our own first line the mark would be in the second line,
+# and the blank lines would be rows. `above` is the number of bytes that are
+# left out, and `lines_above` says whether a line is. A file with no text has
+# no bytes.
+.ms_csv_text <- function(bytes) {
+  from <- if (length(bytes) >= 3L && identical(bytes[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) 4L else 1L
+  text_at <- grepRaw("[^ \t\r\n]", bytes %||% raw(), offset = from)
+  if (length(text_at) == 0L) {
+    return(list(bytes = raw(), above = 0L, lines_above = FALSE))
   }
-  first_line <- grepRaw("^[^\r\n]*", bytes, value = TRUE)
-  # The line end is there: the last byte of the file is a line feed.
-  line_end <- bytes[length(first_line) + 1:2]
-  crlf <- identical(line_end, as.raw(c(0x0d, 0x0a)))
-  second_line <- grepRaw("[^\r\n]*", bytes, offset = length(first_line) + 2L + crlf, value = TRUE)
-  commas <- function(line) sum(line == as.raw(0x2c))
-  cell <- "([^\",]*|\"([^\"]|\"\")*\")"
-  cells <- paste0("^", cell, "(,", cell, ")+$")
-  length(grepRaw(cells, first_line)) > 0L && (line_end[[1L]] == as.raw(0x0a) || crlf) &&
-    commas(second_line) <= commas(first_line)
+  breaks <- grepRaw("[\r\n]", bytes[seq_len(text_at - 1L)], all = TRUE)
+  from <- max(from, breaks + 1L)
+  # A copy of the bytes only where a part of them is left out.
+  text <- if (from > 1L) bytes[from:length(bytes)] else bytes
+  list(bytes = text, above = from - 1L, lines_above = length(breaks) > 0L)
 }
 
-# Read the CSV text of `bytes` under a first line of our own, `x,x,x`, with
-# as many cells as the widest row. `read` is the read of `.ms_read_csv()`, and
+# Which quotes of the CSV text `bytes` open and close a cell. This is the one
+# rule of the reader for quotes, and metasalmonpy has the same one:
+#
+#   - A cell is in quotes where its first byte is a quote, and with `trim_ws`
+#     also where only spaces and tabs are before that quote. In such a cell
+#     two quotes are one quote of the value, and a single quote closes the
+#     cell: after it only spaces and tabs come before the comma, the line
+#     break or the end of the file.
+#   - A quote in any other cell is text, such as the inch mark of `5" pipe`.
+#   - A carriage return with no line feed after it is a line break only in a
+#     file whose first line ends with one (an old Mac). Else it is text.
+#
+# The answer has `damage`, which is NULL, or the `reason` and the place `at`
+# of the first quote that the rule has no cell for: "inner" for a quote in a
+# cell in quotes that is not written twice and has text after it, and "open"
+# for a quote that opens a cell that no quote closes. The rest of the answer
+# is then as far as that quote. It has `edges`, the places of the quotes that
+# open and close a cell, in turn; `quote` and `blank`, the place of each
+# quote that opens a cell after spaces or tabs, and of the first of those;
+# `text`, the place of the first quote that is text, or NA; `line_end`, the
+# place of the first line break that is not in quotes, or NA; and `old_mac`,
+# whether that break is a carriage return with no line feed.
+#
+# The rule looks at runs of quotes with nothing between them. A run of an odd
+# number opens or closes a cell. A run of an even number does not: in a cell
+# it is quotes of the value, and at the start of a cell it is a whole cell.
+# Where the odd runs open and close in turn, each at an edge of a cell, no
+# loop is needed. Only a file where that fails, such as one with an inch
+# mark, goes through its runs one at a time.
+.ms_csv_quotes <- function(bytes, trim_ws) {
+  last <- length(bytes)
+  comma <- as.raw(0x2c)
+  feed <- as.raw(0x0a)
+  carriage <- as.raw(0x0d)
+  # The byte at each place of `at`. A place before the first byte or after
+  # the last one is an edge of a cell, as a comma is.
+  byte <- function(at) {
+    found <- rep(comma, length(at))
+    in_file <- at >= 1L & at <= last
+    found[in_file] <- bytes[at[in_file]]
+    found
+  }
+  # Each place of `at`, or the first place past the spaces and tabs that it
+  # is in, in the direction `step`. They are looked for only where a place is
+  # in them, and as runs, so that a long run costs no more than a short one.
+  blank <- NULL
+  past_blank <- function(at, step) {
+    in_run <- byte(at) %in% as.raw(c(0x20, 0x09))
+    if (any(in_run)) {
+      blank <<- blank %||% sort(c(grepRaw(" ", bytes, fixed = TRUE, all = TRUE), grepRaw("\t", bytes, fixed = TRUE, all = TRUE)))
+      apart <- diff(blank) != 1L
+      run <- findInterval(at[in_run], blank[c(TRUE, apart)])
+      at[in_run] <- if (step < 0L) blank[c(TRUE, apart)][run] - 1L else blank[c(apart, TRUE)][run] + 1L
+    }
+    at
+  }
+  # The first and the last quote of each run, and whether the run is odd.
+  # `rep_len()`, because a logical index that is longer than its vector gives
+  # a missing value.
+  quotes <- grepRaw("\"", bytes, fixed = TRUE, all = TRUE)
+  apart <- diff(quotes) != 1L
+  first <- quotes[rep_len(c(TRUE, apart), length(quotes))]
+  final <- quotes[rep_len(c(apart, TRUE), length(quotes))]
+  odd <- (final - first) %% 2L == 0L
+  # Whether each run is at the start and at the end of a cell. A carriage
+  # return with no line feed after it is an edge of a cell only in a file
+  # with old Mac line ends, so a run beside one is told apart.
+  before <- if (trim_ws) past_blank(first - 1L, -1L) else first - 1L
+  after <- past_blank(final + 1L, 1L)
+  left <- byte(before)
+  right <- byte(after)
+  bare_left <- left == carriage
+  bare_right <- right == carriage & byte(after + 1L) != feed
+  at_start <- left == comma | left == feed
+  at_end <- right == comma | right == feed | (right == carriage & !bare_right)
+  # The runs that open and close a cell, in a file with old Mac line ends or
+  # in another one.
+  cells <- function(old_mac) {
+    starts <- at_start | (old_mac & bare_left)
+    ends <- at_end | (old_mac & bare_right)
+    # The fast way. `whole` is the even runs that are not in a cell.
+    turns <- which(odd)
+    whole <- if (length(turns) == length(odd)) integer() else which(!odd & cumsum(odd) %% 2L == 0L)
+    opens <- c(turns[rep_len(c(TRUE, FALSE), length(turns))], whole)
+    closes <- c(turns[rep_len(c(FALSE, TRUE), length(turns))], whole)
+    damage <- NULL
+    text <- NA_integer_
+    if (length(turns) %% 2L == 1L || !all(starts[opens]) || !all(ends[closes])) {
+      # One run at a time. `role` is 1 for a run that opens a cell, 2 for one
+      # that closes a cell and 3 for a whole cell. `open` is the run that
+      # opened the cell that the loop is in, and `bad` is the run with the
+      # quote that no cell has, or 0.
+      role <- integer(length(odd))
+      open <- bad <- 0L
+      for (run in seq_along(odd)) {
+        opening <- open == 0L && starts[[run]]
+        if (opening) {
+          role[[run]] <- 1L
+          open <- run
+        }
+        # An odd number of quotes after the one that opens a cell is quotes
+        # of the value, and then one that closes the cell.
+        if (open > 0L && odd[[run]] != opening) {
+          if (!ends[[run]]) {
+            bad <- run
+            break
+          }
+          role[[run]] <- role[[run]] + 2L
+          open <- 0L
+        } else if (open == 0L && is.na(text)) {
+          text <- first[[run]]
+        }
+      }
+      damage <- if (bad > 0L) {
+        list(reason = "inner", at = final[[bad]])
+      } else if (open > 0L) {
+        list(reason = "open", at = first[[open]])
+      }
+      opens <- which(role %in% c(1L, 3L))
+      closes <- which(role >= 2L)
+    }
+    list(damage = damage, opens = opens, edges = sort(c(first[opens], final[closes])), text = text)
+  }
+  # The place of the first line break that is not in a cell in quotes.
+  first_line_end <- function(edges) {
+    at <- 0L
+    repeat {
+      at <- grepRaw("[\r\n]", bytes, offset = at + 1L)
+      cell <- findInterval(at, edges)
+      if (length(at) == 0L || cell %% 2L == 0L || cell == length(edges)) {
+        return(if (isTRUE(cell %% 2L == 0L)) at else NA_integer_)
+      }
+      at <- edges[[cell + 1L]]
+    }
+  }
+  # Up to the first line break, each carriage return that is not in quotes is
+  # a line break, so the cells of an old Mac file say where that break is.
+  # Only a file that is none, and has a quote beside a carriage return with
+  # no line feed, is then looked at again.
+  found <- cells(old_mac = TRUE)
+  line_end <- first_line_end(found$edges)
+  old_mac <- !is.na(line_end) && bytes[[line_end]] == carriage &&
+    (line_end == last || bytes[[line_end + 1L]] != feed)
+  if (!old_mac && any(bare_left | bare_right)) {
+    found <- cells(old_mac = FALSE)
+    line_end <- first_line_end(found$edges)
+  }
+  moved <- found$opens[before[found$opens] + 1L < first[found$opens]]
+  list(
+    damage = found$damage, edges = found$edges, quote = first[moved], blank = before[moved] + 1L,
+    text = found$text, line_end = line_end, old_mac = old_mac
+  )
+}
+
+# Whether readr reads the CSV text `bytes` right from the path of its file.
+# `quotes` is the answer of `.ms_csv_quotes()` for it. Such a text has no NUL
+# byte and a line feed at its end, and its first line ends with a line feed,
+# or a carriage return and a line feed. That line has two names or more, and
+# each quote in it opens or closes a name, or is in a name in quotes. No
+# quote of the text is one that the rule has no cell for, or opens a cell
+# after spaces or tabs: only the read under our own line moves such a quote
+# to where vroom opens a cell.
+#
+# A first line with one name is not plain, because an empty line below it is
+# a row with a missing value (B-540), and readr skips empty lines of a path.
+# Nor is a text whose second line has more commas than its first: its rows
+# are probably wider than its header, as with a comma at the end of each row.
+# readr has a problem for each such row of a path, a million of them take
+# seconds, and the read under our own line has none.
+.ms_csv_is_plain <- function(bytes, quotes) {
+  last <- length(bytes)
+  end <- quotes$line_end
+  if (last == 0L || bytes[[last]] != as.raw(0x0a) || is.na(end) || quotes$old_mac ||
+      !is.null(quotes$damage) || length(quotes$quote) > 0L || isTRUE(quotes$text < end) ||
+      end != grepRaw("[\r\n]", bytes) || length(grepRaw(as.raw(0x00), bytes, fixed = TRUE)) > 0L) {
+    return(FALSE)
+  }
+  commas <- function(line) which(line == as.raw(0x2c))
+  first_line <- commas(bytes[seq_len(end - 1L)])
+  second_line <- grepRaw("[^\r\n]*", bytes, offset = end + 1L + (bytes[[end]] == as.raw(0x0d)), value = TRUE)
+  any(findInterval(first_line, quotes$edges) %% 2L == 0L) && length(commas(second_line)) <= length(first_line)
+}
+
+# Read the CSV text `bytes` (`.ms_csv_text()`) under a first line of our own,
+# `x,x,x`, with as many cells as the widest row. `quotes` is the answer of
+# `.ms_csv_quotes()` for the text, `read` is the read of `.ms_read_csv()`, and
 # `trim_ws` and `na` are its arguments. `known` is what a read of the path
 # found, where there was one: the cells of the header (`width`) and of the
 # widest row (`widest`), and the number of `rows`. Without `widen`, the first
@@ -262,30 +453,19 @@
 #
 # readr says how many cells a row has, in its problems. A width that is too
 # small costs one more read, and then no row is wider than the first line.
-.ms_csv_under_header <- function(bytes, read, known = NULL, trim_ws = TRUE, na = character(), widen = TRUE) {
-  # readr drops a UTF-8 byte order mark at the start of a file, and the mark
-  # would now be in the second line. It also skips the blank lines above the
-  # header, which here would be rows of a table with one column.
-  from <- if (length(bytes) >= 3L && identical(bytes[1:3], as.raw(c(0xef, 0xbb, 0xbf)))) 4L else 1L
-  text_at <- grepRaw("[^ \t\r\n]", bytes, offset = from)
-  if (length(text_at) == 0L) {
+.ms_csv_under_header <- function(bytes, quotes, read, known = NULL, trim_ws = TRUE, na = character(), widen = TRUE) {
+  if (length(bytes) == 0L) {
     # No text, so no header and no row.
     return(list(rows = list(), extra = list(), found = .ms_csv_problems(NULL)))
   }
-  above <- grepRaw("[\r\n]", bytes[seq_len(text_at - 1L)], all = TRUE)
-  from <- max(from, above + 1L)
-  # A copy of the bytes only where a part of them is left out.
-  if (from > 1L) {
-    bytes <- bytes[from:length(bytes)]
-  }
-  text <- .ms_csv_text_for_readr(bytes, trim_ws)
+  text <- .ms_csv_text_for_readr(bytes, quotes)
   path <- tempfile(fileext = ".csv")
   on.exit(unlink(path))
   # `.ms_write_bytes()` stops where the disk is full: a file that is cut short
   # there would be read as a file with fewer rows.
   write <- function(width) {
-    first_line <- charToRaw(paste(rep("x", width), collapse = ","))
-    .ms_write_bytes(c(first_line, text$line_end, text$bytes, text$end), path)
+    first_line <- charToRaw(paste0(strrep("x,", width - 1L), "x\n"))
+    .ms_write_bytes(c(first_line, text$bytes, text$end), path)
   }
   # The header is the first record. It is read by itself at its own width,
   # and no text is a missing value in it or in the rows: a column with the
@@ -339,9 +519,23 @@
       break
     }
   }
+  # In a table with one column, readr gives the problem of an empty line the
+  # number of the row above it. Each line below the first is a row there, so
+  # the cells of a row are counted in the text: its commas that are not in
+  # quotes, and one more.
+  if (length(names) == 1L) {
+    outside <- function(byte) {
+      at <- grepRaw(byte, text$bytes, fixed = TRUE, all = TRUE)
+      at[findInterval(at, quotes$edges) %% 2L == 0L]
+    }
+    cells <- tabulate(findInterval(outside(","), outside("\n")), rows - 1L) + 1L
+    found <- found[c(which(found$kind != "cells"), rep(NA, sum(cells != width))), ]
+    counted <- is.na(found$kind)
+    found[counted, c("row", "kind", "cells")] <- list(which(cells != width), "cells", cells[cells != width])
+  }
   columns <- lapply(seq_len(width), function(at) records[[at]])
   # The header is record 1, and row 0 of `found`.
-  if (!trim_ws && text$line_end == as.raw(0x0a) && .ms_csv_has_crlf(bytes)) {
+  if (!trim_ws && .ms_csv_has_crlf(bytes)) {
     short <- found$kind == "cells" & found$cells > 0L & found$cells < width
     columns <- .ms_csv_drop_line_end(columns, found$row[short] + 1L, found$cells[short], character())
   }
@@ -359,158 +553,38 @@
   list(rows = stats::setNames(in_columns, names), extra = extra, found = found)
 }
 
-# The text of a CSV file as the temporary copy of `.ms_csv_under_header()`
-# has it, so that vroom reads each row of it by one rule: `bytes`, the
-# `line_end` of the first line above it, `end`, the bytes after it, and
-# `lines`, the number of its line breaks and one more.
+# The CSV text `bytes` as the temporary copy of `.ms_csv_under_header()` has
+# it, so that vroom reads the cells that the rule of `.ms_csv_quotes()` has,
+# whose answer is `quotes`: the `bytes`, the `end` that goes after them, and
+# `lines`, the number of the line breaks and one more.
 #
-# vroom takes the line end of a file from its first line, which is ours. So
-# ours ends as the header of the file does: with a carriage return where the
-# first line break that is not in quotes is one with no line feed after it
-# (an old Mac). vroom toggles at each quote to find that break, and so does
-# this, in all of the file: a first line can be longer than any part of it. A
-# quote in the middle of a name is no quote for the cells and hides the break
-# from that rule, so a file with a carriage return and no line feed, or with
-# one line feed as its last byte, also has it.
-#
-# Where each quote is around a whole cell (`.ms_csv_moved_quotes()`), the
-# quotes say which bytes are in a cell, and two things are changed:
-#
-#   - Spaces and tabs before a quote that opens a cell: vroom opens a cell in
-#     quotes only at its first byte, so `A, "x, y"` had three cells. The quote
-#     goes before them, and vroom trims them in the cell, as it does with
-#     those after the quote that closes a cell. A read with no trim
-#     (`trim_ws` FALSE) has no such quote: see `.ms_csv_moved_quotes()`.
-#   - Old Mac line ends: each carriage return that is not in quotes and has no
-#     line feed after it becomes a line feed. vroom reads a file with those
-#     line ends through a connection, in parts of 131,071 bytes, and loses a
-#     short row that ends at the end of a part. A blank line is also a row for
-#     it there, which it is not in a file with line feeds.
-#
-# Where a quote is not around a whole cell, such as the inch mark of
-# `5" pipe`, the bytes stay as they are. A file with old Mac line ends then
-# gets one line feed after its last carriage return: vroom then reads the
-# file as a whole, and that line feed is an empty line and no row.
-#
-# One such file is changed: it has line feeds too, so its line ends are of
-# more than one kind. vroom with the line end of an old Mac leaves each line
-# feed in a cell, and `n1\r5" pipe\r\na2\r\n` had the row `\na2`. Where the
-# quotes that open or close a cell for vroom (`.ms_csv_cell_quotes()`) do so
-# in turn, they say which carriage returns are line ends, and those become
-# line feeds. A line feed in a value in quotes stays in its value.
-.ms_csv_text_for_readr <- function(bytes, trim_ws) {
+#   - Each carriage return that is a line break of an old Mac becomes a line
+#     feed, so the line end of the copy is always a line feed. vroom reads a
+#     file with the line ends of an old Mac through a connection, in parts of
+#     131,071 bytes, and loses a short row that ends at the end of a part. A
+#     blank line is also a row for it there, and a line feed stays in a cell.
+#   - A quote that opens a cell after spaces and tabs goes before them: vroom
+#     opens a cell in quotes only at its first byte. It trims them in the
+#     cell, as it does with those after the quote that closes a cell.
+#   - A last line with no line end gets one: readr can lose such a line.
+.ms_csv_text_for_readr <- function(bytes, quotes) {
   last <- length(bytes)
-  quotes <- grepRaw("\"", bytes, fixed = TRUE, all = TRUE)
   returns <- grepRaw("\r", bytes, fixed = TRUE, all = TRUE)
   feeds <- grepRaw("\n", bytes, fixed = TRUE, all = TRUE)
-  outside <- function(at) at[findInterval(at, quotes) %% 2L == 0L]
-  first_return <- outside(returns)[1L]
-  one_feed_at_end <- identical(feeds, last)
-  old_mac <- (!is.na(first_return) && !isTRUE(outside(feeds)[1L] <= first_return + 1L)) ||
-    (length(returns) > 0L && (length(feeds) == 0L || one_feed_at_end))
-  moved <- .ms_csv_moved_quotes(bytes, quotes, trim_ws)
-  if (length(moved$quote) > 0L) {
-    # Each space and tab goes one place to the right, and the quote is first.
-    blank <- sequence(moved$quote - moved$blank, from = moved$blank)
-    bytes[blank + 1L] <- bytes[blank]
-    bytes[moved$blank] <- as.raw(0x22)
-  }
-  # The quotes that say which carriage returns are line ends: all of them
-  # where each is around a whole cell. Else, in a file that also has line
-  # feeds, those that open or close a cell for vroom.
-  cell_quotes <- if (!is.null(moved)) {
-    quotes
-  } else if (old_mac && length(feeds) > 0L && !one_feed_at_end) {
-    .ms_csv_cell_quotes(bytes, quotes)
-  }
-  if (old_mac && !is.null(cell_quotes)) {
+  if (quotes$old_mac) {
     alone <- returns[bytes[pmin(returns + 1L, last)] != as.raw(0x0a)]
-    bytes[alone[findInterval(alone, cell_quotes) %% 2L == 0L]] <- as.raw(0x0a)
-    old_mac <- FALSE
-  } else if (old_mac && one_feed_at_end) {
-    # That one line feed is no line of the file.
-    length(bytes) <- last - 1L
+    bytes[alone[findInterval(alone, quotes$edges) %% 2L == 0L]] <- as.raw(0x0a)
   }
-  line_end <- as.raw(if (old_mac) 0x0d else 0x0a)
-  # A last line with no line end gets one: readr can lose such a line.
-  end <- c(if (bytes[[length(bytes)]] != line_end) line_end, if (old_mac) as.raw(0x0a))
-  list(bytes = bytes, line_end = line_end, end = end, lines = length(returns) + length(feeds) + 1L)
-}
-
-# Whether each quote of `bytes`, at the places `quotes`, is around a whole
-# cell: a quote that opens a cell is after a comma, a line break or the start
-# of the file, and one that closes a cell is before a comma, a line break or
-# the end, each with or without spaces and tabs between. Two quotes with
-# nothing between them are a quote in the cell. Python reads such a file by
-# the same rule (`skipinitialspace`), so metasalmonpy has the same cells.
-#
-# A read with no trim of white space (`trim_ws` FALSE) keeps the text of a
-# cell as vroom has it, and for vroom a quote after a space is text: the
-# token of `, "x"` is ` "x"`, as on main. So there a quote that opens a cell
-# has no space or tab before it, and no quote is moved.
-#
-# NULL where a quote is not, or where the last one does not close. Else the
-# quotes that open a cell after spaces or tabs: the place of each `quote`, and
-# of the first such `blank` before it.
-#
-# The spaces and tabs are looked at as runs, so that a long run of them costs
-# no more than a short one.
-.ms_csv_moved_quotes <- function(bytes, quotes, trim_ws) {
-  if (length(quotes) %% 2L == 1L) {
-    return(NULL)
+  if (length(quotes$quote) > 0L) {
+    # Each space and tab goes one place to the right, and the quote is first.
+    blank <- sequence(quotes$quote - quotes$blank, from = quotes$blank)
+    bytes[blank + 1L] <- bytes[blank]
+    bytes[quotes$blank] <- as.raw(0x22)
   }
-  if (length(quotes) == 0L) {
-    return(list(quote = integer(), blank = integer()))
-  }
-  last <- length(bytes)
-  opening <- quotes[c(TRUE, FALSE)]
-  closing <- quotes[c(FALSE, TRUE)]
-  blank <- sort(c(grepRaw(" ", bytes, fixed = TRUE, all = TRUE), grepRaw("\t", bytes, fixed = TRUE, all = TRUE)))
-  starts <- blank[c(TRUE, diff(blank) != 1L)]
-  ends <- blank[c(diff(blank) != 1L, TRUE)]
-  # The first place from `at` in the direction `step` that is past the run of
-  # spaces and tabs that `at` is in, or `at` where it is in none.
-  past_blank <- function(at, step) {
-    run <- findInterval(at, starts)
-    inside <- run > 0L
-    inside[inside] <- at[inside] <= ends[run[inside]]
-    at[inside] <- if (step < 0L) starts[run[inside]] - 1L else ends[run[inside]] + 1L
-    at
-  }
-  # Whether the byte at each place of `at` is the edge of a cell. A place
-  # before the first byte or after the last one is an edge. So is a quote at
-  # the place `beside`, which is the one next to the quote that is judged.
-  is_edge <- function(at, beside) {
-    in_file <- at >= 1L & at <= last
-    found <- rep(as.raw(0x2c), length(at))
-    found[in_file] <- bytes[at[in_file]]
-    found %in% as.raw(c(0x2c, 0x0d, 0x0a)) | (at == beside & found == as.raw(0x22))
-  }
-  before <- if (trim_ws) past_blank(opening - 1L, -1L) else opening - 1L
-  after <- past_blank(closing + 1L, 1L)
-  if (!all(is_edge(before, opening - 1L)) || !all(is_edge(after, closing + 1L))) {
-    return(NULL)
-  }
-  moved <- before < opening - 1L
-  list(quote = opening[moved], blank = before[moved] + 1L)
-}
-
-# The quotes of `bytes`, at the places `quotes`, that open or close a cell for
-# vroom: one that opens is the first byte of a cell, and one that closes is
-# before a comma, a line break or the end, with or without spaces and tabs
-# between. Two quotes with nothing between them close and open. Each other
-# quote, such as the inch mark of `5" pipe`, is text. NULL where those quotes
-# do not open and close in turn.
-.ms_csv_cell_quotes <- function(bytes, quotes) {
-  pair <- diff(quotes) == 1L
-  opens <- quotes == 1L | bytes[pmax(quotes - 1L, 1L)] %in% as.raw(c(0x2c, 0x0d, 0x0a)) | c(FALSE, pair)
-  closes <- quotes %in% grepRaw("\"[ \t]*([,\r\n]|$)", bytes, all = TRUE) | c(pair, FALSE)
-  cell <- opens | closes
-  turn <- seq_len(sum(cell)) %% 2L == 1L
-  if (sum(cell) %% 2L == 1L || !all(opens[cell][turn]) || !all(closes[cell][!turn])) {
-    return(NULL)
-  }
-  quotes[cell]
+  list(
+    bytes = bytes, end = if (bytes[[last]] != as.raw(0x0a)) as.raw(0x0a),
+    lines = length(returns) + length(feeds) + 1L
+  )
 }
 
 # Whether `bytes` has a line end of a carriage return and a line feed.
@@ -581,6 +655,12 @@
   if (row == 0L) "The header" else paste("Row", format(row, scientific = FALSE), "below the header")
 }
 
+# How a message names the line of the file that has the byte at the place
+# `at` of its `bytes`.
+.ms_csv_line_name <- function(bytes, at) {
+  paste("Line", length(grepRaw("\r\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
+}
+
 # The first five of the row numbers `rows`, as a message lists them.
 .ms_csv_row_numbers <- function(rows) {
   paste0(paste(utils::head(rows, 5L), collapse = ", "), if (length(rows) > 5L) ", and more")
@@ -591,9 +671,10 @@
 # `unpacked` is the answer of `.ms_csv_bytes()` for the file at `file`. The
 # last bytes of a pack say that it is whole:
 #
-#   gzip:  four bytes with the length of the text of its last member. A file
-#          that is cut has other bytes there, and a number that is more than
-#          all of the text is no such length.
+#   gzip:  the CRC-32 and the length of the text of its last member, four
+#          bytes each. The length alone let about one cut in 100 of a large
+#          file pass. NUL bytes can come after them, as `tar` fills a block
+#          with them, and up to eight NUL bytes at the end can be their own.
 #   bzip2: a mark of 48 bits, then a sum of 32 bits and up to 7 bits of fill.
 #   xz:    the two bytes `YZ`.
 #
@@ -604,37 +685,55 @@
 # Text that starts with `BZh`, as bzip2 does, is no pack: base R gives its
 # bytes as they are. readr stops by itself for a ZIP file that is cut.
 .ms_abort_csv_cut_pack <- function(file, unpacked) {
-  text <- unpacked$bytes
-  if (!unpacked$packed || (is.null(text) && is.null(unpacked$failed))) {
+  text <- unpacked$bytes %||% raw()
+  if (!unpacked$packed || (is.null(unpacked$bytes) && is.null(unpacked$failed))) {
     return(invisible(NULL))
   }
   size <- file.size(file)
   pack <- file(file, open = "rb")
   on.exit(close(pack))
   start <- readBin(pack, "raw", 6L)
-  seek(pack, max(size - 11, 0))
-  end <- readBin(pack, "raw", 11L)
+  seek(pack, max(size - 2^20, 0))
+  end <- readBin(pack, "raw", 2^20)
   starts_with <- function(mark) identical(start[seq_along(mark)], as.raw(mark))
   # The bits of `bytes`, the first bit of each byte first.
   bits <- function(bytes) rev(rawToBits(rev(bytes)))
+  # Whether the eight bytes before the last `fill` bytes of the pack are the
+  # sum and the length of the end of the text. `digest()` can leave out a
+  # zero at the start of a sum.
+  is_gzip_end <- function(fill) {
+    if (size - fill < 18 || fill + 8L > length(end)) {
+      return(FALSE)
+    }
+    sums <- end[length(end) - fill - 7:0]
+    long <- sum(as.numeric(sums[5:8]) * 256^(0:3))
+    sum_of <- function(bytes) {
+      sum <- digest::digest(bytes, algo = "crc32", serialize = FALSE)
+      paste0(strrep("0", 8L - nchar(sum)), sum)
+    }
+    long <= length(text) &&
+      sum_of(if (long < length(text)) utils::tail(text, long) else text) == paste(rev(as.character(sums[1:4])), collapse = "")
+  }
   cut <- if (starts_with(c(0x1f, 0x8b))) {
-    size < 18 || sum(as.numeric(end[8:11]) * 256^(0:3)) > length(text)
+    nul <- length(end) - max(which(end != as.raw(0x00)), 0L)
+    !any(vapply(max(nul - 8L, 0L):nul, is_gzip_end, logical(1)))
   } else if (starts_with(c(0x42, 0x5a, 0x68)) && !identical(text[1:3], start[1:3])) {
     mark <- bits(as.raw(c(0x17, 0x72, 0x45, 0x38, 0x50, 0x90)))
-    !any(vapply(1:8, function(at) identical(bits(end)[at + 1:48], mark), logical(1)))
+    last <- bits(utils::tail(end, 11L))
+    !any(vapply(1:8, function(at) identical(last[at + 1:48], mark), logical(1)))
   } else {
-    starts_with(c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00)) && !identical(end[10:11], charToRaw("YZ"))
+    starts_with(c(0xfd, 0x37, 0x7a, 0x58, 0x5a, 0x00)) && !identical(utils::tail(end, 2L), charToRaw("YZ"))
   }
   if (!cut) {
     return(invisible(NULL))
   }
   cli::cli_abort(
     c(
-      "{.file {file}} has packed content that is cut short, so it cannot be read: the rows after the cut would be lost.",
-      "i" = "Copy or download the whole file again, then try again."
+      "{.file {file}} has packed content that is cut short, damaged or followed by other bytes, so it cannot be read: rows of it could be lost.",
+      "i" = "Copy or download the whole file again, or unpack it and pack it again, then try again."
     ),
     class = "metasalmon_damaged_csv",
-    reason = "packed content that is cut short"
+    reason = "packed content that is cut short, damaged or followed by other bytes"
   )
 }
 
@@ -649,7 +748,7 @@
     return(invisible(NULL))
   }
   place <- if (length(at) > 0L) {
-    paste("Line", length(grepRaw("\r\n|\r|\n", bytes[seq_len(at - 1L)], all = TRUE)) + 1L, "of the file")
+    .ms_csv_line_name(bytes, at)
   } else {
     .ms_csv_row_name(row[[1L]])
   }
@@ -669,92 +768,118 @@
   )
 }
 
-# Stop for a quote that does not close. The rest of the file after such a
-# quote is one value, so the value is in the last row, or in the header.
-.ms_abort_csv_open_quote <- function(file, found) {
-  open <- found$row[found$kind == "open quote"]
-  if (length(open) == 0L) {
+# Stop for a quote that the rule has no cell for. `damage` is that of
+# `.ms_csv_quotes()` for the text of `bytes`, the bytes of the file, which
+# starts after `above` of them. Without it, the quote is one of the problems
+# `found` of a file whose bytes were not looked at: the rest of the file
+# after a quote that does not close is one value for readr, so the value is
+# in the last row, or in the header.
+.ms_abort_csv_quotes <- function(file, bytes = NULL, damage = NULL, above = 0L, found = NULL) {
+  row <- found$row[found$kind == "open quote"]
+  if (is.null(damage) && length(row) == 0L) {
     return(invisible(NULL))
   }
-  place <- .ms_csv_row_name(open[[1L]])
+  place <- if (is.null(damage)) .ms_csv_row_name(row[[1L]]) else .ms_csv_line_name(bytes, above + damage$at)
+  inner <- identical(damage$reason, "inner")
   cli::cli_abort(
     c(
-      "{.file {file}} has a double quote that does not close, so it cannot be read: the rest of the file after that quote would be one value.",
-      "x" = "{place} has that value. It is the last one that the reader finds, and the quote can be in an earlier line of the file.",
+      if (inner) {
+        "{.file {file}} has a value in double quotes with a quote that is not written twice, so it cannot be read: no rule says where that value ends."
+      } else {
+        "{.file {file}} has a double quote that does not close, so it cannot be read: the rest of the file after that quote would be one value."
+      },
+      "x" = if (inner) {
+        "{place} has that quote. It is in a value in quotes, and text is after it in the value. Or an earlier quote does not close, and this one is the first that shows it."
+      } else if (is.null(damage)) {
+        "{place} has that value. It is the last one that the reader finds, and the quote can be in an earlier line of the file."
+      } else {
+        "{place} has that quote. It opens a value, and no quote after it closes the value."
+      },
       "i" = "Put a value that has a double quote in double quotes, and write each quote inside it twice, then try again."
     ),
     class = "metasalmon_damaged_csv",
-    reason = "a double quote that does not close"
+    reason = if (inner) "a value in quotes with a quote that is not written twice" else "a double quote that does not close"
   )
 }
 
 # The cells of a row that have no column, because the row has more cells
-# than the header. Blank ones are left out with no message. A value stops the
-# read, or it is left out with a warning where `stop` is FALSE.
+# than the header. A value stops the read, or it is left out with a warning
+# where `stop` is FALSE. Blank ones are left out, and one warning names their
+# rows: a comma in a value with no quotes makes such a row too, where its
+# last cells are blank, and then each value after the comma is in the wrong
+# column. `trim_ws` is that of the read.
 #
 # Without `extra`, the rows were read at the width of the header, and readr
 # joined the text of those cells to the last column. Then a row that is too
 # long stops the read in each case, because its last value is not known.
-.ms_csv_extra_cells <- function(file, rows, extra, found, stop) {
+.ms_csv_extra_cells <- function(file, rows, extra, found, stop, trim_ws) {
   columns <- length(rows)
   counted <- found[found$kind == "cells" & found$row > 0L, ]
+  blank <- integer()
   if (length(extra) > 0L) {
-    has_value <- Reduce(`|`, lapply(extra, function(cells) !.ms_blank_text(cells)))
-    at <- which(has_value)
+    at <- which(Reduce(`|`, lapply(extra, function(cells) !.ms_blank_text(cells))))
+    # readr has a problem for each row that is not as wide as the first
+    # line, so a row with none is that wide.
+    blank <- setdiff(seq_along(extra[[1L]]), c(at, counted$row[counted$cells <= columns]))
   } else {
     at <- counted$row[counted$cells > columns]
     stop <- TRUE
   }
-  if (length(at) == 0L) {
-    return(invisible(NULL))
-  }
-  row <- at[[1L]]
-  place <- .ms_csv_row_name(row)
-  # readr has a problem for each row that is not as wide as the first line,
-  # so a row with none is that wide. A count that is not more than the header
-  # is that of an empty line below the row, in a file with one column: readr
-  # gives the problem of such a line the number of the row above it.
-  cells <- c(counted$cells[counted$row == row & counted$cells > columns], columns + length(extra))[[1L]]
-  value <- if (length(extra) > 0L) {
-    after <- vapply(extra, function(cells) cells[[row]], character(1))
-    .ms_shown_part(after[!.ms_blank_text(after)][[1L]])
-  }
-  # vroom opens a value in quotes only at its first byte. So a quote after a
-  # space or a tab is text for a read with no trim, and in a file where
-  # another quote is not around a whole value (`.ms_csv_moved_quotes()`). Each
-  # comma of that value then made a cell, and the first or the last of those
-  # cells has the one quote at its start or at its end.
-  in_row <- vapply(c(rows, extra), function(cells) cells[[row]], character(1))
-  unopened <- if (any(grepl("^[ \t]*\"[^\"]*$|^[^\"]*\"[ \t]*$", in_row))) {
-    "{place} has a double quote that is not the start or the end of a value in quotes. If the file has a space or a tab before that quote, take the white space out: the quote then opens a value."
-  }
-  if (stop) {
-    cli::cli_abort(
+  if (length(at) > 0L) {
+    row <- at[[1L]]
+    place <- .ms_csv_row_name(row)
+    cells <- c(counted$cells[counted$row == row], columns + length(extra))[[1L]]
+    value <- if (length(extra) > 0L) {
+      after <- vapply(extra, function(cells) cells[[row]], character(1))
+      .ms_shown_part(after[!.ms_blank_text(after)][[1L]])
+    }
+    # A read with no trim keeps a cell as vroom has it, and vroom opens a
+    # value in quotes only at its first byte. So a quote after a space or a
+    # tab is text there, and each comma of its value made a cell.
+    in_row <- vapply(c(rows, extra), function(cells) cells[[row]], character(1))
+    unopened <- if (!trim_ws && any(grepl("^[ \t]+\"", in_row))) {
+      "{place} has a double quote after a space or a tab. This read keeps white space, so that quote opens no value. Take the white space before the quote out."
+    }
+    if (stop) {
+      cli::cli_abort(
+        c(
+          "{.file {file}} has a row with more cells than the header, so it cannot be read: its values could be in the wrong columns.",
+          "x" = if (is.null(value)) {
+            "{place} has {cells} cells, and the header has {columns}."
+          } else {
+            "{place} has {cells} cells, the header has {columns}, and the value {.val {value}} has no column."
+          },
+          "i" = "Put a value that has a comma in double quotes, or give each value a column in the header, then try again.",
+          "i" = if (is.null(value)) "A comma at the end of a row makes a cell too. Where no value is after it, take it out.",
+          "i" = unopened
+        ),
+        class = "metasalmon_damaged_csv",
+        reason = "a row with more cells than the header"
+      )
+    }
+    numbers <- .ms_csv_row_numbers(at)
+    cli::cli_warn(
       c(
-        "{.file {file}} has a row with more cells than the header, so it cannot be read: its values could be in the wrong columns.",
-        "x" = if (is.null(value)) {
-          "{place} has {cells} cells, and the header has {columns}."
-        } else {
-          "{place} has {cells} cells, the header has {columns}, and the value {.val {value}} has no column."
-        },
-        "i" = "Put a value that has a comma in double quotes, or give each value a column in the header, then try again.",
+        "{.file {file}} has {length(at)} row{?s} with more cells than the header, and the values with no column are left out.",
+        "x" = "{place} has {cells} cells, the header has {columns}, and the value {.val {value}} has no column.",
+        "i" = "The numbers of the rows, counted from the first row below the header: {numbers}.",
+        "i" = "A value before them can be in the wrong column. Put a value that has a comma in double quotes.",
         "i" = unopened
       ),
-      class = "metasalmon_damaged_csv",
-      reason = "a row with more cells than the header"
+      class = "metasalmon_extra_cells"
     )
   }
-  numbers <- .ms_csv_row_numbers(at)
-  cli::cli_warn(
-    c(
-      "{.file {file}} has {length(at)} row{?s} with more cells than the header, and the values with no column are left out.",
-      "x" = "{place} has {cells} cells, the header has {columns}, and the value {.val {value}} has no column.",
-      "i" = "The numbers of the rows, counted from the first row below the header: {numbers}.",
-      "i" = "A value before them can be in the wrong column. Put a value that has a comma in double quotes.",
-      "i" = unopened
-    ),
-    class = "metasalmon_extra_cells"
-  )
+  if (length(blank) > 0L) {
+    numbers <- .ms_csv_row_numbers(blank)
+    cli::cli_warn(
+      c(
+        "{.file {file}} has {length(blank)} row{?s} with more cells than the header. The cells with no column are blank, and they are left out.",
+        "i" = "The header has {columns} cell{?s}. The numbers of the rows, counted from the first row below the header: {numbers}.",
+        "i" = "Where a value of such a row has a comma and no double quotes, the values after it are in the wrong columns: put that value in double quotes. Else take the commas at the end of the row out."
+      ),
+      class = "metasalmon_extra_cells"
+    )
+  }
 }
 
 # One warning for the rows with fewer cells than the header. Their missing

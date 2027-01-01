@@ -57,13 +57,26 @@ carriage return alone). The cells that a row does not have are missing
 values, and one warning for each file names the file and the rows with too
 few cells.
 
+A value is in double quotes where a quote is its first character, also
+after spaces or tabs. In such a value, two quotes are one quote of the
+value, and a single quote ends the value: only spaces and tabs can come
+after it, before the comma or the end of the line. A quote in a value with
+no quotes around it is text, such as the inch mark of \verb{5" pipe}. A carriage
+return alone is the end of a line only in a file whose first line ends with
+one, and else it is text of its value.
+
 The function stops, and names the file and the row or the line, for a CSV
-file with a double quote that does not close, with a NUL byte, which a file
-in UTF-16 has, and with a row that has a value after the last column of the
-header. Cells after the last column that are all empty, such as after a
-comma at the end of each row, are left out. The function also stops, and
+file with a double quote that does not close, with a value in double quotes
+that has a quote that is not written twice or has text after the quote that
+ends it, with a NUL byte, which a file in UTF-16 has, and with a row that
+has a value after the last column of the header. Cells after the last
+column that are all empty, such as after a comma at the end of each row,
+are left out, and one warning for each file names the file and the rows
+with such cells: where a value of such a row has a comma and no quotes, the
+values after it are in the wrong columns. The function also stops, and
 names the file, for a packed file such as \code{.csv.gz} with content that is cut
-short, as after a download that did not end.
+short, as after a download that did not end, that is damaged, or that has
+other bytes after its end.
 }
 \examples{
 # Read the bundled example package without a network call.

@@ -4,8 +4,8 @@
 # the rest of a file after a quote that does not close as one value, left out
 # the text of a value after a NUL byte, and lost the last line of some files,
 # with a warning that named no file, or with none. Each test here is one such
-# file. The reader now stops and names the file and the row, or reads each
-# row. `.ms_read_csv()` in `R/csv-read.R` says how.
+# file. The reader now stops and names the file and the row or the line, or
+# reads each row. `.ms_read_csv()` in `R/csv-read.R` says how.
 
 damaged_csv_bytes <- function(bytes) {
   if (is.character(bytes)) charToRaw(bytes) else bytes
@@ -46,6 +46,11 @@ damaged_csv_said <- function(condition) {
     return("")
   }
   gsub("\\s+", " ", conditionMessage(condition))
+}
+
+# The class of each warning of a read, as `damaged_csv_read()` gives them.
+damaged_csv_classes <- function(warnings) {
+  vapply(warnings, function(warning) class(warning)[[1]], "")
 }
 
 # The text of a file with these lines, with `cells` after some of its rows.
@@ -112,24 +117,73 @@ damaged_csv_read_package <- function(root) {
   list(package = if (!stopped) found, warnings = warnings, error = if (stopped) found)
 }
 
-test_that("blank cells with no column are left out, and the last value is as the file has it (B-651)", {
+test_that("blank cells with no column are left out, the last value is as the file has it, and one warning names the rows (B-651)", {
   # A spreadsheet with an empty column saves such a file. The comma was a
   # part of the last value: `5,`.
   whole <- data.frame(site = c("A", "B"), count = c("5", "6"))
+  numbers <- c("each row" = "1, 2", "one row" = "1", "the last row" = "2", "the last row, with no line end" = "2")
   for (place in damaged_csv_places) {
     found <- damaged_csv_read(damaged_csv_after_rows(c("site,count", "A,5", "B,6"), place, ","))
     expect_identical(found$rows, whole, info = place)
-    expect_length(found$warnings, 0L)
+    # One warning for the file. The batch left the cells out and said nothing.
+    expect_identical(damaged_csv_classes(found$warnings), "metasalmon_extra_cells", info = place)
+    said <- damaged_csv_said(found$warnings[1][[1]])
+    rows <- if (place == "each row") "2 rows" else "1 row"
+    expect_match(
+      said,
+      paste0(basename(found$file), "' has ", rows, " with more cells than the header. The cells with no column are blank, and they are left out."),
+      fixed = TRUE, info = place
+    )
+    expect_match(
+      said,
+      paste0("The header has 2 cells. The numbers of the rows, counted from the first row below the header: ", numbers[[place]], "."),
+      fixed = TRUE, info = place
+    )
+    expect_match(
+      said,
+      "Where a value of such a row has a comma and no double quotes, the values after it are in the wrong columns: put that value in double quotes. Else take the commas at the end of the row out.",
+      fixed = TRUE, info = place
+    )
   }
   # More than one such cell, and white space in one.
   found <- damaged_csv_read("site,count\nA,5,, \nB,6\n")
   expect_identical(found$rows, whole)
-  expect_length(found$warnings, 0L)
+  expect_identical(damaged_csv_classes(found$warnings), "metasalmon_extra_cells")
+  # The first five of the rows are named.
+  found <- damaged_csv_read(paste0("a,b\n", strrep("1,2,\n", 7L)))
+  expect_identical(nrow(found$rows), 7L)
+  expect_match(
+    damaged_csv_said(found$warnings[1][[1]]),
+    "has 7 rows with more cells than the header. The cells with no column are blank, and they are left out. i The header has 2 cells. The numbers of the rows, counted from the first row below the header: 1, 2, 3, 4, 5, and more.",
+    fixed = TRUE
+  )
+  # A table with one column, where an empty line is a row: readr gives the
+  # problem of such a line the number of the row above it, and the warning
+  # names the rows that have the cells.
+  found <- damaged_csv_read("site\nA,\n\nB\nC,\n")
+  expect_identical(found$rows, data.frame(site = c("A", NA, "B", "C")))
+  expect_match(
+    damaged_csv_said(found$warnings[1][[1]]),
+    "The header has 1 cell. The numbers of the rows, counted from the first row below the header: 1, 4.",
+    fixed = TRUE
+  )
   # A header with a blank cell at its end has a column for that cell, as
-  # before.
+  # before, and a file whose rows fit has no warning.
   found <- damaged_csv_read("site,count,\nA,5,\nB,6,\n")
   expect_identical(dim(found$rows), c(2L, 3L))
   expect_identical(found$rows[[2]], c("5", "6"))
+  expect_length(found$warnings, 0L)
+  # A caller that asks only what is in the file gets no message.
+  found <- damaged_csv_read("site,count\nA,5,\n", read = function(file) .ms_read_csv(file, damage = "allow"))
+  expect_identical(found$rows, whole[1, ])
+  expect_length(found$warnings, 0L)
+  # The reader that leaves out a value with no column names the rows of each
+  # kind: those with a value, and those with blank cells only.
+  found <- damaged_csv_read("a,b\n1,2,\n3,4,9\n5,6\n", read = function(file) .ms_read_csv(file, damage = "leave_out_extra"))
+  expect_identical(found$rows, data.frame(a = c("1", "3", "5"), b = c("2", "4", "6")))
+  expect_identical(damaged_csv_classes(found$warnings), rep("metasalmon_extra_cells", 2L))
+  expect_match(damaged_csv_said(found$warnings[1][[1]]), "has 1 row with more cells than the header, and the values with no column are left out.", fixed = TRUE)
+  expect_match(damaged_csv_said(found$warnings[2][[1]]), "The numbers of the rows, counted from the first row below the header: 1.", fixed = TRUE)
 
   # The same in the metadata of a package.
   root <- damaged_csv_package()
@@ -143,10 +197,46 @@ test_that("blank cells with no column are left out, and the last value is as the
       expect_identical(found$package$tables, whole$tables, info = paste(name, place))
       expect_identical(found$package$dictionary, whole$dictionary, info = paste(name, place))
       expect_identical(found$package$resources, whole$resources, info = paste(name, place))
-      expect_length(found$warnings, 0L)
+      expect_identical(damaged_csv_classes(found$warnings), "metasalmon_extra_cells", info = paste(name, place))
+      expect_match(damaged_csv_said(found$warnings[1][[1]]), paste0(name, "' has "), fixed = TRUE, info = paste(name, place))
     }
     writeLines(lines, file)
   }
+})
+
+test_that("a comma in a description of tables.csv that has no quotes gets a warning (B-651)", {
+  # The most likely damage of all: a person edits `tables.csv` by hand, and
+  # writes a description with a comma and no quotes. The last cells of the
+  # row are blank, so the row has no value without a column, and each value
+  # after the comma is one column to the right. readr gave a warning that
+  # named no file, and the batch gave none.
+  root <- damaged_csv_package()
+  file <- file.path(root, "metadata", "tables.csv")
+  lines <- readLines(file)
+  before <- suppressMessages(read_salmon_datapackage(root))$tables
+  described <- "Counts by site, and year"
+  expect_identical(sum(grepl("MISSING DESCRIPTION[^,]*", lines)), 2L)
+  lines[[2]] <- sub("MISSING DESCRIPTION[^,]*", described, lines[[2]])
+  writeLines(lines, file)
+  found <- damaged_csv_read_package(root)
+  # The read goes on, and the values of the row are in the wrong columns.
+  expect_null(found$error)
+  expect_false(described %in% unlist(found$package$tables[1, ]))
+  expect_true("Counts by site" %in% unlist(found$package$tables[1, ]))
+  expect_identical(found$package$tables[2, ], before[2, ])
+  # One warning names the file and the row, and says what the comma did.
+  extra <- found$warnings[damaged_csv_classes(found$warnings) == "metasalmon_extra_cells"]
+  expect_length(extra, 1L)
+  said <- damaged_csv_said(extra[1][[1]])
+  expect_match(said, "tables.csv' has 1 row with more cells than the header.", fixed = TRUE)
+  expect_match(said, "counted from the first row below the header: 1.", fixed = TRUE)
+  expect_match(said, "Where a value of such a row has a comma and no double quotes, the values after it are in the wrong columns", fixed = TRUE)
+  # With quotes, the description is one value, and the read has no such warning.
+  lines[[2]] <- sub(described, paste0("\"", described, "\""), lines[[2]], fixed = TRUE)
+  writeLines(lines, file)
+  found <- damaged_csv_read_package(root)
+  expect_true(described %in% unlist(found$package$tables[1, ]))
+  expect_false("metasalmon_extra_cells" %in% damaged_csv_classes(found$warnings))
 })
 
 test_that("a value with no column stops the reader, which names the file, the row and the value (B-651)", {
@@ -251,23 +341,36 @@ test_that("the IRI verification leaves out a value with no column, and names its
   expect_match(said, "Row 2 below the header has 4 cells, the header has 3, and the value \"https://example.org/c\" has no column.", fixed = TRUE)
 })
 
-test_that("a quote that does not close stops the reader (B-651)", {
+test_that("a quote that does not close stops the reader, which names the line of the quote (B-651)", {
   # The rest of the file after the quote was one value, with a warning that
   # named no file.
   cases <- list(
-    "a data row" = list(text = "site,count\nA,\"5\nB,6\nC,7\n", place = "Row 1 below the header"),
-    "the last row" = list(text = "site,count\nA,5\nB,\"6\n", place = "Row 2 below the header"),
-    "the last row, with no line end" = list(text = "site,count\nA,5\nB,\"6", place = "Row 2 below the header")
+    "a data row" = list(text = "site,count\nA,\"5\nB,6\nC,7\n", place = "Line 2 of the file"),
+    "the last row" = list(text = "site,count\nA,5\nB,\"6\n", place = "Line 3 of the file"),
+    "the last row, with no line end" = list(text = "site,count\nA,5\nB,\"6", place = "Line 3 of the file"),
+    # The lines of the file are counted, with those above the header and
+    # those in a value in quotes.
+    "blank lines above" = list(text = "\n\nsite,count\n\"A\nA\",5\nB,\"6\n", place = "Line 6 of the file"),
+    "a byte order mark" = list(text = "\ufeffsite,count\nA,5\nB, \"6\n", place = "Line 3 of the file")
   )
   for (case in names(cases)) {
-    found <- damaged_csv_read(cases[[case]]$text)
+    found <- damaged_csv_read(enc2utf8(cases[[case]]$text))
     expect_s3_class(found$error, "metasalmon_damaged_csv")
+    expect_identical(found$error$reason, "a double quote that does not close", info = case)
     said <- damaged_csv_said(found$error)
     expect_match(
       said, paste0(basename(found$file), "' has a double quote that does not close, so it cannot be read"),
       fixed = TRUE, info = case
     )
-    expect_match(said, paste(cases[[case]]$place, "has that value."), fixed = TRUE, info = case)
+    expect_match(
+      said, paste(cases[[case]]$place, "has that quote. It opens a value, and no quote after it closes the value."),
+      fixed = TRUE, info = case
+    )
+    # A caller that asks only what is in the file gets rows, and no message.
+    found <- damaged_csv_read(enc2utf8(cases[[case]]$text), read = function(file) .ms_read_csv(file, damage = "allow"))
+    expect_null(found$error)
+    expect_identical(names(found$rows), c("site", "count"), info = case)
+    expect_length(found$warnings, 0L)
   }
   # A quote character in the middle of a value is text, and opens no quote. A
   # value in quotes has each quote inside it twice.
@@ -275,6 +378,79 @@ test_that("a quote that does not close stops the reader (B-651)", {
   expect_s3_class(found$error, "metasalmon_damaged_csv")
   found <- damaged_csv_read("site,note\nA,5\" pipe\nB,\"a \"\"b\"\" c\"\nC")
   expect_identical(found$rows$note, c("5\" pipe", "a \"b\" c", NA))
+})
+
+test_that("one rule says which quotes open and close a value (B-651, B-663)", {
+  # The reader judged the quotes of a file in three places, each with a
+  # guess, and where one quote of a file was not around a whole value the
+  # guesses gave up: vroom then read wrong rows, and no message said so. Each
+  # file here is one that a review found. `rows` is NULL for a stop.
+  inner <- "a value in quotes with a quote that is not written twice"
+  cases <- list(
+    # One row, and the row between the two was lost. main did that too.
+    list(text = "a\n\"x\" y\"\nlost\n\"x\" y\"\n", reason = inner, line = 2L),
+    # A quote that is open joined the rows. main did that too.
+    list(text = "a,b\n\"A,5\n\"x, y\",2\n", reason = inner, line = 3L),
+    # One value was two rows.
+    list(text = "a\n \"x\ny\"\n5\" x 6\"\n", rows = data.frame(a = c("x\ny", "5\" x 6\""))),
+    # The values moved one column, with no message.
+    list(text = "a,b\n5\" p,\n \"x, y\",\n", rows = data.frame(a = c("5\" p", "x, y"), b = NA_character_)),
+    # A line feed was in the values. main read this one right.
+    list(text = "a\r5\"\r\n6\r\n", rows = data.frame(a = c("5\"", "6"))),
+    # A stop for a good file.
+    list(text = "a\n \"x, y\"\n5\" x 6\"\n", rows = data.frame(a = c("x, y", "5\" x 6\""))),
+    list(text = "a,b\n6\" net, \"x, y\"\n", rows = data.frame(a = "6\" net", b = "x, y")),
+    # A tab before a quote, as a space: the value is in quotes.
+    list(text = "a,b\n5,\t\"x\ny,z\"\n", rows = data.frame(a = "5", b = "x\ny,z")),
+    # Text after the quote that closes a value. readr took the quotes out
+    # and read `ab cd`, so this stop is new.
+    list(text = "a,b\n1,\"ab\" cd\n", reason = inner, line = 2L),
+    list(text = "a,b\n1,\"\"x\n", reason = inner, line = 2L),
+    # An inch mark that is not written twice in a value in quotes. Written
+    # twice, as the message says, the file is read.
+    list(text = "a,b,c\n1,\"6\" net, small\",3\n", reason = inner, line = 2L),
+    list(text = "a,b,c\n1,\"6\"\" net, small\",3\n", rows = data.frame(a = "1", b = "6\" net, small", c = "3")),
+    # Two quotes are a whole value with no text, and four are one quote.
+    list(text = "a,b\n\"\", \"\"\"\" \n", rows = data.frame(a = NA_character_, b = "\"")),
+    # A carriage return with no line feed after it is text in a file whose
+    # first line ends with a line feed. So a quote after it is text, and one
+    # before it has text after it.
+    list(text = "a\nx\r\"y\n", rows = data.frame(a = "x\r\"y")),
+    list(text = "a,b\nx\r \"y,z\"\n", rows = data.frame(a = "x\r \"y", b = "z\"")),
+    list(text = "a\n\"x\"\ry\n", reason = inner, line = 2L),
+    # In a file with old Mac line ends it is a line break.
+    list(text = "a\r\"x\"\r \"y\"\r", rows = data.frame(a = c("x", "y")))
+  )
+  for (case in cases) {
+    info <- encodeString(case$text)
+    found <- damaged_csv_read(case$text)
+    expect_identical(found$rows, case$rows, info = info)
+    expect_length(found$warnings, 0L)
+    expect_identical(found$error$reason, case$reason, info = info)
+    if (!is.null(case$reason)) {
+      expect_s3_class(found$error, "metasalmon_damaged_csv")
+      said <- damaged_csv_said(found$error)
+      expect_match(
+        said,
+        paste0(basename(found$file), "' has a value in double quotes with a quote that is not written twice, so it cannot be read: no rule says where that value ends."),
+        fixed = TRUE, info = info
+      )
+      expect_match(
+        said,
+        paste0("Line ", case$line, " of the file has that quote. It is in a value in quotes, and text is after it in the value. Or an earlier quote does not close, and this one is the first that shows it."),
+        fixed = TRUE, info = info
+      )
+      expect_match(said, "Put a value that has a double quote in double quotes, and write each quote inside it twice, then try again.", fixed = TRUE, info = info)
+      # The writer of a package asks why the reader stops for a file.
+      expect_identical(.ms_reader_refusal(found$file), inner, info = info)
+    }
+  }
+  # A file with many inch marks goes through its quotes one at a time, and a
+  # file with none of them does not: both have the same rows.
+  marks <- paste0("a,b\n", strrep("5\" pipe,\"x, \"\"y\"\"\"\n", 3000L))
+  found <- damaged_csv_read(marks)
+  expect_identical(unique(found$rows), data.frame(a = "5\" pipe", b = "x, \"y\""))
+  expect_identical(nrow(found$rows), 3000L)
 })
 
 # Run `code` in another R process with the package as this process has it, and
@@ -316,7 +492,9 @@ test_that("a header with a quote that does not close stops the reader, and R doe
     bytes("\"a\"b\",c\n1,2\n3"),
     # A byte that readr keeps before the first name: a NUL, a NUL after a byte
     # order mark, and a part of a mark. readr reads that byte as text of the
-    # first cell, so the quote after it is in the middle of a cell.
+    # first cell, so the quote after it is in the middle of a cell. In the
+    # third one, a later name in quotes has text after the quote that closes
+    # it.
     c(0x00, bytes("\",\"\"\"\nun\"")),
     c(0xef, 0xbb, 0xbf, 0x00, bytes("\",\"\"\"\nun\"")),
     c(0xbb, bytes("\"a,\",\"\"\",\",\"count\"\nx y,\"q\" ,2.5\n\"q,r\",\"q\"")),
@@ -324,7 +502,8 @@ test_that("a header with a quote that does not close stops the reader, and R doe
     c(0xff, bytes("\"a\",b\n1,2\n3")),
     # Two marks: the second one is text of the first name.
     c(0xef, 0xbb, 0xbf, 0xef, 0xbb, 0xbf, bytes("\"a\",b\n1,2\n3")),
-    # No quote is open in this one: a quote in the middle of a name is text.
+    # A quote in the middle of a name is text. The second name is in quotes,
+    # and text is after the quote that closes it.
     bytes("a \",\"\r\nb\"b1,"),
     # A ZIP file with two files in it, of which readr reads the first. readr
     # got the path of such a file. The header of the first one has an inch
@@ -345,7 +524,7 @@ test_that("a header with a quote that does not close stops the reader, and R doe
   expect_identical(
     trimws(printed),
     c(
-      rep("metasalmon_damaged_csv", 9L), rep("metasalmon_invalid_utf8", 3L), "2 rows", "0 rows",
+      rep("metasalmon_damaged_csv", 10L), rep("metasalmon_invalid_utf8", 2L), "2 rows", "metasalmon_damaged_csv",
       "1 rows", "metasalmon_damaged_csv",
       "R did not end"
     )
@@ -502,6 +681,7 @@ test_that("a packed file that is cut short stops the reader, which names the fil
   # error. So the rows after the cut were lost, and no message said so.
   text <- paste0("site,count\n", paste0("S", 1:3000, ",", 1:3000, collapse = "\n"), "\n")
   allow <- function(file) .ms_read_csv(file, damage = "allow")
+  cut_short <- "packed content that is cut short, damaged or followed by other bytes"
   for (pack in c("gzip", "bzip2", "xz")) {
     open <- switch(pack, gzip = gzfile, bzip2 = bzfile, xz = xzfile)
     whole <- damaged_csv_packed(text, open)
@@ -510,14 +690,15 @@ test_that("a packed file that is cut short stops the reader, which names the fil
       info <- paste(pack, "without its last", cut, "bytes")
       found <- damaged_csv_read(whole[seq_len(length(whole) - cut)], fileext = ".csv.gz")
       expect_s3_class(found$error, "metasalmon_damaged_csv")
-      expect_identical(found$error$reason, "packed content that is cut short", info = info)
+      expect_identical(found$error$reason, cut_short, info = info)
+      said <- damaged_csv_said(found$error)
       expect_match(
-        damaged_csv_said(found$error),
-        paste0("'", found$file, "' has packed content that is cut short, so it cannot be read: the rows after the cut would be lost."),
+        said, paste0("'", found$file, "' has ", cut_short, ", so it cannot be read: rows of it could be lost."),
         fixed = TRUE, info = info
       )
+      expect_match(said, "Copy or download the whole file again, or unpack it and pack it again, then try again.", fixed = TRUE, info = info)
       # The writer of a package asks why the reader stops for a file.
-      expect_identical(.ms_reader_refusal(found$file), "packed content that is cut short", info = info)
+      expect_identical(.ms_reader_refusal(found$file), cut_short, info = info)
     }
     # A caller that asks only what is in the file gets the rows before the
     # cut. bzip2 gives no row of a block that is cut.
@@ -533,6 +714,59 @@ test_that("a packed file that is cut short stops the reader, which names the fil
   }
   # Text that starts as a bzip2 file does is no pack.
   expect_identical(damaged_csv_read("BZh,b\n1,2\n")$rows, data.frame(BZh = "1", b = "2"))
+
+  # A gzip file with NUL bytes after its end is whole: `tar` fills a block
+  # with them. With other bytes there, the message names that too.
+  whole <- damaged_csv_packed(text, gzfile)
+  for (fill in c(1L, 4L, 8L, 512L)) {
+    found <- damaged_csv_read(c(whole, raw(fill)), fileext = ".csv.gz")
+    expect_identical(nrow(found$rows), 3000L, info = paste(fill, "NUL bytes"))
+  }
+  found <- damaged_csv_read(c(whole, charToRaw("\n")), fileext = ".csv.gz")
+  expect_identical(found$error$reason, cut_short)
+})
+
+test_that("a gzip file that is cut short stops the reader where its last bytes are a length that fits (B-663)", {
+  # The last four bytes of a gzip file are the length of its text. The
+  # reader took a file for whole where the number there was not more than
+  # the text that it read, and about one cut in 100 of a large file leaves
+  # such a number. The four bytes before it are the CRC-32 of that text, and
+  # the reader compares it too.
+  #
+  # This pack is made by hand, so that the cut leaves a known number. Its
+  # text is in blocks with no compression, each after five bytes: 0 or 1 for
+  # the last block, the length of the block, and that length with each bit
+  # turned. A cut after those five bytes of a block of 65,535 bytes leaves
+  # FF FF 00 00, which is the length 65,535.
+  as_bytes <- function(number, count) as.raw(number %/% 256^(seq_len(count) - 1L) %% 256)
+  block <- function(bytes, last) {
+    c(as.raw(last), as_bytes(length(bytes), 2L), as_bytes(65535L - length(bytes), 2L), bytes)
+  }
+  row <- "S1,some text,1.5\n"
+  rows <- 2L * 65535L %/% nchar(row)
+  text <- charToRaw(paste0("site,note,count\n", strrep(row, rows)))
+  first <- text[1:65535]
+  second <- text[65536:131070]
+  rest <- text[131071:length(text)]
+  start <- as.raw(c(0x1f, 0x8b, 0x08, 0, 0, 0, 0, 0, 0, 0x03))
+  # `digest()` can leave out a zero at the start of a sum.
+  sum <- digest::digest(text, algo = "crc32", serialize = FALSE)
+  sum <- strtoi(substring(paste0(strrep("0", 8L - nchar(sum)), sum), c(1L, 5L), c(4L, 8L)), 16L)
+  end <- c(as_bytes(sum[[2]], 2L), as_bytes(sum[[1]], 2L), as_bytes(length(text), 4L))
+  whole <- c(start, block(first, 0L), block(second, 0L), block(rest, 1L), end)
+  found <- damaged_csv_read(whole, fileext = ".csv.gz")
+  expect_null(found$error)
+  expect_identical(nrow(found$rows), rows)
+
+  # The cut is after the five bytes of the second block. Base R gives the
+  # text of the first block and no error.
+  cut <- c(start, block(first, 0L), block(second, 0L)[1:5])
+  expect_identical(utils::tail(cut, 4L), as.raw(c(0xff, 0xff, 0x00, 0x00)))
+  found <- damaged_csv_read(cut, fileext = ".csv.gz", read = function(file) .ms_read_csv(file, damage = "allow"))
+  expect_lt(nrow(found$rows), rows)
+  found <- damaged_csv_read(cut, fileext = ".csv.gz")
+  expect_s3_class(found$error, "metasalmon_damaged_csv")
+  expect_identical(found$error$reason, "packed content that is cut short, damaged or followed by other bytes")
 })
 
 test_that("every file that the old input rule knew is read to its last row (B-649, B-663)", {
@@ -651,7 +885,7 @@ test_that("the carriage return of a line end is no part of a value (B-651)", {
   read <- function(file) .ms_read_csv(file, trim_ws = FALSE)
   found <- damaged_csv_read("a,b\r\n1,x\r\n3,y,\r\n5,z\r\n", read = read)
   expect_identical(found$rows, data.frame(a = c("1", "3", "5"), b = c("x", "y", "z")))
-  expect_length(found$warnings, 0L)
+  expect_identical(damaged_csv_classes(found$warnings), "metasalmon_extra_cells")
   # A row with too few cells, in a file that readr reads from its path, and
   # in one with no line end at its end, which it reads from a copy.
   short <- data.frame(a = c("1", "3"), b = c("x", "y"), c = c(NA, "z"))
@@ -754,9 +988,11 @@ test_that("white space before the quotes of a value does not split the value (B-
   # one here had two rows and no message, and the other two had a value in
   # the wrong column. Each is read as the file with no line feed at its end.
   for (end in c("\n", "")) {
-    found <- damaged_csv_read(paste0("a,b\n5, \"x\ny,z\"", end))
-    expect_identical(found$rows, data.frame(a = "5", b = "x\ny,z"), info = encodeString(end))
-    expect_length(found$warnings, 0L)
+    for (blank in c(" ", "\t", " \t ")) {
+      found <- damaged_csv_read(paste0("a,b\n5,", blank, "\"x\ny,z\"", end))
+      expect_identical(found$rows, data.frame(a = "5", b = "x\ny,z"), info = encodeString(paste0(blank, end)))
+      expect_length(found$warnings, 0L)
+    }
     found <- damaged_csv_read(paste0("a,b,c\n1, \"x, y\"", end))
     expect_identical(found$rows, data.frame(a = "1", b = "x, y", c = NA_character_), info = encodeString(end))
     expect_identical(vapply(found$warnings, function(w) class(w)[[1]], ""), "metasalmon_short_rows")
@@ -774,24 +1010,23 @@ test_that("white space before the quotes of a value does not split the value (B-
     expect_identical(found$rows, data.frame(a = "1", b = " \"x\""), info = encodeString(end))
   }
   hint <- paste(
-    "Row 1 below the header has a double quote that is not the start or the end of a value in quotes.",
-    "If the file has a space or a tab before that quote, take the white space out: the quote then opens a value."
+    "Row 1 below the header has a double quote after a space or a tab.",
+    "This read keeps white space, so that quote opens no value. Take the white space before the quote out."
   )
   found <- damaged_csv_read("a,b\nA, \"x, y\"\n", read = no_trim)
   expect_s3_class(found$error, "metasalmon_damaged_csv")
   expect_match(damaged_csv_said(found$error), hint, fixed = TRUE)
-  # Where a quote of the file is not around a whole value, no rule says which
-  # quote opens a value, and the reader stops with the same hint. So does the
-  # reader that leaves out a value with no column, in its warning.
-  found <- damaged_csv_read("a,b\n6\" net, \"x, y\"\n")
+  # So does the reader that leaves out a value with no column, in its warning.
+  leave_out <- function(file) .ms_read_csv(file, trim_ws = FALSE, damage = "leave_out_extra")
+  found <- damaged_csv_read("a,b\nA,\t\"x, y\"\n", read = leave_out)
+  expect_match(damaged_csv_said(found$warnings[1][[1]]), hint, fixed = TRUE)
+  # A read that trims white space has no such hint, and nor has a row with
+  # no such quote.
+  found <- damaged_csv_read("a,b\nA, \"x, y\",9\n")
   expect_s3_class(found$error, "metasalmon_damaged_csv")
-  expect_match(damaged_csv_said(found$error), hint, fixed = TRUE)
-  leave_out <- function(file) .ms_read_csv(file, damage = "leave_out_extra")
-  found <- damaged_csv_read("a,b\n6\" net, \"x, y\"\n", read = leave_out)
-  expect_match(damaged_csv_said(found$warnings[[1L]]), hint, fixed = TRUE)
-  # A row with no such quote has no such hint.
-  found <- damaged_csv_read("a,b\n1,2,3\n")
-  expect_no_match(damaged_csv_said(found$error), "take the white space out", fixed = TRUE)
+  expect_no_match(damaged_csv_said(found$error), "white space", fixed = TRUE)
+  found <- damaged_csv_read("a,b\n1,2,3\n", read = no_trim)
+  expect_no_match(damaged_csv_said(found$error), "white space", fixed = TRUE)
 })
 
 test_that("one row with thousands of cells stops the reader, and is not read at its width (B-651)", {
@@ -815,7 +1050,7 @@ test_that("one row with thousands of cells stops the reader, and is not read at 
   # that width: it has a byte for each cell.
   found <- damaged_csv_read(paste0("site,kind,count\n", paste0(rows[-1000], ",", collapse = "\n"), "\n"))
   expect_identical(dim(found$rows), c(1999L, 3L))
-  expect_length(found$warnings, 0L)
+  expect_match(damaged_csv_said(found$warnings[1][[1]]), "has 1999 rows with more cells than the header.", fixed = TRUE)
 })
 
 test_that("a file with no damage is read by the rules of a data file (B-651)", {

@@ -119,9 +119,11 @@ and macOS;
 \item whose rows a later row with the same \code{table_id} replaced;
 \item that the reader stops for, or that a \code{tables.csv} lists for which the
 reader stops. It stops for a CSV file with text that is not UTF-8, with a
-double quote that does not close, with a NUL byte, with a row that has a
+double quote that does not close, with a value in double quotes that has
+a quote that is not written twice, with a NUL byte, with a row that has a
 value after the last column of the header, or with packed content that is
-cut short;
+cut short, damaged or followed by other bytes. It also stops for a
+\code{tables.csv} with rows and no \code{file_name} column;
 \item that \code{tables.csv} lists and \code{datapackage.json} does not, where the
 package is read from \code{datapackage.json}.
 }
@@ -145,7 +147,9 @@ table with the name of such a file replaces it.
 
 With \code{prune = TRUE}, the function stops, and changes no file, for a file
 whose row or resource has no id, and for the files of a \code{tables.csv} for
-which the reader stops. It does not stop for a file that this call writes
+which the reader stops. The rows of such a \code{tables.csv} are not known, so
+those files are each file of the package whose name is in its text. It
+does not stop for a file that this call writes
 at a path that you gave. It deletes the others, as each file that this call
 does not write, and it writes a table over them also at a path that you did
 not give.

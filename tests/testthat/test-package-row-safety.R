@@ -3687,6 +3687,8 @@ test_that("the EML export counts the last row of a file with no line end (B-649)
   expect_match(stopped, "Could not audit the exact CSV tokens for EML table \"sites\".", fixed = TRUE)
   expect_match(stopped, paste0("'", file, "' has a row with more cells than the header"), fixed = TRUE)
   expect_match(stopped, "Row 2 below the header has 3 cells, and the header has 2.", fixed = TRUE)
+  # The stop says what made the cell.
+  expect_match(stopped, "A comma at the end of a row makes a cell too. Where no value is after it, take it out.", fixed = TRUE)
   expect_identical(tokens("site,kind\nA,x\nB,y,"), stopped)
   expect_identical(tokens("site,kind\r\nA,x\r\nB,y,\r\n"), stopped)
   expect_identical(tokens("site,kind\rA,x\rB,y,\r"), stopped)
@@ -3916,7 +3918,7 @@ test_that("no file of a tables.csv with a value that has no column counts as rea
   # Each row has an id, so the repair of the damage is all of the repair.
   expect_match(
     row_safety_one_line(said),
-    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row), then read the package again.",
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it), then read the package again.",
     fixed = TRUE
   )
   expect_identical(row_safety_bytes(root), before)
@@ -3926,7 +3928,7 @@ test_that("no file of a tables.csv with a value that has no column counts as rea
   writeLines(sub("^(d,c,.*)$", "\\1,9", readLines(tables)), tables)
   expect_match(
     row_safety_one_line(row_safety_prune_stop(good, other)),
-    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` names the row) and give each row a table_id, then read the package again.",
+    "To keep the rows, repair 'tables.csv' (`read_salmon_datapackage()` says what is wrong with it) and give each row a table_id, then read the package again.",
     fixed = TRUE
   )
 
@@ -3998,6 +4000,58 @@ test_that("no file of a tables.csv that hides its rows from the writer counts as
     expect_match(said, "'data/c.csv'", fixed = TRUE, info = case)
     expect_identical(row_safety_bytes(root)[c("data/b.csv", "data/c.csv")], before[c("data/b.csv", "data/c.csv")], info = case)
     expect_named(suppressMessages(read_salmon_datapackage(root))$resources, "a", info = case)
+  }
+})
+
+test_that("each file that a tables.csv with unknown rows names is kept, whatever its name is (B-651, B-663)", {
+  # The rows of such a file are not known, so the name of each file is looked
+  # for in its text. A name with a comma, a quote or a letter that is not
+  # ASCII, and a path with `\`, were not found: `prune = TRUE` deleted the
+  # file and said nothing. `file` is the file on disk, and `text` is the cell.
+  skip_on_os("windows")
+  skip_if_not(l10n_info()[["UTF-8"]])
+  names_of_b <- list(
+    list(file = "data/b, 1.csv", text = "\"data/b, 1.csv\""),
+    list(file = "data/b\"1.csv", text = "\"data/b\"\"1.csv\""),
+    list(file = "data/rivi\u00e8re.csv", text = "data/rivi\u00e8re.csv"),
+    list(file = "data/b.csv", text = "data\\b.csv"),
+    list(file = "data/b.csv", text = "b.csv"),
+    list(file = "exports/b.csv", text = "exports/b.csv")
+  )
+  damage <- list(
+    "a NUL byte" = function(text) append(charToRaw(text), as.raw(0x00), after = nchar(text, "bytes") - 1L),
+    "text in UTF-16" = function(text) {
+      c(as.raw(c(0xff, 0xfe)), iconv(text, "UTF-8", "UTF-16LE", toRaw = TRUE)[[1]])
+    },
+    # A typing error in the header. The reader of a package stops for it too.
+    "no file_name column" = function(text) charToRaw(sub("file_name", "filename", text, fixed = TRUE))
+  )
+  good <- row_safety_fresh_tables()
+  for (name in names_of_b) {
+    for (reason in names(damage)) {
+      info <- paste(name$text, reason)
+      root <- row_safety_three_tables("d,b,data/b.csv", paste0("d,b,", name$text))
+      dir.create(file.path(root, dirname(name$file)), showWarnings = FALSE)
+      file.rename(file.path(root, "data", "b.csv"), file.path(root, name$file))
+      tables <- file.path(root, "metadata", "tables.csv")
+      text <- paste0(paste(readLines(tables, encoding = "UTF-8"), collapse = "\n"), "\n")
+      writeBin(damage[[reason]](text), tables)
+      expect_error(suppressMessages(read_salmon_datapackage(root)), info = info)
+
+      before <- row_safety_bytes(root)
+      said <- row_safety_one_line(row_safety_prune_stop(good, root))
+      expect_match(
+        said,
+        paste0("`prune = TRUE` would delete 2 data files that 'tables.csv' on disk lists, and that file has ", reason, ": "),
+        fixed = TRUE, info = info
+      )
+      expect_match(said, name$file, fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root), before, info = info)
+      # `prune = FALSE` leaves the file, and names it.
+      said <- row_safety_one_line(capture_messages(row_safety_rewrite(good, root)))
+      expect_match(said, name$file, fixed = TRUE, info = info)
+      expect_identical(row_safety_bytes(root)[[name$file]], before[[name$file]], info = info)
+    }
   }
 })
 
