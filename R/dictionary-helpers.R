@@ -764,7 +764,17 @@ infer_dataset_metadata_from_resources <- function(resources, dataset_id = "datas
   lons <- lons[!is.na(lons)]
 
   spatial_extent <- if (length(lats) > 0 && length(lons) > 0) {
-    glue::glue("lon={min(lons)}..{max(lons)}, lat={min(lats)}..{max(lats)}")
+    # With the two options that the text of a number follows at their default.
+    # Under `options(OutDec = ",")` the text was "lon=-123,5..-122,25", where
+    # the comma also divides the two ranges, and under a negative `scipen` it
+    # had exponents (hub B-591). So the text is the one of a session with the
+    # default options, in each session: 15 significant digits, which is also
+    # what metasalmonpy writes (`_extent_coordinate()` in its `metadata.py`).
+    rlang::with_options(
+      OutDec = ".",
+      scipen = 0,
+      glue::glue("lon={min(lons)}..{max(lons)}, lat={min(lats)}..{max(lats)}")
+    )
   } else {
     NA_character_
   }
@@ -946,9 +956,13 @@ infer_value_type <- function(col) {
 
 # The number of each text. `read` says which texts are numbers, so no text
 # becomes a number or stops being one. The value is the nearest double wherever
-# the text is a plain decimal number, and what `read` gave for the other texts
-# that readr accepts: d, f, l or s as the exponent mark ("1d5"), and a sign
-# with no digits after the mark ("1e+").
+# the text is a plain decimal number, and what `read` gave for the other text
+# that readr accepts: a sign with no digits after the mark ("1e+").
+#
+# d, f, l or s as the exponent mark, in upper or lower case, is no number, as
+# it is none to metasalmonpy. readr reads each of these eight marks: "1d5" is
+# 100000 and "1d400" is about 1e307. `as.numeric()` reads none of them (R 4.6.2
+# gives `NA` for "1d5"), so only readr's answer changes (hub B-592).
 #
 # The readr locale is given, so a session default with another decimal mark
 # changes nothing.
@@ -959,7 +973,39 @@ infer_value_type <- function(col) {
   nearest <- .ms_nearest_double(text)
   exact <- !is.na(values) & !is.na(nearest)
   values[exact] <- nearest[exact]
+  values[grepl("^\\s*[+-]?[0-9.]+[dDfFlLsS][+-]?[0-9]*\\s*$", text)] <- NA
   values
+}
+
+# Whether `x` is a column of numbers that `.ms_number_tokens()` renders.
+# `integer64` is not: only bit64's own method knows what its bits mean.
+.ms_is_plain_number <- function(x) {
+  is.numeric(x) && !inherits(x, "integer64")
+}
+
+# The text that `as.character()` gives a number in a session with the default
+# options of R, in each session. That text follows two options: 100000 is
+# "1e+05", and "100000" under `scipen = 100`; 12 is "1.2e+01" under
+# `scipen = -9`; and 0.5 is "0,5" under `OutDec = ","`. Where such a text goes
+# to a file, the file differed from one session to the next (hub B-591).
+#
+# This is the text that the file had before in a session with the default
+# options, so that file does not change. It has 15 significant digits and it
+# can have an exponent. The one plain text of a number is another one:
+# `.ms_number_tokens()`.
+.ms_default_number_text <- function(numbers) {
+  rlang::with_options(OutDec = ".", scipen = 0, as.character(numbers))
+}
+
+# `as.character()` of a value of any class, with the text of a number as
+# `.ms_default_number_text()` gives it. For a place that made its text with
+# `as.character()`: what it gets in a session with the default options is what
+# it got before.
+.ms_default_text <- function(value) {
+  if (.ms_is_plain_number(value)) {
+    return(.ms_default_number_text(value))
+  }
+  as.character(value)
 }
 
 # One canonical text key per value, so a parsed data column and a raw
@@ -967,9 +1013,8 @@ infer_value_type <- function(col) {
 # a double stringifies to `"0.1"` and `100000` to `"1e+05"`, and a package
 # fails validation against its own codes list.
 #
-# Formatting is element-wise on purpose: format() picks a common significant
-# digit count across a vector, so a vector-wise call would render the same
-# value differently on the two sides.
+# Each value has its own text: `.ms_format_number_token()` renders the
+# distinct values, and no value takes digits from its neighbours.
 .ms_canonical_value_tokens <- function(x, value_type) {
   value_type <- tolower(trimws(as.character(value_type %||% "")))
   if (length(value_type) != 1L || is.na(value_type) || !nzchar(value_type)) {
@@ -988,6 +1033,15 @@ infer_value_type <- function(col) {
   # is pure Python and padded for both `date` and `datetime`.
   original <- trimws(.ms_canonical_character(x))
   if (identical(value_type, "string") || !value_type %in% .ms_value_types()) {
+    # A number in a text column is compared by its plain text, which is the
+    # text that the writer gives it in the file and in `codes.csv`.
+    # `as.character()` made "1e+05" of 100000 (hub B-577). What has no plain
+    # text (`NaN`) keeps the text that it had.
+    if (.ms_is_plain_number(x)) {
+      tokens <- .ms_number_tokens(as.numeric(x))
+      tokens[is.na(tokens)] <- original[is.na(tokens)]
+      return(tokens)
+    }
     return(original)
   }
 
@@ -1005,10 +1059,27 @@ infer_value_type <- function(col) {
     x
   }
 
+  # A column that is no number under a number type (a Date, a factor, a
+  # logical) keeps the text that `format()` gives each of its values, as it
+  # did when `.ms_format_number_token()` took one value of each class.
+  number_key <- function(parsed) {
+    if (.ms_is_plain_number(parsed)) {
+      return(.ms_format_number_token(parsed))
+    }
+    vapply(parsed, function(value) {
+      if (is.na(value)) {
+        return(NA_character_)
+      }
+      if (!is.finite(value)) {
+        return(as.character(value))
+      }
+      format(value, scientific = FALSE, trim = TRUE, digits = 17, decimal.mark = ".")
+    }, character(1), USE.NAMES = FALSE)
+  }
   rendered <- switch(
     value_type,
-    integer  = vapply(parsed, .ms_format_number_token, character(1), USE.NAMES = FALSE),
-    number   = vapply(parsed, .ms_format_number_token, character(1), USE.NAMES = FALSE),
+    integer  = number_key(parsed),
+    number   = number_key(parsed),
     boolean  = ifelse(is.na(parsed), NA_character_, ifelse(parsed, "TRUE", "FALSE")),
     # `.ms_iso_date()` rather than `format(parsed, "%Y-%m-%d")`: glibc does not
     # zero-pad `%Y`, so year 1 keyed as "1-01-01" on Linux and "0001-01-01" on
@@ -1092,6 +1163,79 @@ infer_value_type <- function(col) {
       USE.NAMES = FALSE
     )
     rest <- rest[.ms_nearest_double(tokens[rest]) != values[rest]]
+  }
+  tokens
+}
+
+# Plain decimal text of finite numbers at `digits` significant digits.
+#
+# `sprintf()` rounds the binary value correctly and reads neither `OutDec` nor
+# `scipen`. "%g" drops trailing zeros and writes an exponent for a number below
+# 0.0001 or with more integer digits than `digits`; the exponent is taken away
+# here by moving the decimal point in the text, so no arithmetic touches the
+# digits.
+.ms_plain_number <- function(numbers, digits) {
+  text <- sprintf(paste0("%.", digits, "g"), numbers)
+  scientific <- grepl("e", text, fixed = TRUE)
+  if (!any(scientific)) {
+    return(text)
+  }
+  mantissa <- sub("e.*$", "", text[scientific])
+  exponent <- as.integer(sub("^.*e", "", text[scientific]))
+  figures <- gsub("[-.]", "", mantissa)
+  # "%g" writes a positive exponent only when it is at least `digits`, so all
+  # the figures are in the integer part and the rest of it is zeros.
+  body <- ifelse(
+    exponent < 0L,
+    paste0("0.", strrep("0", pmax(-exponent - 1L, 0L)), figures),
+    paste0(figures, strrep("0", pmax(exponent - nchar(figures) + 1L, 0L)))
+  )
+  text[scientific] <- paste0(ifelse(startsWith(mantissa, "-"), "-", ""), body)
+  text
+}
+
+# The one text of each number: what the package writes for a number that
+# becomes text (a code in `metadata/codes.csv`, a number in a text column),
+# what it compares such a text with, and what a message shows. No option of
+# the session changes it.
+#
+# Below 1e16 it is the shortest plain decimal that reads back as this double:
+# 15 significant digits, else 16, else 17. `.ms_nearest_double()` is the
+# reader, as it is for the data file, and it reads one double from a text. So
+# the token is the text that the data file held when that was the shortest
+# one, and two doubles that differ never get one token. Ordinary data costs
+# one rendering and one read.
+#
+# From 1e16 it is the one text without an exponent that the reader accepts for
+# a whole number that large: the plain form of `.ms_shortest_round_trip()`
+# (`.ms_numeric_tokens_lossy()`). That is every digit where R writes the
+# number that way (2^70 is 1180591620717411303424), and the shortest digits
+# with zeros where R writes an exponent (1e23 is 100000000000000000000000, and
+# not 99999999999999991611392, which a data file cannot hold as a number).
+# metasalmonpy gives every digit, up to 28.
+#
+# -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
+#
+# `.ms_format_number_token()` gives the same text below 1e16, and from there
+# the text that the semantic review packet has always had.
+.ms_number_tokens <- function(numbers) {
+  tokens <- rep(NA_character_, length(numbers))
+  known <- !is.na(numbers)
+  tokens[known & numbers == Inf] <- "Inf"
+  tokens[known & numbers == -Inf] <- "-Inf"
+  tokens[known & numbers == 0] <- "0"
+  finite <- is.finite(numbers) & numbers != 0
+  large <- finite & abs(numbers) >= 1e16
+  tokens[large] <- .ms_normalize_decimal_token(
+    .ms_shortest_round_trip(numbers[large])
+  )
+  rows <- which(finite & !large)
+  for (digits in 15:17) {
+    if (length(rows) == 0L) {
+      break
+    }
+    tokens[rows] <- .ms_plain_number(numbers[rows], digits)
+    rows <- rows[.ms_nearest_double(tokens[rows]) != numbers[rows]]
   }
   tokens
 }
@@ -1218,22 +1362,11 @@ infer_value_type <- function(col) {
     parsed <- .ms_read_number_text(parsed, as.numeric)
   }
   token_exponent <- exponent[suspect]
-  parsed_exponent <- ifelse(
-    is.finite(parsed) & parsed != 0,
-    floor(log10(abs(parsed))),
-    NA_real_
-  )
 
   # Magnitude decides overflow and underflow without touching the token text
   # -- which matters, because an exponent like 1e9 must never reach the decimal
   # normalizer.
   lost <- !is.finite(parsed) | (parsed == 0 & !is.na(token_exponent))
-  # The token and the number have another power of ten. `log10()` rounds up
-  # for a double just below a power of ten, so this is also `TRUE` for some
-  # tokens that are the number: the whole number 99999999999999984 is refused
-  # for it. The first rule below does not use it.
-  moved <- !is.na(token_exponent) & !is.na(parsed_exponent) &
-    token_exponent != parsed_exponent
 
   # Beyond |exponent| 290 the token is treated as unrepresentable everywhere,
   # rather than asking this platform whether it can verify the round trip.
@@ -1274,8 +1407,12 @@ infer_value_type <- function(col) {
   }
 
   # Every other token has to be the shortest rendering that reads back as the
-  # same double.
-  strict <- remaining[!kept[remaining] & !moved[remaining]]
+  # same double. The two texts decide, and no power of ten of the number is
+  # compared first. `floor(log10())` is one too large for the last doubles
+  # below a power of ten, so the whole number 9999999999999998 was refused;
+  # and the exact power of ten of a double is one below that of its shortest
+  # text where that text rounds up, as 1e23 does (hub B-592).
+  strict <- remaining[!kept[remaining]]
   kept[strict] <- .ms_decimal_tokens_equal(
     .ms_normalize_decimal_token(token[strict]),
     .ms_normalize_decimal_token(.ms_shortest_round_trip(parsed[strict]))
@@ -1329,33 +1466,43 @@ infer_value_type <- function(col) {
   paste0(token, "@", .ms_format_number_token(seconds))
 }
 
-.ms_format_number_token <- function(value) {
-  if (is.na(value)) {
-    return(NA_character_)
-  }
-  if (!is.finite(value)) {
-    return(as.character(value))
-  }
-  # Shortest representation that round-trips. A fixed 15 significant digits
-  # collapses doubles that differ beyond it (0.1 and 0.1 + 1e-17 both render as
-  # "0.1"), which would let an unlisted value match a listed one; a fixed 17
-  # never collides but renders 0.1 as "0.10000000000000001" in every error
-  # message. Widening only when needed keeps ordinary values readable and
-  # distinct values distinct.
-  #
-  # `scientific = FALSE` throughout: `as.character(100000)` is "1e+05", which is
-  # the exact defect this canonicalizer exists to prevent.
-  # `decimal.mark = "."` for the same reason as `scientific = FALSE`: this is a
-  # canonical comparison key and a machine-readable token, not display text, so
-  # it must not follow `getOption("OutDec")`. Under `OutDec = ","` the key for
-  # "0.10" became "0,10000000000000001" on both sides of every comparison.
-  for (digits in 15:17) {
-    token <- format(value, scientific = FALSE, trim = TRUE, digits = digits, decimal.mark = ".")
-    if (identical(suppressWarnings(as.numeric(token)), value)) {
-      return(token)
+# The canonical key of each number in `values`: the shortest plain decimal that
+# reads back as the same double. A fixed 15 significant digits collapses
+# doubles that differ beyond it (0.1 and 0.1 + 1e-17 both render as "0.1"),
+# which would let an unlisted value match a listed one; a fixed 17 never
+# collides but renders 0.1 as "0.10000000000000001" in every error message.
+#
+# Below 1e16 it is the text of `.ms_number_tokens()`, which Python reads as the
+# same number. This function used to ask `as.numeric()` whether a text reads
+# back, and that reader is not exact in the last digit: 0.031891434880507497
+# got "0.0318914348805075", which is another double (hub B-592).
+#
+# From 1e16 the text is every digit of the whole number, as `format()` writes
+# it. It stays that text, because the `packet_id` of the semantic review packet
+# is a hash of it. `scientific = FALSE` and `decimal.mark = "."` keep the
+# session out of it: this is a key, and no text for a person.
+#
+# The distinct values are rendered, so a long column of few values costs what
+# a short one costs.
+.ms_format_number_token <- function(values) {
+  values <- as.numeric(values)
+  distinct <- unique(values)
+  # `.ms_number_tokens()` renders only the values that take its text. Its text
+  # from 1e16 is another one, and takes up to three renderings, each with an
+  # exact read.
+  large <- is.finite(distinct) & abs(distinct) >= 1e16
+  tokens <- rep(NA_character_, length(distinct))
+  tokens[!large] <- .ms_number_tokens(distinct[!large])
+  tokens[large] <- vapply(distinct[large], function(value) {
+    for (digits in 15:17) {
+      token <- format(value, scientific = FALSE, trim = TRUE, digits = digits, decimal.mark = ".")
+      if (identical(suppressWarnings(as.numeric(token)), value)) {
+        return(token)
+      }
     }
-  }
-  token
+    token
+  }, character(1))
+  tokens[match(values, distinct)]
 }
 
 # Helper: tokenize column names for lightweight role inference heuristics.
@@ -2207,7 +2354,42 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
         # because `strict` governs type coercion, and the defect was the
         # silence rather than the conversion.
         if (inherits(result[[new_name]], "character") || inherits(result[[new_name]], "factor")) {
-          observed <- as.character(result[[new_name]])
+          # The text of each value, which `factor()` compared with the codes.
+          given <- as.character(result[[new_name]])
+          observed <- given
+          # A number in a text column is compared by its plain text, which is
+          # the text of its code in `metadata/codes.csv`. The text that the
+          # column has here is "1e+05" for 100000 and "1e-04" for 0.0001, so
+          # those values found no code and became missing (hub B-577).
+          if (.ms_apply_dictionary_is_text_type(value_type) && .ms_is_plain_number(col)) {
+            observed <- .ms_apply_dictionary_number_text(col)
+            # The text that R has for the number is its second spelling, for a
+            # value whose plain text is no code. A code list in memory can have
+            # that text ("1e+05", "1e-04", or a factor of the numbers):
+            # `factor()` compared the two, and the value had its label. A
+            # `code_value` that is text is equal to itself only, and "1e5" is
+            # the text of no number in R, so such a code is still reported and
+            # missing.
+            if (!.ms_is_plain_number(code_values)) {
+              as_r <- !observed %in% code_values & given %in% code_values
+              observed[as_r] <- given[as_r]
+            }
+          }
+          # A `code_value` column of numbers has the same plain text, and that
+          # is the first spelling of each code. The text that R has for such a
+          # code is its second spelling. `factor()` compared that text with the
+          # text of the value, so text such as "1e+05", which `as.character()`
+          # and `factor()` make of 100000 in the data, has the label of the
+          # number 100000, and each value that had the label of a number keeps
+          # a label. Text in the data is compared with the two spellings of a
+          # number only: text is no number, so "1e5" in the data finds no code
+          # 100000.
+          if (.ms_is_plain_number(code_values)) {
+            second <- match(given, code_values)
+            code_values <- .ms_apply_dictionary_number_text(code_values)
+            second[observed %in% code_values] <- NA
+            observed[!is.na(second)] <- code_values[second[!is.na(second)]]
+          }
           unlisted <- unique(observed[
             .ms_apply_dictionary_present(observed) & !observed %in% code_values
           ])
@@ -2217,10 +2399,14 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
               "i" = "{.val {unlisted}}"
             ))
           }
+          # One level for each code, with its label. The names of the column
+          # stay, and an ordered factor stays ordered, as `factor()` keeps
+          # both for the column itself.
           result[[new_name]] <- factor(
-            result[[new_name]],
+            stats::setNames(observed, names(result[[new_name]])),
             levels = code_values,
-            labels = code_labels
+            labels = code_labels,
+            ordered = is.ordered(result[[new_name]])
           )
         }
       }
@@ -2261,6 +2447,24 @@ apply_salmon_dictionary <- function(df, dict, codes = NULL, strict = TRUE) {
     # string - keep as is or convert to character
     as.character(col)
   }
+}
+
+# Whether `apply_salmon_dictionary()` makes text of a column of this
+# `value_type`: `string`, and each type that `.ms_apply_dictionary_coerce()`
+# does not convert.
+.ms_apply_dictionary_is_text_type <- function(value_type) {
+  !is.na(value_type) &&
+    !value_type %in% c("integer", "number", "boolean", "date", "datetime")
+}
+
+# The text by which `apply_salmon_dictionary()` compares a number with a code:
+# its plain text (`.ms_number_tokens()`). What has no such text (`NaN`) keeps
+# the text of `as.character()`, and a missing value stays missing.
+.ms_apply_dictionary_number_text <- function(numbers) {
+  text <- .ms_number_tokens(as.numeric(numbers))
+  no_token <- is.na(text)
+  text[no_token] <- as.character(numbers)[no_token]
+  text
 }
 
 # The `boolean` conversion. `as.logical()` reads eight spellings of text and

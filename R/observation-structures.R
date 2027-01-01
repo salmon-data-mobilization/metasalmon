@@ -59,7 +59,18 @@
       "{.field component_order} must be an atomic integer vector."
     )
   }
-  numeric <- suppressWarnings(as.numeric(as.character(value)))
+  # The text of a number is that of a session with the default options. It
+  # follows `OutDec` and `scipen`, and the text of 11 under a decimal comma and
+  # a negative `scipen` is "1,1e+01", which is no number (hub B-591).
+  #
+  # The number is read from its text, and not taken as it is, because that text
+  # has 15 digits: a number that differs from a whole number only after them,
+  # such as 11 + 2^-49, is that whole number, as it always was.
+  numeric <- if (.ms_is_plain_number(value)) {
+    as.numeric(.ms_default_number_text(value))
+  } else {
+    suppressWarnings(as.numeric(as.character(value)))
+  }
   if (any(is.na(numeric)) || any(!is.finite(numeric)) ||
       any(numeric < 1) || any(numeric != floor(numeric))) {
     .ms_sdp_extension_abort(
@@ -407,7 +418,7 @@
   # `as.character()` of the double 100000 is "1e+05", so a `sosa:usedProcedure`
   # column of numbers had its code 100000 reported as unregistered, and an
   # `integer` component holding 100000 failed the integer pattern (hub B-477).
-  # `.ms_sdp_observation_number_tokens()` says which text each number gets.
+  # `.ms_number_tokens()` says which text each number gets.
   #
   # `integer64` keeps `as.character()`: only bit64's own method knows what its
   # bits mean, and `as.numeric()` would round it past 2^53.
@@ -417,83 +428,10 @@
     # same tokens as the doubles of the same value, and names are dropped.
     numbers <- as.numeric(values)
     distinct <- unique(numbers)
-    tokens <- .ms_sdp_observation_number_tokens(distinct)
+    tokens <- .ms_number_tokens(distinct)
     return(tokens[match(numbers, distinct)])
   }
   as.character(values)
-}
-
-# Plain decimal text of finite numbers at `digits` significant digits.
-#
-# `sprintf()` rounds the binary value correctly and reads neither `OutDec` nor
-# `scipen`. "%g" drops trailing zeros and writes an exponent for a number below
-# 0.0001 or with more integer digits than `digits`; the exponent is taken away
-# here by moving the decimal point in the text, so no arithmetic touches the
-# digits.
-.ms_sdp_observation_plain_number <- function(numbers, digits) {
-  text <- sprintf(paste0("%.", digits, "g"), numbers)
-  scientific <- grepl("e", text, fixed = TRUE)
-  if (!any(scientific)) {
-    return(text)
-  }
-  mantissa <- sub("e.*$", "", text[scientific])
-  exponent <- as.integer(sub("^.*e", "", text[scientific]))
-  figures <- gsub("[-.]", "", mantissa)
-  # "%g" writes a positive exponent only when it is at least `digits`, so all
-  # the figures are in the integer part and the rest of it is zeros.
-  body <- ifelse(
-    exponent < 0L,
-    paste0("0.", strrep("0", pmax(-exponent - 1L, 0L)), figures),
-    paste0(figures, strrep("0", pmax(exponent - nchar(figures) + 1L, 0L)))
-  )
-  text[scientific] <- paste0(ifelse(startsWith(mantissa, "-"), "-", ""), body)
-  text
-}
-
-# One text for each number, to compare a typed data column with the text in
-# `metadata/codes.csv`, and to show the number in a message.
-#
-# Below 1e16 it is the shortest plain decimal that reads back as this double:
-# 15 significant digits, else 16, else 17. `.ms_nearest_double()` is the
-# reader, as it is for the data file, and it reads one double from a text. So
-# the token is the text that the data file held when that was the shortest
-# one, and two doubles that differ never get one token. Ordinary data costs
-# one rendering and one read.
-#
-# From 1e16 it is the one text without an exponent that the reader accepts for
-# a whole number that large: the plain form of `.ms_shortest_round_trip()`
-# (`.ms_numeric_tokens_lossy()`). That is every digit where R writes the
-# number that way (2^70 is 1180591620717411303424), and the shortest digits
-# with zeros where R writes an exponent (1e23 is 100000000000000000000000, and
-# not 99999999999999991611392, which a data file cannot hold as a number).
-# metasalmonpy gives every digit, up to 28.
-#
-# -0 and 0 are equal and are both "0". `NA` and `NaN` have no token.
-#
-# `.ms_format_number_token()` stays the renderer of every other comparison,
-# where both sides go through it. It is not used here, because it asks
-# `as.numeric()` whether a text reads back, and returns its last text
-# unchecked.
-.ms_sdp_observation_number_tokens <- function(numbers) {
-  tokens <- rep(NA_character_, length(numbers))
-  known <- !is.na(numbers)
-  tokens[known & numbers == Inf] <- "Inf"
-  tokens[known & numbers == -Inf] <- "-Inf"
-  tokens[known & numbers == 0] <- "0"
-  finite <- is.finite(numbers) & numbers != 0
-  large <- finite & abs(numbers) >= 1e16
-  tokens[large] <- .ms_normalize_decimal_token(
-    .ms_shortest_round_trip(numbers[large])
-  )
-  rows <- which(finite & !large)
-  for (digits in 15:17) {
-    if (length(rows) == 0L) {
-      break
-    }
-    tokens[rows] <- .ms_sdp_observation_plain_number(numbers[rows], digits)
-    rows <- rows[.ms_nearest_double(tokens[rows]) != numbers[rows]]
-  }
-  tokens
 }
 
 # Parse an ISO-8601 instant of the exact shape the validators accept.

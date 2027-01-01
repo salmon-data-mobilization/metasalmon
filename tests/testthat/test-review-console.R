@@ -483,6 +483,61 @@ test_that("a column shared by two tables prints and resolves a table-qualified c
   )
 })
 
+test_that("B-575: a review in memory finds the table whose id is a number", {
+  # The ids of a dictionary in memory are compared by the text that R has for
+  # them, "1e+05" for 100000, on both sides. With the plain text "100000" on
+  # one side, no suggestion matched a dictionary row, and no slot matched the
+  # table that `accept_suggestion()` named.
+  fake_search <- function(query, role, sources, ...) {
+    tibble::tibble(
+      label = paste(role, "best"),
+      iri = paste0("https://example.org/", role, "/best"),
+      source = "smn", ontology = "demo", role = role,
+      match_type = "label_partial", definition = "Best match", score = 0.9
+    )
+  }
+  df <- data.frame(id = 1:4, spawner_count = c(5L, 6L, 7L, 8L))
+  suggested_for <- function(dataset_id, table_id) {
+    dict <- suppressMessages(infer_dictionary(df, dataset_id = dataset_id, table_id = table_id))
+    dict$column_role[dict$column_name == "spawner_count"] <- "measurement"
+    suppressWarnings(suppressMessages(
+      suggest_semantics(df, dict, sources = "smn", search_fn = fake_search)
+    ))
+  }
+  # The IRIs that `apply_semantic_suggestions()` writes to the dictionary.
+  applied <- function(suggested) {
+    out <- suppressMessages(apply_semantic_suggestions(suggested, verbose = FALSE))
+    unlist(out[
+      out$column_name == "spawner_count",
+      c("term_iri", "property_iri", "entity_iri", "unit_iri")
+    ])
+  }
+  # One accepted and one rejected slot, each named with the id of the table.
+  decided <- function(suggested, table_id) {
+    review <- suppressMessages(review_semantics(suggested))
+    accepted <- accept_suggestion(review, "spawner_count", "variable", rank = 1, table = table_id)
+    rejected <- reject_suggestion(review, "spawner_count", "unit", table = table_id, reason = "none")
+    list(
+      slots = length(unique(review$slot_id)),
+      accepted = accepted$decision_iri[!is.na(accepted$decision)],
+      rejected = unique(rejected$role[!is.na(rejected$decision)])
+    )
+  }
+  text_ids <- suggested_for("d", "t")
+  expect_identical(sum(!is.na(applied(text_ids))), 4L)
+  expect_identical(decided(text_ids, "t")$accepted, "https://example.org/variable/best")
+  expect_identical(decided(text_ids, "t")$rejected, "unit")
+
+  numbers <- suggested_for(2024, 100000)
+  expect_identical(applied(numbers), applied(text_ids))
+  expect_identical(decided(numbers, 100000), decided(text_ids, "t"))
+  # R has another text for each number under this option: "7e+00" for 7.
+  withr::local_options(scipen = -9)
+  numbers <- suggested_for(2024, 7)
+  expect_identical(applied(numbers), applied(text_ids))
+  expect_identical(decided(numbers, 7), decided(text_ids, "t"))
+})
+
 # Every printed decision call, run, and checked against the slot and rank it was
 # printed UNDER -- not only that it decides something. A call that resolves to a
 # sibling slot passes a "one decision was recorded" check and writes the wrong

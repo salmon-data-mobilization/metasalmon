@@ -456,6 +456,18 @@ write_salmon_datapackage <- function(
   # The first table that is written to the file of each.
   first_at <- .ms_match_file(path, resolved_file_names, resolved_file_names)
 
+  # The dictionary rows of one table. Without the spaces that a reader trims
+  # from the ids, so that this write and a rewrite of the package list the same
+  # columns.
+  table_dict_of <- function(resource_name) {
+    dict %>%
+      dplyr::filter(
+        trimws(.data$dataset_id) == trimws(.env$target_dataset_id),
+        trimws(.data$table_id) == trimws(.env$resource_name) |
+          .ms_ids_as_written(.data$table_id) == trimws(.env$resource_name)
+      )
+  }
+
   # Render resources to bytes and build the derived datapackage descriptor.
   # `writes` is keyed by absolute target path.
   writes <- list()
@@ -478,8 +490,16 @@ write_salmon_datapackage <- function(
     # package's own reader parses as NA. Date only; readr's POSIXct output is
     # already correct and coercing it would change bytes. See
     # `.ms_iso_date_columns()`.
+    # A number that readr would give a text that this package does not take
+    # back gets its text here too. See `.ms_resource_number_text()`.
+    table_types <- table_dict_of(resource_name)
     bytes <- .ms_sdp_extension_csv_bytes(
-      .ms_iso_date_columns(resource_df),
+      .ms_resource_number_text(
+        .ms_iso_date_columns(resource_df),
+        text_columns = trimws(as.character(table_types$column_name))[
+          !table_types$value_type %in% setdiff(.ms_value_types(), "string")
+        ]
+      ),
       na = .ms_csv_na_token()
     )
     one_file <- .ms_one_spelling(given_names[[resource_name]])
@@ -587,14 +607,7 @@ write_salmon_datapackage <- function(
     resource_name <- if (row %in% kept_rows) table_ids[row] else as.character(table_meta$table_id[row])
     table_info <- table_meta[row, ]
 
-    # Without the spaces that a reader trims from the ids, so that this write and
-    # a rewrite of the package list the same columns.
-    table_dict <- dict %>%
-      dplyr::filter(
-        trimws(.data$dataset_id) == trimws(.env$target_dataset_id),
-        trimws(.data$table_id) == trimws(.env$resource_name) |
-          .ms_ids_as_written(.data$table_id) == trimws(.env$resource_name)
-      )
+    table_dict <- table_dict_of(resource_name)
 
     fields <- purrr::map(
       seq_len(nrow(table_dict)),
@@ -666,7 +679,9 @@ write_salmon_datapackage <- function(
   writes[[.ms_metadata_path(path, "tables.csv")]] <- .ms_sdp_extension_csv_bytes(table_meta)
   writes[[.ms_metadata_path(path, "column_dictionary.csv")]] <- .ms_sdp_extension_csv_bytes(dict)
   if (!is.null(codes)) {
-    writes[[.ms_metadata_path(path, "codes.csv")]] <- .ms_sdp_extension_csv_bytes(codes)
+    writes[[.ms_metadata_path(path, "codes.csv")]] <- .ms_sdp_extension_csv_bytes(
+      .ms_codes_number_text(codes)
+    )
   }
 
   if (isTRUE(write_datapackage)) {
@@ -837,6 +852,74 @@ write_salmon_datapackage <- function(
     ))
   }
   invisible(resources)
+}
+
+# The codes as `metadata/codes.csv` has them: a `code_value` column of numbers
+# has the plain text of each number. readr writes 1e15 as `1e15`, 0.0001 as
+# `1e-4` and 1.4748 as `1.4748000000000001`, and a reader of the file gets
+# that text back. So the column was no text of its codes in the data, and
+# `write_sdp_observation_structures()` refused the package (hub B-575).
+#
+# Only for the bytes of the file, and only that column. The frame in memory
+# keeps the column that the caller gave, so `infer_salmon_datapackage_artifacts()`
+# returns a `code_value` of numbers as numbers. A whole number (`integer`) and
+# `integer64` stay with readr, which writes each of their digits. A column
+# with a dimension (a matrix) stays with readr too, which refuses it, as it
+# always did: it has no one text for each row.
+.ms_codes_number_text <- function(codes) {
+  code_value <- codes[["code_value"]]
+  if (is.double(code_value) && .ms_is_plain_number(code_value) && is.null(dim(code_value))) {
+    codes[["code_value"]] <- .ms_number_tokens(as.numeric(code_value))
+  }
+  codes
+}
+
+# The table with a text in place of each number that readr writes in a way
+# that this package does not take back. Each other column goes to readr as it
+# is, so a table with no such number keeps its bytes.
+#
+# - A column of numbers that the dictionary declares as text (`text_columns`:
+#   `string`, or no type of the vocabulary). The reader gives the text of the
+#   file back, and readr writes 0.0001 as `1e-4` and 1.4748 as
+#   `1.4748000000000001`. The column gets the text of `.ms_number_tokens()`,
+#   which is the text of a numeric `code_value` in `metadata/codes.csv`
+#   (hub B-575).
+# - A whole number from 2^53. readr 2.2.0 writes 268991614435799424 as
+#   `268991614435799420`, which is not each digit of that number, although it
+#   reads back as it, so the check refused the package that the writer wrote
+#   (hub B-594). Such a number gets the text of `.ms_shortest_round_trip()`:
+#   each of its digits, or an exponent. The other cells of the column keep the
+#   text that readr gives them, so readr is asked for it. *Retires when:* readr
+#   writes each whole number from 2^53 as each of its digits or with an
+#   exponent, the two texts that `.ms_numeric_tokens_lossy()` accepts, or that
+#   check accepts the shortest digits with zeros after them.
+.ms_resource_number_text <- function(table, text_columns = character()) {
+  for (at in seq_along(table)) {
+    col <- table[[at]]
+    # A column with a dimension does not come here: the writer refuses it
+    # before it renders a file (`.ms_assert_writable_columns()`).
+    if (!is.double(col) || !.ms_is_plain_number(col)) {
+      next
+    }
+    if (names(table)[[at]] %in% text_columns) {
+      table[[at]] <- .ms_number_tokens(as.numeric(col))
+      next
+    }
+    large <- which(is.finite(col) & abs(col) >= 2^53)
+    if (length(large) == 0L) {
+      next
+    }
+    # "NA" is no text of a number, so it marks the missing cells.
+    text <- strsplit(
+      rawToChar(.ms_sdp_extension_csv_bytes(tibble::tibble(x = col), na = "NA")),
+      "\n",
+      fixed = TRUE
+    )[[1L]][-1L]
+    text[text == "NA"] <- NA_character_
+    text[large] <- .ms_shortest_round_trip(as.numeric(col[large]))
+    table[[at]] <- text
+  }
+  table
 }
 
 # The time columns of a table whose values are not whole seconds, and are
@@ -4268,6 +4351,15 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
         )
         missing_code_values <- setdiff(data_values, code_values)
         if (length(missing_code_values) > 0) {
+          # The comparison is on the value. The message shows the text that
+          # the data file has for it, so that a search of the file finds it.
+          missing_code_values <- .ms_file_number_texts(
+            missing_code_values,
+            path = path,
+            file_name = table_row$file_name,
+            column_name = column_name,
+            value_type = column_value_type
+          )
           add_issue(
             "codes",
             sprintf(
@@ -4325,6 +4417,43 @@ validate_salmon_datapackage <- function(path, require_iris = FALSE) {
   }
 
   issues
+}
+
+# The texts that the data file has for the numbers with the canonical keys
+# `keys` (hub B-592). A file can write one number in more than one way:
+# `1.4748000000000001` is the 17 digits of 1.4748, and the key of both is
+# `1.4748`. Each text of the file is given, in the order of the file.
+#
+# The keys come back as they are where there is no file (a package in memory),
+# where the column is no number column, and where the file does not have the
+# column or cannot be read again. The file is read only for a message.
+.ms_file_number_texts <- function(keys, path, file_name, column_name, value_type) {
+  if (is.null(path) || length(file_name) != 1L || is.na(file_name) ||
+      !isTRUE(value_type %in% c("integer", "number"))) {
+    return(keys)
+  }
+  raw <- tryCatch(
+    suppressWarnings(suppressMessages(.ms_read_resource_csv(
+      file.path(path, .ms_read_path(path, file_name)),
+      NULL
+    ))),
+    error = function(error) NULL
+  )
+  if (is.null(raw) || !column_name %in% names(raw)) {
+    return(keys)
+  }
+  texts <- unique(trimws(raw[[column_name]]))
+  texts <- texts[!is.na(texts) & nzchar(texts)]
+  text_keys <- .ms_canonical_value_tokens(texts, value_type)
+  # One pass over the texts of the file, and not one for each key: `split()`
+  # keeps the order of the file within a key, and drops a text of no key.
+  distinct <- unique(keys)
+  group <- factor(match(text_keys, distinct), levels = seq_along(distinct))
+  found <- unname(split(texts, group))[match(keys, distinct)]
+  # A key with no text in the file is shown as it is.
+  absent <- lengths(found) == 0L
+  found[absent] <- as.list(keys[absent])
+  unlist(found, use.names = FALSE)
 }
 
 .ms_abort_package_validation_issues <- function(issues) {

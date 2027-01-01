@@ -935,7 +935,7 @@ test_that("a number code of any length matches the same text in the data", {
 })
 
 test_that("a number with more than 17 decimal places gets its shortest text", {
-  tokens <- .ms_sdp_observation_number_tokens
+  tokens <- .ms_number_tokens
   typed <- .ms_sdp_observation_typed_character
   plain <- c(
     "0.000000000000000001", "0.0000000000000000015", "0.000993686068803072"
@@ -997,7 +997,7 @@ test_that("a number read from a plain text of up to 15 digits gets that text bac
 })
 
 test_that("two numbers that differ never get one token", {
-  tokens <- .ms_sdp_observation_number_tokens
+  tokens <- .ms_number_tokens
   # The double `by` steps from a positive double, by its bit pattern.
   step <- function(numbers, by) {
     bytes <- matrix(
@@ -1037,12 +1037,12 @@ test_that("two numbers that differ never get one token", {
   # Plain notation, and the same text with a sign for the negative number.
   expect_false(any(grepl("[^0-9.]", rendered)))
   expect_identical(tokens(-numbers), paste0("-", rendered))
-  # A data file can hold each text as this number. Two limits of the reader
-  # are left out: an exponent beyond 290, and a number just below a power of
-  # ten, for which `log10()` rounds up to the next whole number. The reader
-  # refuses such a whole number from 2^53 (99999999999999984).
+  # A data file can hold each text as this number. One limit of the reader is
+  # left out: an exponent beyond 290. A number just below a power of ten is
+  # held too (hub B-592): the reader refused such a whole number from 2^53
+  # (99999999999999984).
   exponent <- .ms_numeric_token_exponent(rendered)
-  held <- abs(exponent) <= 290 & floor(log10(numbers)) == exponent
+  held <- abs(exponent) <= 290
   expect_gt(mean(held), 0.98)
   expect_false(any(
     .ms_numeric_tokens_lossy(rendered[held], rendered[held], rep(TRUE, sum(held)))
@@ -1084,7 +1084,7 @@ test_that("two numbers that differ never get one token", {
 })
 
 test_that("a number is written as plain decimal text at a number of digits", {
-  plain <- .ms_sdp_observation_plain_number
+  plain <- .ms_plain_number
   expect_identical(
     plain(c(0.00005, 1e15, 123456.789, -2.5e-7, 0.1 + 0.2, 1e22), 15L),
     c(
@@ -1216,5 +1216,80 @@ test_that("write_sdp_observation_structures() keeps what a person added to datap
   expect_identical(
     names_of(no_resources$after[["resources"]]),
     c("sdp_observation_structures", "sdp_observation_components")
+  )
+})
+
+test_that("B-575: procedure codes with a numeric code_value pass after write_salmon_datapackage()", {
+  # readr wrote the three as `1e-4`, `1e15` and `1.4748000000000001`, and
+  # `write_sdp_observation_structures()` then reported each code of the data
+  # as unregistered.
+  root <- withr::local_tempdir()
+  make_structure_test_sdp(root)
+  pkg <- suppressMessages(read_salmon_datapackage(root))
+  numbers <- c(0.0001, 1e15, 1.4748)
+  pkg$resources$stock_recruit$estimate_method <- numbers
+  pkg$dictionary$value_type[pkg$dictionary$column_name == "estimate_method"] <- "number"
+  codes <- pkg$codes[c(1L, 2L, 2L), ]
+  codes$code_value <- numbers
+  suppressMessages(write_salmon_datapackage(
+    pkg$resources, pkg$dataset, pkg$tables, pkg$dictionary, codes,
+    path = root, overwrite = TRUE
+  ))
+  written <- readr::read_csv(
+    file.path(root, "metadata", "codes.csv"),
+    col_types = readr::cols(.default = readr::col_character())
+  )
+  expect_identical(written$code_value, c("0.0001", "1000000000000000", "1.4748"))
+  expect_no_error(write_sdp_observation_structures(
+    root,
+    structure_test_rows(),
+    component_test_rows()
+  ))
+  expect_true(isTRUE(validate_sdp_observation_structures(root)))
+})
+
+test_that("B-591: a component_order column of numbers does not follow the session", {
+  order <- .ms_sdp_observation_parse_order
+  numbers <- c(1, 2, 11, 12, 100000)
+  expect_identical(order(numbers), c(1L, 2L, 11L, 12L, 100000L))
+  default_root <- withr::local_tempdir()
+  other_root <- withr::local_tempdir()
+  make_structure_test_sdp(default_root)
+  make_structure_test_sdp(other_root)
+  components <- component_test_rows()
+  components$component_order <- as.numeric(components$component_order)
+  write_sdp_observation_structures(default_root, structure_test_rows(), components)
+  integers <- .ms_sdp_observation_normalize_typed_values(c(40, 100000, 2^60), "integer", "v")
+
+  # A number that differs from a whole number only after its 15 digits is
+  # that whole number, as it always was: the text of 11 + 2^-49 is "11".
+  expect_identical(as.character(11 + 2^-49), "11")
+  expect_false(11 + 2^-49 == 11)
+  near <- NULL
+  expect_no_error(near <- order(c(1, 11 + 2^-49)))
+  expect_identical(near, c(1L, 11L))
+
+  # The text of 11 is "1,1e+01" here, which is no number.
+  withr::local_options(OutDec = ",", scipen = -9)
+  parsed <- NULL
+  expect_no_error(parsed <- order(c(numbers, 11 + 2^-49)))
+  expect_identical(parsed, c(1L, 2L, 11L, 12L, 100000L, 11L))
+  expect_identical(order(c("1", "11")), c(1L, 11L))
+  expect_error(order(c(1, 1.5)), "positive whole numbers")
+  expect_error(order(c(0, 1)), "positive whole numbers")
+  expect_error(order(c(1, NA)), "positive whole numbers")
+  expect_no_warning(
+    write_sdp_observation_structures(other_root, structure_test_rows(), components)
+  )
+  for (file in list.files(file.path(default_root, "metadata"), recursive = TRUE)) {
+    expect_identical(
+      readBin(file.path(other_root, "metadata", file), "raw", 1e6),
+      readBin(file.path(default_root, "metadata", file), "raw", 1e6),
+      info = file
+    )
+  }
+  expect_identical(
+    .ms_sdp_observation_normalize_typed_values(c(40, 100000, 2^60), "integer", "v"),
+    integers
   )
 })

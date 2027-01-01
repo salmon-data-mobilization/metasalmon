@@ -1388,3 +1388,20 @@ test_that("required tagged sequence keys cannot change closure output bytes", {
     }
   }
 })
+
+test_that("B-591: a number in the closure files does not follow the session", {
+  # A cell of the evidence can be a number. `as.character()` of a number
+  # follows `scipen` and `OutDec`. The text is the one of a session with the
+  # default options, which the files always had in such a session.
+  expect_identical(.ms_closure_text(c(100000, 0.00001, 12)), "1e+05;1e-05;12")
+  expect_identical(.ms_closure_column(c(100000, NA, 1.5)), c("1e+05", "", "1.5"))
+  expect_identical(.ms_closure_column(c(0.1 + 0.2, 148 / 3)), c("0.3", "49.3333333333333"))
+  expect_identical(.ms_closure_column(c(12L, NA)), c("12", ""))
+  expect_identical(.ms_closure_column(c(" a ", NA)), c("a", ""))
+  expect_identical(.ms_closure_text(as.Date("0999-01-31")), "0999-01-31")
+  # Under these options the texts were "1e+05;1e-05;1,2e+01" and "1,5e+00".
+  withr::local_options(OutDec = ",", scipen = -9)
+  expect_identical(.ms_closure_text(c(100000, 0.00001, 12)), "1e+05;1e-05;12")
+  expect_identical(.ms_closure_column(c(100000, NA, 1.5)), c("1e+05", "", "1.5"))
+  expect_identical(.ms_closure_column(c(12L, NA)), c("12", ""))
+})
