@@ -1,7 +1,7 @@
 id: B-663
 kind: defect
 title: 'metasalmon reads a part of a damaged data file, and its warning names no file and no row'
-state: claimed
+state: done
 claimable: true
 repo: metasalmon
 venue: claude-code
@@ -11,3 +11,4 @@ blocked_by: [B-649]
 legacy: ''
 evidence: knowledge/backlog.md
 retires_when: 'IN METASALMON, read_salmon_datapackage() stops for a CSV file with a quote that does not close and for one with a NUL byte, and names the file and the row. No CSV file ends R. The warning for a row with fewer cells than the header names the file and the row. The last row is read, or the read stops with a message, for a compressed file, one of 131,071 bytes, one with a line break in a quoted header name or white space beside it, and one with old Mac line ends and one line feed at its end. Tests cover each case. NEWS.md has an entry. THE OTHER HALF: B-664. B-651 has the rows with too many cells.'
+# 2027-01-01: merged as https://github.com/salmon-data-mobilization/metasalmon/pull/374.
