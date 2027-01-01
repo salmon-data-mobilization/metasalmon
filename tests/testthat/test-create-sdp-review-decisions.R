@@ -7,8 +7,11 @@
 #   * no new suggestions: the file stays as it is, with a warning;
 #   * new suggestions: the old file is first saved beside them, as
 #     `semantic_suggestions-reviewed.csv`, then `-reviewed-2.csv`, and so on;
-#   * a file that cannot be read can hold decisions, so it is kept in the same way;
-#   * a file with no decision goes as before, and `prune = TRUE` deletes as before.
+#   * a file that cannot be read in full can hold decisions, so it is kept in
+#     the same way. A file counts as one with no decision only where its header
+#     proves it (`.ms_recorded_decisions()`);
+#   * a file with no decision goes as before, and `prune = TRUE` deletes as
+#     before, after a warning that names each file with decisions.
 #
 # These are the cases of metasalmonpy's `tests/test_create_sdp_review_decisions.py`
 # (metasalmonpy issue #166), with the same file names and the same texts.
@@ -109,11 +112,65 @@ review_decisions_accepted <- review_decisions_bytes(
   "demo,counts,fish,https://example.org/x,accept,checked by a person\n"
 )
 
-# The three texts after the first line of each warning of the repair.
-review_decisions_stays <- paste(
+# The texts after the first line of each warning of the repair. A file that
+# stays has one more line where its decisions were read: the way back to them.
+review_decisions_stays_in_doubt <- paste(
   "i This call made no new suggestions, and the file is from before it.",
   "i Delete the file if you do not need it."
 )
+review_decisions_stays <- paste(
+  "i This call made no new suggestions, and the file is from before it.",
+  "i The new metadata does not have the decisions:",
+  "`review_semantics(pkg_path, include_filled = TRUE)` shows them, and",
+  "`apply_sdp_semantics()` writes them again.",
+  "i Delete the file if you do not need it."
+)
+# The first line for a file that cannot be read in full, and the last line of
+# the warning of `prune = TRUE`.
+review_decisions_in_doubt <- "could not be read in full and can hold review decisions"
+review_decisions_copy_first <- "i Copy it first if you want to keep the record of what was accepted and why."
+
+# The column `term_iri` of the dictionary of the package, by column name.
+review_decisions_term_iris <- function(root) {
+  dictionary <- readr::read_csv(
+    file.path(root, "metadata", "column_dictionary.csv"),
+    col_types = readr::cols(.default = readr::col_character()),
+    show_col_types = FALSE
+  )
+  stats::setNames(dictionary$term_iri, dictionary$column_name)
+}
+
+# Run `code`, and give how often readr was asked to read a file that starts
+# with `bytes`: as a path, or as the bytes themselves. readr does not get such
+# a file here: the call stops instead. readr 2.2.0 with vroom 1.7.1 ends the R
+# session for some of these headers, and no test can report the end of R. So a
+# regression is a number above 0, in a process that is still there.
+review_decisions_readr_reads <- function(bytes, code) {
+  read_csv <- readr::read_csv
+  reads <- 0L
+  starts_with <- function(input) {
+    length(input) >= length(bytes) && identical(input[seq_along(bytes)], bytes)
+  }
+  with_mocked_bindings(
+    read_csv = function(file, ...) {
+      input <- if (is.raw(file)) {
+        file
+      } else if (is.character(file) && length(file) == 1L && file.exists(file) && !dir.exists(file)) {
+        readBin(file, "raw", file.size(file))
+      } else {
+        raw()
+      }
+      if (starts_with(input)) {
+        reads <<- reads + 1L
+        stop("readr must not get this file")
+      }
+      read_csv(file, ...)
+    },
+    .package = "readr",
+    code
+  )
+  reads
+}
 review_decisions_saved <- function(name) {
   paste0(
     "i It is now '", name, "', and 'semantic_suggestions.csv' has the new suggestions. ",
@@ -257,7 +314,7 @@ test_that("an old shortlist with no decision goes as before", {
   }
 })
 
-test_that("a file that cannot be read can hold decisions", {
+test_that("a file that cannot be read in full can hold decisions", {
   # readr reads each of these with a warning and no error, and gives one row
   # with no decision: the rest of the file is one cell. Before the repair such a
   # file was deleted.
@@ -283,10 +340,9 @@ test_that("a file that cannot be read can hold decisions", {
     said <- review_decisions_write(root, overwrite = TRUE)
     expect_identical(
       as.character(said),
-      paste(
-        "'semantic_suggestions.csv' could not be read, so it can hold review decisions,",
-        "so it stays in the package.",
-        review_decisions_stays
+      paste0(
+        "'semantic_suggestions.csv' ", review_decisions_in_doubt, ", so it stays in the package. ",
+        review_decisions_stays_in_doubt
       ),
       info = case
     )
@@ -302,9 +358,8 @@ test_that("a file that cannot be read can hold decisions", {
     said <- review_decisions_write(root, seed = TRUE, overwrite = TRUE)
     expect_identical(
       as.character(said),
-      paste(
-        "The 'semantic_suggestions.csv' of before this call could not be read,",
-        "so it can hold review decisions.",
+      paste0(
+        "The 'semantic_suggestions.csv' of before this call ", review_decisions_in_doubt, ". ",
         review_decisions_saved("semantic_suggestions-reviewed.csv")
       ),
       info = case
@@ -370,7 +425,8 @@ test_that("a copy that cannot be written leaves the old file", {
 
 test_that("prune still deletes after its warning", {
   # As before the repair: `prune = TRUE` is a request for a clean folder, and
-  # its warning comes before the delete.
+  # its warning comes before the delete. The warning names each file with
+  # decisions that goes: the shortlist, and a copy that an earlier call saved.
   root <- review_decisions_package()
   review_decisions_put(root, review_decisions_accepted)
   review_decisions_put(root, review_decisions_accepted, "semantic_suggestions-reviewed.csv")
@@ -380,9 +436,336 @@ test_that("prune still deletes after its warning", {
     as.character(said),
     paste(
       "`prune = TRUE` is about to delete 'semantic_suggestions.csv', which records 1 review decision.",
-      "i Copy it first if you want to keep the record of what was accepted and why."
+      "`prune = TRUE` is about to delete 'semantic_suggestions-reviewed.csv',",
+      "saved by an earlier call because of its review decisions.",
+      review_decisions_copy_first
     )
   )
   expect_identical(attr(said, "all"), as.character(said))
   expect_identical(review_decisions_shortlists(root), review_decisions_files())
+})
+
+# The file shapes of the review of the first repair. Each has the decision of a
+# person, and readr gives none of them as a value of a column `decision`.
+# `readr = FALSE`: the header is no plain list of cells, so readr must not get
+# the file. `quote_that_ended_r` ended the R session before this repair.
+review_decisions_row <- "demo,counts,fish,https://example.org/x,accept,checked by a person\n"
+review_decisions_shapes <- list(
+  semicolons = list(bytes = review_decisions_bytes(
+    gsub(",", ";", paste0(review_decisions_header, review_decisions_row), fixed = TRUE)
+  )),
+  tabs = list(bytes = review_decisions_bytes(
+    gsub(",", "\t", paste0(review_decisions_header, review_decisions_row), fixed = TRUE)
+  )),
+  each_line_in_quotes = list(bytes = review_decisions_bytes(
+    "\"dataset_id,table_id,column_name,iri,decision,decision_reason\"\n",
+    "\"demo,counts,fish,https://example.org/x,accept,checked by a person\"\n"
+  )),
+  decision_with_a_capital = list(bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,Decision,decision_reason\n", review_decisions_row
+  )),
+  decision_twice = list(bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,decision,decision\n", review_decisions_row
+  )),
+  reason_and_no_decision = list(bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,verdict,decision_reason\n", review_decisions_row
+  )),
+  quote_at_the_end_of_the_header = list(readr = FALSE, bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,decision,decision_reason\"\n", review_decisions_row
+  )),
+  quote_inside_a_name = list(readr = FALSE, bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,deci\"sion,decision_reason\n", review_decisions_row
+  )),
+  quote_that_ended_r = list(readr = FALSE, bytes = review_decisions_bytes(
+    "dataset_id,table_id,column_name,iri,\"decision,decision_reason\n", review_decisions_row
+  )),
+  # A name in quotes that goes over two lines. The first line has one quote and
+  # not the word: the word is in the second line, which is header too. So the
+  # quotes are counted before the word is looked for, and an odd number keeps
+  # the file.
+  name_over_two_lines = list(readr = FALSE, bytes = review_decisions_bytes(
+    "\"dataset\nid\",table_id,column_name,iri,decision,decision_reason\n", review_decisions_row
+  ))
+)
+
+test_that("a file whose header has a column of decisions in another form stays", {
+  for (case in names(review_decisions_shapes)) {
+    shape <- review_decisions_shapes[[case]]
+    old <- shape$bytes
+    # With no new suggestions, and then with them.
+    for (seed in c(FALSE, TRUE)) {
+      root <- review_decisions_package()
+      review_decisions_put(root, old)
+      info <- paste(case, if (seed) "with new suggestions" else "with no new suggestions")
+
+      if (isFALSE(shape$readr)) {
+        reads <- review_decisions_readr_reads(
+          old,
+          said <- review_decisions_write(root, seed = seed, overwrite = TRUE)
+        )
+        expect_identical(reads, 0L, info = info)
+      } else {
+        said <- review_decisions_write(root, seed = seed, overwrite = TRUE)
+      }
+
+      # One warning, and no message or warning of readr beside it.
+      expect_identical(
+        attr(said, "all"),
+        if (seed) {
+          paste0(
+            "The 'semantic_suggestions.csv' of before this call ", review_decisions_in_doubt, ". ",
+            review_decisions_saved("semantic_suggestions-reviewed.csv")
+          )
+        } else {
+          paste0(
+            "'semantic_suggestions.csv' ", review_decisions_in_doubt, ", so it stays in the package. ",
+            review_decisions_stays_in_doubt
+          )
+        },
+        info = info
+      )
+      # The bytes of the person, under the one name or under the other.
+      kept <- if (seed) "semantic_suggestions-reviewed.csv" else "semantic_suggestions.csv"
+      expect_identical(review_decisions_shortlists(root)[[kept]], old, info = info)
+      expect_identical(
+        names(review_decisions_shortlists(root)),
+        if (seed) c("semantic_suggestions-reviewed.csv", "semantic_suggestions.csv") else kept,
+        info = info
+      )
+    }
+  }
+})
+
+test_that("a file whose header has no column of decisions goes, whatever its rows", {
+  # `create_sdp()` writes a shortlist with no column `decision`: the review
+  # adds it. So a header with no such name, and with each quote closed in its
+  # first line, is the proof that nobody decided, and a damaged row below it is
+  # no cause to keep the file. Before this repair the warning of readr for the
+  # first of these kept it, with a warning.
+  olds <- list(
+    quote_that_does_not_close = list(bytes = review_decisions_bytes(
+      "column_name,iri,label\n",
+      "fish,\"https://example.org/x,Spawner\n",
+      "site,https://example.org/y,Site\n"
+    )),
+    too_many_cells = list(bytes = review_decisions_bytes(
+      "column_name,iri\nfish,https://example.org/x,one cell,too many\n"
+    )),
+    # A header that is no plain list of cells, with each quote closed in its
+    # line and no such name: the whole header is there, and readr does not get
+    # the file.
+    header_with_two_quotes = list(readr = FALSE, bytes = review_decisions_bytes(
+      "column_name,i\"r\"i,label\nfish,https://example.org/x,Spawner\n"
+    )),
+    # The decision of a model is no decision of a person, and the package
+    # writes this column itself. This file went before the repair too.
+    llm_decision_alone = list(bytes = review_decisions_bytes(
+      "column_name,iri,llm_decision\nfish,https://example.org/x,accept\n"
+    ))
+  )
+  for (case in names(olds)) {
+    root <- review_decisions_package()
+    old <- olds[[case]]$bytes
+    review_decisions_put(root, old)
+
+    if (isFALSE(olds[[case]]$readr)) {
+      reads <- review_decisions_readr_reads(old, said <- review_decisions_write(root, overwrite = TRUE))
+      expect_identical(reads, 0L, info = case)
+    } else {
+      said <- review_decisions_write(root, overwrite = TRUE)
+    }
+    expect_identical(attr(said, "all"), character(), info = case)
+    expect_identical(review_decisions_shortlists(root), review_decisions_files(), info = case)
+  }
+})
+
+test_that("a damaged row below a header with llm_decision keeps the file, also with a lazy read", {
+  # The header has the word, so the file is read, and readr has a problem with
+  # the row. With `options(readr.read_lazy = TRUE)`, readr 2.2.0 gives its
+  # warning only when a column is read, and this file has no column `decision`
+  # to read: there the second question, `readr::problems()`, is the one that
+  # finds the doubt. A lazy read holds the file open, and Windows then cannot
+  # replace or delete it.
+  skip_on_os("windows")
+  old <- review_decisions_bytes(
+    "column_name,iri,llm_decision\nfish,https://example.org/x,accept,one cell,too many\n"
+  )
+  for (lazy in c(FALSE, TRUE)) {
+    withr::local_options(readr.read_lazy = lazy)
+    root <- review_decisions_package()
+    review_decisions_put(root, old)
+    said <- review_decisions_write(root, overwrite = TRUE)
+    expect_identical(
+      attr(said, "all"),
+      paste0(
+        "'semantic_suggestions.csv' ", review_decisions_in_doubt, ", so it stays in the package. ",
+        review_decisions_stays_in_doubt
+      ),
+      info = paste("lazy:", lazy)
+    )
+    expect_identical(
+      review_decisions_shortlists(root),
+      review_decisions_files(semantic_suggestions.csv = old),
+      info = paste("lazy:", lazy)
+    )
+  }
+})
+
+test_that("prune names a file that cannot be read in full, and each saved copy", {
+  doubtful <- review_decisions_shapes$semicolons$bytes
+  first_line <- function(file, what) {
+    paste0("`prune = TRUE` is about to delete '", file, "', ", what)
+  }
+  saved_line <- function(file) {
+    first_line(file, "saved by an earlier call because of its review decisions.")
+  }
+  # In C order: `-` is before `.`, and `1` is before `2`.
+  saved <- c(
+    "semantic_suggestions-reviewed-10.csv",
+    "semantic_suggestions-reviewed-2.csv",
+    "semantic_suggestions-reviewed.csv"
+  )
+  # No call saved a file with one of these names, so none is named. Each goes
+  # with the prune all the same.
+  not_saved <- c(
+    "semantic_suggestions-reviewed-1.csv",
+    "semantic_suggestions-reviewed-old.csv",
+    "semantic_suggestions-reviewed.csv.bak"
+  )
+
+  # Through `create_sdp()`: the file in doubt, and the copies.
+  root <- review_decisions_package()
+  review_decisions_put(root, doubtful)
+  for (file in c(saved, not_saved)) {
+    review_decisions_put(root, review_decisions_accepted, file)
+  }
+  said <- review_decisions_write(root, overwrite = TRUE, prune = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste(
+      first_line("semantic_suggestions.csv", paste0("which ", review_decisions_in_doubt, ".")),
+      paste(saved_line(saved), collapse = " "),
+      review_decisions_copy_first
+    )
+  )
+  expect_identical(review_decisions_shortlists(root), review_decisions_files())
+
+  # With no `semantic_suggestions.csv`: the copies alone. A prune with new
+  # suggestions writes a new shortlist, and that file is not named.
+  for (seed in c(FALSE, TRUE)) {
+    root <- review_decisions_package()
+    review_decisions_put(root, review_decisions_accepted, saved[[3]])
+    said <- review_decisions_write(root, seed = seed, overwrite = TRUE, prune = TRUE)
+    expect_identical(
+      attr(said, "all"),
+      paste(saved_line(saved[[3]]), review_decisions_copy_first),
+      info = paste("seed:", seed)
+    )
+    expect_identical(
+      names(review_decisions_shortlists(root)),
+      if (seed) "semantic_suggestions.csv" else character(),
+      info = paste("seed:", seed)
+    )
+  }
+
+  # Through `write_salmon_datapackage()`, which the same function serves.
+  root <- review_decisions_package()
+  package <- suppressMessages(read_salmon_datapackage(root))
+  review_decisions_put(root, doubtful)
+  review_decisions_put(root, review_decisions_accepted, saved[[2]])
+  said <- character()
+  withCallingHandlers(
+    suppressMessages(write_salmon_datapackage(
+      package$resources,
+      dataset_meta = package$dataset,
+      table_meta = package$tables,
+      dict = package$dictionary,
+      codes = package$codes,
+      path = root,
+      overwrite = TRUE,
+      prune = TRUE
+    )),
+    warning = function(warning) {
+      said <<- c(said, gsub("\\s+", " ", cli::ansi_strip(conditionMessage(warning))))
+      invokeRestart("muffleWarning")
+    }
+  )
+  expect_identical(
+    said,
+    paste(
+      first_line("semantic_suggestions.csv", paste0("which ", review_decisions_in_doubt, ".")),
+      saved_line(saved[[2]]),
+      review_decisions_copy_first
+    )
+  )
+  expect_identical(review_decisions_shortlists(root), review_decisions_files())
+
+  # A file that the call writes stays, so it is not named: the shortlist, a
+  # copy, or both. A folder with the name of a copy is no copy.
+  root <- review_decisions_package()
+  review_decisions_put(root, review_decisions_accepted)
+  review_decisions_put(root, review_decisions_accepted, saved[[3]])
+  dir.create(file.path(root, saved[[2]]))
+  written <- function(...) stats::setNames(list(...), file.path(root, c(...)))
+  warned <- function(writes) {
+    said <- character()
+    withCallingHandlers(
+      .ms_warn_pruning_recorded_decisions(root, writes),
+      warning = function(warning) {
+        said <<- c(said, gsub("\\s+", " ", cli::ansi_strip(conditionMessage(warning))))
+        invokeRestart("muffleWarning")
+      }
+    )
+    said
+  }
+  decided_line <- first_line("semantic_suggestions.csv", "which records 1 review decision.")
+  expect_identical(
+    warned(list()),
+    paste(decided_line, saved_line(saved[[3]]), review_decisions_copy_first)
+  )
+  expect_identical(
+    warned(written("semantic_suggestions.csv")),
+    paste(saved_line(saved[[3]]), review_decisions_copy_first)
+  )
+  expect_identical(
+    warned(written(saved[[3]])),
+    paste(decided_line, review_decisions_copy_first)
+  )
+  expect_identical(warned(written("semantic_suggestions.csv", saved[[3]])), character())
+})
+
+test_that("the decisions of a file that stays go back to the new metadata", {
+  # The way that the warning names: accept, apply, rewrite, and then
+  # `review_semantics(pkg_path, include_filled = TRUE)` and
+  # `apply_sdp_semantics()`.
+  root <- file.path(withr::local_tempdir(), "pkg")
+  expect_identical(attr(review_decisions_write(root, seed = TRUE), "all"), character())
+  expect_identical(unname(review_decisions_term_iris(root)[["site"]]), NA_character_)
+
+  review <- suppressMessages(review_semantics(root, include_filled = TRUE))
+  review <- suppressMessages(accept_suggestion(review, "site", role = "variable", rank = 1))
+  suppressMessages(apply_sdp_semantics(root, review, quiet = TRUE))
+  accepted <- review_decisions_term_iris(root)[["site"]]
+  expect_match(accepted, "^https://")
+  reviewed <- review_decisions_shortlists(root)[["semantic_suggestions.csv"]]
+
+  # The rewrite makes new metadata, with no IRI, and leaves the file.
+  said <- review_decisions_write(root, overwrite = TRUE)
+  expect_identical(
+    attr(said, "all"),
+    paste(
+      "'semantic_suggestions.csv' records 1 review decision, so it stays in the package.",
+      review_decisions_stays
+    )
+  )
+  expect_identical(unname(review_decisions_term_iris(root)[["site"]]), NA_character_)
+  expect_identical(
+    review_decisions_shortlists(root),
+    review_decisions_files(semantic_suggestions.csv = reviewed)
+  )
+
+  # The two calls of the warning, and the IRI is back.
+  review <- suppressMessages(review_semantics(root, include_filled = TRUE))
+  suppressMessages(apply_sdp_semantics(root, review, quiet = TRUE))
+  expect_identical(review_decisions_term_iris(root)[["site"]], accepted)
 })

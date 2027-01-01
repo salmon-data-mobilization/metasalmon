@@ -6,11 +6,70 @@
 
 # The review decisions in the `semantic_suggestions.csv` at `suggestions_path`:
 # one text for each row with a decision. `character()` is a file with no
-# decision, and `NULL` is a file that cannot be read, so nobody knows.
+# decision, and `NULL` is a file that cannot be read in full, so nobody knows.
+#
+# A file counts as one with no decision only where its header proves it.
+# `create_sdp()` writes a shortlist with no column `decision`, and the review
+# adds the column (`apply_sdp_semantics()`, `ingest_semantic_assessments()`).
+# So a header that does not have the word is the proof, and the rows of such a
+# file are not read. The header must be all in its first line for that: a name
+# in quotes can go over two lines, and the word can then be in the second. A
+# header that has the word and gives no decision is a proof only where readr
+# read each row and each column name is one that this package writes.
 #
 # `not_selected` marks a row beside the one that was accepted, so it is no
 # decision of its own.
 .ms_recorded_decisions <- function(suggestions_path) {
+  # The bytes first, because readr must not get each file (see below). NULL is
+  # a file that R cannot read, and also a packed one or one that is too long
+  # for one vector: the bytes of those are not their lines, so the header is
+  # not known. The warning of base R for a file that does not open stops here.
+  bytes <- tryCatch(
+    suppressWarnings(.ms_plain_file_bytes(suggestions_path)),
+    error = function(error) NULL
+  )
+  if (is.null(bytes)) {
+    return(NULL)
+  }
+
+  # The header: the first line with text, as readr finds it.
+  header <- .ms_csv_first_line(bytes)
+  if (is.null(header)) {
+    # No line with text, so no column: an empty file is an old shortlist.
+    return(character())
+  }
+  # The quotes before the word. With an odd number of quotes in that line, one
+  # of them does not close there: the header goes on in the next line, as in
+  # `"dataset<line end>id",table_id,decision`, or it is damaged. Then this line
+  # does not say which columns the file has. Such a line is also no plain list
+  # of cells (see below), so readr does not get the file.
+  if (sum(header$line == as.raw(0x22)) %% 2L == 1L) {
+    return(NULL)
+  }
+  # The word is looked for in any case and without the NUL bytes, so that
+  # `Decision` and a file in UTF-16 have it too. The letters are spelled out:
+  # `ignore.case` follows the locale, and `I` is not `i` in each of them.
+  decision_word <- "[Dd][Ee][Cc][Ii][Ss][Ii][Oo][Nn]"
+  if (length(grepRaw(decision_word, header$line[header$line != as.raw(0x00)])) == 0L) {
+    # A whole header with no such column: whatever the rows look like, the file
+    # is an old shortlist.
+    return(character())
+  }
+  # From here the header has the word, so the file can hold decisions.
+  #
+  # readr 2.2.0 with vroom 1.7.1 ends the R session for some headers that are
+  # no plain list of cells, such as `iri,"decision,decision_reason`, and gives
+  # no row and no warning for others (measured 2027-01-01). No error handler
+  # sees the end of R, so readr never gets such a file. This test can go with
+  # the one in `.ms_csv_input()`, when readr stops with an error instead.
+  if (!.ms_csv_plain_cells(header$line)) {
+    return(NULL)
+  }
+  # Whether the file has text after the header. A read with no row is then a
+  # read that lost the rows.
+  header_end <- header$start + length(header$line) - 1L
+  text_after <- length(grepRaw("[^ \t\r\n]", bytes, offset = header_end + 1L)) > 0L
+
   # readr does not stop for each damaged file. For a quote that does not close,
   # it gives the rest of the file as one cell, with a warning, and the rows with
   # the decisions are then in that cell and not in the column (measured with
@@ -22,16 +81,38 @@
       {
         # `valid_utf8 = FALSE`: a byte that is not UTF-8 in a label or a reason
         # is no cause to count the file as one with no decision.
-        rows <- .ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE)
-        # A second question to readr, in case it has a problem and gave no
-        # warning for it.
+        # `suppressMessages()`: readr gives a message for a column name that it
+        # changes, such as an empty one, and the caller has its own words.
+        rows <- suppressMessages(.ms_read_metadata_csv(suggestions_path, valid_utf8 = FALSE))
+        # A second question to readr. With `options(readr.read_lazy = TRUE)`,
+        # readr 2.2.0 gives its warning only when a column is read, and no
+        # column is read below where the file has no column `decision`
+        # (measured 2027-01-01). `problems()` reads each column.
         in_doubt <- in_doubt || nrow(readr::problems(rows)) > 0L
-        if (!"decision" %in% names(rows)) {
-          # Also an empty file: it has no column.
-          character()
-        } else {
-          values <- trimws(as.character(rows$decision))
+        in_doubt <- in_doubt || (nrow(rows) == 0L && text_after)
+
+        # The column names. readr gives a name that is there twice as
+        # `decision...5` and `decision...6`, so neither is `decision`. The
+        # bytes are compared, because a name can be text that is not UTF-8.
+        columns <- names(rows)
+        has_word <- grepl(decision_word, columns, useBytes = TRUE)
+        # The names with the word that this package writes to the file:
+        # `llm_decision` comes with the suggestions of a model review, and the
+        # review adds the other two. Another name with the word, such as
+        # `Decision`, `decision...5` or a whole header that is one cell because
+        # it has `;` between its names, can be the column of the decisions in a
+        # form that this package does not read. So can a header with a reason
+        # and no decision. A read that shows no name with the word did not
+        # read the header that has it.
+        in_doubt <- in_doubt || !any(has_word) ||
+          any(has_word & !columns %in% c("decision", "decision_reason", "llm_decision")) ||
+          ("decision_reason" %in% columns && !"decision" %in% columns)
+
+        if (sum(columns == "decision") == 1L) {
+          values <- trimws(as.character(rows[["decision"]]))
           values[!is.na(values) & nzchar(values) & values != "not_selected"]
+        } else {
+          character()
         }
       },
       warning = function(warning) {
@@ -56,7 +137,7 @@
 # An old shortlist with no decision goes, because it is out of date after the
 # rewrite. A file with review decisions is the work of a person, so it stays,
 # or a copy of it does where a new file takes its name. A file that cannot be
-# read can hold decisions too, so it is kept in the same way.
+# read in full can hold decisions too, so it is kept in the same way.
 #
 # `prune = TRUE` is not a matter for this function: the writer has deleted the
 # old file by then, after the warning of `.ms_warn_pruning_recorded_decisions()`.
@@ -83,16 +164,22 @@
   # What the old file holds, as a part of a cli template. No text from the file
   # or from an error is in it: only the number of the decisions.
   holds <- if (is.null(decisions)) {
-    "could not be read, so it can hold review decisions"
+    "could not be read in full and can hold review decisions"
   } else {
     "records {length(decisions)} review decision{?s}"
   }
 
   if (is.null(suggestions)) {
     # No new file wants the name, so the old file stays as it is.
+    # Where decisions were read, the way back to them: the metadata of this
+    # call is new, and the file still has what the person accepted. A file that
+    # could not be read in full has no such way, so it gets no such line.
     cli::cli_warn(c(
       paste0("{.file semantic_suggestions.csv} ", holds, ", so it stays in the package."),
       "i" = "This call made no new suggestions, and the file is from before it.",
+      if (!is.null(decisions)) {
+        c("i" = "The new metadata does not have the decisions: {.code review_semantics(pkg_path, include_filled = TRUE)} shows them, and {.code apply_sdp_semantics()} writes them again.")
+      },
       "i" = "Delete the file if you do not need it."
     ))
     return(TRUE)

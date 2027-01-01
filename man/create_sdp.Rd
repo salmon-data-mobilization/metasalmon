@@ -222,10 +222,13 @@ the two fields with \code{\link[=set_sdp_dataset]{set_sdp_dataset()}}.
 
 A \code{semantic_suggestions.csv} that records review decisions is not lost with
 \code{overwrite = TRUE}, and a warning says where it is. Without new suggestions
-it stays as it is. With new ones, a copy of it is saved as
+it stays as it is: \code{review_semantics(pkg_path, include_filled = TRUE)} shows
+its decisions, and \code{\link[=apply_sdp_semantics]{apply_sdp_semantics()}} writes them to the new metadata
+again. With new ones, a copy of it is saved as
 \code{semantic_suggestions-reviewed.csv} (or \verb{-reviewed-2.csv}, and so on). A
-file that cannot be read is kept in the same way, because it can hold
-decisions. \code{prune = TRUE} deletes the file, after a warning.
+file that cannot be read in full is kept in the same way, because it can
+hold decisions. \code{prune = TRUE} deletes the file and each saved copy, after a
+warning that names them.
 }
 \examples{
 data_path <- system.file("extdata", "nuseds-fraser-coho-sample.csv", package = "metasalmon")
