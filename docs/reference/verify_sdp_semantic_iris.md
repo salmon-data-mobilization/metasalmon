@@ -56,7 +56,10 @@ the complete CSV is written before an aggregate error is raised.
 The report is written even if verification fails. Its stable row order
 and bytes allow a publication workflow to checksum the file. A
 successful dereference proves HTTP resolution only, not that an ontology
-term is an appropriate semantic choice.
+term is an appropriate semantic choice. It does not prove that the term
+exists either: the `smn` and `gcdfo` addresses answer for any name.
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+is what refuses an `smn` or `gcdfo` IRI that names no term.
 
 ## Examples
 

@@ -46,7 +46,12 @@ create_sdp(
 - resources:
 
   Either a named list of data frames (one per resource table) or a
-  single data frame (converted internally to a one-table list).
+  single data frame (converted internally to a one-table list). The data
+  files of a package are UTF-8: the function stops before it infers or
+  writes anything where a column of text, a factor or a column name has
+  text that is not valid UTF-8, and it names the table, the column and
+  the row. Text that R marks as latin1 is valid, and is written as
+  UTF-8.
 
 - path:
 
@@ -213,9 +218,13 @@ create_sdp(
 
   Logical; if `FALSE` (default), reviewed sidecars in an existing
   package directory are preserved and only files this writer owns are
-  replaced. If `TRUE`, the directory is emptied first. Requires
-  `overwrite = TRUE`. See
-  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md).
+  replaced. If `TRUE`, everything else is deleted, after the new package
+  is in place. Requires `overwrite = TRUE`. See
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md),
+  also for the data files that
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  did not read. Details says what each value does to a
+  `semantic_suggestions.csv` that records review decisions.
 
 - ...:
 
@@ -223,7 +232,8 @@ create_sdp(
   `edh_profile`, `EDH_Profile`, and `EDH_profile` all enable EDH XML
   export and must be `"dfo_edh_hnap"` when supplied. `edh_xml_path` is
   ignored with a warning because XML now always writes to the default
-  metadata path. Any other extra arguments error.
+  metadata path. All four will be removed in metasalmon 0.7.0; use
+  `include_edh_xml = TRUE`. Any other extra arguments error.
 
 ## Value
 
@@ -270,6 +280,33 @@ fuller multi-year example. The bundled
 note points to the upstream record/resource URLs, licensing, and the
 repository `data-raw/` script used to derive the fuller example.
 
+The temporal coverage written to `metadata/dataset.csv`
+(`temporal_start` and `temporal_end`) is inferred from the columns whose
+name suggests a date or a time, leaving out administrative dates such as
+`process_date`. A `Date` or date-time column contributes its dates. A
+text column contributes the values spelled `2001-05-06`, `05/06/2001`
+(month first), `2001/05/06`, `06-May-2001` or `06-May-01`, with or
+without a time after the date; a day-first `25/12/2001` is not read,
+because `03/04/2001` could not be told from a month-first date. A table
+with no date to read falls back on its year columns: 1 January of the
+earliest year to 31 December of the latest. A year column has a name
+that says year (`year`, `brood_year`, `RETURN_YR`), values that are all
+whole numbers from 1800 to 2500, and the role `temporal`. Any other
+column of numbers contributes nothing. Correct the two fields with
+[`set_sdp_dataset()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md).
+
+A `semantic_suggestions.csv` that records review decisions is not lost
+with `overwrite = TRUE`, and a warning says where it is. Without new
+suggestions it stays as it is:
+`review_semantics(pkg_path, include_filled = TRUE)` shows its decisions,
+and
+[`apply_sdp_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_sdp_semantics.md)
+writes them to the new metadata again. With new ones, a copy of it is
+saved as `semantic_suggestions-reviewed.csv` (or `-reviewed-2.csv`, and
+so on). A file that cannot be read in full is kept in the same way,
+because it can hold decisions. `prune = TRUE` deletes the file and each
+saved copy, after a warning that names them.
+
 ## Examples
 
 ``` r
@@ -297,7 +334,7 @@ pkg <- create_sdp(
 #> ℹ If you want candidate IRIs later, run `suggest_semantics()` or recreate the
 #>   package with `seed_semantics = TRUE` before final validation.
 #> ✔ Dictionary validation passed
-#> ✔ Created Salmon Data Package at /tmp/RtmpYrwEpT/fraser-coho-sdp-207d35d762d7
+#> ✔ Created Salmon Data Package at /tmp/RtmpABcONv/fraser-coho-sdp-3099e677812af0
 #> Created review-ready one-shot package with `create_sdp()`.
 #> ℹ Prefilled semantic values were written directly into the metadata CSVs only
 #>   where target fields were blank. Compatible table observation-unit drafts can

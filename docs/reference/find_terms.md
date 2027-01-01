@@ -22,6 +22,8 @@ find_terms(
 - query:
 
   Character search string (e.g., `"spawner count"`, `"temperature"`).
+  One value: a missing value or `NULL` returns no rows, and a vector of
+  several is an error, so call `find_terms()` once for each term.
 
 - role:
 
@@ -31,6 +33,15 @@ find_terms(
   `"statistical_modifier"`, `"method"`, or `"unit"`. Results are ranked
   higher when they match preferred ontologies for the role, and when
   `sources` is `NULL` the role also chooses which sources are searched.
+  A gcdfo term for a whole measured quantity, such as
+  `gcdfo:SpawnerAbundance`, is found as a `"variable"` and not as a
+  `"property"`, whose terms are characteristics such as `smn:Abundance`.
+  The exceptions are the four that gcdfo uses as the property of a
+  status metric, such as `gcdfo:SpawnerAbundanceTrend`: a property
+  search finds those too, ranked lower when the query names a count, a
+  number, an abundance or spawners. The same holds for a whole quantity
+  in smn, such as `smn:CatchAbundance`, but smn's length measurements,
+  such as `smn:TotalLengthMeasurement`, are found as both.
 
 - sources:
 
@@ -168,6 +179,13 @@ is used as a deterministic DFO-specific source before external sources.
 External fallback sources are skipped when SMN or GCDFO returns a good
 label match. Network calls are best-effort and return an empty tibble on
 failure.
+
+**Retired terms.** A term that smn or gcdfo has deprecated
+(`owl:deprecated`) is ranked below every current term, whatever its
+label. Its `definition` begins with `RETIRED TERM:` and gives the term
+that its vocabulary points to, if it points to one. Its `score` is 100
+lower than its match alone would give, so it is normally negative. The
+other sources are searched and ranked as they answer.
 
 ## See also
 

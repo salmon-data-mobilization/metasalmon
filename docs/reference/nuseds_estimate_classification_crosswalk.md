@@ -21,9 +21,10 @@ and `notes`.
 Two families of values deliberately map to no Type concept, and the
 distinction is recorded here rather than forced:
 
-- `NO SURVEY THIS YEAR` is an absence-of-observation marker, not an
-  estimate type – assigning any Hyatt type would assert a survey quality
-  for a survey that did not happen. It maps to `NA` with a note.
+- `NO SURVEY THIS YEAR` and `NO SURVEY` are absence-of-observation
+  markers, not estimate types – assigning any Hyatt type would assert a
+  survey quality for a survey that did not happen. They map to `NA` with
+  a note.
 
 - `RELATIVE: CONSTANT MULTI-YEAR METHODS` /
   `RELATIVE: VARYING MULTI-YEAR METHODS` are real classifications with
@@ -41,7 +42,7 @@ distinction is recorded here rather than forced:
 
 ``` r
 nuseds_estimate_classification_crosswalk()
-#> # A tibble: 10 × 4
+#> # A tibble: 11 × 4
 #>    nuseds_value                          estimate_type ontology_term      notes
 #>    <chr>                                 <chr>         <chr>              <chr>
 #>  1 TRUE ABUNDANCE (TYPE-1)               Type-1        gcdfo:Type1        ""
@@ -50,8 +51,9 @@ nuseds_estimate_classification_crosswalk()
 #>  4 RELATIVE ABUNDANCE (TYPE-4)           Type-4        gcdfo:Type4        ""
 #>  5 RELATIVE ABUNDANCE (TYPE-5)           Type-5        gcdfo:Type5        ""
 #>  6 PRESENCE-ABSENCE (TYPE-6)             Type-6        gcdfo:Type6        ""
-#>  7 NO SURVEY THIS YEAR                   NA            NA                 "Abse…
-#>  8 RELATIVE: CONSTANT MULTI-YEAR METHODS NA            gcdfo:EstimateType "No r…
-#>  9 RELATIVE: VARYING MULTI-YEAR METHODS  NA            gcdfo:EstimateType "No r…
-#> 10 UNKNOWN                               NA            NA                 "Admi…
+#>  7 NO SURVEY                             NA            NA                 "Abse…
+#>  8 NO SURVEY THIS YEAR                   NA            NA                 "Abse…
+#>  9 RELATIVE: CONSTANT MULTI-YEAR METHODS NA            gcdfo:EstimateType "No r…
+#> 10 RELATIVE: VARYING MULTI-YEAR METHODS  NA            gcdfo:EstimateType "No r…
+#> 11 UNKNOWN                               NA            NA                 "Admi…
 ```

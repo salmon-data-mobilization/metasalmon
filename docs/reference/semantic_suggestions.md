@@ -44,11 +44,11 @@ semantic_suggestions(dict)
 attr(dict, "semantic_suggestions") <- tibble::tibble(
   column_name = "spawner_count",
   dictionary_role = "variable",
-  iri = "https://w3id.org/smn/SpawnerAbundance"
+  iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance"
 )
 semantic_suggestions(dict)
 #> # A tibble: 1 × 3
 #>   column_name   dictionary_role iri
 #>   <chr>         <chr>           <chr>
-#> 1 spawner_count variable        https://w3id.org/smn/SpawnerAbundance
+#> 1 spawner_count variable        https://w3id.org/gcdfo/salmon#SpawnerAbundance
 ```

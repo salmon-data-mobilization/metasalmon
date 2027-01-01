@@ -1,6 +1,1697 @@
 # Changelog
 
-## metasalmon (development version)
+## metasalmon 0.6.4
+
+Joint release with metasalmonpy 0.6.4. It repairs faults that lost data
+or changed it with no message, so update if you use 0.6.3 or an earlier
+release.
+
+**What to check in the packages that you already have**
+
+- **Data files:** earlier releases could lose the data file of a table
+  when they wrote a package again, for example where two rows of
+  `tables.csv` had one `table_id`. Compare the tables with your source.
+- **Review decisions:**
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  with `overwrite` lost the decisions in `semantic_suggestions.csv`.
+  Look for them in a backup.
+- **Files that another program wrote:** a damaged CSV file was read only
+  in part or with changed values, and a file with no line end after its
+  last row could lose that row. Read such a file again from its source.
+
+The entries below have the details of each repair.
+
+- **`create_sdp(overwrite = TRUE)` no longer loses recorded review
+  decisions** (issue
+  [\#371](https://github.com/salmon-data-mobilization/metasalmon/issues/371)).
+  Releases up to 0.6.3 deleted or replaced a `semantic_suggestions.csv`
+  with decisions and their reasons, and said nothing. Now a warning says
+  where they are.
+
+  - Where the call makes no new suggestions, such as with
+    `seed_semantics = FALSE`, the file stays as it is. The new metadata
+    does not have the decisions.
+    `review_semantics(pkg_path, include_filled = TRUE)` shows them, and
+    [`apply_sdp_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_sdp_semantics.md)
+    writes them again.
+  - Where it makes new ones, the old file is first saved as
+    `semantic_suggestions-reviewed.csv`, or
+    `semantic_suggestions-reviewed-2.csv` and so on where that name is
+    taken. The new metadata does not have the decisions, so record them
+    again where they still hold.
+  - A file that can hide a decision is kept in the same way. That is a
+    file that cannot be read in full, one where a row has too few or too
+    many cells, one that another program saved with semicolons or with
+    `Decision` in the header, and one with another line above its
+    header, such as a title. Any other file with no decision is replaced
+    or deleted as before.
+  - `prune = TRUE` still deletes the file. Its warning now also names a
+    file that can hide a decision, and each saved
+    `semantic_suggestions-reviewed.csv`.
+
+  metasalmonpy has the same rule (metasalmonpy issue
+  [\#166](https://github.com/salmon-data-mobilization/metasalmon/issues/166)).
+
+- **metasalmon reads a damaged CSV file of a package right, or stops and
+  names the file and the row** (hub items B-651, B-663 and B-672).
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  read a part of such a file, or changed a value, and the warning of
+  readr named no file and no row. Some files ended the R session. The
+  data files and the metadata CSVs of a package now go through one
+  reader.
+
+  - **A row with more cells than the header** (B-651). The surplus cells
+    were joined to the value of the last column, so `1.5,x` became the
+    value of a row `A,1,1.5,x`. If one of them has a value, the read now
+    stops. If all of them are empty, they are left out, and one warning
+    names the file and the rows. Look at those rows: a value with a
+    comma and no double quotes, such as `Counts by site, and year`,
+    moves each later value of its row one column. For a data file,
+    [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+    and
+    [`publish_sdp_to_knb()`](https://salmon-data-mobilization.github.io/metasalmon/reference/publish_sdp_to_knb.md)
+    still stop for an empty one too, and now name the row.
+  - **A double quote in the wrong place, or a NUL byte** (B-663). The
+    read stops for a quote that does not close, and for a value in
+    quotes with a quote that is not written twice, such as `"5" pipe"`.
+    The message names the line. Such a quote joined rows or moved
+    values, often with no message, and a NUL byte lost the text after
+    it. A quote in a value that is not in quotes, such as `5" pipe`, is
+    part of the value.
+  - **A row with fewer cells than the header** (B-663). The missing
+    cells are missing values, as before. One warning now names the file
+    and the rows.
+  - **A packed file that is cut short** (B-663), such as a `.csv.gz`
+    whose download did not finish. The read stops. It gave the rows
+    before the cut and said nothing. A cut of a few bytes at the end can
+    still pass.
+  - **A quote after a space** (B-663), as in `5, "x, y"`. A file with a
+    line break in such a value gave one row too many with no message. It
+    is now read correctly.
+  - **The last row** (B-663). It was lost, or R ended, for some files
+    with no line end on the last line, with a line break in a header
+    name, with old Mac line ends, or in a ZIP file with more than one
+    file. It is now read.
+  - **A carriage return in a cell with no quotes** (B-672). readr splits
+    a large file between threads, and gave wrong rows with no message.
+    metasalmon now reads with one thread, so a large file can take
+    longer. A file of 60 MB takes 2 to 3 seconds.
+  - **A rewrite.** With `prune = FALSE`,
+    [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+    and
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+    keep a data file that the reader stops for, and a message says why.
+    With `prune = TRUE` they stop, and change no file, for the files of
+    a `tables.csv` that the reader stops for.
+  - The tables that
+    [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+    returns are plain tibbles. They had the class `spec_tbl_df` of
+    readr, with the attributes `spec` and `problems`.
+  - These rules do not hold for a file that is longer than 2 GB. readr
+    reads it from its path, so R can still end, and a last row can still
+    be lost.
+
+  metasalmonpy has most of this since B-650 and B-673. Hub item B-664
+  and metasalmonpy issues
+  [\#167](https://github.com/salmon-data-mobilization/metasalmon/issues/167)
+  and
+  [\#168](https://github.com/salmon-data-mobilization/metasalmon/issues/168)
+  have what is left there.
+
+- **The small example, 30 rows of Fraser coho, says which year
+  `ANALYSIS_YR` gives, and names no wrong method.** The dictionary had
+  “Brood/run year of escapement estimate” and no term, and these two
+  years differ by several years for the same fish. It now has the text
+  and the term of the larger example, `smn:returnYear`. `tables.csv`
+  gave an aerial survey count as the method of the whole table, and no
+  row has an aerial survey. That cell is now blank. If you copied
+  `column_dictionary.csv` or `tables.csv` from the package, make the
+  same two changes. metasalmonpy has the same change.
+
+- **A code that is a number has one plain text in each file and in each
+  comparison** (hub items B-575, B-577, B-591, B-592 and B-594). R has
+  several texts for one number, such as `1e+05` and `100000`, and the
+  writers and the checks did not always use the same one.
+
+  - **Codes that are numbers** (B-575).
+    [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+    wrote a numeric `code_value` as `1e15`, `1e-4` or
+    `1.4748000000000001`, and
+    [`write_sdp_observation_structures()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_observation_structures.md)
+    then refused the code. It is now written `1000000000000000`,
+    `0.0001` or `1.4748`. So is a number in a data column that the
+    dictionary declares as `string` or gives no type, where -0 is now
+    `0`. `set_sdp_code(code_value = 100000)` now finds its row.
+  - **Labels** (B-577).
+    [`apply_salmon_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_salmon_dictionary.md)
+    compared `1e+05` with `100000`, so the codes 100000, 3000000 and
+    0.0001 of a `string` column in a package became missing. They get
+    their labels now. A code that the code list has in another spelling,
+    such as `1e5`, is still reported and missing.
+  - **Text that looks like a number** (B-575). Text data `1e-4` passed
+    the validation for the numeric code 0.0001 by chance, because readr
+    wrote the number that way. `codes.csv` now has `0.0001`, and
+    validation says that `1e-4` is not in it. Write `0.0001` in the data
+    and in the code list. A column of numbers that does not pass its
+    declared type, such as fractions in an `integer` column, is text
+    after a read, so its codes can be missing there too. Validation
+    refuses such a column, as it did before.
+  - **Options of the R session** (B-591). With `options(OutDec = ",")`,
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+    wrote the spatial extent with decimal commas, the EML file was not
+    valid, and the HNAP file had no bounding box. With a negative
+    `scipen` too, a `component_order` of numbers was refused. These
+    files are now the same in each session.
+    [`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+    also writes a number with a class of its own, such as `I(100000)`,
+    as `100000`. A `dataset_id` or `table_id` that is a number can still
+    change with these options
+    ([issue](https://github.com/salmon-data-mobilization/metasalmon/issues/368)
+    [\#368](https://github.com/salmon-data-mobilization/metasalmon/issues/368)),
+    so give an id as text.
+  - **The check of a number column** (B-592). `1d5`, `1f400` and `1l5`
+    are refused, because only readr reads such a text as a number. The
+    last whole numbers below a power of ten up to 10^21, such as
+    `9999999999999998`, are accepted. The message on codes that are not
+    in `codes.csv` shows the text that the data file has.
+  - **Large whole numbers** (B-594). A whole number of 16 to 22 digits
+    could be written with zeros for its last digits, such as
+    `268991614435799420` for 268991614435799424, and validation then
+    refused the package. In a column of type `number` or `integer`, each
+    whole number from 9007199254740992 is now written with each of its
+    digits or with an exponent, so its text in a data file can differ
+    from the text that 0.6.3 wrote.
+  - **Review packets from 0.6.3 or earlier.** For about one computed
+    score in 10,000, the text in a review packet is now another one. The
+    old text was one digit short, so that a reader other than R, such as
+    Python, read another number from it, or it had one digit more than
+    the number needs.
+    [`ingest_semantic_assessments()`](https://salmon-data-mobilization.github.io/metasalmon/reference/ingest_semantic_assessments.md)
+    then says that the contents no longer match the `packet_id`,
+    although nobody edited the packet. Write the packet again and repeat
+    the review pass. The new text is the one that metasalmonpy has
+    always written.
+
+  metasalmonpy has faults of its own with the text of a code and of a
+  large whole number, and hub items B-576, B-578 and B-593 have them.
+
+- **Strict validation compares every key of a field in
+  `datapackage.json` with the dictionary** (hub item B-514). A field
+  entry gives five columns of the dictionary under other names, such as
+  `title` for `column_label`. The validator of the specification lets it
+  repeat each other column of `metadata/column_dictionary.csv`, except
+  `dataset_id` and `table_id`, by its own name, and permits no other
+  key.
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  compared only the keys that this package writes. So a `unit_label` or
+  a `column_role` that disagreed with the dictionary passed, and so did
+  a key such as `note` or `format`. Each is now a warning, and an error
+  with `require_iris = TRUE`. A package that metasalmon wrote has none
+  of them, unless somebody added them by hand.
+
+  - [`set_sdp_column()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+    now also changes a `unit_label` or a `column_role` that a field
+    entry has. It adds none.
+  - [`set_sdp_column()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+    and
+    [`set_sdp_table()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+    no longer stop with “subscript out of bounds” for a damaged
+    `datapackage.json`: one where `resources`, `fields` or the whole
+    file is a text, a number or a boolean, or where an entry is one or
+    has an empty array or object as its `name`. They write the CSV file
+    and leave that part of `datapackage.json` as it is.
+  - [`set_sdp_dataset()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+    also leaves a `datapackage.json` that is only a text, a number or a
+    boolean. It wrote an object in its place, with the old value under
+    the key `1`.
+  - sdp-0.2.0 had the method of a column in `method_iri` or `custom` of
+    the field entry. The message for such a key says to run
+    [`migrate_sdp_methods()`](https://salmon-data-mobilization.github.io/metasalmon/reference/migrate_sdp_methods.md)
+    first, because a rewrite would lose a method that is nowhere else.
+  - metasalmonpy makes the same change under B-515.
+
+- **[`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+  no longer loses a value of a mapping set that you built in R, and says
+  so when it cannot write one** (hub item B-661). With
+  `creator_label = c("Ann", "Bob")` in the `metadata` of a set, it wrote
+  `Ann` only, and said nothing. A missing name (`NA`) was written as the
+  text `NA`, and a field that SSSOM does not have was left out. A vector
+  or a list is now written with each of its values, as `"Ann|Bob"`
+  always was. A second value in a field that takes one, a field with no
+  value, and an unknown field stop the call, and the message names the
+  field. A number in a field of `metadata` is written with all its
+  digits, so 100000 is not `1e+05`. The columns `confidence`,
+  `reviewer_agreement` and `similarity_score` keep three decimals, as
+  for a file.
+
+  - The function checks the new files before it changes the package.
+    Before, it replaced the files and then read them back, so a call
+    that stopped could leave a mapping file that no reader accepts in
+    the place of a good one. This is also true for a set that you give
+    as a path.
+
+- **A term search for a property no longer offers a measurement method**
+  (hub item B-510).
+  [`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  gave the role hint `property` to each smn term whose name has a word
+  such as “length”. So
+  `find_terms("fork length", role = "property", sources = c("smn", "gcdfo"))`
+  listed five length methods, four of them at places 2 to 5, each with
+  the hints `property|constraint|method`. An smn term with the type
+  `sosa:Procedure` now has no `property` hint, unless it also has the
+  type `sosa:ObservableProperty` or `sosa:Property`. The same search now
+  gives `smn:forkLength` first and no method.
+
+  - Five terms change: `smn:FishLengthMeasurementMethod`,
+    `smn:FishForkLengthMeasurementMethod`,
+    `smn:ForkLengthMeasurementMethod`,
+    `smn:ForkLengthMeasurementFieldMethod` and
+    `smn:ForkLengthMeasurementLabMethod`. Their hints are now `method`,
+    because B-647 (the next entry) also removes `constraint`. This was
+    measured on smn at commit `38a58ad` (155 terms), on its releases
+    0.0.3 to 0.0.5, which a `release` pin reads, and on the single file
+    at its root (151 terms), which a search reads when it cannot read
+    the modules (hub item B-527, below). This change touches no other
+    term and no other role.
+  - The types decide, and not the words. `smn:usesObservationProcedure`
+    is a relation with “procedure” in its name, and it keeps its hints
+    `property|method`.
+  - A term that is a method and a property by its types keeps both
+    hints. The class of a property is `sosa:ObservableProperty` in the
+    2017 SOSA Recommendation, which smn follows, and `sosa:Property` is
+    only in a later draft. Both are read. No term of smn or gcdfo has
+    both types in these files.
+  - No gcdfo term changes. No gcdfo method had the `property` hint, and
+    no property search listed one.
+  - Measured with 205 queries on those files: a property search listed
+    one of the five terms for 188 queries, and first for 12, such as
+    “length measurement method”. Now no property search lists one. This
+    change leaves a search for a constraint or for a method as it was,
+    with the same scores. B-647 changes the search for a constraint.
+  - A property search stops at smn when the label of an smn term matches
+    the query. For 10 of the 205 queries only a method matched, so those
+    searches now go on to the next source. With smn and gcdfo as the
+    sources, 7 of them list gcdfo terms that they did not list before,
+    and in one two gcdfo terms have a higher score. With the default
+    sources of a property search, these ten searches now also ask qudt,
+    nvs, ols and zooma for the query as you typed it, and seven of them
+    asked only smn before.
+  - [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+    reads the same search. For a column `fork_length` with the
+    description “Fork length of the fish” it suggested
+    `smn:FishForkLengthMeasurementMethod` first for `property_iri`, then
+    `smn:FishLengthMeasurementType` and
+    `smn:ForkLengthMeasurementMethod`. It now suggests
+    `smn:FishLengthMeasurementType`, `smn:forkLength` and
+    `smn:ForkLengthMeasurement`.
+  - The role check of the semantic review refused these five terms in a
+    property slot before, and it still does. Only its message changes:
+    it now names the hint `method`.
+  - smn releases 0.0.1 and 0.0.2 do not give these terms the type
+    `sosa:Procedure`. A search pinned to one of them is unchanged, and
+    still lists them as properties.
+
+  metasalmonpy makes the same change under B-511.
+
+- **A term search for a constraint no longer offers a measurement
+  method** (hub item B-647). A method says how a value was made, and a
+  constraint limits what the value is about.
+  [`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  gave the role hint `constraint` to each term of the smn module of
+  controlled vocabularies, so
+  [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  suggested three methods for the `constraint_iri` of a column
+  `fork_length`. An smn term with the type `sosa:Procedure` now has no
+  `constraint` hint.
+
+  - Six terms change, and their only hint is now `method`: the five
+    length methods of B-510, above, and `smn:EnumerationMethod`. The
+    result is the same for smn at commit `38a58ad` and for its releases
+    0.0.3 to 0.0.5. No gcdfo term changes.
+  - A search for a constraint loses only these terms, and the other
+    terms keep their order. `smn:NaturalOrigin` is still found. A search
+    for a method, and the suggestions for the codes of a method column,
+    are the same.
+  - The places of the methods go to the next terms of the search, and
+    these are not always useful. For `fork_length` they are
+    `smn:JuvenileFreshwaterResidenceDuration` and
+    `smn:SockeyeSeaRiverTypeLifeHistory`, with a lower score.
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+    drafts no constraint for such a column, as before.
+
+  metasalmonpy still offers the methods (B-648).
+
+- **[`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  records how it made the query of each column** (hub item B-623). The
+  `target_query_basis` of a suggestion for a column was `NA`, except
+  where it is `definition_and_name`. It now has the value that
+  metasalmonpy records:
+
+  - `column_context`: the description or the header of the column, as it
+    is.
+  - `role_shaping`: a text that the package chose for the role, such as
+    “natural origin” or “spawner abundance”.
+  - `aggregation_evidence`: a statistical modifier that the column
+    names, such as “mean”.
+  - `unit_label`, `unit_header`, `unit_suffix`, `paired_unit` and
+    `count_like_fallback`: where the unit comes from.
+  - `controlled_non_measurement`: a column that is no measurement. Its
+    `target_query_context` is now the query.
+
+  The queries and the suggestions do not change. A test compares 384
+  targets with those of metasalmonpy. `semantic_suggestions.csv` and a
+  semantic review packet have the new values, so a packet that you write
+  again for the same package has another `packet_id`.
+
+- **The older deprecated functions and arguments now say when they go**
+  (hub item B-624).
+  [`edh_build_iso19139_xml()`](https://salmon-data-mobilization.github.io/metasalmon/reference/edh_build_iso19139_xml.md)
+  has warned since 0.0.22. So have the `edh_profile`, `EDH_Profile`,
+  `EDH_profile` and `edh_xml_path` arguments of
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md).
+  The `entity_defaults` and `vocab_priority` arguments of
+  [`validate_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_semantics.md)
+  have warned since 0.0.20. Each warning and help page now says that it
+  will be removed in metasalmon 0.7.0. Nothing else about them changes.
+
+  - Use
+    [`edh_build_hnap_xml()`](https://salmon-data-mobilization.github.io/metasalmon/reference/edh_build_hnap_xml.md)
+    for the function, and `include_edh_xml = TRUE` for the arguments of
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md).
+  - [`validate_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_semantics.md)
+    never read its two arguments, so leave them out.
+
+  metasalmonpy has the same names with no warning, and removes them in
+  the same release under B-625.
+
+- `inst/extdata/distance_matrix.pdf` is no longer installed with the
+  package. No function, test or vignette read it.
+
+- The R package `frictionless` is no longer in `Suggests`. No R code
+  loaded it. `dwc_dp_build_descriptor(validate = TRUE)` uses the Python
+  package of that name, as `SystemRequirements` says.
+
+- **[`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  searches for the term of a measurement column by its definition and by
+  its name** (hub item B-601). It used only the definition where there
+  was one, so `exploitation_rate` with the definition “Proportion of the
+  run that was caught” did not find the exploitation rate. It now
+  searches for the label too, or for the name where there is no label,
+  and keeps the best matches of both within `max_per_role`. This is for
+  `term_iri`; the other fields are searched as before.
+
+  - The `retrieval_query` of a suggestion says which search found it.
+    `search_query` is still the query that the definition gives, and the
+    `target_query_basis` of such a column is `definition_and_name`.
+  - [`write_semantic_review_packet()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_semantic_review_packet.md)
+    does the same.
+  - This sends one more search for each such column, so twice as many
+    for `term_iri`. There is no second search where the name gives the
+    same query as the definition.
+  - A match for the name counts only when its label has a word of the
+    name, singular or plural. So `esc` does not bring in “Escapement”,
+    and a short name such as `fl` changes nothing.
+  - On two sets of test columns, with smn and gcdfo only, the right term
+    came first for 22 of 37, where it came first for 8, and for 20 of
+    28, where it came first for 8. The columns were written for the
+    test, so this is a guide.
+
+  metasalmonpy makes the same change under B-602.
+
+- **[`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  searches a `WATERBODY` column as a place** (hub item B-599). A column
+  named `waterbody`, `WATERBODY` or `waterBody` whose label and
+  description had no other word for a place, such as “river”, was
+  searched as a variable, and as an attribute column it was not searched
+  at all. It is now searched for an entity, as `water_body` and
+  `stream_name` are. metasalmonpy makes the same change under B-598.
+
+- [`vignette("metasalmon")`](https://salmon-data-mobilization.github.io/metasalmon/articles/metasalmon.md)
+  shows how to load definitions from a table of terms and definitions,
+  and the help of
+  [`apply_salmon_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_salmon_dictionary.md)
+  says that it needs an SDP dictionary and never changes a package.
+
+- **The NuSEDS crosswalks carry four more code values** (hub item
+  B-438). The PSF cleaned NuSEDS release
+  ([doi:10.5281/zenodo.19959144](https://doi.org/10.5281/zenodo.19959144))
+  holds four values that the three crosswalks did not list. metasalmonpy
+  adds the same rows under B-439.
+
+  - [`nuseds_estimate_method_crosswalk()`](https://salmon-data-mobilization.github.io/metasalmon/reference/nuseds_estimate_method_crosswalk.md)
+    maps `Fence Count` to `gcdfo:FixedStationTally`, as it maps
+    `Fixed Site Census`.
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+    therefore fills a blank `term_iri` for that code in an
+    estimate-method column.
+  - [`nuseds_estimate_method_crosswalk()`](https://salmon-data-mobilization.github.io/metasalmon/reference/nuseds_estimate_method_crosswalk.md)
+    lists `Aerial Survey` without a term, because
+    `gcdfo:AerialSurveyCount` is an enumeration method, not an estimate
+    method.
+  - [`nuseds_estimate_classification_crosswalk()`](https://salmon-data-mobilization.github.io/metasalmon/reference/nuseds_estimate_classification_crosswalk.md)
+    lists `NO SURVEY` without a term, as it lists `NO SURVEY THIS YEAR`:
+    both mark the absence of an observation.
+  - [`nuseds_enumeration_method_crosswalk()`](https://salmon-data-mobilization.github.io/metasalmon/reference/nuseds_enumeration_method_crosswalk.md)
+    lists `Net` without a term, because the value names no documented
+    gear or procedure.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  no longer loses a data file where two rows of `tables.csv` have one
+  `table_id`** (hub item B-538). Release 0.6.3 and the releases before
+  it lost data this way. A copied row whose id was not changed gives
+  `tables.csv` two rows such as `a,data/a.csv` and `a,data/b.csv`.
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  returned one table `a` with the rows of `data/b.csv`, and said
+  nothing. A rewrite of what it returned then put those rows in
+  `data/a.csv` and removed `data/b.csv`, so the rows that `data/a.csv`
+  had were gone.
+
+  - [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+    now stops, and changes no file, where a table that you give data for
+    has more than one row in `table_meta`. It did not stop before. `a`
+    and `a` are one id, because a reader trims the space. The message
+    says what the rows are to each other. Where they name two files or
+    more, the data of one row would be lost: give each row its own
+    `table_id` in `metadata/tables.csv`, then read the package again.
+    `data/a.csv` and `a.csv` are two files, and both can be there, so
+    rows with those names are never called copies. Where the rows name
+    one file and are equal in every other column, they are copies of one
+    row: keep one of them, and delete the rest. The message says to
+    compare the package with a backup first, because 0.6.3 or an earlier
+    release can leave equal rows after it lost a data file. Where the
+    rows name one file and differ in another column, they are the rows
+    of two tables. The message names the columns that differ, and says
+    that 0.6.3 and the releases before it left a package like this after
+    they lost a data file: compare the package with a backup before you
+    delete a row. Then keep one row for the file, and give each other
+    table a `table_id` and a `file_name` of its own. A repeated id that
+    you give no data for is written as before.
+  - [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+    returns what it did, and now warns. The warning names the id, the
+    file whose rows the table holds, and the file whose rows it does not
+    hold. For rows that name one file, it gives the same advice as the
+    writer, by the same rule. Two spellings of one file, such as
+    `./data/a.csv` and `data/a.csv`, are one file to both.
+    [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+    refuses a repeated `table_id` as before.
+  - Check each package that you read and wrote again with 0.6.3 or an
+    earlier release. A package that lost rows this way has two rows in
+    `tables.csv` with the same `table_id` and the same `file_name`. That
+    file holds the rows of the second of the two tables, the rows of the
+    first are gone, and so is the other data file. Where the two rows
+    differ in another column, such as the `table_label`, the reader and
+    the writer now say so, and name this loss as a possible cause. Where
+    the two rows are equal in every other column, the package is the
+    same as one with a copied row, and the messages call the rows
+    copies. They say that 0.6.3 or an earlier release can leave such
+    rows, and to compare the package with a backup before you delete a
+    row. Nothing in the package can bring the lost rows back. Take the
+    data file from a backup, or make it again from its source. Then give
+    each row its own `table_id` and its own `file_name`, and write the
+    package again.
+
+- **A row of `tables.csv` with no `table_id` no longer moves a data
+  file, or hides one** (hub item B-542). A first row with only a
+  `dataset_id`, which a spreadsheet can leave, made
+  `write_salmon_datapackage(overwrite = TRUE)` take each table for one
+  with no `file_name`. So `data/sub/a.csv` was written to `data/a.csv`,
+  the old file was removed, and the message said that `tables.csv` no
+  longer declared it. Or the writer stopped for a file at `data/a.csv`
+  that it had no reason to replace. The data files now stay where they
+  are. A row with a `file_name` and no `table_id` gave a table with the
+  name `NA`, and the rewrite stopped with `subscript out of bounds`.
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  now returns no table for such a row, and warns that its file was not
+  read.
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  and
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  no longer delete a data file that was not read, unless the call writes
+  that file itself. With `prune = FALSE`, the default, the file stays on
+  disk, and one message names each such file that the new `tables.csv`
+  does not list. With `prune = TRUE`, the call stops before it changes a
+  file, and says what to do. A file that was not read is one that
+  `tables.csv` lists in a row with no `table_id`, and whose rows the
+  reader did not return. A package in which `dataset.csv`, `tables.csv`
+  or `column_dictionary.csv` is missing is read from `datapackage.json`:
+  there it is a file that a resource with a `path` and no `name` lists,
+  or that a `tables.csv` that is still there lists, and whose rows the
+  reader did not return. The one exception: `prune = TRUE` does not stop
+  for a row with a `table_id` in that `tables.csv`, and deletes its
+  file. A call that writes such a file at a `file_name` that you gave is
+  not stopped: for
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md),
+  the name of a table gives the path `data/<name>.csv`. Where the writer
+  chooses the path, for a `file_name` that is blank or outside `data/`,
+  `prune = TRUE` stops too, and `prune = FALSE` can still replace the
+  file.
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  also skips a table in `resources` whose name is missing or blank, with
+  a warning.
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  refuses a blank `table_id` as before. Where `tables.csv` has rows and
+  no `table_id` column, or no `file_name` column,
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  stopped with an R error that named no file. It still stops, and now
+  names the file and the column.
+
+- **A table with one column keeps its rows with a missing value** (hub
+  item B-540). Such a row is an empty line in the CSV file, and the
+  reader skipped empty lines. So
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  lost each row with a missing value or an empty text in a table with
+  one column, and a rewrite then wrote the file without those rows. A
+  table of three missing values came back with no rows. In a file with
+  one column, the reader now takes each line below the header as a row.
+  A blank line above the header is still no row. An empty line at the
+  end of the file is a row too, because the writer writes exactly that
+  for a missing value in the last row. So a file with one column that
+  you made yourself, and that ends with an empty line, now has one more
+  row, with a missing value. A file with two or more columns keeps its
+  rows as before.
+  [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+  counts the rows the same way. A package that you read and wrote again
+  with 0.6.3 or an earlier release has lost those rows in its data file:
+  write the table again from its source.
+
+- **[`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  finds a data file whose `file_name` has no folder** (hub item B-580).
+  Where `tables.csv` had `escapement.csv` and the file was
+  `data/escapement.csv`, the reader warned “not found, skipping” and
+  gave the other tables only. A rewrite of that result with
+  `prune = TRUE` then deleted the file. The reader now looks in `data/`
+  too, as metasalmonpy does. Where both `escapement.csv` and
+  `data/escapement.csv` exist, it takes the one that `tables.csv` names.
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  still refuses such a package, and now says where the file is and that
+  `file_name` must give that path. A read and a rewrite puts the right
+  path in `tables.csv`. Where you take such a table out of the package,
+  its file is removed, as for each other table.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  no longer replaces a data file that nobody read, where the writer
+  chooses the path** (hub item B-588). `tables.csv` can list a data file
+  in a row that
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  does not read, such as a row with no `table_id`. A table with a blank
+  `file_name`, or one outside `data/`, could then be written over that
+  file with no message. So could a table with the `file_name`
+  `data\b.csv` on Linux and macOS, where this is not the path
+  `data/b.csv`. The writer now stops, and changes no file. Give the
+  table a `file_name` under `data/` that is free. To replace the file,
+  take its row out of `table_meta` and give its path as the `file_name`.
+
+  - A `table_id` in `tables.csv` that is not UTF-8 made the writer
+    forget every file of the old package. With `prune = TRUE` it then
+    deleted files that were not read. It now stops for such a file, as
+    it does for a row with no `table_id`.
+
+- **Data that is not UTF-8 stops the reader and the writer** (hub item
+  B-633). [`read.csv()`](https://rdrr.io/r/utils/read.table.html) of a
+  file that Excel saved as Windows-1252 gives text such as `Rivi<e8>re`,
+  which is no valid text in R.
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  wrote that byte into the data file and reported success, and other
+  programs cannot read such a file. It now stops before it changes a
+  file, and names the table, the column and the row.
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  does the same before it searches for terms.
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  and
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  stop for such a data file, as metasalmonpy does, and name the file,
+  the column and the row.
+
+  - To repair it, read the original file with its encoding, such as
+    `read.csv(fileEncoding = "windows-1252")`, or save the file as “CSV
+    UTF-8” in Excel.
+  - Text that R marks as latin1 is valid, and is written as UTF-8 as
+    before.
+
+- **[`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  no longer loses the last row of a CSV file that ends without a line
+  end** (hub item B-649). Where the last line of a data file or of a
+  metadata CSV had no line end and fewer cells than the header, the
+  reader left that row out and said nothing. A file that you edit by
+  hand can end this way. A rewrite then wrote the package without the
+  row. Where the file was `tables.csv`, the row was a table, and the
+  rewrite left out its data. Release 0.6.3 and the releases before it
+  did this. The row is now read, and the cells that it does not have are
+  missing values. One warning names the file and the rows with too few
+  cells (B-663).
+
+  - The EML export stops for a row with too few cells. It now does so
+    for such a last line too.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  with `prune = FALSE` keeps a data file whose rows the reader did not
+  give you** (hub item B-652). On Linux and macOS, `tables.csv` can list
+  `data\b.csv` where the file is `data/b.csv`. The reader then says that
+  it does not find the file, and gives the other tables. A rewrite of
+  them removed `data/b.csv`, because the new `tables.csv` had no row for
+  it. The same happened to a file whose rows a later row with the same
+  `table_id` replaced, and to a data file that is not UTF-8. These files
+  now stay, and a message names each one and says how to read it. A
+  table that the reader gave you and that you take out is removed as
+  before. `prune = TRUE` still deletes these files.
+
+- **A metadata CSV that is not UTF-8 stops the reader** (hub item
+  B-543). Excel saves Windows-1252 text with the file type “CSV (Comma
+  delimited)”. With an accent in the `column_label` of
+  `column_dictionary.csv`, a read and a rewrite of the package reported
+  success, and wrote a `datapackage.json` that no JSON reader takes.
+  With the accent in `tables.csv` or `dataset.csv`, the call stopped
+  with `input string 1 is invalid UTF-8`. Now
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  stops, and names the file, the column and the row. So does each
+  function that reads the four metadata CSVs, such as
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md),
+  the `set_sdp_*()` functions,
+  [`review_metadata()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_metadata.md),
+  [`apply_sdp_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_sdp_semantics.md)
+  and
+  [`migrate_sdp_methods()`](https://salmon-data-mobilization.github.io/metasalmon/reference/migrate_sdp_methods.md).
+  Some of them changed such a package before, and left the file as it
+  was:
+  [`set_sdp_column()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md)
+  is one. Save the file as UTF-8. In Excel, that is the file type “CSV
+  UTF-8 (Comma delimited)”.
+
+  - [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+    stops the same way, before it changes a file, where `dataset_meta`,
+    `table_meta`, `dict` or `codes` has text that is not UTF-8, and
+    names the argument.
+    [`read.csv()`](https://rdrr.io/r/utils/read.table.html) gives such
+    text from a Windows-1252 file when you give it no `fileEncoding`.
+    With such text in a `column_label` of `dict`, or in `codes`, the
+    writer reported success before.
+  - Text that R marks as latin1 is valid, and is written as UTF-8 as
+    before.
+  - `write_salmon_datapackage(overwrite = TRUE)` still replaces a
+    `tables.csv` that is not UTF-8, so a rewrite from good metadata
+    repairs it.
+    [`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md)
+    still reads its files, and has a new message for an IRI cell that is
+    not UTF-8 (hub item B-522). The functions that read
+    `semantic_suggestions.csv` and the files of a semantic review read
+    them as before, because such a byte can be in a label there.
+  - If a package from 0.6.3 or an earlier release has a
+    `datapackage.json` that no JSON reader takes, save its metadata CSVs
+    as UTF-8, then read the package and write it again.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  and
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  stop for a column that a CSV file cannot hold** (hub item B-545). A
+  list column was written as empty cells, and the call reported success.
+  So were a column of complex numbers and a column of raw bytes. A
+  [`vctrs::list_of`](https://vctrs.r-lib.org/reference/list_of.html)
+  column was written as the name of the type of its values, such as
+  `<dbl>`. A list in [`I()`](https://rdrr.io/r/base/AsIs.html), or a
+  list with a class that has no text form, was written as R code, such
+  as `c(1, 2)`. The call now stops before it writes a file, and names
+  the table and each such column with the reason. Give each row one
+  value, such as text that you make with
+  [`paste()`](https://rdrr.io/r/base/paste.html), or put the values in a
+  table of their own with one row for each value. A column that is a
+  data frame, or a matrix or an array that is not a Date, stopped the
+  call before, with a message that gave the place of the column and no
+  name, and now gets the same message as a list column. That includes a
+  matrix with one column, and an array with one dimension, such as a
+  result of [`table()`](https://rdrr.io/r/base/table.html) or
+  [`tapply()`](https://rdrr.io/r/base/tapply.html): take the dimensions
+  away with `dim(x) <- NULL`. Do not use
+  [`as.vector()`](https://rdrr.io/r/base/vector.html) for that, because
+  it makes numbers of a time and of a date. A Date matrix with more than
+  one column did not stop the call before where the table was a data
+  frame: only its first column was written, the call reported success,
+  and the one sign was an R warning such as
+  `replacement element 1 has 6 rows to replace 3 rows`, which named no
+  table and no column. A Date matrix with no columns was written there
+  as empty cells, with no warning. Where the table was a tibble, both
+  stopped the call with an error that named no table and no column. The
+  call now stops for both, with the same message as a list column. A
+  Date column with dimensions and one value for each row did not stop
+  the call before, and is written as ISO dates, as before: an array with
+  one dimension, such as `as.Date(tapply(dates, group, max))`, a matrix
+  with one column, and an array with the dimensions `c(n, 1, 1)`. A
+  POSIXlt column and a `numeric_version` column are written as before,
+  and so is a list in [`I()`](https://rdrr.io/r/base/AsIs.html) with one
+  value in each row. A list column of a table with no rows does not stop
+  the call: the file has only its header, as before, and nothing is
+  lost.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  warns where a time loses its fraction of a second** (hub item B-546).
+  A POSIXct value of 10:00:10.75 is written as `10:00:10`: the fraction
+  is cut, and the seconds are not rounded. The writer said nothing. A
+  data file that had the fraction lost it when the package was read and
+  written again. The data files are written as before, byte for byte.
+  One warning for each call now names each table and column with such
+  times. To keep the fraction, give it in a column of its own, as text
+  or as a number. Where the R option `digits.secs` is set, R writes that
+  many digits of the fraction, and the warning comes only where more
+  digits are cut.
+
+- **[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  checks every rule the specification declares** (hub item B-48). It now
+  runs one check for each rule id in the bundled `sdp.rules.yaml`. Three
+  of the 14 rules had no check, and four were checked in part. The
+  condition of an error from a rule carries the rule’s id in its
+  `sdp_rule_ids` field, and some messages name it too. A package that
+  passed before can now be refused:
+
+  - A dictionary with a `categorical` column needs a
+    `metadata/codes.csv`.
+  - A `codes.csv` row needs a `code_value`, or a `vocabulary_iri`.
+    [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+    wrote rows with neither for blank text, up to 0.6.3: delete such a
+    row.
+  - A `tables.csv` `file_name` must stay inside the package. An absolute
+    path, a `..` segment, a URL or a link that leads outside is refused.
+  - `datapackage.json` must agree with the metadata CSVs. A difference
+    is a warning, and an error under `require_iris = TRUE`. A table’s
+    label or description, a date of the temporal coverage or a semantic
+    IRI that `datapackage.json` does not have at all is not reported.
+    After you edit the CSVs by hand, read the package with
+    [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+    and write it back with `write_salmon_datapackage(overwrite = TRUE)`.
+    As before, that write puts a data file from outside `data/` into
+    `data/` without its folder. It stops where that would replace a file
+    that `tables.csv` does not list (hub item B-485). It also fills an
+    empty description or `observation_unit` with a `MISSING` note, which
+    strict validation refuses until you replace it, and an empty title
+    or `table_label` with a text made from the id, which passes. If the
+    writer cannot write your license, the message names what it accepts:
+    CC-BY-4.0, MIT, Open Government Licence - Canada, or the URL of the
+    license text.
+    [`apply_sdp_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_sdp_semantics.md)
+    and the `set_sdp_*()` functions already keep the two in step.
+  - A table’s `method_iri`, and each `term_iri` in a
+    `sosa:usedProcedure` code column, must reach a resource typed
+    `sosa:Procedure` by zero or more `skos:broader` steps in the
+    published `smn` or `gcdfo`. So must a `protocol_iri` in either
+    vocabulary, in `tables.csv` or `dataset.csv`. A path through an OWL
+    class does not count, and neither does a Hyatt estimate type. The
+    three failures have their own messages: the term is absent from its
+    vocabulary, it reaches no procedure, or it was not checked. The
+    first two are errors. The third is a warning, and an error under
+    `require_iris = TRUE`.
+  - A `method_iri` value in `column_dictionary.csv` is refused, because
+    nothing reads it there.
+    [`migrate_sdp_methods()`](https://salmon-data-mobilization.github.io/metasalmon/reference/migrate_sdp_methods.md)
+    moves it where all the measurement columns of a table have the same
+    one. Otherwise, split the table so that each part has one method, or
+    record the methods in a `sosa:usedProcedure` code column.
+  - A `statistical_modifier_iri` in `smn` or `gcdfo` must reach an
+    `iop:StatisticalModifier` the same way, and one that was not checked
+    because the vocabulary could not be read is an error under
+    `require_iris = TRUE`. One from another vocabulary is reported as
+    not checked and accepted.
+
+  Validating a package that names a method or a statistical modifier now
+  reads those vocabularies from w3id.org, once per session. If one
+  cannot be read, the next validation tries again, and an address that
+  does not answer is given ten seconds. An answer that is not the
+  vocabulary counts as not read: a web page, the header of the ontology
+  with no term, or the file of the other vocabulary.
+  [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+  and
+  [`publish_sdp_to_knb()`](https://salmon-data-mobilization.github.io/metasalmon/reference/publish_sdp_to_knb.md)
+  run strict validation, so they need that connection too, and they
+  refuse a method outside `smn` and `gcdfo`. A `protocol_iri` outside
+  the two is still accepted, with a warning that it was not checked.
+
+  metasalmonpy makes the same change under B-463.
+
+- **[`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  reads a date that is held as text for the temporal coverage** (hub
+  item B-607, found by a fuzz of both packages on 2026-12-30). A text
+  column such as `obs_date` with “2001-05-06” gave no `temporal_start`
+  and `temporal_end` at all, because the first attempt to read it
+  stopped on every input and the error was caught. The coverage now
+  reads a `Date` or date-time column, and a text column whose values are
+  spelled `2001-05-06`, `05/06/2001` (month first), `2001/05/06`,
+  `06-May-2001` or `06-May-01`, with or without a time after the date.
+  The help of
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  says so.
+
+  - A day-first date such as “25/12/2001” gives no coverage. It gave 20
+    December of the year 25. `03/04/2001` is read month first, as
+    before.
+  - A month name is matched against the English abbreviations in any
+    letter case, whatever the locale of the session. “5-jun-2001” is
+    2001, where it was 2020.
+  - A column of numbers gives no date, whatever its name. Nothing
+    changes here: a number never parsed.
+  - **A table whose only time column is a year number now gets a
+    coverage** (hub item B-615, ruled by Brett on 2026-12-30). A table
+    with no date to read takes 1 January of its earliest year and 31
+    December of its latest. A year column has a name that says year
+    (`year`, `brood_year`, `RETURN_YR`, `broodyear`), values that are
+    all whole numbers from 1800 to 2500, and the role `temporal`.
+    `yearly_catch`, `year_id` and `process_year` give nothing. A table
+    that has a date keeps the coverage of its dates.
+
+  metasalmonpy makes the same changes under B-606 and B-622.
+
+- **[`apply_salmon_dictionary()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_salmon_dictionary.md)
+  reports text that it cannot read as a boolean** (hub item B-610). A
+  column declared `boolean` that held “yes” and “no” came back all `NA`,
+  with no warning and no error under `strict = TRUE`. Such a value is
+  now named in the error, or in the warning that keeps the column as
+  character under `strict = FALSE`, as for a number column. Text is read
+  with the spellings that
+  [`readr::parse_logical()`](https://readr.tidyverse.org/reference/parse_atomic.html)
+  accepts, so “1”, “0”, “t” and “f” are read now, and “TRUE”, “FALSE”,
+  “T”, “F”, “true”, “false”, “True” and “False” as before. metasalmonpy:
+  B-609.
+
+- **[`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  names the column that a `search_fn` left out** (hub item B-612). An
+  answer with no `source`, `ontology`, `label` or `iri` column stopped
+  in [`order()`](https://rdrr.io/r/base/order.html) with “argument 3 is
+  not a vector”. metasalmonpy: B-611.
+
+- **`find_terms(NULL)` returns no rows, and a query of several values is
+  refused by name** (hub item B-614). They stopped with “missing value
+  where TRUE/FALSE needed” and “‘length = 2’ in coercion to
+  ‘logical(1)’”. metasalmonpy: B-613.
+
+- **[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  knows which `smn` and `gcdfo` terms exist** (hub item B-461).
+  `https://w3id.org/smn/<name>` and
+  `https://w3id.org/gcdfo/salmon#<name>` answer HTTP 200 for any name,
+  so
+  [`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md)
+  cannot tell a term from an invented one. The README of this package
+  showed `https://w3id.org/smn/SpawnerAbundance`, which does not exist.
+  Validation now compares every selected semantic IRI with a list of the
+  two vocabularies’ terms that ships with the package, and makes no
+  request to do it. The list is built from smn 0.0.5, and from gcdfo
+  0.0.9 with its main branch at commit `8dbc76e`. A package that passed
+  before can now be refused:
+
+  - An IRI in either vocabulary that names no term in the list is a
+    warning, and an error under `require_iris = TRUE`. The message names
+    the cell, the IRI and the version that the list was built from.
+    [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+    and
+    [`publish_sdp_to_knb()`](https://salmon-data-mobilization.github.io/metasalmon/reference/publish_sdp_to_knb.md)
+    run strict validation, so they refuse it too.
+  - Another spelling of a real term is treated the same: `http://` for
+    `https://`, another letter case, `smn#Stock`,
+    `gcdfo#ConservationUnit` for `gcdfo/salmon#ConservationUnit`, a
+    trailing slash, a percent-encoded letter or the CURIE `smn:Stock`.
+    The message gives the exact IRI to write. Where the term is retired,
+    the message says so, and says where the term is now if the other
+    vocabulary has it.
+  - A term that its vocabulary has deprecated or removed is a warning in
+    both modes.
+  - Four fields are the exception to the three points above, because
+    validation also holds them to the published vocabulary where it can
+    be read (hub item B-48): a table’s `method_iri`, a `protocol_iri` or
+    a `statistical_modifier_iri` in either vocabulary, and the
+    `term_iri` of a code in a `sosa:usedProcedure` column. An IRI there
+    that the vocabulary does not declare is an error in both modes, as
+    it was before this change, whether the term is invented or retired.
+    The message now ends with what the list says: the version of the
+    list, that the term is retired, or the exact IRI to write. For a
+    code it now gives the row’s number in `codes.csv`; it gave the row’s
+    number among the codes of the procedure columns.
+  - [`review_metadata()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_metadata.md)
+    lists the first two in the `*_iri` fields that a `set_sdp_*()` call
+    writes, with what validation says about each.
+
+  The list is a snapshot. A term that a vocabulary gains after the list
+  was built is refused until metasalmon ships a new list, and the
+  message says so. The address of an ontology, of a version of it or of
+  a path below its namespace, such as
+  `https://w3id.org/smn/modules/01-entity-systematics`, is not compared.
+  A reviewed-selections ledger or a `metadata/semantic_vocabulary.csv`
+  that cannot be read is not compared, and a warning says so. The rules
+  that ask whether a method or a statistical modifier is of the right
+  type still read the published vocabulary from w3id.org, so validation
+  as a whole still needs a network for a package that names one.
+  [`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md)
+  requests the same IRIs and writes the same report. Only its message
+  for an IRI cell that is not UTF-8 is new (hub item B-522, below). The
+  README, four vignettes and four examples now show
+  `https://w3id.org/gcdfo/salmon#SpawnerAbundance`, a real term, where
+  they showed one that does not exist.
+
+  metasalmonpy makes the same change under B-462.
+
+- [`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md)
+  names the file, the row and the column of an IRI cell whose text is
+  not UTF-8 (hub item B-522). It stopped with R’s own message, such as
+  “input string 1 is invalid UTF-8”. That message names no file, and its
+  number was not always the row of the file. Validation warns when it
+  cannot read the ledger of reviewed selections or
+  `metadata/semantic_vocabulary.csv` to compare them with the term
+  lists, and for such a cell the warning has the same text. A row that
+  selects nothing, such as a rejected row of the ledger, is not read for
+  this. So such a cell there does not stop
+  [`verify_sdp_semantic_iris()`](https://salmon-data-mobilization.github.io/metasalmon/reference/verify_sdp_semantic_iris.md),
+  and strict validation (`require_iris = TRUE`) still refuses an
+  invented `smn` or `gcdfo` term in an accepted row of that ledger.
+
+- **[`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  no longer reports a success when the address of `smn` or `gcdfo`
+  answers with something that is not the vocabulary** (hub item B-524).
+  An address can answer HTTP 200 with the header of the ontology and no
+  term, with a web page, or with the file of the other vocabulary.
+  [`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  kept such an answer as a vocabulary with no terms for the rest of the
+  session. Its diagnostics said `status = "success"` and `count = 0`,
+  and there was no warning, so a term that exists looked like an
+  ontology gap. Such an answer is now a source that did not answer:
+  `status = "error"`, the reason in `error`, and the usual warning that
+  the lookup was incomplete. Nothing is kept, so the next search asks
+  again. For `smn` this is the RDF/XML at `https://w3id.org/smn/`, which
+  a search reads only when it cannot read the modules. A document is the
+  vocabulary when it has at least one term in the namespace of the
+  vocabulary and, if it declares an ontology, declares one in that
+  namespace. The metasalmonpy half is B-525.
+
+- [`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  gives a term of `smn` the same roles when it reads `smn` from the file
+  at its root (hub item B-527). A search reads that file only when it
+  cannot read the modules of `smn`. The file was read by the reader of
+  `gcdfo`, which takes most roles from statements that only `gcdfo`
+  makes. On smn 0.0.5 it gave 18 of the 151 terms the roles that the
+  modules give them, so a search with a `role` returned other terms than
+  usual. A search for a variable did not find
+  `smn:TotalLengthMeasurement`, for example. The file is now read by the
+  reader of a pinned `smn` release, which gives 148 of the 151 terms the
+  same roles. The other three are `smn:GeographicFeature`, which has no
+  entity role there, and `smn:YearBasis` and `smn:AgeNotation`, which
+  have a constraint role there. Four help texts are corrected with it.
+  The FAQ, the vignette “Publishing Data Packages” and the `codes`
+  argument of
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  say that a dictionary with a `categorical` column needs a code list.
+  The FAQ example with several tables now passes one, uses the
+  `table_id` `age_composition` in each place, and defines its
+  dictionaries and its code lists. The help of
+  [`review_metadata()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_metadata.md)
+  names two more things that it does not list: the `term_iri` of a code
+  in a `sosa:usedProcedure` column that the published vocabulary
+  refuses, and a `method_iri` or such a `term_iri` in a vocabulary that
+  is neither `smn` nor `gcdfo`. The message about a contact of
+  `dataset.csv` that `datapackage.json` does not carry names its
+  columns, which are `contact_name`, `contact_email` and `contact_org`.
+  The metasalmonpy half is B-528.
+
+- **A key of `datapackage.json` is read by its whole name** (hub item
+  B-526). R also answers for a longer name when only one name starts
+  with the text, so `licenses` was read for `license`,
+  `temporalCoverage` for `temporal` and `identifier` for `id`. A key
+  that you add to `datapackage.json` no longer stands for another key:
+
+  - [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md),
+    for a package with no metadata CSVs, which is read from
+    `datapackage.json` alone. An empty `licenses` gave a dataset with no
+    row. A `licenses` entry with no `name`, `title` or `path` gave a
+    license that was not text, or the text of a key such as `nameNote`.
+    A `temporalCoverage` with a start and an end was read as the dates
+    of the package, and so were `startDate` and `endDate` inside
+    `temporal`. Such a package now has no license, or no temporal dates.
+    A `temporalCoverage` written as text, such as `"1990/2020"`, stopped
+    the read, and it is now not read. The other keys are read the same
+    way: `titleX` is not the title, and a package with `resourcesX` and
+    no `resources` has no tables. A `temporal` that is itself text still
+    stops the read, and the message now says that `temporal` is not a
+    JSON object.
+  - `write_salmon_datapackage(overwrite = TRUE)`, where it keeps the
+    keys that you added (hub item B-48, below). An old
+    `datapackage.json` with an `identifier` and no `id` is not taken for
+    the description of another dataset, so the keys that you added to
+    it, such as `sources`, are kept. The warning about an entry of
+    `resources` that is not a table also names an entry with
+    `profileNote: "tabular-data-resource"`, and one with a `pathNote`
+    that holds the path of a table.
+  - [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md),
+    where it compares `datapackage.json` with the metadata CSVs (hub
+    item B-48, above). An entry of `resources` with
+    `profileNote: "tabular-data-resource"` and no `profile` is not a
+    table, so it is not reported as a table that `tables.csv` does not
+    declare. A table entry with no `path` is reported, also when it has
+    a `pathNote` that starts with `metadata/`.
+  - [`apply_sdp_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_sdp_semantics.md).
+    It copied a `schemaNote` of a table, or a `resourcesNote`, under the
+    real name when the real key was missing, and put the chosen term in
+    the copy. A field with only a `nameNote` got the term of the column
+    of that name. Such a key now stays as you wrote it.
+  - [`set_sdp_dataset()`](https://salmon-data-mobilization.github.io/metasalmon/reference/set_sdp_dataset.md).
+    For a dataset with a contact and no creator, the entries of a
+    `contributorsNote` in `datapackage.json` were also written as its
+    `contributors`. Only the contact is written now.
+  - [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+    and
+    [`validate_sdp_observation_structures()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_sdp_observation_structures.md),
+    where they check that `datapackage.json` declares the two
+    observation-structure files. A package with observation structures
+    was refused, in both modes, when another entry of `resources` had a
+    key such as `pathNote` with the path of one of the two files. It now
+    passes. A `datapackage.json` that declares the two files only under
+    a longer name, such as `sdpNote` for `sdp` or
+    `observationStructuresNote` for `observationStructures`, passed, and
+    is now refused. Where `datapackage.json` has no `resources`,
+    validation no longer reads the `route` of an entry of a
+    `resourcesNote` as a route of the package.
+  - [`write_sdp_observation_structures()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_observation_structures.md).
+    It left out an entry of `resources` that you added, where the entry
+    had a `pathNote` or a `nameNote` with the path or the name of one of
+    the two files. Where `datapackage.json` had no `sdp`, it wrote the
+    content of a `sdpNote` a second time, as `sdp`. Both now stay as you
+    wrote them.
+  - [`migrate_sdp_methods()`](https://salmon-data-mobilization.github.io/metasalmon/reference/migrate_sdp_methods.md).
+    A `method_iriNote` or a `customNote` of a field was read as the
+    method of the column, so the migration moved a method that the
+    package does not bind. A `column_roleNote` of `measurement` made a
+    column a measurement column, and the migration then stopped because
+    that column had no method. An entry of `resources` with
+    `nameNote: "sdp_methods"`, or with a `pathNote` of
+    `metadata/methods.csv`, was removed, and a `customNote` of a field
+    was written a second time, as `custom`. Such a key is now not read,
+    and stays as you wrote it.
+
+  metasalmonpy needs no change, because Python reads a key by its whole
+  name.
+
+- `write_salmon_datapackage(overwrite = TRUE)` keeps the declaration of
+  the observation structures in `datapackage.json` (hub item B-48). It
+  kept the files under `metadata/structure/` and dropped their
+  declaration, so
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  then refused the package. A rewrite also repairs a package that lost
+  the declaration this way. The rewrite now keeps the top-level keys
+  that you added to `datapackage.json`, such as `sources`, unless
+  `dataset.csv` has a value in a column of that name or the old file
+  describes another dataset, which gives a warning. It keeps 15
+  significant digits of a number in them, as the `set_sdp_*()` functions
+  now do, which used to keep four decimal places. A `resources` entry
+  that is not a table is still left out, now with a warning, because the
+  SDP profile accepts only tables there. If the old `datapackage.json`
+  cannot be read, a warning says that your additions are lost.
+  `prune = TRUE` still removes everything.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  stops when two tables with different data would be written to one
+  file** (hub item B-483). It puts a `file_name` outside `data/` into
+  `data/` without its folder, so `2019/sites.csv` and `2020/sites.csv`
+  both became `data/sites.csv`: the second table replaced the first, and
+  both original files were deleted. The writer now stops before it
+  writes anything and names the two tables. Give each table its own
+  `file_name` under `data/`, such as `data/2019/sites.csv`, in the
+  `table_meta` that you pass, or move the files and change `tables.csv`.
+  Two tables can still share a file where both would write the same
+  bytes to it, and strict validation no longer refuses the second one.
+  metasalmonpy makes the same change under B-463.
+
+- `set_sdp_column(required = )` refuses a value other than `TRUE` or
+  `FALSE` (hub item B-483). It wrote `1` or `yes`, which
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  then read as not required. metasalmonpy makes the same change under
+  B-463.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  no longer loses a table on macOS and Windows when file names differ
+  only in case** (hub item B-484). Those systems ignore case by default.
+  A `file_name` changed from `data/s1.csv` to `data/S1.csv` had the
+  writer write the file and then delete it as one that is no longer
+  declared, and two tables at `data/a.csv` and `data/A.csv` were written
+  to one file. The first now keeps its data, and the second stops the
+  writer before it writes anything, unless both tables hold the same
+  data. If you wrote a package with two such names on macOS or Windows,
+  check its data files, because validation can accept a package in which
+  two tables became one. Where the file system respects case, the writer
+  writes the same files as before. An old data file that the writer
+  cannot delete is now named in a warning, where it said that the file
+  was removed. metasalmonpy makes the same change under B-488.
+
+- **`write_salmon_datapackage(overwrite = TRUE)` stops before a path
+  that it chose itself replaces a file that `tables.csv` does not list**
+  (hub item B-485). It writes `raw/s1.csv` as `data/s1.csv`, and a table
+  with no `file_name` as `data/<table_id>.csv`. A file of your own at
+  that path was replaced without a message. The writer now names the
+  table and the file, and changes nothing. It still writes over a path
+  that you give under `data/` yourself, and over a file that already
+  holds the same data, and `prune` still deletes what you ask it to
+  delete. A `file_name` column that is a factor no longer turns the path
+  that the writer chose into a blank in `tables.csv`. metasalmonpy makes
+  the same change under B-489, with those of B-486 and B-487.
+
+- **`write_salmon_datapackage(prune = TRUE)` no longer empties the
+  package when a `file_name` names a folder** (hub item B-486). With
+  `data/s1/`, it deleted every file and then stopped, because it could
+  not write the table. It now stops first, with `prune` and without it.
+  A folder outside `data/`, such as `raw/s1/`, is refused too. It was
+  written as the file `data/s1`. An absolute path or a `..` in the
+  `tables.csv` on disk also no longer hides the other files that it
+  lists, so a rewrite removes one that is no longer declared.
+
+- **[`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  no longer deletes the files of another package when a path has a `[`,
+  `*` or `?` in it** (hub item B-490). R reads those characters as
+  wildcards when it deletes a file. A rewrite of a package in a folder
+  named `sites[1]` with `prune = TRUE` deleted the package in a folder
+  named `sites1` beside it, and a table that moved from
+  `data/catch[1].csv` to `data/catch1.csv` lost its data. Each function
+  of metasalmon that deletes a file at a path you name now deletes that
+  file only. metasalmonpy did not do this.
+
+- **`write_salmon_datapackage(overwrite = TRUE)` no longer deletes the
+  data file of a table that you list but give no data for** (hub item
+  B-492). After you read a package of two tables, a call with the data
+  of one and the unchanged `tables` deleted the file of the other, and
+  the message said that it was no longer declared. A space in a
+  `table_id`, or in the name of a resource, had the same effect. The
+  file now stays, a message names it, and `datapackage.json` still
+  describes the table. With no `file_name`, the table gets the path on
+  disk. The writer stops, and changes nothing, in four cases:
+
+  - Another table would be written over that file, unless both hold the
+    same data.
+  - The `file_name` of the table with no data is not that of its file.
+  - The table has no file of its own, and its `file_name` is a file that
+    another table has just left.
+  - A new table has no data and no file, and the call would delete the
+    file of a table that you no longer list. That can be one table with
+    a new id.
+
+  To remove a table, take its rows out of `tables`, the dictionary and
+  `codes`. Where `tables.csv` on disk already lists two tables at one
+  file, a call with the data of one of them still replaces it, and
+  validation still warns about the other. `prune = TRUE` still deletes
+  the file. metasalmonpy makes the same change under B-493.
+
+- **Text that R marks as latin1 no longer gets into the wrong row** (hub
+  item B-494). `read.csv(encoding = "latin1")` and
+  `data.table::fread(encoding = "Latin-1")` give such text. Where a
+  table had it,
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  and
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  could put the text of one row in another row of the CSV file, without
+  an error. It did not happen in each write. The cause is that
+  [`readr::write_csv()`](https://readr.tidyverse.org/reference/write_delim.html)
+  uses more than one thread, so it can also happen where you call that
+  function yourself. The package now writes with one thread. If you made
+  a package from such data with an earlier version, write it again and
+  compare. With an earlier version, convert the text with
+  [`enc2utf8()`](https://rdrr.io/r/base/Encoding.html) before you write
+  it. metasalmonpy does not have this fault.
+
+- **`write_salmon_datapackage(prune = TRUE)` deletes the old files only
+  when the new package is in place** (hub item B-494). It deleted them
+  first. A full disk, or a path that the disk cannot hold, such as
+  `data/b.csv/a.csv` beside `data/b.csv`, then left nothing. Now a
+  failed write leaves the package as it was. The disk needs room for the
+  old and the new package at the same time. A folder that you cannot
+  change now stops the write. So does a disk that cannot rename a
+  folder, which can happen where the package is a part of a Docker
+  image. Write the package to a new folder there. Where the old package
+  had a link to a file or folder outside it, `prune = TRUE` gave
+  everybody permission to read and change that file or folder. Its
+  permissions now stay as they are.
+
+- `write_salmon_datapackage(prune = TRUE)` now names an old file or
+  folder that it cannot move where the name is not valid UTF-8. It
+  stopped with `input string 1 is invalid UTF-8` in place of the
+  message.
+
+- **A full disk no longer cuts the files of a package short** (hub item
+  B-494). R only warns when the disk has no room for a file. So
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  could put empty files in the place of all files of a package, with or
+  without `prune`, and report success. The functions that change the
+  metadata of a package, write SSSOM or KNB files, or keep a downloaded
+  ontology did the same with their files. Each file is now checked
+  before it replaces the old one.
+  [`edh_build_hnap_xml()`](https://salmon-data-mobilization.github.io/metasalmon/reference/edh_build_hnap_xml.md)
+  and
+  [`write_edh_xml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_edh_xml_from_sdp.md)
+  still write their file directly. The files of a package are made in
+  memory, because a full temporary folder cut them short without a
+  warning. For that reason, `datapackage.json`, `README-review.txt` and
+  the `metadata/eml-mapping.yml` that
+  [`write_sdp_semantic_closure()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_semantic_closure.md)
+  updates now have the same line ends on Windows as on other systems.
+
+- **`tables.csv` gives a folder the name that it has on disk, on macOS
+  and Windows** (hub item B-495). Those systems take `data/Sub` and
+  `data/sub` for one folder. A move from one to the other left the old
+  name on disk and put the new one in `tables.csv`, so a copy of the
+  package could not be read on Linux. The writer now keeps the name on
+  disk of a folder under `data/`, and a message says so. With
+  `prune = TRUE` no old folder stays, so the first table in `resources`
+  with the folder gives its name.
+
+- A space before or after a `table_id` or `dataset_id` in a dictionary
+  that you build in memory no longer leaves the columns of the table out
+  of `datapackage.json` (hub item B-487).
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  dropped them without a message, although a read and a rewrite of the
+  same package listed them.
+
+- **`write_salmon_datapackage(overwrite = TRUE)` no longer deletes a
+  table whose path is only spelled differently than before** (hub item
+  B-483). Where `tables.csv` had `data//sites.csv` and the new
+  `file_name` was `data/sites.csv`, it wrote the file and then removed
+  it as one that is no longer declared. metasalmonpy did not do this.
+
+- [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  no longer writes a `codes.csv` row for blank text (hub item B-48).
+  [`read.csv()`](https://rdrr.io/r/utils/read.table.html) returns an
+  empty text cell as `""`, which became a code with no value. A text
+  column with only blank cells is now an `attribute`, not `categorical`.
+
+- **A whole measured quantity is no longer offered as its own property**
+  (hub item B-119). `find_terms(role = "property")` returned
+  `gcdfo:SpawnerAbundance` first for “spawner abundance”, as
+  `role = "variable"` does, so a seeded draft could carry one IRI in
+  both `term_iri` and `property_iri`. The term is the whole quantity and
+  the property is only the characteristic measured (hub question Q9,
+  ruled 2026-12-23), so that search now returns `smn:Abundance` first.
+
+  - A gcdfo term that descends from IAO’s “measurement datum” is a
+    variable and not a property. smn’s terms keep the roles that the
+    words in their names, types and parents give them, and the seven smn
+    terms that descend from it are variables that way. The property
+    search no longer offers a term that is only a variable, so it loses
+    20 such gcdfo terms and 6 smn terms, for example
+    `gcdfo:ObservedExploitationRate` and `smn:CatchAbundance`. smn’s
+    length measurements, such as `smn:TotalLengthMeasurement`, still
+    have both roles and are found for both.
+  - Four gcdfo terms are both, because gcdfo uses them as the property
+    of a status metric: `gcdfo:SpawnerAbundanceTrend`,
+    `gcdfo:SpawnerAbundanceChange`, `gcdfo:SpawnerAbundancePercentile`
+    and `gcdfo:RelativeSpawnerAbundance`. A property search still finds
+    them. When the query names a count, a number, an abundance or
+    spawners they rank lower, so “spawner abundance trend” leads with
+    `smn:Abundance` and has the trend class second. For “trend”,
+    “percent change” and “percentile” the class that the metric uses
+    comes first.
+  - The property search also leaves out ontology relations, such as
+    `smn:catchYear` and `gcdfo:hasYearBasis`. The semantic review
+    already refused one in every slot.
+  - The variable search loses nothing and gains
+    `gcdfo:MarineSurvivalIndex`.
+  - `role_hints` for these gcdfo terms now reads `variable`, and
+    `variable|property` for those four. gcdfo 0.0.9 marks
+    `gcdfo:SpawnerAbundance` as a property, so the review refused it as
+    a column’s term and accepted it as the property.
+
+  **Check the drafted property of a catch, an escapement, recruits, a
+  long-term trend, a rate or a survival.**
+  `find_terms(role = "property")` now leads with an unrelated term,
+  `smn:Life-HistoryCharacteristic`, for “catch”, “escapement”,
+  “recruits”, “long-term trend”, “exploitation rate”, “mortality rate”
+  and “survival”, and
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  can draft it behind `REVIEW:`. For a catch, an escapement or recruits
+  the right property is `smn:Abundance`, and for a long-term trend it is
+  `gcdfo:SpawnerAbundanceTrend`. Each is lower in the same list. For an
+  exploitation rate, a mortality rate or a survival, neither smn nor
+  gcdfo has a property yet. With the default sources, “spawner count”
+  itself leads with unrelated counts from ZOOMA, but a drafted spawner
+  count still gets `smn:Abundance`, because the draft searches for
+  “spawner abundance”. No shipped dictionary changes.
+
+- **[`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+  leaves out an optional mapping column that no row fills** (hub item
+  B-452). The SSSOM/TSV specification says “There SHOULD be no empty
+  columns”, but the writer kept one, so the same mappings had different
+  bytes and a different manifest hash when the input carried, say, an
+  empty `predicate_modifier` or `comment` column. The four required
+  columns are always written.
+
+  - **Which bytes change.** Only a mapping set whose input has an
+    optional column in which every cell is empty or missing. A set with
+    no mappings keeps only the required columns, so its bytes change if
+    it had any other. For those sets the `.sssom.tsv` file and its
+    `sha256` in `mapping-sets.json` differ from what 0.6.3 and earlier
+    wrote. Every other set is written byte for byte as before.
+  - **Existing packages.** Nothing rewrites a package on disk.
+    [`validate_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_sdp_sssom.md)
+    still accepts one that carries an empty column, and
+    [`read_sssom_mapping_set()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_sssom_mapping_set.md)
+    still reads the column from it. Writing that set again gives the new
+    bytes and hash, and the column is gone when the new file is read.
+  - metasalmonpy makes the same change under B-453, so for these sets
+    the two packages write the same bytes. One difference is left: a
+    numeric `NaN` in a set built in memory (hub item B-474).
+
+- **[`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  and
+  [`suggest_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/suggest_semantics.md)
+  say when a term is retired, and rank it last** (hub item B-503). A
+  search for “Integrated Status Three Category” gave the retired
+  `gcdfo:IntegratedStatusThreeCategory` first, with nothing to say so.
+  Both now read `owl:deprecated` in smn and gcdfo. A retired term ranks
+  below every current term, and its `definition` begins with
+  `RETIRED TERM:` and gives the term that its vocabulary points to, if
+  it points to one. Its `score` is 100 lower, so it is normally
+  negative. No column is added. A match with a retired term alone no
+  longer stops the search of the other sources, and
+  [`apply_semantic_suggestions()`](https://salmon-data-mobilization.github.io/metasalmon/reference/apply_semantic_suggestions.md)
+  and
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  do not write a retired term into a dictionary that nobody has
+  reviewed.
+  [`write_sdp_semantic_closure()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_semantic_closure.md)
+  writes the definition that the vocabulary gives, without the notice,
+  so a retired term that has no definition is still reported as
+  incomplete. A term that gcdfo writes as more than one node has the
+  notice on each of its rows. metasalmonpy makes the same change under
+  B-507.
+
+- **[`validate_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_semantics.md)
+  reports the `https` form of a QUDT IRI.** QUDT names its terms with
+  `http`, such as `http://qudt.org/vocab/unit/INDIV`. The `https`
+  address opens the same page but is a different IRI, so a join on it
+  finds nothing. It is a warning, also under `require_iris = TRUE`, and
+  the message gives the IRI to write. The two starter dictionaries and
+  the examples used the `https` form and are corrected. The scheme and
+  the host are read in any letter case.
+  [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+  still accepts both forms. metasalmonpy makes the same change (hub
+  items B-503 and B-507).
+
+- A second test now keeps the examples to terms that exist. The test
+  from B-461 reads the full smn and gcdfo addresses in the README, the
+  vignettes, the code and the help pages. The new one also reads the
+  short names, such as `gcdfo:SpawnerAbundance`, the shipped data files
+  and the NuSEDS crosswalks.
+
+- **[`read_sssom_mapping_set()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_sssom_mapping_set.md)
+  no longer loses a part of a text that has a colon in it** (hub item
+  B-629). The header of a mapping set is YAML. YAML reads the entry
+  `- DFO: Pacific Region` in a list such as `creator_label` as the name
+  `DFO` with the value `Pacific Region`. The call kept `Pacific Region`
+  and said nothing. It did the same with `DFO: Pacific Region` on the
+  line below `comment:`. The call now stops. The message names the file,
+  the field and the name, and says to put the text in quotes, as in
+  `- "DFO: Pacific Region"`. Release 0.6.3 read the entry `- Smith:` as
+  the text `NULL`. It now stops the call with the same message.
+  [`validate_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_sdp_sssom.md)
+  stops in the same way.
+
+  - Files that
+    [`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+    wrote have such text in quotes, and are read as before.
+  - Release 0.6.3 and the releases before it lost the name this way. A
+    mapping set that one of them read and wrote again has only the rest
+    of the text, and validation does not find that. Compare the header
+    with the file that you started from.
+  - In YAML, a space and then `#` starts a comment. So
+    `comment: See issue `[`#12`](https://github.com/salmon-data-mobilization/metasalmon/issues/12)
+    without quotes is still read as `See issue`. Put such text in quotes
+    too.
+
+  metasalmonpy reads the entry of a list in full, and has the fault on
+  the line below a field. B-630 has that half.
+
+- **[`read_sssom_mapping_set()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_sssom_mapping_set.md)
+  keeps a number in the metadata of a mapping set as the text that you
+  wrote** (hub item B-475). The metadata block is YAML, and a value
+  without quotes that looks like a number was read as a number. So
+  `mapping_set_version: 1.10` became `1.1`, and `2026.10` became
+  `2026.1`.
+  [`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+  then wrote the changed value to the `.sssom.tsv` file and to
+  `mapping-sets.json`. In the same way, `yes`, `no`, `on`, `off`, `true`
+  and `false` became `TRUE` or `FALSE`, `010` became `8` and `0x1F`
+  became `31`. The single letters `y` and `n` became `TRUE` and `FALSE`
+  too, also as `Y` and `N`, and `.inf` and `-.inf` became `Inf` and
+  `-Inf`, also with capital letters or a plus sign, as `.Inf`, `-.INF`
+  or `+.inf`. A value that starts with one of those six words and goes
+  on with a letter such as `é` or `ë` became `TRUE` or `FALSE` too:
+  `Noël Dupont` became `FALSE` and `Onésime` became `TRUE`. Each value
+  now stays as it is written: in every slot, in a list of values, and in
+  the name of a prefix in `curie_map`, so a prefix named `no`, `y` or
+  `null` now works.
+
+  - **Check the mapping sets that an earlier version wrote.** Nothing
+    rewrites a file on disk, and a changed value is still valid, so
+    validation does not find it. Look at each version, title, name or
+    other value that was written without quotes and looks like a number,
+    is one of those words, is `y` or `n`, is `.inf` in small or capital
+    letters, with a sign or without, is `.nan`, `.NaN` or `.NAN`, or
+    starts with one of the six words before a letter such as `é`, as
+    `Noël Dupont` does. Where it was changed, the text that you wrote is
+    no longer in the file: a word or a letter is now `TRUE` or `FALSE`
+    there, and `.inf` is `Inf`. Correct the value by hand in a copy of
+    the mapping set that keeps its file name. Then call
+    `write_sdp_sssom(overwrite = TRUE)` one time with every mapping set
+    of the package, and with that copy in place of the old set. This
+    replaces the old file and gives `mapping-sets.json` the new
+    `sha256`. A set that the call does not name leaves
+    `mapping-sets.json`, and validation then no longer reads it (hub
+    item B-589). A copy with another file name leaves the old file in
+    `metadata/semantic/` beside the new one, so delete the old file.
+  - `sssom_version: 1.10` without quotes was read as `1.1` and accepted.
+    It is now refused. `sssom_version: 1.1` is read as before, with
+    quotes and without.
+  - A value such as `12345678901234567890` or `1,000`, which looks like
+    a number and cannot be one in R, was refused as an empty value in a
+    slot that holds one value. In a list with other values it became the
+    text `NA`. It is now text in both places. `.nan` was refused as an
+    empty value in the same way, and in a list with other values it
+    became the text `NaN`. It is now text in both places.
+  - `~`, `null`, `Null`, `NULL` and an empty value are still no value: a
+    slot that has one of them is refused, and it is left out of a list
+    of values. A value that starts with `~` or `null` and goes on with a
+    letter such as `é`, for example `~étude` or `nullé`, was read as no
+    value too. It is now text.
+  - A list whose only item is `~`, `null` or empty stopped with the R
+    message `missing value where TRUE/FALSE needed`. It now stops with
+    the message for an empty value, which names the slot.
+  - The value `<<` without quotes was read as `_yaml.merge_`. It is now
+    `<<`. One fault is left: a value that starts with `<<` and goes on
+    with a letter such as `é` is read as `<<`, also from a file that
+    [`write_sdp_sssom()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_sssom.md)
+    wrote, because the file has that value without quotes.
+  - metasalmonpy read each of these values as text already, except that
+    it also reads `~`, `null`, `Null` and `NULL` as text. For a set with
+    `1.10`, `2026.10`, `yes`, `010`, `0x1F`, `1,000`, `Noël Dupont`,
+    `~étude` or `<<` as a value, or with a prefix named `no` or `null`,
+    the two packages now write the same bytes.
+
+- **A package with a number such as 1.4748 is no longer refused** (hub
+  item B-583).
+  [`readr::write_csv()`](https://readr.tidyverse.org/reference/write_delim.html)
+  writes a few numbers with 17 significant digits: 1.4748 as
+  `1.4748000000000001`, and 427.7988 as `427.79880000000003`. It does so
+  for 1 to 3 in 1,000 numbers that have four or more decimals, so a
+  column of coordinates is the most likely to have one. Only the
+  shortest text of a number was accepted in a data file. So
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  refused a package that
+  [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+  or
+  [`create_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/create_sdp.md)
+  wrote, and said that the values are beyond exact numeric precision.
+  [`read_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/read_salmon_datapackage.md)
+  gave the whole column as text. This was so since 0.2.0.
+
+  - A number is now accepted when the data file holds it with 15, 16 or
+    17 significant digits. `1.4748000000000001` is read as 1.4748, and
+    `0.10000000000000001` as 0.1.
+  - A text that is not the number with 15, 16 or 17 digits is refused as
+    before. `0.12345678901234567` is read as 0.12345678901234566, so its
+    last digit is lost.
+  - A whole number from 2^53 (9007199254740992) without an exponent is
+    also refused as before, unless it is the one text that R writes for
+    that number. Such a number can be a tag number, where each digit
+    counts. For about 1 in 8,000 whole numbers of 22 or more digits,
+    that one text is another one than before, because R read the old one
+    wrongly. The old text is still accepted, as the number beside it.
+    The last few whole numbers below a power of ten, such as
+    `9999999999999998`, are refused without an exponent although R holds
+    them exactly. `251479239496275140` is refused, because the number
+    that R can hold there is 251479239496275136. The same number with an
+    exponent, `2.5147923949627514e17`, is a measurement and is now
+    accepted.
+    [`readr::write_csv()`](https://readr.tidyverse.org/reference/write_delim.html)
+    writes 23 in 100 whole numbers between 2^53 and 10^22 without an
+    exponent and with zeros in place of the last digits, as
+    `160376127692445900`. So a column of such numbers can still be
+    refused.
+  - A number in a data file is now read back to the last digit. `readr`
+    read 13 in 100 of the ratios that it wrote itself as a number that
+    differs in the last digits: it wrote 15/13 as `1.1538461538461537`,
+    and read that text as 1.1538461538461535. It also used only the
+    first 18 digit characters of a plain number, so it read
+    `0.000000035102254482` as 0.00000003510225448. So a number code with
+    many digits, such as `94458879.69341129` or `0.000000035102254482`,
+    now matches the same text in the data of an observation structure
+    (hub item B-579).
+  - With a decimal comma in `options(readr.default_locale = )`, a number
+    column such as 1.5 and 2.25 was read as text, and the package was
+    refused. The data files of a package always have a decimal point,
+    and that option does not change how a number is read now.
+  - Nothing changes in a package on disk, and you do not have to write a
+    package again. A package that was refused for this reason is now
+    valid as it is.
+  - metasalmonpy 0.6.3 and earlier still refuse such a package.
+
+- **The number 100000 is no longer refused in a column of an observation
+  structure** (hub item B-477). R writes the number 100000 as `1e+05`.
+  So where a `sosa:usedProcedure` column held numbers,
+  [`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  said that the code `1e+05` is not registered, although `codes.csv` had
+  `100000`. Where the dictionary declared a column of the structure as
+  `integer`, it said that the values do not match their `value_type`.
+  This happened for a number that R writes shorter with an exponent,
+  such as 100000, 3000000 or 0.0001.
+  [`write_sdp_observation_structures()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_sdp_observation_structures.md),
+  [`validate_sdp_observation_structures()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_sdp_observation_structures.md)
+  and
+  [`extract_sdp_observations()`](https://salmon-data-mobilization.github.io/metasalmon/reference/extract_sdp_observations.md)
+  run the same checks. A number in the data is now compared as the plain
+  number that you write in `codes.csv`, and a message shows it that way:
+  `100000`, not `1e+05`.
+
+  - The plain number is the shortest text that is read back as the same
+    number, such as `0.005754`, `36.595167` or `94458879.69341129`. The
+    data file can hold the number in another way: `1e+05` and `1e5` in
+    the data match the code `100000`, `1e-04` matches `0.0001`,
+    `9.93686068803072e-4` matches `0.000993686068803072`, and
+    `1.4748000000000001` matches `1.4748`.
+  - For a number from 10^16, the plain number is the one text without an
+    exponent that a data file can hold for it. `1e23` in the data
+    matches the code `100000000000000000000000`, and
+    `9.0071992547409904e16` matches `90071992547409904`.
+  - Write a number code in `codes.csv` without an exponent, without a
+    zero at the end of its decimals, and with no more digits than the
+    number needs. `1e5`, `100000.0` and `0.50` are refused as before,
+    because the data has `100000` and `0.5`. `1.4748000000000001` is
+    refused, because the data has `1.4748`.
+  - **A code that `codes.csv` holds as `1e+05` or `1e-04` was accepted
+    before, and is now refused.** R showed the number in the data that
+    way, so in 0.6.3 this was the only spelling that matched the number
+    100000 or 0.0001. Write `100000` or `0.0001`. Base R’s
+    [`write.csv()`](https://rdrr.io/r/utils/write.table.html) makes that
+    spelling from a column of numbers (`1e+05`, `3e+06`, `1e-04`,
+    `1e+15`), so check a `codes.csv` that it wrote.
+  - **Give `code_value` as text when
+    [`write_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_salmon_datapackage.md)
+    writes `codes.csv`.** From a `code_value` column of numbers, it
+    writes a code below 0.001 with an exponent (`1e-4`, `5e-5`,
+    `9.99e-4`). It does the same for a code from 10^15 that ends in
+    three or more zeros (`1e15`, `12e14`, `1e22`). It writes a few codes
+    with 17 significant digits (`1.4748000000000001` for 1.4748). Each
+    of these codes is then refused. Every other code from 0.001 and
+    below 10^15 is written as a plain number, and is accepted. As text,
+    such as `"0.0001"`, every code is written as you gave it.
+  - [`write_eml_from_sdp()`](https://salmon-data-mobilization.github.io/metasalmon/reference/write_eml_from_sdp.md)
+    takes the methods of a `sosa:usedProcedure` column from the
+    `term_iri` of its codes. It reads a number in that column the same
+    way, so it finds the methods of the codes `100000` and `200000`.
+  - In a `number` column, two numbers that differ only after the 15th
+    significant digit were taken for one. They are now two values, so a
+    measure or an attribute that has both at one grain is refused as not
+    invariant.
+    [`extract_sdp_observations()`](https://salmon-data-mobilization.github.io/metasalmon/reference/extract_sdp_observations.md)
+    returned such a number rounded to 15 significant digits, and now
+    returns it as it is in the data.
+  - With `options(OutDec = ",")`, the three functions refused each
+    number with decimals in a `number` column of the structure.
+    `options(scipen = )` changed which numbers they refused. No option
+    of the R session changes the result now.
+  - metasalmonpy accepted the codes `100000`, `3000000`, `0.0001` and
+    `0.00005` already, and refuses `1e+05`, `1e5`, `100000.0` and `0.50`
+    in the same way. For a whole number from 10^16 it shows each digit
+    of the number that it holds, such as `99999999999999991611392` for
+    10^23, where this package shows `100000000000000000000000`.
+
+- [`validate_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_semantics.md)
+  no longer stops on a dictionary that you read with
+  [`readr::read_csv()`](https://readr.tidyverse.org/reference/read_delim.html)
+  or [`read.csv()`](https://rdrr.io/r/utils/read.table.html) when
+  `constraint_iri` or `column_description` is blank in every row and
+  each measurement column has a `term_iri` (hub item B-553). Those
+  readers give such a column as logical, and the function stopped with
+  `` Can't combine `..1` <logical> and `..2` <character> ``. Two of the
+  three example dictionaries of this package have no constraint, so it
+  stopped for them. It also stopped when every `column_description` was
+  a number.
+
+  - For the three example dictionaries, a data frame from either reader
+    now gives the same `issues` and `missing_terms` as the path of the
+    file. A frame can still differ where the reader changed a cell, such
+    as a description of `2.50`, or where
+    [`read.csv()`](https://rdrr.io/r/utils/read.table.html) gives a
+    blank `value_type` or `column_role` as an empty text.
+  - In `missing_terms`, a blank `column_name` now gives an empty
+    `term_label`, and a blank `column_name` or `table_id` is an empty
+    text in `notes`. Before, the path of a file gave `NA` as the
+    `term_label` and the text `NA` in `notes`. metasalmonpy did not do
+    this.
+
+- **[`validate_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_semantics.md)
+  no longer proposes a parent for a new term** (hub item B-559). In
+  `missing_terms`, each measurement column without a `term_iri` had
+  `https://w3id.org/smn/TargetOrLimitRateOrAbundance` as its
+  `suggested_parent_iri`, whatever the column measured, a water
+  temperature included. A parent is a decision about meaning, and the
+  owner of the ontology makes it. `suggested_parent_iri` is now blank in
+  each row. The column keeps its place and its type, and
+  [`deduplicate_proposed_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/deduplicate_proposed_terms.md)
+  keeps the blank value.
+
+  - **What to do.** If you know the parent of a term, write it into
+    `suggested_parent_iri` yourself. If you do not, leave it blank, and
+    the curator decides. A list of proposed terms that you saved from an
+    earlier result still has that one parent in each row, so clear it
+    there or write the right one.
+  - [`render_ontology_term_request()`](https://salmon-data-mobilization.github.io/metasalmon/reference/render_ontology_term_request.md)
+    does not change. It does not read the column, and each SMN or GCDFO
+    request says “Curator decision required.” for the parent.
+  - The same change for metasalmonpy is hub item B-560.
+
+- **[`find_terms()`](https://salmon-data-mobilization.github.io/metasalmon/reference/find_terms.md)
+  gives the whole definition of an `smn` term** (hub item B-508;
+  metasalmonpy has the same change as B-509). The reader of the `smn`
+  modules split a term at every semicolon, also at one inside a
+  definition, and it ended a text at an escaped quote. So
+  `smn:hasLifeHistory` and `smn:hasJuvenileFreshwaterResidenceDuration`
+  lost the end of their definition, and `smn:hasJuvenileRearingHabitat`
+  lost its quoted words. The search now returns the three in full. No
+  other term and no role hint changes.
+
+- **[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+  checks the short names of an SSSOM mapping set** (hub item B-554). It
+  compared only a full address in a mapping set with the list of `smn`
+  and `gcdfo` terms, so `smn:NoSuchTerm` passed where
+  `https://w3id.org/smn/NoSuchTerm` was refused. A short name (CURIE) is
+  now read as the address that the `curie_map` of its set, or a built-in
+  prefix of SSSOM, gives it: an invented term is a warning and an error
+  under `require_iris = TRUE`, a retired term is a warning, and so is a
+  `predicate_id` that SKOS does not have, such as
+  `skos:totallySameMatch`. So a package that passed can now be refused
+  under `require_iris = TRUE`. Correct the short name that the message
+  shows, or the address of the prefix in `curie_map` where the message
+  names the prefix. Then write every mapping set of the package again in
+  one call,
+  `write_sdp_sssom(path, mapping_sets = c("a.sssom.tsv", "b.sssom.tsv"), overwrite = TRUE)`:
+  a set that the call does not name leaves `mapping-sets.json`, and
+  validation no longer reads it. metasalmonpy has the same fault,
+  recorded as hub item B-555.
+
+- **The small NuSEDS sample no longer calls natural spawners
+  natural-origin fish** (hub item B-530). In
+  `inst/extdata/column_dictionary.csv`, `NATURAL_SPAWNERS_TOTAL` was
+  described as natural-origin spawners and had the constraint
+  `smn:NaturalOrigin`. NuSEDS counts natural spawners apart from
+  artificial spawners such as hatchery broodstock, so the word says
+  where a fish spawns, and not where it was born. The description says
+  so now, and `constraint_iri` is blank. If you copied this row for your
+  own data, check the same two cells.
 
 ## metasalmon 0.6.3
 

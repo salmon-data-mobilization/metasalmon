@@ -6,6 +6,8 @@
   Credentials](https://salmon-data-mobilization.github.io/metasalmon/articles/setup.md):
 - [5-Minute
   Quickstart](https://salmon-data-mobilization.github.io/metasalmon/articles/metasalmon.md):
+- [Worked Example: From a Table to a Valid
+  Package](https://salmon-data-mobilization.github.io/metasalmon/articles/worked-example.md):
 - [LLM Review With Context
   Files](https://salmon-data-mobilization.github.io/metasalmon/articles/llm-context-review.md):
 
@@ -19,6 +21,8 @@ Step-by-step guides for common workflows
   R](https://salmon-data-mobilization.github.io/metasalmon/articles/semantic-review.md):
 - [After Excel Review: Finalize and Publish Your
   Package](https://salmon-data-mobilization.github.io/metasalmon/articles/post-review-package-publication.md):
+- [Publishing to
+  KNB](https://salmon-data-mobilization.github.io/metasalmon/articles/publishing-to-knb.md):
 - [Publishing Data
   Packages](https://salmon-data-mobilization.github.io/metasalmon/articles/data-dictionary-publication.md):
 - [Linking to Standard

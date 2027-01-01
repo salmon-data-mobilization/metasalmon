@@ -1,7 +1,9 @@
 # Deprecated alias for [`edh_build_hnap_xml()`](https://salmon-data-mobilization.github.io/metasalmon/reference/edh_build_hnap_xml.md)
 
-Deprecated alias for
+Use
 [`edh_build_hnap_xml()`](https://salmon-data-mobilization.github.io/metasalmon/reference/edh_build_hnap_xml.md)
+instead. This alias warns on every call and will be removed in
+metasalmon 0.7.0.
 
 ## Usage
 

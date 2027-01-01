@@ -217,12 +217,16 @@ Column targets keep full I-ADOPT behavior for
 `column_role == "measurement"` rows. Non-measurement coverage is
 lighter: only missing `term_iri` values are considered, focused on
 categorical rows and controlled low-cardinality attribute rows inferred
-through `codes.csv`. Identifier and temporal columns are skipped by
-default. When `codes`, `table_meta`, or `dataset_meta` are supplied,
-additional target rows are generated for `codes.csv`, `tables.csv`, and
-`dataset.csv` respectively. Table-level observation-unit queries ignore
-review placeholders such as `MISSING METADATA:` and fall back to real
-table metadata context instead.
+through `codes.csv`. A measurement column with a definition is searched
+for its `term_iri` twice, once for the definition and once for the label
+or the name, and the best matches of both are kept. `retrieval_query`
+says which search found a suggestion. Identifier and temporal columns
+are skipped by default. When `codes`, `table_meta`, or `dataset_meta`
+are supplied, additional target rows are generated for `codes.csv`,
+`tables.csv`, and `dataset.csv` respectively. Table-level
+observation-unit queries ignore review placeholders such as
+`MISSING METADATA:` and fall back to real table metadata context
+instead.
 
 When `llm_assess = TRUE`, the LLM only judges deterministically
 retrieved candidates; it does not mint new IRIs. Measurement columns are

@@ -155,13 +155,14 @@ attr(dict, "semantic_targets") <- target
 attr(dict, "semantic_suggestions") <- dplyr::bind_cols(
   target,
   tibble::tibble(
-    label = "Spawner Abundance", iri = "https://w3id.org/smn/SpawnerAbundance",
-    source = "smn", ontology = "smn", role = "variable", match_type = "label",
-    definition = "Mature salmon returning to spawn.", score = 4.9
+    label = "Spawner abundance",
+    iri = "https://w3id.org/gcdfo/salmon#SpawnerAbundance",
+    source = "gcdfo", ontology = "gcdfo", role = "variable", match_type = "label",
+    definition = "Adult salmon that reach spawning grounds.", score = 4.9
   )
 )
 review_dir <- file.path(tempdir(), "review-packet-example")
 packet <- write_semantic_review_packet(dict, review_dir = review_dir, quiet = TRUE)
 packet$packet_id
-#> [1] "f049811121e38b17fa86aafdfff80bf1f6be21f7608f9bdf0af4e5dd47e6ce05"
+#> [1] "bef1a6b59f3995f285c6475abf3a97339d77d859102b059d5b19e91a0cd4dff9"
 ```

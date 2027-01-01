@@ -64,10 +64,41 @@ What it reports:
   [`review_semantics()`](https://salmon-data-mobilization.github.io/metasalmon/reference/review_semantics.md)
   shows them;
 
+- an IRI in the `smn` or `gcdfo` vocabulary that names no term of it, or
+  that is another spelling of one (`http://` for `https://`, another
+  letter case, the CURIE `smn:Stock`), in any schema-declared `*_iri`
+  field of the four metadata files. The note under the call says what
+  validation says, which for another spelling is the exact IRI to write;
+
 - measurement columns missing `term_iri`, `property_iri`, `entity_iri`
   or `unit_iri`;
 
 - `tables.csv` rows with a blank `observation_unit_iri`.
+
+What strict validation refuses and this does not list:
+
+- such an IRI in a file other than the four (the measurement
+  decompositions, the observation components, `semantic_vocabulary.csv`,
+  an SSSOM mapping set and the reviewed-selections ledger) or in an
+  `*_iri` column the schema does not declare. No `set_sdp_*()` call
+  writes those;
+
+- a `method_iri`, a `protocol_iri`, a `statistical_modifier_iri` or the
+  `term_iri` of a code in a `sosa:usedProcedure` column that the
+  published vocabulary refuses: a term that is not of the type its field
+  needs, or a retired term that the vocabulary no longer declares. A
+  `set_sdp_*()` call corrects the field, but validation learns this from
+  the published vocabulary, and this function does not use a network;
+
+- a `method_iri`, or the `term_iri` of such a code, in a vocabulary that
+  is neither `smn` nor `gcdfo`. Validation cannot check that it is a
+  procedure, and strict validation refuses a method that it did not
+  check;
+
+- a `datapackage.json` that no longer agrees with the CSVs.
+
+[`validate_salmon_datapackage()`](https://salmon-data-mobilization.github.io/metasalmon/reference/validate_salmon_datapackage.md)
+names each one.
 
 It never contacts an LLM, and under the default options it never
 contacts a network: the SDP schema it reads the required fields from is
@@ -104,7 +135,7 @@ pkg <- create_sdp(
 #> ℹ If you want candidate IRIs later, run `suggest_semantics()` or recreate the
 #>   package with `seed_semantics = TRUE` before final validation.
 #> ✔ Dictionary validation passed
-#> ✔ Created Salmon Data Package at /tmp/RtmpYrwEpT/sdp-review-207d26b17d13
+#> ✔ Created Salmon Data Package at /tmp/RtmpABcONv/sdp-review-3099e6301d718c
 #> Created review-ready one-shot package with `create_sdp()`.
 #> ℹ Prefilled semantic values were written directly into the metadata CSVs only
 #>   where target fields were blank. Compatible table observation-unit drafts can
@@ -131,7 +162,7 @@ review_metadata(pkg)
 #>    contact_email: placeholder text, refused by strict validation
 #>       MISSING METADATA: add primary contact email.
 #>
-#>    set_sdp_dataset("/tmp/RtmpYrwEpT/sdp-review-207d26b17d13",
+#>    set_sdp_dataset("/tmp/RtmpABcONv/sdp-review-3099e6301d718c",
 #>      description = "<describe the contents and purpose of dataset 'dataset-1'>",
 #>      creator = "<add creator, team, or originating program>",
 #>      contact_name = "<add primary contact name or team>",
@@ -146,7 +177,7 @@ review_metadata(pkg)
 #>       MISSING METADATA: describe the observation unit for table 'table_1'.
 #>    observation_unit_iri: required IRI and not yet decided
 #>
-#>    set_sdp_table("/tmp/RtmpYrwEpT/sdp-review-207d26b17d13", "table_1",
+#>    set_sdp_table("/tmp/RtmpABcONv/sdp-review-3099e6301d718c", "table_1",
 #>      description = "<describe what each row in table 'table_1' represents>",
 #>      observation_unit = "<describe the observation unit for table 'table_1'>",
 #>      observation_unit_iri = "<IRI for what one row represents>"
@@ -161,7 +192,7 @@ review_metadata(pkg)
 #>    entity_iri: required IRI and not yet decided
 #>    unit_iri: required IRI and not yet decided
 #>
-#>    set_sdp_column("/tmp/RtmpYrwEpT/sdp-review-207d26b17d13", "spawner_count", table = "table_1",
+#>    set_sdp_column("/tmp/RtmpABcONv/sdp-review-3099e6301d718c", "spawner_count", table = "table_1",
 #>      column_description = "<define what 'spawner_count' means in table 'table_1'>",
 #>      term_iri = "<IRI for term_iri>",
 #>      property_iri = "<IRI for property_iri>",
@@ -173,6 +204,6 @@ review_metadata(pkg)
 #>    12 fields still block strict validation.
 #>    Replace each <...> with the real value, then paste the calls above.
 #>    5 of them are IRIs -- review_semantics() shows candidates for any that have them.
-#>    Then: validate_salmon_datapackage("/tmp/RtmpYrwEpT/sdp-review-207d26b17d13", require_iris = TRUE)
+#>    Then: validate_salmon_datapackage("/tmp/RtmpABcONv/sdp-review-3099e6301d718c", require_iris = TRUE)
 #>
 ```
