@@ -1,7 +1,7 @@
 id: B-255
 kind: defect
 title: 'Two candidates carrying one IRI in one slot make a re-applied rebuilt review write a different term_type in metasalmonpy too, the mirror half of B-254'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

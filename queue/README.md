@@ -83,7 +83,7 @@ severity: P2
 venue: claude-code
 blocked_by: [B-90, S-12]
 legacy: '#53'
-evidence: knowledge/backlog.md
+evidence: .hub/workpads/B-53.md
 retires_when: Sentence saying what makes this item stop existing
 ```
 
@@ -163,11 +163,13 @@ that nobody re-derives the discarded ones:
   property the field exists for, and the base does not vary by item.
 
 Evidence that genuinely lives in another repository is written as a full
-`https://` URL instead. No item needs that today; the allowance is here so the
-first one that does has an answer rather than a precedent to invent.
+`https://` URL instead. `knowledge/backlog.md` takes no new entries since
+2027-01-01, so a new item names its own workpad, or a pull request or issue by
+URL.
 
 `state` moves through `icebox`, `ready`, `claimed`, `needs_brett`, `review`,
-`done`. Only the move into `ready` is special: it is a commit on `main`, made by
+`done`. An item may also be `dropped`: closed without the work, and moved back
+to `icebox` if a user meets the fault (Brett, 2027-01-01). Only the move into `ready` is special: it is a commit on `main`, made by
 Brett or by an agent acting on an authorization he gave in chat, and an agent's
 promotion commit has to name that authorization. **Until 2026-09-10 this was a
 wall an agent could not climb, because it could not push to `main` at all; it is

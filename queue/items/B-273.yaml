@@ -1,7 +1,7 @@
 id: B-273
 kind: defect
 title: 'metasalmonpy declares requires-python >=3.9 while its tests call a 3.10 API, and CI runs no Python below 3.11'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

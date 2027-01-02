@@ -1,7 +1,7 @@
 id: B-248
 kind: defect
 title: 'Semantic retrieval still pays five per-call costs that grow with the number of targets, the part of backlog #56 that B-56 did not cover'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

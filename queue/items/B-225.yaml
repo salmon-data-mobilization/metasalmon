@@ -1,7 +1,7 @@
 id: B-225
 kind: defect
 title: 'Nothing pins that metasalmonpy''s EML-sidecar and closure YAML reads stay safe loaders, the twin of B-142''s guard'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

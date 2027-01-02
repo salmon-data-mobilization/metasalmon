@@ -1,7 +1,7 @@
 id: B-395
 kind: defect
 title: 'The hub''s CI does not run metasalmonpy''s comparison with the hub''s check-changelog-window.py, so a change here can turn metasalmonpy''s changelog-window job red with nothing failing here'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

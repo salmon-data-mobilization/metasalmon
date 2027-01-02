@@ -1,7 +1,7 @@
 id: B-634
 kind: defect
 title: 'metasalmon holds five internal functions that nothing in the package uses, and no test finds such a function'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

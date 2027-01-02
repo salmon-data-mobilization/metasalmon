@@ -1,7 +1,7 @@
 id: B-564
 kind: defect
 title: 'The evidence file that metasalmon writes for a package does not say which release of smn or gcdfo its definitions come from'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-392
 kind: defect
 title: 'pkgdown links each backlog number NEWS.md cites, backlog #49 among them, to the metasalmon issue or pull request that happens to carry the same number'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

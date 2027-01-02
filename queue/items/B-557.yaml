@@ -1,7 +1,7 @@
 id: B-557
 kind: defect
 title: 'The strict validation of metasalmon does not say how many term addresses it looked up'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

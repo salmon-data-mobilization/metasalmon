@@ -28,7 +28,7 @@ and contains non-Markdown files a bundle cannot hold).
 - Sequence cards under `sequences/` — one card per stream (S1 to S15) with the
   detail the roadmap deliberately omits.
 - Execplans under `plans/` — dated records of how one stream is done.
-- [Backlog](backlog.md) — every known defect and improvement, with evidence.
+- [Backlog](backlog.md) — the evidence for defects found before 2027-01-01; closed to new entries.
 - [Open questions](questions.md) — the index of decisions only Brett can make,
   open and answered. The ruling itself lives in the owning card; this file says
   which card that is.

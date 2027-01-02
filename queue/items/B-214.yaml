@@ -1,7 +1,7 @@
 id: B-214
 kind: defect
 title: 'metasalmonpy''s offline socket test says it covers the four setters and calls three, so set_sdp_code() is never asserted'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

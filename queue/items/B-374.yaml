@@ -1,7 +1,7 @@
 id: B-374
 kind: defect
 title: 'metasalmonpy''s port of check-changelog-window.py also exits 1 when it crashes, the mirror half of B-373'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

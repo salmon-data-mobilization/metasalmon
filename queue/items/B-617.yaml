@@ -1,7 +1,7 @@
 id: B-617
 kind: defect
 title: 'A column of a type with no SDP value type is written without a refusal: complex and raw columns are written blank by metasalmon'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

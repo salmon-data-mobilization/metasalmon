@@ -1,7 +1,7 @@
 id: B-254
 kind: defect
 title: 'With two candidates carrying one IRI in one slot, the record cannot say which was accepted, so re-applying a rebuilt review writes a different term_type'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

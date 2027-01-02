@@ -1,7 +1,7 @@
 id: B-180
 kind: defect
 title: AGENTS.md's no-absolute-paths rule for bundle cards is enforced nowhere in bundle prose
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

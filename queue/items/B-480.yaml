@@ -1,7 +1,7 @@
 id: B-480
 kind: defect
 title: 'metasalmonpy drafts gcdfo:SpawnerAbundance for columns named spawner_abundance_trend and relative_spawner_abundance, not the class of their own name'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

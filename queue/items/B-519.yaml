@@ -1,7 +1,7 @@
 id: B-519
 kind: defect
 title: 'The conformance set of the specification has one good package, so no validator is tested on the licence OGL-Canada-2.0'
-state: icebox
+state: dropped
 claimable: false
 repo: smn-data-pkg
 venue: claude-code

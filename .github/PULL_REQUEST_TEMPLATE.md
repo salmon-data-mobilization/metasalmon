@@ -68,7 +68,8 @@ there. Three outcomes satisfy the contract, and they are not interchangeable:
   2. It is a difference the ecosystem wants. A deliberate difference is
      recorded as a register row in BOTH `knowledge/parity-deviations.md` here
      and `PARITY.md` there, in this pull request. An undocumented difference is
-     a contract violation even when the difference itself is fine.
+     a contract violation if a user would notice it: a different result, file,
+     message they must act on, or function. Any other difference needs no row.
   3. It is a port that is owed: ordinary "R shipped first" lag rather than a
      chosen difference. The reason it is deferred is logged in the roadmap
      card, and the port is tracked in the port section of

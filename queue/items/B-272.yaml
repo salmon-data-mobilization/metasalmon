@@ -1,7 +1,7 @@
 id: B-272
 kind: defect
 title: 'The SSSOM manifest metasalmonpy writes cites the same missing specification page, the mirror half of B-271'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-597
 kind: defect
 title: 'One wrong smn or gcdfo prefix in a mapping set gives one finding for each row, with advice to correct the spelling of the term'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

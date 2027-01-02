@@ -42,7 +42,7 @@
 #   green.
 #
 #   22 and 23 came the same way, later the same day, from a review that read
-#   the client against HUB.md's writes register: they are about what `hub done`
+#   the client against HUB.md's list of permitted writes: they are about what `hub done`
 #   tells an agent to do next, which the client used to decide from the forge
 #   and now decides from whether anyone but Brett has ever contributed to the
 #   item's repository. Both were run RED first, 22 against the wording and 23

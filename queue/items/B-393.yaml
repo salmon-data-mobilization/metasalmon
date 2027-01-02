@@ -1,7 +1,7 @@
 id: B-393
 kind: defect
 title: 'The toolchain check in scripts/build-pkgdown.R does not see four inputs that rewrite pages, so a run can print Toolchain matches and still rewrite the site'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

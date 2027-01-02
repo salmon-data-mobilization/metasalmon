@@ -1,7 +1,7 @@
 id: B-504
 kind: defect
 title: 'smn has no shared list of salmon life stages and no shared list of fishing gear, so alevin and seining stand alone'
-state: icebox
+state: dropped
 claimable: false
 repo: salmon-domain-ontology
 venue: claude-code

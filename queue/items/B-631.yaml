@@ -1,7 +1,7 @@
 id: B-631
 kind: defect
 title: 'An error of metasalmon about an empty value names the row below the one that has the fault'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

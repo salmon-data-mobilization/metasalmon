@@ -1,7 +1,7 @@
 id: B-465
 kind: defect
 title: 'R refuses a mapping_cardinality of NA in a mapping set built in memory, but reads NA as no value in the other optional columns'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

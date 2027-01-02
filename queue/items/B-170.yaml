@@ -1,7 +1,7 @@
 id: B-170
 kind: defect
 title: The roxygen2 version pin is a release behind the installed toolchain, so every document run churns NAMESPACE
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

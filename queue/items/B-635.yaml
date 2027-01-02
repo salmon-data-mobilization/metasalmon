@@ -1,7 +1,7 @@
 id: B-635
 kind: defect
 title: 'When a vocabulary address once sends a wrong page, metasalmon can keep that page for the rest of the session and not read the vocabulary'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 ---
 type: InformationObject
 title: "Bugs and improvements backlog"
-description: "Live index of every known metasalmon defect and improvement, with file:line evidence and verification status. Ordering lives in the roadmap card; an item's severity lives in its queue item file."
+description: "The evidence for the metasalmon defects and improvements found before 2027-01-01, with file:line citations and verification status. Closed to new entries; the open items are the queue files."
 status: draft
 tags: [backlog, defects]
 psc:
@@ -10,6 +10,8 @@ psc:
 ---
 
 # metasalmon — bugs & improvement backlog
+
+**Closed to new entries since 2027-01-01 (Brett).** It is kept because queue items and cards cite it. The evidence for a new defect goes where `HUB.md` at the repository root says, and the open items are the files under `queue/items/`.
 
 Findings from the 2026-06-24 architecture-plan review (multi-agent code reading +
 two adversarial verification passes + author spot-checks). Each item cites

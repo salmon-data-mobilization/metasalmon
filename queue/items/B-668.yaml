@@ -1,7 +1,7 @@
 id: B-668
 kind: defect
 title: 'write_sdp_sssom() of metasalmon replaces the first mapping set and then stops when a folder has the name of the second one'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

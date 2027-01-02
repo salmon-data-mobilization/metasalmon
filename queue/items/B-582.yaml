@@ -1,7 +1,7 @@
 id: B-582
 kind: defect
 title: 'The smn reader of metasalmonpy reads some rare forms of Turtle wrongly'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

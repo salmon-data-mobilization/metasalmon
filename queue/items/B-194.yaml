@@ -1,7 +1,7 @@
 id: B-194
 kind: defect
 title: 'A sidecar declaring one output path twice silently loses a file, the metasalmon half'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

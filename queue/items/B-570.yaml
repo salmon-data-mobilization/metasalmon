@@ -1,7 +1,7 @@
 id: B-570
 kind: defect
 title: 'The check of an observation structure compares each grain with all rows, so a large table takes minutes'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

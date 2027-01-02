@@ -1,7 +1,7 @@
 id: B-397
 kind: defect
 title: 'metasalmonpy''s apply_salmon_dictionary() blanks every value, listed codes included, of a column whose name the data frame repeats'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

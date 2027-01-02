@@ -1,7 +1,7 @@
 id: B-549
 kind: defect
 title: 'A first write that metasalmon stops leaves the new, empty package folder on disk'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

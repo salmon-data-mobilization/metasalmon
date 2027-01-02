@@ -55,15 +55,15 @@ class Rounds(unittest.TestCase):
         self.assertEqual(self.decide(comments=[late])[:2], (2, False))
         self.assertEqual(self.decide(runs=[RUN, RUN | dict(id=124)])[:2], (2, False))
 
-    def test_five_marker_cost_cap_preserved_even_for_incomplete_rounds(self):
-        comments = [COMMENT | dict(id=n) for n in range(5)]
+    def test_two_marker_cost_cap_preserved_even_for_incomplete_rounds(self):
+        comments = [COMMENT | dict(id=n) for n in range(2)]
         with patch.object(m, "completed_round", side_effect=AssertionError("must not fetch at cap")):
-            self.assertEqual(self.decide(comments=comments, runs=[])[:2], (6, True))
+            self.assertEqual(self.decide(comments=comments, runs=[])[:2], (3, True))
 
-    def test_only_last_bot_marker_controls_nits_gate(self):
+    def test_important_or_human_or_headless_marker_does_not_skip(self):
         human = COMMENT | dict(id=44, user=dict(login="person"))
         important = COMMENT | dict(id=43, body=f"Head {HEAD}: one issue\n<!-- claude-review verdict=important -->")
-        self.assertEqual(self.decide(comments=[human, important, COMMENT])[:2], (3, False))
+        self.assertEqual(self.decide(comments=[human, important])[:2], (2, False))
         self.assertEqual(self.decide(comments=[human])[:2], (1, False))
         bad = COMMENT | dict(body="No completed head\n<!-- claude-review verdict=nits -->")
         self.assertEqual(self.decide(comments=[bad])[:2], (2, False))

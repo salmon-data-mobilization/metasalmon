@@ -1,7 +1,7 @@
 id: B-404
 kind: defect
 title: 'The hub records the modelling decisions of smn pull request 27 as unruled, although that pull request records Brett''s rulings on Q6-1 to Q6-5 and gcdfo and the commons cite two of them'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-science

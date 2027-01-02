@@ -1,7 +1,7 @@
 id: B-217
 kind: defect
 title: 'review_semantics(include_filled = TRUE) hides the decision on a slot whose accepted candidate ranks past max_candidates'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

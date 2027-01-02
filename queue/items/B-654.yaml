@@ -1,7 +1,7 @@
 id: B-654
 kind: defect
 title: 'write_semantic_review_packet() of metasalmon says that a data file is not in the package where read_salmon_datapackage() reads it from data/'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

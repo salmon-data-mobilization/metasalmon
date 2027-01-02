@@ -1,7 +1,7 @@
 id: B-632
 kind: defect
 title: 'find_terms() of metasalmon stops with a base R error when the search word is a factor or a date'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

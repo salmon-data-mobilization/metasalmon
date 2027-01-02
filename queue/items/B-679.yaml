@@ -1,7 +1,7 @@
 id: B-679
 kind: defect
 title: 'the check of a semantic bundle in metasalmon finds no evidence for an age constraint in a column named fish_age, and metasalmonpy finds it'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

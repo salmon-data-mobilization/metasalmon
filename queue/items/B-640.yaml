@@ -1,7 +1,7 @@
 id: B-640
 kind: defect
 title: 'The text of a term request that metasalmonpy writes for the DFO Salmon Ontology differs from the template and from metasalmon'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

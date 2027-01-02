@@ -1,7 +1,7 @@
 id: B-671
 kind: defect
 title: 'The readers of the extension files of metasalmonpy join a cell with no column to the last value of its row'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

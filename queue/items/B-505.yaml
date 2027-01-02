@@ -1,7 +1,7 @@
 id: B-505
 kind: defect
 title: 'No data file matches the WoRMS and NCBI numbers of the nine salmon species'
-state: icebox
+state: dropped
 claimable: false
 repo: salmon-domain-ontology
 venue: claude-code

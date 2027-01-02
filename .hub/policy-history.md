@@ -14,6 +14,10 @@ verbatim and organised under the `HUB.md` section it came from. Where a value or
 paragraph was only shortened, the whole original is kept here, so some of the
 wording below also survives, shortened, in `HUB.md`.
 
+## The 2027-01-01 rewrite
+
+`HUB.md` went from 1,508 lines to fewer than 200 (Brett, 2027-01-01). The long version is not copied here: it is `HUB.md` at commit `ed9f8585`, with the `writes` register, its reinstatement entries and the reasons for each rule.
+
 ## Front matter
 
 Each block is the original YAML of a value that was shortened, with its

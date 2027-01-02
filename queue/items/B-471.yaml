@@ -1,7 +1,7 @@
 id: B-471
 kind: defect
 title: 'The smn reader gives an OWL datatype property such as smn:catchYear no resource kind'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-275
 kind: defect
 title: 'metasalmonpy''s non-strict coercion warning names neither the column nor the values, where metasalmon''s names both'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

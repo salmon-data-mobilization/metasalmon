@@ -1,7 +1,7 @@
 id: B-157
 kind: defect
 title: Two 2026-09-14 knowledge cards are reachable from nothing inside the bundle
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

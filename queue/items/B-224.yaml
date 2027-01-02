@@ -1,7 +1,7 @@
 id: B-224
 kind: defect
 title: 'Two sentences date yaml''s eval.expr to 2.2.0 and call an opted-in session the worst case, when 2.1.19 added it and 2.2.x ran tags by default'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

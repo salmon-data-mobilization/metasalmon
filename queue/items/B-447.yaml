@@ -1,7 +1,7 @@
 id: B-447
 kind: defect
 title: 'R''s apply_semantic_suggestions(strategy = "llm") still requires only llm_selected, so the column-presence requirement S16 decision 15 rules for the removal release has no owner'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

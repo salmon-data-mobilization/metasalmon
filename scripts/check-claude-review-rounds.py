@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep the five-marker budget; trust nits only after verified execution.
+"""Keep the two-marker budget; trust nits only after verified execution.
 
 Read public GitHub metadata with the workflow's existing read token. No extra
 Actions permission, token generation, logs, artifacts or writes are needed.
@@ -70,8 +70,8 @@ def completed_round(comment, pr, runs, jobs_for_run):
 def decide(comments, pr, runs_for_head, jobs_for_run):
     markers = marker_comments(comments)
     count = len(markers)
-    if count >= 5:
-        return count + 1, True, "five review-marker budget exhausted"
+    if count >= 2:
+        return count + 1, True, "two review-marker budget exhausted"
     if markers:
         comment, verdict = markers[-1]
         head = HEAD.match(comment["body"].strip())

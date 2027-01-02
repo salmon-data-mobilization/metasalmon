@@ -1,7 +1,7 @@
 id: B-516
 kind: defect
 title: 'The validator of the specification does not compare the table title and the temporal coverage of datapackage.json with the metadata CSVs'
-state: icebox
+state: dropped
 claimable: false
 repo: smn-data-pkg
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-603
 kind: defect
 title: 'metasalmon has no function that loads a table of terms and definitions into a package'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

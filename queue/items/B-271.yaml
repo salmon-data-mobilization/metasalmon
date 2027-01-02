@@ -1,7 +1,7 @@
 id: B-271
 kind: defect
 title: 'The SSSOM manifest metasalmon writes cites a specification page that does not exist'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

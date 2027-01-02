@@ -1,7 +1,7 @@
 id: B-387
 kind: defect
 title: 'metasalmonpy''s find_terms() aborts when an error escapes its per-source handler and loses the other sources'' answers, the mirror half of B-379'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

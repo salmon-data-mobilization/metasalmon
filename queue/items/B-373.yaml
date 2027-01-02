@@ -1,7 +1,7 @@
 id: B-373
 kind: defect
 title: 'scripts/check-changelog-window.py exits 1, its findings code, when it crashes, even when all that failed is that git could not be started'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

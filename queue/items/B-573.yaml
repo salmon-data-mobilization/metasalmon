@@ -1,7 +1,7 @@
 id: B-573
 kind: defect
 title: 'validate_semantics() of metasalmonpy stops when every column name is a number'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

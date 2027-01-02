@@ -1,7 +1,7 @@
 id: B-569
 kind: defect
 title: 'write_salmon_datapackage() of metasalmonpy writes a categorical column without codes, and validation then refuses the package'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

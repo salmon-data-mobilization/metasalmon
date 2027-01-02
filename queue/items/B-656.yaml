@@ -1,7 +1,7 @@
 id: B-656
 kind: defect
 title: 'read_salmon_datapackage() of metasalmonpy looks in data/ for a file_name that has a .. part or starts with a slash, and can read a file that the row does not name'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

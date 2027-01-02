@@ -1,7 +1,7 @@
 id: B-436
 kind: defect
 title: 'metasalmonpy gives a procedure-named column''s codes the entity role where metasalmon gives method, and writes every code shortlist where metasalmon''s create_sdp() drops one lacking review context: the Python half of two unregistered differences found by B-426'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

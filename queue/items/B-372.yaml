@@ -1,7 +1,7 @@
 id: B-372
 kind: defect
 title: 'metasalmonpy''s test_read_github_csv_integration probes api.github.com but fetches from raw.githubusercontent.com, so a refusal from the raw host errors rather than skips'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-405
 kind: defect
 title: 'The hub still records the PFMA Subarea mint scope, four or all 604, as undecided, although Brett decided on all 604 and gcdfo minted them'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: either
