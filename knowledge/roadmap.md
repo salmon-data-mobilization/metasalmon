@@ -1515,10 +1515,12 @@ metasalmonpy (a release), `sdp-` (a tag), smn (a release), gcdfo (a commit or
 tag), and a commons commit; add a row to the spec-version spread table above the
 moment the first pin exists. *Retires when:* the first tag exists.
 
-### smn-sci-plgn (Salmon Science Research plugin) — current **v0.2.0**
+### smn-sci-plgn (Salmon Science Research plugin) — current **v0.2.2**
 
 | Version | Date | One line |
 |---|---|---|
+| [`v0.2.2`](https://github.com/salmon-data-mobilization/smn-sci-plgn/releases/tag/v0.2.2) | 2027-01-01 | Pins metasalmon and metasalmonpy `v0.6.4`, and says everything that strict validation refuses. Closes B-499, B-473 and B-500. |
+| [`v0.2.1`](https://github.com/salmon-data-mobilization/smn-sci-plgn/releases/tag/v0.2.1) | 2026-12-23 | Pins metasalmon and metasalmonpy `v0.6.3`. |
 | [`v0.2.0`](https://github.com/salmon-data-mobilization/smn-sci-plgn/releases/tag/v0.2.0) | 2026-10-30 | Pins metasalmon and metasalmonpy `v0.6.0`. Carries `sdp-semantic-review`, the harness skill that judges a review packet, which is the route to model judgement that B-329 waits on. |
 
 The tenth member, admitted 2026-11-24 on Brett's word, so that the skills stay
