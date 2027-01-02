@@ -1,7 +1,7 @@
 id: B-589
 kind: defect
 title: 'write_sdp_sssom() of metasalmon drops the other mapping sets from mapping-sets.json when a call writes only some of them again'
-state: icebox
+state: done
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-500
 kind: defect
 title: 'metasalmon-skill does not say that strict validation refuses an smn or gcdfo term that is not in the shipped list, which B-461 and B-462 add'
-state: icebox
+state: done
 claimable: false
 repo: smn-sci-plgn
 venue: claude-code

@@ -39,6 +39,11 @@ collation_sensitive_fns <- c(
   ".ms_sssom_canonical_bytes",
   "write_sdp_sssom",
   ".ms_sssom_validate_manifest",
+  # Hub B-589: these make and check the entries of the manifest, with their
+  # hashes, that `write_sdp_sssom()` orders and writes.
+  ".ms_sssom_manifest_entry",
+  ".ms_sssom_validate_manifest_entry",
+  ".ms_sssom_kept_entries",
   # Exported tables whose row order is part of the return value
   "nuseds_enumeration_method_crosswalk",
   "nuseds_estimate_method_crosswalk",
