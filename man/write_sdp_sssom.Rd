@@ -20,7 +20,8 @@ second value in a field that takes one. A number, a date or a factor is
 written as its text. The new files are read back from a temporary copy
 before a file of the package is changed.}
 
-\item{overwrite}{Logical; replace files managed by this writer when \code{TRUE}.}
+\item{overwrite}{Logical; replace files managed by this writer when \code{TRUE}.
+The mapping sets that the call does not write stay in the package.}
 }
 \value{
 The manifest path, invisibly, or \code{NULL} when \code{mapping_sets} is
@@ -37,6 +38,21 @@ no row fills is left out, so the same mappings have the same bytes and hash
 whether or not the input carried the column. This function does not turn
 semantic suggestions or variable decompositions into mappings;
 \code{mapping_sets = NULL} is therefore a no-op.
+}
+\details{
+A package can hold several mapping sets, and \code{mapping-sets.json} lists each
+of them. With \code{overwrite = TRUE}, a mapping set that this file lists and
+that the call does not write again stays in the list, and its file is not
+changed. One message names the mapping sets that stay. A mapping set of the
+call replaces the one that has the same \code{mapping_set_id}. Where its source
+file has another name than before, the mapping set gets a new file, and its
+old file stays in \verb{metadata/semantic/} with no entry in
+\code{mapping-sets.json}. You can delete that file. To take a mapping set out of
+a package, delete its file and \code{mapping-sets.json}, then write each mapping
+set that stays. That call needs \code{overwrite = TRUE}, because the files of
+those mapping sets are there. The call stops and changes no file where
+\code{mapping-sets.json} cannot be read, and where the file of a mapping set
+that stays is missing or is not the file that \code{mapping-sets.json} records.
 }
 \examples{
 # Supply a reviewed SSSOM file. This temporary set illustrates the format.

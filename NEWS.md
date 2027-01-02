@@ -3,6 +3,8 @@ metasalmon (development version)
 
 * **`library(metasalmon)` now shows a short reminder.** It gives the installed version, says that the package changes often, and says to run `check_for_updates()` to see if there is a newer release. No network request is made when the package is attached. `suppressPackageStartupMessages(library(metasalmon))` silences it.
 
+* **`write_sdp_sssom(overwrite = TRUE)` no longer drops the mapping sets that a call does not write again** (hub item B-589). In a package with two mapping sets, a call with one of them left `mapping-sets.json` with that one only, with no message, and nothing read the file of the other any more. The other sets now stay in `mapping-sets.json`, their files are not changed, and a message names them. The call stops and changes no file where it cannot read the old `mapping-sets.json` or the file of a set that stays. It also stops for a `mapping-sets.json` that cannot be read when the call has every set, where a release up to 0.6.4 replaced the file: delete `mapping-sets.json` and write each set in one call. The help says how to take a set out. metasalmonpy has the same rule (hub item B-590).
+
 metasalmon 0.6.4
 ----------------
 

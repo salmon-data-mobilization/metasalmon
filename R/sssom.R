@@ -1849,6 +1849,24 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
   charToRaw(enc2utf8(paste0(json, "\n")))
 }
 
+# One entry of the manifest, for a set that a call writes and for one that it
+# keeps: the same fields in the same order.
+.ms_sssom_manifest_entry <- function(path, bytes, mapping_set) {
+  metadata <- mapping_set$metadata
+  list(
+    path = path,
+    sha256 = digest::digest(bytes, algo = "sha256", serialize = FALSE),
+    row_count = as.integer(nrow(mapping_set$mappings)),
+    mapping_set_id = metadata$mapping_set_id,
+    mapping_set_version = metadata$mapping_set_version,
+    license = metadata$license,
+    subject_source = metadata$subject_source,
+    subject_source_version = metadata$subject_source_version,
+    object_source = metadata$object_source,
+    object_source_version = metadata$object_source_version
+  )
+}
+
 .ms_sssom_assert_contained <- function(root, candidate, label) {
   root <- normalizePath(root, winslash = "/", mustWork = TRUE)
   candidate <- normalizePath(candidate, winslash = "/", mustWork = TRUE)
@@ -1872,6 +1890,20 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #' semantic suggestions or variable decompositions into mappings;
 #' `mapping_sets = NULL` is therefore a no-op.
 #'
+#' A package can hold several mapping sets, and `mapping-sets.json` lists each
+#' of them. With `overwrite = TRUE`, a mapping set that this file lists and
+#' that the call does not write again stays in the list, and its file is not
+#' changed. One message names the mapping sets that stay. A mapping set of the
+#' call replaces the one that has the same `mapping_set_id`. Where its source
+#' file has another name than before, the mapping set gets a new file, and its
+#' old file stays in `metadata/semantic/` with no entry in
+#' `mapping-sets.json`. You can delete that file. To take a mapping set out of
+#' a package, delete its file and `mapping-sets.json`, then write each mapping
+#' set that stays. That call needs `overwrite = TRUE`, because the files of
+#' those mapping sets are there. The call stops and changes no file where
+#' `mapping-sets.json` cannot be read, and where the file of a mapping set
+#' that stays is missing or is not the file that `mapping-sets.json` records.
+#'
 #' @param path Existing Salmon Data Package directory.
 #' @param mapping_sets `NULL`, one or more paths to reviewed `.sssom.tsv`
 #'   files, or parsed objects returned by [read_sssom_mapping_set()]. In a
@@ -1884,6 +1916,7 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #'   written as its text. The new files are read back from a temporary copy
 #'   before a file of the package is changed.
 #' @param overwrite Logical; replace files managed by this writer when `TRUE`.
+#'   The mapping sets that the call does not write stay in the package.
 #'
 #' @return The manifest path, invisibly, or `NULL` when `mapping_sets` is
 #'   `NULL`.
@@ -1939,12 +1972,25 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     .ms_sssom_abort("{.arg mapping_sets} contains duplicate mapping_set_id values.")
   }
   sets <- sets[order(ids, method = "radix")]
+  ids <- sort(ids, method = "radix")
 
   filenames <- vapply(sets, .ms_sssom_safe_filename, character(1))
   if (anyDuplicated(filenames)) {
     .ms_sssom_abort(
       "{.arg mapping_sets} resolves to duplicate output filenames; use distinct safe source filenames."
     )
+  }
+  # Two names that differ only in case are one file on a disk that ignores
+  # case, so they are one name here on every system. `.ms_ascii_lower()` and
+  # not `tolower()`, which follows the locale: in a Turkish locale it does not
+  # map "I" to "i", and the two names would stay two.
+  folded <- .ms_ascii_lower(filenames)
+  same_file <- duplicated(folded) | duplicated(folded, fromLast = TRUE)
+  if (any(same_file)) {
+    .ms_sssom_abort(c(
+      "{.arg mapping_sets} resolves to duplicate output filenames; use distinct safe source filenames.",
+      "x" = "The file names {.file {filenames[same_file]}} differ only in case, and a disk that ignores case has one file for them."
+    ))
   }
   if (any(!grepl(
     "^[A-Za-z0-9][A-Za-z0-9._-]*\\.sssom\\.tsv$",
@@ -1955,25 +2001,12 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
 
   bytes <- lapply(sets, .ms_sssom_canonical_bytes)
   entries <- lapply(seq_along(sets), function(index) {
-    metadata <- sets[[index]]$metadata
-    list(
-      path = paste0("metadata/semantic/", filenames[[index]]),
-      sha256 = digest::digest(
-        bytes[[index]],
-        algo = "sha256",
-        serialize = FALSE
-      ),
-      row_count = as.integer(nrow(sets[[index]]$mappings)),
-      mapping_set_id = metadata$mapping_set_id,
-      mapping_set_version = metadata$mapping_set_version,
-      license = metadata$license,
-      subject_source = metadata$subject_source,
-      subject_source_version = metadata$subject_source_version,
-      object_source = metadata$object_source,
-      object_source_version = metadata$object_source_version
+    .ms_sssom_manifest_entry(
+      paste0("metadata/semantic/", filenames[[index]]),
+      bytes[[index]],
+      sets[[index]]
     )
   })
-  manifest_bytes <- .ms_sssom_manifest_bytes(entries)
 
   semantic_directory <- file.path(root, "metadata", "semantic")
   manifest_path <- file.path(semantic_directory, "mapping-sets.json")
@@ -1991,16 +2024,32 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     .ms_sssom_abort("Refusing to overwrite SSSOM symlinks: {.file {symlinks}}.")
   }
 
+  # The stops below show this function as their call, and not a handler.
+  call <- environment()
+  # A set that the manifest lists and that this call does not write stays in
+  # the manifest (hub B-589). The manifest is the only list of the sets of a
+  # package, so a set that leaves it is read by nothing.
+  kept <- list()
+  if (file.exists(manifest_path)) {
+    kept <- .ms_sssom_kept_entries(root, manifest_path, ids, entries, call)
+  }
+  kept_ids <- vapply(kept, `[[`, character(1), "mapping_set_id")
+  kept_paths <- vapply(kept, `[[`, character(1), "path")
+  entries <- c(entries, kept)
+  entries <- entries[order(c(ids, kept_ids), method = "radix")]
+  manifest_bytes <- .ms_sssom_manifest_bytes(entries)
+
   # The check comes before the change: the same bytes go into a temporary
-  # package first, and are read back there as they will be read here.
+  # package first, and are read back there as they will be read here. The
+  # files of the sets that stay are copied there, so the check reads the whole
+  # manifest.
   stage <- tempfile("sssom-stage-")
   on.exit(unlink(stage, recursive = TRUE), add = TRUE)
   dir.create(file.path(stage, "metadata", "semantic"), recursive = TRUE)
   stage <- normalizePath(stage, winslash = "/", mustWork = TRUE)
   staged_paths <- file.path(stage, "metadata", "semantic", basename(managed_paths))
   Map(.ms_sssom_atomic_write, c(bytes, list(manifest_bytes)), staged_paths)
-  # The stop below shows this function as its call, and not the handler.
-  call <- environment()
+  file.copy(file.path(root, kept_paths), file.path(stage, kept_paths))
   tryCatch(
     validate_sdp_sssom(stage),
     error = function(error) {
@@ -2025,7 +2074,184 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
 
   # Read back the exact artifacts rather than trusting an in-memory plan.
   validate_sdp_sssom(root)
+  if (length(kept_ids) > 0L) {
+    cli::cli_inform(c(
+      "i" = paste(
+        "{.file {manifest_path}} still lists {length(kept_ids)} mapping set{?s}",
+        "that this call did not write, and {?its file was/their files were}",
+        "not changed: {.val {kept_ids}}."
+      ),
+      " " = paste(
+        "To take a mapping set out of the package, delete its file and",
+        "{.file mapping-sets.json}, then write each mapping set that stays."
+      )
+    ))
+  }
   invisible(manifest_path)
+}
+
+# The entries of the manifest of a package for the sets that a call does not
+# write, each made again from its file. `ids` and `entries` are those of the
+# sets that the call writes. The call stops, before a file is changed, where
+# it cannot tell which sets the manifest lists, and where the file of a set
+# that stays is not the file that the manifest records.
+.ms_sssom_kept_entries <- function(root, manifest_path, ids, entries, call) {
+  stop_unchanged <- function(problem, remedy) {
+    .ms_sssom_abort(c(
+      "The SSSOM mapping sets cannot be written, and no file was changed.",
+      "x" = "{problem}",
+      "i" = "{remedy}"
+    ), call = call)
+  }
+  # cli makes the text of a message when it is read, so the width is set here:
+  # with no line break, a path with a space stays in one piece.
+  reason_of <- function(error) {
+    rlang::with_options(cli.condition_width = Inf, conditionMessage(error))
+  }
+  shown <- paste0("'", manifest_path, "'")
+  take_out <- paste0(
+    "To take a mapping set out of the package, delete ", shown,
+    " and the file of the set, and write each mapping set that stays."
+  )
+  cannot_read <- paste(
+    "The call keeps each mapping set of that file that it does not write, so",
+    "it must read the file. Repair it, or delete it and write each mapping set",
+    "of the package in one call."
+  )
+
+  manifest <- tryCatch(
+    .ms_sssom_read_manifest(root),
+    error = function(error) {
+      stop_unchanged(paste0(shown, " cannot be read. ", reason_of(error)), cannot_read)
+    }
+  )
+
+  # A JSON object is a list with names here, and it is no list of entries.
+  if (!is.list(manifest$mapping_sets) || !is.null(names(manifest$mapping_sets))) {
+    stop_unchanged(
+      paste0(shown, " cannot be read. Its mapping_sets is not a list of entries."),
+      cannot_read
+    )
+  }
+
+  kept <- list()
+  # Where the call writes each new set, with each link resolved. The folder is
+  # there, because the manifest is in it. A new file that is a link stopped
+  # the call before this.
+  new_paths <- vapply(entries, `[[`, character(1), "path")
+  new_files <- file.path(
+    normalizePath(dirname(manifest_path), winslash = "/", mustWork = TRUE),
+    basename(new_paths)
+  )
+  for (index in seq_along(manifest$mapping_sets)) {
+    entry <- manifest$mapping_sets[[index]]
+    id <- if (is.list(entry)) entry$mapping_set_id else NULL
+    if (!is.character(id) || length(id) != 1L || is.na(id) || !nzchar(id)) {
+      stop_unchanged(
+        paste0(
+          "Entry ", index, " of ", shown, " has no mapping_set_id, so the ",
+          "call cannot tell if it writes that mapping set."
+        ),
+        paste(
+          "Give the entry its mapping_set_id, or delete the manifest and",
+          "write each mapping set of the package in one call."
+        )
+      )
+    }
+    if (id %in% ids) {
+      next
+    }
+    checked <- tryCatch(
+      .ms_sssom_validate_manifest_entry(root, entry, index),
+      error = function(error) {
+        stop_unchanged(
+          paste0(
+            "Entry ", index, " of ", shown, " is the mapping set ", id,
+            ", which this call does not write and so must keep. ",
+            reason_of(error)
+          ),
+          if (.ms_sssom_kept_file_is_refused(root, entry)) {
+            # The file is the one that the manifest records, so a copy of it
+            # and a second write of it are refused too.
+            paste(
+              "Correct that mapping set and write it with this function, or",
+              "take it out.", take_out
+            )
+          } else {
+            paste(
+              "Put the file back as the manifest records it, or write that",
+              "mapping set in the same call.", take_out
+            )
+          }
+        )
+      }
+    )
+    # The file of a set that stays must not be a file that the call writes.
+    # The comparison is of the resolved paths, because the file can be a link
+    # to another file of the package, and without case, because a disk that
+    # ignores case has one file for two names that differ only in case. The
+    # stage cannot find this: it is another folder, on a disk with its own rule.
+    # `.ms_ascii_lower()` folds the same way in every locale.
+    kept_file <- file.path(root, entry$path)
+    resolved <- normalizePath(kept_file, winslash = "/", mustWork = TRUE)
+    taken <- .ms_ascii_lower(new_files) == .ms_ascii_lower(resolved)
+    if (any(taken)) {
+      new_file <- new_files[taken][[1]]
+      how <- if (identical(new_paths[taken][[1]], entry$path)) {
+        ""
+      } else if (identical(new_file, resolved)) {
+        paste0(" '", kept_file, "' is a link to '", resolved, "'.")
+      } else {
+        paste0(
+          " The names '", basename(resolved), "' and '", basename(new_file),
+          "' differ only in case, and a disk that ignores case has one file",
+          " for them."
+        )
+      }
+      stop_unchanged(
+        paste0(
+          "'", kept_file, "' has the mapping set ", id,
+          ", which this call does not write, and the call would write the ",
+          "mapping set ", ids[taken][[1]], " to the same file.", how
+        ),
+        paste(
+          if (nzchar(how)) {
+            "Give the new mapping set from a source file with another name."
+          } else {
+            paste(
+              "Give the new mapping set from a source file with another name,",
+              "or write the two mapping sets in one call."
+            )
+          },
+          take_out
+        )
+      )
+    }
+    kept[[length(kept) + 1L]] <- .ms_sssom_manifest_entry(
+      entry$path,
+      checked$bytes,
+      checked$mapping_set
+    )
+  }
+  kept
+}
+
+# TRUE where the file of an entry is the file that the manifest records, by
+# its hash, and the reader refuses it. Then the fault is in the content of the
+# set, and not in a file that is missing or changed.
+.ms_sssom_kept_file_is_refused <- function(root, entry) {
+  if (!is.list(entry) || !.ms_sssom_manifest_safe_path(entry$path)) {
+    return(FALSE)
+  }
+  mapping_path <- file.path(root, entry$path)
+  if (!file.exists(mapping_path) || dir.exists(mapping_path)) {
+    return(FALSE)
+  }
+  recorded <- identical(
+    digest::digest(file = mapping_path, algo = "sha256"),
+    entry$sha256
+  )
+  recorded && inherits(try(read_sssom_mapping_set(mapping_path), silent = TRUE), "try-error")
 }
 
 .ms_sssom_manifest_safe_path <- function(value) {
@@ -2038,7 +2264,10 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     !grepl("(^|/)\\.\\.?(/|$)|\\\\", value)
 }
 
-.ms_sssom_validate_manifest <- function(root) {
+# The manifest of a package as parsed JSON, after the checks that tell if this
+# package can read it: it is JSON, and it has the fields and the versions that
+# this package knows. The validator below checks the rest.
+.ms_sssom_read_manifest <- function(root) {
   manifest_path <- file.path(root, "metadata", "semantic", "mapping-sets.json")
   source <- .ms_sssom_read_bytes(manifest_path, "SSSOM manifest")
   manifest <- tryCatch(
@@ -2059,6 +2288,64 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
       !identical(manifest$sssom_version, .ms_sssom_version)) {
     .ms_sssom_abort("SSSOM manifest declares an unsupported schema or SSSOM version.")
   }
+  manifest
+}
+
+# Checks entry `index` of a manifest against its file, and returns the bytes
+# of the file and the set that they hold.
+.ms_sssom_validate_manifest_entry <- function(root, entry, index) {
+  required <- c(
+    "path", "sha256", "row_count", "mapping_set_id",
+    "mapping_set_version", "license", "subject_source",
+    "subject_source_version", "object_source", "object_source_version"
+  )
+  if (!is.list(entry) || !all(required %in% names(entry))) {
+    .ms_sssom_abort("SSSOM manifest mapping-set entry {index} is incomplete.")
+  }
+  if (!.ms_sssom_manifest_safe_path(entry$path)) {
+    .ms_sssom_abort(
+      "SSSOM manifest entry {index} does not use a safe relative mapping-set path."
+    )
+  }
+  mapping_path <- file.path(root, entry$path)
+  if (!file.exists(mapping_path) || dir.exists(mapping_path)) {
+    .ms_sssom_abort("SSSOM manifest references missing file {.file {mapping_path}}.")
+  }
+  .ms_sssom_assert_contained(root, mapping_path, "SSSOM mapping-set path")
+  file_source <- .ms_sssom_read_bytes(mapping_path)
+  actual_sha256 <- digest::digest(
+    file_source$bytes,
+    algo = "sha256",
+    serialize = FALSE
+  )
+  if (!grepl("^[0-9a-f]{64}$", entry$sha256) ||
+      !identical(actual_sha256, entry$sha256)) {
+    .ms_sssom_abort(
+      "SSSOM mapping set {.file {mapping_path}} does not match its manifest SHA-256 hash."
+    )
+  }
+
+  mapping_set <- read_sssom_mapping_set(mapping_path)
+  if (!is.numeric(entry$row_count) || length(entry$row_count) != 1L ||
+      is.na(entry$row_count) || entry$row_count < 0 ||
+      entry$row_count != as.integer(entry$row_count) ||
+      !identical(as.integer(entry$row_count), nrow(mapping_set$mappings))) {
+    .ms_sssom_abort(
+      "SSSOM mapping set {.file {mapping_path}} does not match its manifest row count."
+    )
+  }
+  for (field in setdiff(required, c("path", "sha256", "row_count"))) {
+    if (!identical(entry[[field]], mapping_set$metadata[[field]])) {
+      .ms_sssom_abort(
+        "SSSOM manifest field {.field {field}} does not match {.file {mapping_path}}."
+      )
+    }
+  }
+  list(bytes = file_source$bytes, mapping_set = mapping_set)
+}
+
+.ms_sssom_validate_manifest <- function(root) {
+  manifest <- .ms_sssom_read_manifest(root)
   # Either implementation's provenance is complete: the mirror writes
   # byte-identical mapping-set artifacts, and its manifest honestly names
   # metasalmonpy as the generator (parity-deviations register, row 11). The
@@ -2081,60 +2368,13 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
   if (!is.list(manifest$mapping_sets) || length(manifest$mapping_sets) == 0L) {
     .ms_sssom_abort("SSSOM manifest must contain at least one mapping set.")
   }
-
   paths <- character(length(manifest$mapping_sets))
   ids <- character(length(manifest$mapping_sets))
   for (index in seq_along(manifest$mapping_sets)) {
     entry <- manifest$mapping_sets[[index]]
-    required <- c(
-      "path", "sha256", "row_count", "mapping_set_id",
-      "mapping_set_version", "license", "subject_source",
-      "subject_source_version", "object_source", "object_source_version"
-    )
-    if (!is.list(entry) || !all(required %in% names(entry))) {
-      .ms_sssom_abort("SSSOM manifest mapping-set entry {index} is incomplete.")
-    }
-    if (!.ms_sssom_manifest_safe_path(entry$path)) {
-      .ms_sssom_abort(
-        "SSSOM manifest entry {index} does not use a safe relative mapping-set path."
-      )
-    }
+    .ms_sssom_validate_manifest_entry(root, entry, index)
     paths[[index]] <- entry$path
     ids[[index]] <- entry$mapping_set_id
-    mapping_path <- file.path(root, entry$path)
-    if (!file.exists(mapping_path) || dir.exists(mapping_path)) {
-      .ms_sssom_abort("SSSOM manifest references missing file {.file {mapping_path}}.")
-    }
-    .ms_sssom_assert_contained(root, mapping_path, "SSSOM mapping-set path")
-    file_source <- .ms_sssom_read_bytes(mapping_path)
-    actual_sha256 <- digest::digest(
-      file_source$bytes,
-      algo = "sha256",
-      serialize = FALSE
-    )
-    if (!grepl("^[0-9a-f]{64}$", entry$sha256) ||
-        !identical(actual_sha256, entry$sha256)) {
-      .ms_sssom_abort(
-        "SSSOM mapping set {.file {mapping_path}} does not match its manifest SHA-256 hash."
-      )
-    }
-
-    mapping_set <- read_sssom_mapping_set(mapping_path)
-    if (!is.numeric(entry$row_count) || length(entry$row_count) != 1L ||
-        is.na(entry$row_count) || entry$row_count < 0 ||
-        entry$row_count != as.integer(entry$row_count) ||
-        !identical(as.integer(entry$row_count), nrow(mapping_set$mappings))) {
-      .ms_sssom_abort(
-        "SSSOM mapping set {.file {mapping_path}} does not match its manifest row count."
-      )
-    }
-    for (field in setdiff(required, c("path", "sha256", "row_count"))) {
-      if (!identical(entry[[field]], mapping_set$metadata[[field]])) {
-        .ms_sssom_abort(
-          "SSSOM manifest field {.field {field}} does not match {.file {mapping_path}}."
-        )
-      }
-    }
   }
   if (anyDuplicated(paths) || anyDuplicated(ids)) {
     .ms_sssom_abort("SSSOM manifest contains duplicate paths or mapping_set_id values.")
