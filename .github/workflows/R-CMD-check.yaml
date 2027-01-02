@@ -14,7 +14,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # A change to the hub's text only cannot change the package: R CMD build leaves
+  # these paths out (`.Rbuildignore`), and no test reads them except the parity
+  # register guard, which `parity-registers.yaml` runs on every pull request. So the
+  # two long jobs below are skipped for such a change, and GitHub counts a skipped
+  # required check as passed. Every other path runs them, and so does a failure here.
+  # Retires when: a test starts to read one of these paths; take it off the list then.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      package: ${{ steps.paths.outputs.package }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: paths
+        env:
+          # A pull request is checked out as its merge commit, so its base is HEAD^1.
+          BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+        run: |
+          set -euo pipefail
+          # --no-renames: a file moved out of R/ must show as a deletion there.
+          files=$(git diff --name-only --no-renames "$BASE" HEAD)
+          printf '%s\n' "$files"
+          if grep -qvE '^(knowledge|queue|docs|\.hub)/|^(AGENTS|HUB|REVIEW)\.md$|^\.github/PULL_REQUEST_TEMPLATE\.md$' <<< "$files"; then
+            echo "package=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "package=false" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.package != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -118,6 +150,8 @@ jobs:
   # a table on a Mac passes every test (hub items B-484 and B-488). It runs the tests
   # only: `R CMD check` and the Theme A replay do not depend on the disk.
   macos:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.package != 'false' }}
     # An Intel machine. On 2026-12-25, 6 of 14 jobs on `macos-latest` got no machine,
     # because GitHub had too few with Apple silicon, and failed after 15 minutes.
     # *Retires when:* GitHub has enough of them, or stops `macos-15-intel`.
