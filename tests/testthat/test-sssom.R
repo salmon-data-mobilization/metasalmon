@@ -3207,3 +3207,220 @@ test_that("a message names a set in memory as the object, and the reader names t
   message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
   expect_match(message, paste0("'", normalizePath(source, winslash = "/"), "'"), fixed = TRUE)
 })
+
+# A package with the two sets `a-approved` and `z-gaps`, and the folder that
+# has their source files.
+sssom_test_two_set_sdp <- function(envir = parent.frame()) {
+  source_root <- withr::local_tempdir(.local_envir = envir)
+  sssom_test_write_raw(
+    file.path(source_root, "a-approved.sssom.tsv"),
+    sssom_test_text(mapping_set_id = "https://example.org/mappings/a-approved")
+  )
+  sssom_test_write_raw(
+    file.path(source_root, "z-gaps.sssom.tsv"),
+    sssom_test_text(mapping_set_id = "https://example.org/mappings/z-gaps")
+  )
+  sdp <- withr::local_tempdir(.local_envir = envir)
+  write_sdp_sssom(sdp, list.files(source_root, full.names = TRUE))
+  list(sdp = sdp, source_root = source_root, semantic = file.path(sdp, "metadata", "semantic"))
+}
+
+# The source of `z-gaps` with a second row, as a person corrects it.
+sssom_test_correct_z_gaps <- function(source_root) {
+  second_row <- paste(
+    "psc:PSC-CV-000002", "Weir", "skos:exactMatch", "gcdfo:FixedSiteCensusManual",
+    "Fixed Site Census (Manual)", "semapv:ManualMappingCuration",
+    sep = "\t"
+  )
+  path <- file.path(source_root, "z-gaps.sssom.tsv")
+  text <- sssom_test_text(mapping_set_id = "https://example.org/mappings/z-gaps")
+  sssom_test_write_raw(path, paste0(text, second_row, "\n"))
+}
+
+sssom_test_manifest_ids <- function(semantic) {
+  manifest <- sssom_test_manifest(file.path(semantic, "mapping-sets.json"))
+  vapply(manifest$mapping_sets, `[[`, character(1), "mapping_set_id")
+}
+
+# The text of each message of a call, with no line breaks.
+sssom_test_messages <- function(expr) {
+  messages <- character()
+  withCallingHandlers(expr, message = function(message) {
+    messages <<- c(messages, gsub("\\s+", " ", cli::ansi_strip(conditionMessage(message))))
+    invokeRestart("muffleMessage")
+  })
+  messages
+}
+
+test_that("write_sdp_sssom keeps the mapping sets that a call does not write again (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  kept_file <- file.path(package$semantic, "a-approved.sssom.tsv")
+  kept_before <- readBin(kept_file, "raw", n = file.info(kept_file)$size)
+  corrected <- sssom_test_correct_z_gaps(package$source_root)
+
+  messages <- sssom_test_messages(write_sdp_sssom(package$sdp, corrected, overwrite = TRUE))
+
+  expect_identical(
+    sssom_test_manifest_ids(package$semantic),
+    c("https://example.org/mappings/a-approved", "https://example.org/mappings/z-gaps")
+  )
+  expect_identical(readBin(kept_file, "raw", n = file.info(kept_file)$size), kept_before)
+  expect_true(validate_sdp_sssom(package$sdp))
+  # One message names the set that stays, and says how a set is taken out.
+  expect_length(messages, 1L)
+  expect_match(messages, "https://example.org/mappings/a-approved", fixed = TRUE)
+  expect_match(messages, "this call did not write", fixed = TRUE)
+  expect_match(messages, "delete its file and .*mapping-sets\\.json")
+  expect_no_match(messages, "z-gaps", fixed = TRUE)
+  # The package is the one that a call with the two sets writes.
+  whole <- withr::local_tempdir()
+  write_sdp_sssom(whole, list.files(package$source_root, full.names = TRUE))
+  files_of <- function(sdp) {
+    state <- sssom_test_package_state(sdp)
+    list(state$entries, unname(state$hashes))
+  }
+  expect_identical(files_of(package$sdp), files_of(whole))
+  # A call that writes each set of the manifest has nothing to say.
+  expect_no_message(
+    write_sdp_sssom(package$sdp, list.files(package$source_root, full.names = TRUE), overwrite = TRUE)
+  )
+})
+
+test_that("a mapping set is taken out by a delete of its file and of the manifest (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  unlink(file.path(package$semantic, c("z-gaps.sssom.tsv", "mapping-sets.json")))
+  expect_no_message(
+    write_sdp_sssom(package$sdp, file.path(package$semantic, "a-approved.sssom.tsv"), overwrite = TRUE)
+  )
+  expect_identical(sssom_test_manifest_ids(package$semantic), "https://example.org/mappings/a-approved")
+  expect_identical(
+    sort(list.files(package$semantic)),
+    c("a-approved.sssom.tsv", "mapping-sets.json")
+  )
+  expect_true(validate_sdp_sssom(package$sdp))
+})
+
+test_that("write_sdp_sssom stops and changes no file where it cannot keep a set (B-589)", {
+  # `damage` changes the package, and the call then writes `z-gaps` again.
+  expect_stop <- function(damage, pattern, write = "z-gaps.sssom.tsv") {
+    package <- sssom_test_two_set_sdp()
+    damage(package)
+    before <- sssom_test_package_state(package$sdp)
+    error <- expect_error(
+      write_sdp_sssom(package$sdp, file.path(package$source_root, write), overwrite = TRUE)
+    )
+    message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+    expect_match(message, "no file was changed", fixed = TRUE)
+    expect_match(message, pattern)
+    expect_identical(sssom_test_package_state(package$sdp), before)
+    expect_identical(rlang::call_name(conditionCall(error)), "write_sdp_sssom")
+    message
+  }
+  edit_manifest <- function(package, edit) {
+    path <- file.path(package$semantic, "mapping-sets.json")
+    manifest <- edit(sssom_test_manifest(path))
+    writeLines(jsonlite::toJSON(manifest, auto_unbox = TRUE, pretty = TRUE), path, useBytes = TRUE)
+  }
+
+  # The old manifest is not JSON.
+  message <- expect_stop(
+    function(package) writeLines("{ not json", file.path(package$semantic, "mapping-sets.json")),
+    "mapping-sets\\.json' cannot be read.*is not valid JSON"
+  )
+  expect_match(message, "delete it and write each mapping set of the package in one call", fixed = TRUE)
+  # It is from a later version of the manifest.
+  expect_stop(
+    function(package) edit_manifest(package, function(manifest) {
+      manifest$schema_version <- "9.0"
+      manifest
+    }),
+    "cannot be read.*unsupported schema"
+  )
+  # Its list of sets is no list.
+  expect_stop(
+    function(package) edit_manifest(package, function(manifest) {
+      manifest$mapping_sets <- list(first = manifest$mapping_sets[[1]])
+      manifest
+    }),
+    "cannot be read\\. Its mapping_sets is not a list of entries"
+  )
+  # An entry does not say which set it is.
+  expect_stop(
+    function(package) edit_manifest(package, function(manifest) {
+      manifest$mapping_sets[[1]]$mapping_set_id <- NULL
+      manifest
+    }),
+    "Entry 1 of .*mapping-sets\\.json' has no mapping_set_id"
+  )
+  # The file of the set that stays is not there.
+  message <- expect_stop(
+    function(package) unlink(file.path(package$semantic, "a-approved.sssom.tsv")),
+    "Entry 1 of .*mapping-sets\\.json' is the mapping set https://example.org/mappings/a-approved.*missing file .*a-approved\\.sssom\\.tsv"
+  )
+  expect_match(message, "delete .*mapping-sets\\.json.* and write each mapping set that stays")
+  # The file of the set that stays is not the one that the manifest records.
+  expect_stop(
+    function(package) {
+      cat("\n", file = file.path(package$semantic, "a-approved.sssom.tsv"), append = TRUE)
+    },
+    "Entry 1 of .*a-approved.*does not match its manifest SHA-256 hash"
+  )
+  # The new set would go into the file of a set that stays.
+  expect_stop(
+    function(package) {
+      sssom_test_write_raw(
+        file.path(package$source_root, "a-approved.sssom.tsv"),
+        sssom_test_text(mapping_set_id = "https://example.org/mappings/other")
+      )
+    },
+    "a-approved\\.sssom\\.tsv' has the mapping set https://example.org/mappings/a-approved.*https://example.org/mappings/other.*same file",
+    write = "a-approved.sssom.tsv"
+  )
+})
+
+test_that("a wrong entry for a set that the call writes again does not stop the call (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  # A correction in the file of the package makes its hash in the manifest wrong.
+  in_package <- file.path(package$semantic, "z-gaps.sssom.tsv")
+  file.copy(sssom_test_correct_z_gaps(package$source_root), in_package, overwrite = TRUE)
+  expect_error(validate_sdp_sssom(package$sdp), "SHA-256")
+  expect_message(write_sdp_sssom(package$sdp, in_package, overwrite = TRUE), "a-approved")
+  expect_true(validate_sdp_sssom(package$sdp))
+  expect_length(sssom_test_manifest_ids(package$semantic), 2L)
+})
+
+test_that("a manifest that names no known writer still keeps its sets (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  path <- file.path(package$semantic, "mapping-sets.json")
+  manifest <- sssom_test_manifest(path)
+  manifest$provenance <- list(generated_by = "another tool")
+  writeLines(jsonlite::toJSON(manifest, auto_unbox = TRUE, pretty = TRUE), path, useBytes = TRUE)
+  expect_error(validate_sdp_sssom(package$sdp), "provenance is incomplete")
+  expect_message(
+    write_sdp_sssom(package$sdp, file.path(package$source_root, "z-gaps.sssom.tsv"), overwrite = TRUE),
+    "a-approved"
+  )
+  expect_true(validate_sdp_sssom(package$sdp))
+  expect_length(sssom_test_manifest_ids(package$semantic), 2L)
+})
+
+test_that("the text of a kept set's identifier is not a cli template (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  braces <- file.path(package$source_root, "braces.sssom.tsv")
+  sssom_test_write_raw(braces, sssom_test_text(mapping_set_id = "https://example.org/mappings/{stop('evaluated')}"))
+  if (!isTRUE(tryCatch(validate_sdp_sssom(braces), error = function(error) FALSE))) {
+    skip("the reader refuses braces in mapping_set_id")
+  }
+  write_sdp_sssom(package$sdp, list.files(package$source_root, full.names = TRUE), overwrite = TRUE)
+  messages <- sssom_test_messages(
+    write_sdp_sssom(package$sdp, file.path(package$source_root, "z-gaps.sssom.tsv"), overwrite = TRUE)
+  )
+  expect_match(messages, "{stop('evaluated')}", fixed = TRUE)
+  # The stop for a set that cannot stay shows the text too.
+  unlink(file.path(package$semantic, "braces.sssom.tsv"))
+  expect_error(
+    write_sdp_sssom(package$sdp, file.path(package$source_root, "z-gaps.sssom.tsv"), overwrite = TRUE),
+    "is the mapping set https://example.org/mappings/{stop('evaluated')}, which",
+    fixed = TRUE
+  )
+})
