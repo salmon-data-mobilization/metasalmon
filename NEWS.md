@@ -1,3 +1,8 @@
+metasalmon (development version)
+--------------------------------
+
+* **`library(metasalmon)` now shows a short reminder.** It gives the installed version, says that the package changes often, and says to run `check_for_updates()` to see if there is a newer release. No network request is made when the package is attached. `suppressPackageStartupMessages(library(metasalmon))` silences it.
+
 metasalmon 0.6.4
 ----------------
 

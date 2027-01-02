@@ -30,7 +30,7 @@ Each row is one population in one year, and each column holds one kind of value.
 If your years are column names instead, read
 [Tidy Data for Salmon Data Packages](tidy-data-for-sdp.html) first.
 
-```{r}
+```{r, message = FALSE}
 library(metasalmon)
 
 counts <- data.frame(
