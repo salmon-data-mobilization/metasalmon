@@ -15,10 +15,10 @@ The mirror contract requires the same behaviour and capabilities at the
 version metasalmonpy claims — **not** literal API mimicry (Brett,
 2026-08-15): do not force 100% parity where it would be unintuitive for
 Python users, and simple language differences that do not materially change
-behaviour or capability are fine. Every deliberate difference is recorded
-here **and** in metasalmonpy's `PARITY.md`; the two registers must agree. An
-undocumented difference is a contract violation even when the difference
-itself is fine.
+behaviour or capability are fine. A deliberate difference that a user would
+notice is recorded here **and** in metasalmonpy's `PARITY.md` (Brett,
+2027-01-01); the two registers must agree. An undocumented difference of that
+kind is a contract violation.
 
 Kinds of entries: **Idiom** (same behaviour, Pythonic delivery), **Ahead**
 (Python already has semantics R adopted later), **Inapplicable** (no Python
