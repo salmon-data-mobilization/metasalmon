@@ -53,7 +53,7 @@ jobs:
       - name: Check review-round accounting offline
         run: python3 scripts/tests/test_claude_review_rounds.py
 
-      # Keep the existing five-marker budget, including incomplete markers.
+      # Keep the two-marker budget (one review and one re-check), including incomplete markers.
       # A nits verdict suppresses later reviews only when its exact run passed
       # Verify review execution. Public metadata needs no new token permissions.
       # Retires when the action provides verified round accounting itself.
@@ -76,7 +76,7 @@ jobs:
           prompt: |
             Review ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
             at head ${{ github.event.pull_request.head.sha }}, including drafts.
-            This is review round ${{ steps.rounds.outputs.round }} of at most 5 for this PR.
+            This is review round ${{ steps.rounds.outputs.round }} of at most 2 for this PR.
             First read REVIEW.md at the repository root and follow it: it defines
             what is Important, what is a Nit, when to stop, and the summary shape.
             Then read the PR with gh pr view and its diff with gh pr diff (the
