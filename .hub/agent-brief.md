@@ -69,7 +69,7 @@ and you run the full protocol in `HUB.md` § *The seven steps*, claim first.
 | grouping already-declared, individually claimed items in one pull request after adoption | `HUB.md` § *Coherent batches* |
 | pushing, opening a pull request, and whether it stays a draft | `HUB.md` § *Hand back* |
 | what you may merge, answer or mark ready, and on what conditions | `HUB.md` § *Which pull requests need Brett* |
-| what reaches Brett rather than the record | same section, under *Delegation is recorded* |
+| what reaches Brett rather than the record | same section, at the end of *Delegated* |
 | every prohibition | `HUB.md` § *What you must never do* — the only copy |
 
 `./scripts/hub` enforces what it can and exits non-zero rather than guessing. **A

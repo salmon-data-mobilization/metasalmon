@@ -60,7 +60,7 @@ class Rounds(unittest.TestCase):
         with patch.object(m, "completed_round", side_effect=AssertionError("must not fetch at cap")):
             self.assertEqual(self.decide(comments=comments, runs=[])[:2], (3, True))
 
-    def test_only_last_bot_marker_controls_nits_gate(self):
+    def test_important_or_human_or_headless_marker_does_not_skip(self):
         human = COMMENT | dict(id=44, user=dict(login="person"))
         important = COMMENT | dict(id=43, body=f"Head {HEAD}: one issue\n<!-- claude-review verdict=important -->")
         self.assertEqual(self.decide(comments=[human, important])[:2], (2, False))

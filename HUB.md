@@ -106,7 +106,7 @@ A pull request is Brett's if **any** of these is true of any part of it. It stay
 Everything else. Merge it yourself when all of these hold:
 
 - **CI is green on the head that you merge**, read from the checks. No checks at all is not green: it usually means a merge conflict, so merge the base branch in.
-- **One automated review is complete, and each finding is fixed or answered** on its thread with evidence. After the fixes there is one re-check, and no more rounds, unless a finding is a fault that loses or changes a user's data. `claude-review` is that review. Do not ask for a Codex review. If Codex reviews the pull request on its own, answer what it finds, but do not wait for it.
+- **One automated review is complete, and each finding is fixed or answered** on its thread with evidence. After the fixes there is one re-check, and no more rounds, unless a finding is a fault that loses or changes a user's data. `claude-review` is that review. It stops after two rounds, so for a third one use a reviewer of your own and put its result on the pull request. Do not ask for a Codex review. If Codex reviews the pull request on its own, answer what it finds, but do not wait for it.
 - **No thread from a person waits for an answer.**
 - **You are sure that it is not in the list above.** If you are not sure, ask.
 
@@ -148,7 +148,7 @@ In a member repository whose `solo` key is `true`, on a pull request that an age
 
 - Commits on `agent/<queue-id>/<token>`, and one draft pull request for each item or batch, labelled `agent-run`.
 - Marking it ready for review, when it is delegated.
-- Replies to an automated review, and resolving a thread that is answered, except on a pull request that is Brett's.
+- Replies to an automated review. Also resolving a thread that is answered, but not on a pull request that is Brett's.
 - A dated correction of its title or description.
 - One re-run of failed jobs for a commit, when the failure did not come from the change. Record the first failure in the workpad.
 - The merge, on the conditions of *Delegated*.

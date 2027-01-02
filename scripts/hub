@@ -306,7 +306,7 @@ CLAIM_PREFIX=""
 # the override -- they would point locks_repo at a `file://` URL, which
 # resolve_locks_url already accepts unchanged -- and migration step 1 is signed
 # off. At that point the PLACEHOLDER branch, the refusal branch, the two
-# doctor branches and the HUB_LOCKS_URL row in HUB.md's list of permitted writes are
+# doctor branches and the HUB_LOCKS_URL rule in HUB.md's "What you must never do" are
 # deleted together, because none of them has a second reason to exist.
 resolve_locks_url() { # -> sets LOCKS_URL and LOCKS_URL_SOURCE, or exits 3
   local repo override
