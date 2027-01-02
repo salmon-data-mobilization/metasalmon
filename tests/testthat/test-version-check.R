@@ -84,11 +84,23 @@ test_that("version check helpers normalize release tags and validate inputs", {
 })
 
 test_that("attaching shows a startup reminder and does not reach the network", {
+  # The mocks record the call and return, and do not stop(): a stop() is lost
+  # where the call is in try() or tryCatch(), and the test then passes.
+  fetch_called <- FALSE
+  request_called <- FALSE
   local_mocked_bindings(
     ms_fetch_latest_release = function(...) {
-      stop("attaching metasalmon must not reach the network")
+      fetch_called <<- TRUE
+      list(ok = FALSE, message = "mock")
     },
     .package = "metasalmon"
+  )
+  local_mocked_bindings(
+    req_perform = function(...) {
+      request_called <<- TRUE
+      stop("mock: no network in this test")
+    },
+    .package = "httr2"
   )
   ns <- asNamespace("metasalmon")
   expect_true(exists(".onAttach", envir = ns, inherits = FALSE))
@@ -110,4 +122,6 @@ test_that("attaching shows a startup reminder and does not reach the network", {
   expect_true(grepl("check_for_updates()", text, fixed = TRUE))
   expect_false(grepl("[^\\x01-\\x7F]", text, perl = TRUE))
   expect_silent(suppressPackageStartupMessages(on_attach(libname, "metasalmon")))
+  expect_false(fetch_called)
+  expect_false(request_called)
 })
