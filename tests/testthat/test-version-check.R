@@ -82,3 +82,32 @@ test_that("version check helpers normalize release tags and validate inputs", {
   expect_error(check_for_updates(timeout = 0, quiet = TRUE), "positive number")
   expect_error(metasalmon:::ms_normalize_current_version(character()), "single package version")
 })
+
+test_that("attaching shows a startup reminder and does not reach the network", {
+  local_mocked_bindings(
+    ms_fetch_latest_release = function(...) {
+      stop("attaching metasalmon must not reach the network")
+    },
+    .package = "metasalmon"
+  )
+  ns <- asNamespace("metasalmon")
+  expect_true(exists(".onAttach", envir = ns, inherits = FALSE))
+  on_attach <- get0(".onAttach", envir = ns, inherits = FALSE)
+
+  libname <- dirname(getNamespaceInfo(ns, "path"))
+  msg <- tryCatch(
+    {
+      on_attach(libname, "metasalmon")
+      NULL
+    },
+    packageStartupMessage = function(m) m
+  )
+
+  expect_s3_class(msg, "packageStartupMessage")
+  text <- conditionMessage(msg)
+  installed <- as.character(utils::packageVersion("metasalmon"))
+  expect_true(grepl(paste0("metasalmon ", installed), text, fixed = TRUE))
+  expect_true(grepl("check_for_updates()", text, fixed = TRUE))
+  expect_false(grepl("[^\\x01-\\x7F]", text, perl = TRUE))
+  expect_silent(suppressPackageStartupMessages(on_attach(libname, "metasalmon")))
+})

@@ -37,6 +37,8 @@ Compares the installed package version with the latest GitHub release for
 \details{
 This function performs a network request only when you call it. \code{metasalmon}
 does not check for updates automatically when the package is attached.
+Attaching it with \code{library(metasalmon)} only shows a short reminder to run
+this function; \code{suppressPackageStartupMessages()} silences the reminder.
 \code{create_sdp()} can call it optionally when \code{check_updates = TRUE}.
 }
 \examples{

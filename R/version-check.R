@@ -5,6 +5,8 @@
 #'
 #' This function performs a network request only when you call it. `metasalmon`
 #' does not check for updates automatically when the package is attached.
+#' Attaching it with `library(metasalmon)` only shows a short reminder to run
+#' this function; `suppressPackageStartupMessages()` silences the reminder.
 #' `create_sdp()` can call it optionally when `check_updates = TRUE`.
 #'
 #' @param repo GitHub repository in `"owner/name"` form. Defaults to the
