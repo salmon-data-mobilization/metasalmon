@@ -44,9 +44,13 @@ A package can hold several mapping sets, and \code{mapping-sets.json} lists each
 of them. With \code{overwrite = TRUE}, a mapping set that this file lists and
 that the call does not write again stays in the list, and its file is not
 changed. One message names the mapping sets that stay. A mapping set of the
-call replaces the one that has the same \code{mapping_set_id}. To take a mapping
-set out of a package, delete its file and \code{mapping-sets.json}, then write
-each mapping set that stays. The call stops and changes no file where
+call replaces the one that has the same \code{mapping_set_id}. Where its source
+file has another name than before, the mapping set gets a new file, and its
+old file stays in \verb{metadata/semantic/} with no entry in
+\code{mapping-sets.json}. You can delete that file. To take a mapping set out of
+a package, delete its file and \code{mapping-sets.json}, then write each mapping
+set that stays. That call needs \code{overwrite = TRUE}, because the files of
+those mapping sets are there. The call stops and changes no file where
 \code{mapping-sets.json} cannot be read, and where the file of a mapping set
 that stays is missing or is not the file that \code{mapping-sets.json} records.
 }

@@ -1894,9 +1894,13 @@ read_sssom_mapping_set <- function(path, validate = TRUE) {
 #' of them. With `overwrite = TRUE`, a mapping set that this file lists and
 #' that the call does not write again stays in the list, and its file is not
 #' changed. One message names the mapping sets that stay. A mapping set of the
-#' call replaces the one that has the same `mapping_set_id`. To take a mapping
-#' set out of a package, delete its file and `mapping-sets.json`, then write
-#' each mapping set that stays. The call stops and changes no file where
+#' call replaces the one that has the same `mapping_set_id`. Where its source
+#' file has another name than before, the mapping set gets a new file, and its
+#' old file stays in `metadata/semantic/` with no entry in
+#' `mapping-sets.json`. You can delete that file. To take a mapping set out of
+#' a package, delete its file and `mapping-sets.json`, then write each mapping
+#' set that stays. That call needs `overwrite = TRUE`, because the files of
+#' those mapping sets are there. The call stops and changes no file where
 #' `mapping-sets.json` cannot be read, and where the file of a mapping set
 #' that stays is missing or is not the file that `mapping-sets.json` records.
 #'
@@ -1975,6 +1979,15 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     .ms_sssom_abort(
       "{.arg mapping_sets} resolves to duplicate output filenames; use distinct safe source filenames."
     )
+  }
+  # Two names that differ only in case are one file on a disk that ignores
+  # case, so they are one name here on every system.
+  same_file <- duplicated(tolower(filenames)) | duplicated(tolower(filenames), fromLast = TRUE)
+  if (any(same_file)) {
+    .ms_sssom_abort(c(
+      "{.arg mapping_sets} resolves to duplicate output filenames; use distinct safe source filenames.",
+      "x" = "The file names {.file {filenames[same_file]}} differ only in case, and a disk that ignores case has one file for them."
+    ))
   }
   if (any(!grepl(
     "^[A-Za-z0-9][A-Za-z0-9._-]*\\.sssom\\.tsv$",
@@ -2119,7 +2132,14 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
   }
 
   kept <- list()
+  # Where the call writes each new set, with each link resolved. The folder is
+  # there, because the manifest is in it. A new file that is a link stopped
+  # the call before this.
   new_paths <- vapply(entries, `[[`, character(1), "path")
+  new_files <- file.path(
+    normalizePath(dirname(manifest_path), winslash = "/", mustWork = TRUE),
+    basename(new_paths)
+  )
   for (index in seq_along(manifest$mapping_sets)) {
     entry <- manifest$mapping_sets[[index]]
     id <- if (is.list(entry)) entry$mapping_set_id else NULL
@@ -2147,24 +2167,59 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
             ", which this call does not write and so must keep. ",
             reason_of(error)
           ),
-          paste(
-            "Put the file back as the manifest records it, or write that",
-            "mapping set in the same call.", take_out
-          )
+          if (.ms_sssom_kept_file_is_refused(root, entry)) {
+            # The file is the one that the manifest records, so a copy of it
+            # and a second write of it are refused too.
+            paste(
+              "Correct that mapping set and write it with this function, or",
+              "take it out.", take_out
+            )
+          } else {
+            paste(
+              "Put the file back as the manifest records it, or write that",
+              "mapping set in the same call.", take_out
+            )
+          }
         )
       }
     )
-    taken <- new_paths == entry$path
+    # The file of a set that stays must not be a file that the call writes.
+    # The comparison is of the resolved paths, because the file can be a link
+    # to another file of the package, and without case, because a disk that
+    # ignores case has one file for two names that differ only in case. The
+    # stage cannot find this: it is another folder, on a disk with its own rule.
+    kept_file <- file.path(root, entry$path)
+    resolved <- normalizePath(kept_file, winslash = "/", mustWork = TRUE)
+    taken <- tolower(new_files) == tolower(resolved)
     if (any(taken)) {
+      new_file <- new_files[taken][[1]]
+      how <- if (identical(new_paths[taken][[1]], entry$path)) {
+        ""
+      } else if (identical(new_file, resolved)) {
+        paste0(" '", kept_file, "' is a link to '", resolved, "'.")
+      } else {
+        paste0(
+          " The names '", basename(resolved), "' and '", basename(new_file),
+          "' differ only in case, and a disk that ignores case has one file",
+          " for them."
+        )
+      }
       stop_unchanged(
         paste0(
-          "'", file.path(root, entry$path), "' has the mapping set ", id,
+          "'", kept_file, "' has the mapping set ", id,
           ", which this call does not write, and the call would write the ",
-          "mapping set ", ids[taken][[1]], " to the same file."
+          "mapping set ", ids[taken][[1]], " to the same file.", how
         ),
         paste(
-          "Give the new mapping set from a source file with another name,",
-          "or write the two mapping sets in one call.", take_out
+          if (nzchar(how)) {
+            "Give the new mapping set from a source file with another name."
+          } else {
+            paste(
+              "Give the new mapping set from a source file with another name,",
+              "or write the two mapping sets in one call."
+            )
+          },
+          take_out
         )
       )
     }
@@ -2175,6 +2230,24 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     )
   }
   kept
+}
+
+# TRUE where the file of an entry is the file that the manifest records, by
+# its hash, and the reader refuses it. Then the fault is in the content of the
+# set, and not in a file that is missing or changed.
+.ms_sssom_kept_file_is_refused <- function(root, entry) {
+  if (!is.list(entry) || !.ms_sssom_manifest_safe_path(entry$path)) {
+    return(FALSE)
+  }
+  mapping_path <- file.path(root, entry$path)
+  if (!file.exists(mapping_path) || dir.exists(mapping_path)) {
+    return(FALSE)
+  }
+  recorded <- identical(
+    digest::digest(file = mapping_path, algo = "sha256"),
+    entry$sha256
+  )
+  recorded && inherits(try(read_sssom_mapping_set(mapping_path), silent = TRUE), "try-error")
 }
 
 .ms_sssom_manifest_safe_path <- function(value) {

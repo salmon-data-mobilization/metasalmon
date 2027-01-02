@@ -3424,3 +3424,104 @@ test_that("the text of a kept set's identifier is not a cli template (B-589)", {
     fixed = TRUE
   )
 })
+
+# A package whose set `gear` has the file `Gear.sssom.tsv`, and the folder
+# with its source.
+sssom_test_gear_sdp <- function(envir = parent.frame()) {
+  source_root <- withr::local_tempdir(.local_envir = envir)
+  sssom_test_write_raw(
+    file.path(source_root, "Gear.sssom.tsv"),
+    sssom_test_text(mapping_set_id = "https://example.org/mappings/gear")
+  )
+  sdp <- withr::local_tempdir(.local_envir = envir)
+  write_sdp_sssom(sdp, file.path(source_root, "Gear.sssom.tsv"))
+  list(sdp = sdp, source_root = source_root, semantic = file.path(sdp, "metadata", "semantic"))
+}
+
+# The call stops with "no file was changed" and a message that matches
+# `pattern`, and the package is as it was. The message is returned.
+sssom_test_expect_kept_stop <- function(sdp, mapping_sets, pattern, overwrite = TRUE) {
+  before <- sssom_test_package_state(sdp)
+  error <- tryCatch(write_sdp_sssom(sdp, mapping_sets, overwrite = overwrite), error = function(error) error)
+  testthat::expect_s3_class(error, "rlang_error")
+  message <- gsub("\\s+", " ", cli::ansi_strip(conditionMessage(error)))
+  testthat::expect_match(message, pattern)
+  testthat::expect_identical(sssom_test_package_state(sdp), before)
+  invisible(message)
+}
+
+test_that("names that differ only in case are one file for a set that stays (B-589)", {
+  # This runs on a disk that respects case, where the two names are two files.
+  # On a disk that ignores case, the new set would replace the set that stays.
+  package <- sssom_test_gear_sdp()
+  other <- file.path(package$source_root, "gear.sssom.tsv")
+  sssom_test_write_raw(other, sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
+  message <- sssom_test_expect_kept_stop(
+    package$sdp, other,
+    "no file was changed.*Gear\\.sssom\\.tsv' has the mapping set https://example.org/mappings/gear.*https://example.org/mappings/other to the same file.*differ only in case"
+  )
+  expect_match(message, "source file with another name", fixed = TRUE)
+  expect_identical(sssom_test_manifest_ids(package$semantic), "https://example.org/mappings/gear")
+})
+
+test_that("two sets of one call cannot have names that differ only in case (B-589)", {
+  source_root <- withr::local_tempdir()
+  sources <- file.path(source_root, c("Gear.sssom.tsv", "gear.sssom.tsv"))
+  sssom_test_write_raw(sources[[1]], sssom_test_text(mapping_set_id = "https://example.org/mappings/gear"))
+  sssom_test_write_raw(sources[[2]], sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
+  sdp <- withr::local_tempdir()
+  sssom_test_expect_kept_stop(
+    sdp, sources,
+    "duplicate output filenames.*differ only in case",
+    overwrite = FALSE
+  )
+  expect_identical(list.files(sdp), character())
+})
+
+test_that("a set of the call replaces itself under a name that differs in case (B-589)", {
+  package <- sssom_test_gear_sdp()
+  renamed <- file.path(package$source_root, "gear.sssom.tsv")
+  file.rename(file.path(package$source_root, "Gear.sssom.tsv"), renamed)
+  expect_no_message(write_sdp_sssom(package$sdp, renamed, overwrite = TRUE))
+  manifest <- sssom_test_manifest(file.path(package$semantic, "mapping-sets.json"))
+  expect_identical(manifest$mapping_sets[[1]]$path, "metadata/semantic/gear.sssom.tsv")
+  expect_length(manifest$mapping_sets, 1L)
+  expect_true(validate_sdp_sssom(package$sdp))
+})
+
+test_that("a set that stays as a link is not written over through the file of the link (B-589)", {
+  skip_on_os("windows")
+  package <- sssom_test_two_set_sdp()
+  # The file of `a-approved` becomes a link to another file of the package.
+  withr::with_dir(package$semantic, {
+    file.rename("a-approved.sssom.tsv", "target.sssom.tsv")
+    file.symlink("target.sssom.tsv", "a-approved.sssom.tsv")
+  })
+  expect_true(validate_sdp_sssom(package$sdp))
+  other <- file.path(package$source_root, "target.sssom.tsv")
+  sssom_test_write_raw(other, sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
+  sssom_test_expect_kept_stop(
+    package$sdp, other,
+    "no file was changed.*a-approved\\.sssom\\.tsv' has the mapping set https://example.org/mappings/a-approved.*https://example.org/mappings/other to the same file.*is a link to .*target\\.sssom\\.tsv"
+  )
+  expect_true(validate_sdp_sssom(package$sdp))
+})
+
+test_that("a set that stays and that the reader refuses gets the remedy for its content (B-589)", {
+  package <- sssom_test_two_set_sdp()
+  # The file is the one that the manifest records, and the reader refuses it.
+  file <- file.path(package$semantic, "a-approved.sssom.tsv")
+  bad <- sub("license: https://creativecommons.org/licenses/by/4.0/", "license: not a URI", readChar(file, file.info(file)$size, useBytes = TRUE), fixed = TRUE)
+  sssom_test_write_raw(file, bad)
+  manifest_path <- file.path(package$semantic, "mapping-sets.json")
+  manifest <- sssom_test_manifest(manifest_path)
+  manifest$mapping_sets[[1]]$sha256 <- digest::digest(file = file, algo = "sha256")
+  writeLines(jsonlite::toJSON(manifest, auto_unbox = TRUE, pretty = TRUE), manifest_path, useBytes = TRUE)
+  message <- sssom_test_expect_kept_stop(
+    package$sdp, file.path(package$source_root, "z-gaps.sssom.tsv"),
+    "no file was changed.*Entry 1 of .*a-approved.*must be an absolute URI.*Correct that mapping set and write it"
+  )
+  expect_no_match(message, "Put the file back", fixed = TRUE)
+  expect_no_match(message, "in the same call", fixed = TRUE)
+  expect_match(message, "To take a mapping set out of the package", fixed = TRUE)
+})
