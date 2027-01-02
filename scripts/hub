@@ -306,7 +306,7 @@ CLAIM_PREFIX=""
 # the override -- they would point locks_repo at a `file://` URL, which
 # resolve_locks_url already accepts unchanged -- and migration step 1 is signed
 # off. At that point the PLACEHOLDER branch, the refusal branch, the two
-# doctor branches and the HUB_LOCKS_URL row in HUB.md's writes register are
+# doctor branches and the HUB_LOCKS_URL row in HUB.md's list of permitted writes are
 # deleted together, because none of them has a second reason to exist.
 resolve_locks_url() { # -> sets LOCKS_URL and LOCKS_URL_SOURCE, or exits 3
   local repo override
@@ -1439,7 +1439,7 @@ cmd_doctor() {
         say "FAIL  config $v is missing or empty, so the rule it carries is enforced nowhere"
         case $v in
           max_reclaims_per_item_per_day)
-            say "      HUB.md's writes register cites this limit and hub claim enforces it on the"
+            say "      HUB.md's list of permitted writes cites this limit and hub claim enforces it on the"
             say "      reclaim path, so a reclaim exits 3 until queue/config.yaml carries the key."
             say "      Add: max_reclaims_per_item_per_day: 1" ;;
         esac
@@ -1726,7 +1726,7 @@ cmd_ready() {
   # agent's own commit, made with the agent's own git, and this command's job
   # is to make that commit correct on the first try.
   #
-  # Retires when: the writes register grows a row for this client committing in
+  # Retires when: that list grows a row for this client committing in
   # a member repository. Until that row exists, a promotion made by this script
   # would be a write nobody authorized.
   if [ -n "$set_id" ]; then
@@ -2164,7 +2164,7 @@ claim_count_and_push() { # id action attempt parent token
       #
       # It was printed only by `hub done`, which is after the work is finished
       # and after the branch has been pushed. In a shared member repository
-      # both of those are the wrong move -- the writes register's work-branch
+      # both of those are the wrong move -- that list's work-branch
       # row does not apply there at all, so the push itself is the breach, and
       # the hand-back instruction arrives to tell an agent to stop doing
       # something it has already done. A gate that fires after the gated action
@@ -2759,7 +2759,7 @@ Exit codes:
 State lives in queue/. Policy lives in HUB.md. This client makes no
 GitHub API call, opens no pull request, posts no comment, and commits or pushes
 nowhere but the locks repository. That is a description of the client and not a
-rule about you: what an agent may do is in HUB.md's writes register, and it is
+rule about you: what an agent may do is in HUB.md's list of permitted writes, and it is
 wider than this list. It also reads origin to check the checkout it sits in,
 and when that checkout is behind it fetches origin's default branch into the
 checkout's object store for the objects alone, moving no ref there.

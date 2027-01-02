@@ -1,7 +1,7 @@
 id: B-105
 kind: defect
 title: Repoint the dead documentation references in smn-data-pkg
-state: icebox
+state: dropped
 claimable: true
 repo: smn-data-pkg
 venue: claude-code

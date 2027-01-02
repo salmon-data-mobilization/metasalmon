@@ -1,7 +1,7 @@
 id: B-593
 kind: defect
 title: 'metasalmonpy refuses some whole numbers that it holds exactly or wrote itself, such as 9999999999999998 and 1e23'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

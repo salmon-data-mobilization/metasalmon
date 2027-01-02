@@ -1,7 +1,7 @@
 id: B-534
 kind: defect
 title: 'metasalmonpy refuses a data file whose name starts with a tilde as an absolute path, and the specification accepts it'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

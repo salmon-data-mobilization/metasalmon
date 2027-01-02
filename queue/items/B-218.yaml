@@ -1,7 +1,7 @@
 id: B-218
 kind: defect
 title: 'metasalmonpy review_semantics(include_filled=True) hides the decision on a slot whose accepted candidate ranks past max_candidates'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

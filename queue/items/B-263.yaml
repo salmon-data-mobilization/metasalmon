@@ -1,7 +1,7 @@
 id: B-263
 kind: defect
 title: 'metasalmonpy carries two fallback imports that say nothing about what retires them, and the script''s fails in the one case it was written for'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

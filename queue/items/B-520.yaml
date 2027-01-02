@@ -1,7 +1,7 @@
 id: B-520
 kind: defect
 title: 'metasalmon strict validation passes an invented term in two unusual forms of the reviewed-selections ledger'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

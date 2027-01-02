@@ -39,7 +39,7 @@ Undated on purpose. Dated documents accumulate and then compete for authority.
 | **This roadmap card** | What next, in what order, blocked by what; current releases | `knowledge/roadmap.md` | No — edited in place |
 | **Sequence card** | One stream's scope, dependencies, and status | `knowledge/sequences/` | No — edited in place |
 | **Execplan** | How to do one stream, in detail | `knowledge/plans/` | Yes — a record of a decision at a time |
-| **Backlog** | Every known defect and improvement, with evidence | [backlog.md](backlog.md) | No — the live index |
+| **Backlog** | The evidence for defects found before 2027-01-01 | [backlog.md](backlog.md) | No — closed to new entries |
 
 Rules that keep this from decaying:
 

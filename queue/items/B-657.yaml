@@ -1,7 +1,7 @@
 id: B-657
 kind: defect
 title: 'metasalmon writes a data file that is not UTF-8 where the text is in a list column of a class that has a text form'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

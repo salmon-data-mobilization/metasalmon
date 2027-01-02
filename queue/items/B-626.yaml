@@ -1,7 +1,7 @@
 id: B-626
 kind: defect
 title: 'metasalmonpy accepts a number, a date or TRUE whose cell has a line break inside its quotes, and metasalmon refuses it'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

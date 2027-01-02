@@ -1,7 +1,7 @@
 id: B-375
 kind: defect
 title: 'The tag requirement in check-changelog-window.py tests the wording of a description string, so rewording that string switches the requirement off'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

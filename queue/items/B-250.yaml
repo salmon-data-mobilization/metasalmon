@@ -1,7 +1,7 @@
 id: B-250
 kind: defect
 title: 'metasalmonpy drops a retrieval candidate whose source is user from ontology-gap evidence, the mirror half of B-249'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

@@ -50,7 +50,7 @@ is a file that has outgrown the queue.
     id: B-53                      # B-<n> backlog, S-<n> stream, Q-<n> question
     kind: defect                  # defect | stream | question
     title: One line, no trailing period
-    state: icebox                 # icebox | ready | claimed | needs_brett | review | done
+    state: icebox                 # icebox | ready | claimed | needs_brett | review | done | dropped
     claimable: true               # false for question items and for anything needing a credential
     repo: metasalmon              # repository where the work happens
     stream: S1                    # owning stream, or omit
@@ -210,7 +210,7 @@ KNOWN_KEYS = (
 REQUIRED_KEYS = ("id", "kind", "title", "state", "claimable", "repo", "blocked_by", "evidence")
 
 KINDS = ("defect", "stream", "question")
-STATES = ("icebox", "ready", "claimed", "needs_brett", "review", "done")
+STATES = ("icebox", "ready", "claimed", "needs_brett", "review", "done", "dropped")
 SEVERITIES = ("P0", "P1", "P2", "P3", "P4")
 
 # Which of Brett's two working surfaces an item wants. Optional, and advice

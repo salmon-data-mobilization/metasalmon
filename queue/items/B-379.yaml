@@ -1,7 +1,7 @@
 id: B-379
 kind: defect
 title: 'On the serial path an error that escapes run_source()''s own handler still aborts find_terms(), where the forked path records it'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-22
 kind: defect
 title: Merge helper drops a .ms_bundle_key it never created
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

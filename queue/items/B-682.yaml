@@ -1,7 +1,7 @@
 id: B-682
 kind: defect
 title: 'migrate_sdp_methods() of metasalmon loses a method when one field entry of datapackage.json names two'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

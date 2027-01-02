@@ -1,7 +1,7 @@
 id: B-628
 kind: defect
 title: 'A rewrite of metasalmonpy loses track of the old data files when tables.csv is not UTF-8, and says nothing'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

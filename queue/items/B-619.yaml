@@ -1,7 +1,7 @@
 id: B-619
 kind: defect
 title: 'create_sdp() writes, without a warning, a package that validate_salmon_datapackage() then refuses, for five kinds of input, in both packages'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

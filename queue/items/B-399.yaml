@@ -1,7 +1,7 @@
 id: B-399
 kind: defect
 title: 'The commons sea-type card says NOAA''s status review writes river/sea-type in 20 of its 37 uses of sea-type, where the commons'' own recount says 21'
-state: icebox
+state: dropped
 claimable: true
 repo: salmon-knowledge-commons
 venue: claude-science

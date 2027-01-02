@@ -1,7 +1,7 @@
 id: B-258
 kind: defect
 title: 'A column_dictionary.csv holding one row twice makes review_metadata() print one set_sdp_column() call that repeats every argument, and the call fails before the setter can say why'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

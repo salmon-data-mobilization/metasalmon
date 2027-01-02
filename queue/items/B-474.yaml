@@ -1,7 +1,7 @@
 id: B-474
 kind: defect
 title: 'write_sdp_sssom() in R stops on a number, a date or a factor in an optional column of a set built in memory, and writes a numeric NaN as text'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

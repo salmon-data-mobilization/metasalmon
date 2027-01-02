@@ -1,7 +1,7 @@
 id: B-482
 kind: defect
 title: 'metasalmonpy writes two kinds of value that its own reader or validator refuses'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

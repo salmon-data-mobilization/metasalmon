@@ -1,7 +1,7 @@
 id: B-658
 kind: defect
 title: 'metasalmon drops the end of a value in the header of a mapping set after a space and a number sign, and says nothing'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

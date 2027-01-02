@@ -1,7 +1,7 @@
 id: B-253
 kind: defect
 title: 'A pkgdown run without scripts/build-pkgdown.R leaves Markdown copies of HUB.md and the pull request template in docs/, untracked and not ignored'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

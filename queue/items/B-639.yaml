@@ -1,7 +1,7 @@
 id: B-639
 kind: defect
 title: 'validate_semantics() of metasalmonpy gives a list of missing terms without columns when nothing is missing, and writes the proposed labels differently from metasalmon'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

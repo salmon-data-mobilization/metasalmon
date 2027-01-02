@@ -1,7 +1,7 @@
 id: B-618
 kind: defect
 title: 'The temporal coverage of a datetime column with a time zone is the local date in metasalmonpy and the UTC date in metasalmon'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

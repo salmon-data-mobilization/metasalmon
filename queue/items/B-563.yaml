@@ -1,7 +1,7 @@
 id: B-563
 kind: defect
 title: 'The required parity check of metasalmonpy stays green when every comparison with metasalmon is skipped'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

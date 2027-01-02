@@ -1,7 +1,7 @@
 id: B-24
 kind: defect
 title: Decomposition mode disables batching for the whole group
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

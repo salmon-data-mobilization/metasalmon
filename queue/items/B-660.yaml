@@ -1,7 +1,7 @@
 id: B-660
 kind: defect
 title: 'metasalmon changes or drops text of a mapping set header in four rare YAML forms that metasalmonpy refuses or keeps'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

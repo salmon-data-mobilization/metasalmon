@@ -1,7 +1,7 @@
 id: B-79
 kind: defect
 title: Vignettes lag the package, two findings remain
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-677
 kind: defect
 title: 'metasalmonpy suggests SpawnerAbundance first for a column that is defined with the label of another spawner term'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

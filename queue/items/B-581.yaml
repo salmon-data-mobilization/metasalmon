@@ -1,7 +1,7 @@
 id: B-581
 kind: defect
 title: 'The smn reader of metasalmon reads some rare forms of Turtle wrongly, and an address with a semicolon stops it'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

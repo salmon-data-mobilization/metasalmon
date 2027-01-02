@@ -1,7 +1,7 @@
 id: B-630
 kind: defect
 title: 'metasalmonpy reads an unquoted value such as "Gear: terms" in the header of a mapping set, and metasalmon refuses the file as invalid YAML'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

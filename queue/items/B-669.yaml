@@ -1,7 +1,7 @@
 id: B-669
 kind: defect
 title: 'write_sdp_sssom() of metasalmonpy replaces the first mapping set and then stops when a folder has the name of the second one'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

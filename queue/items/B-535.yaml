@@ -1,7 +1,7 @@
 id: B-535
 kind: defect
 title: 'metasalmon checks the grain of a large table slowly, and calls a wrong required_when_observed empty'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

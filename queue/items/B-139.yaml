@@ -1,7 +1,7 @@
 id: B-139
 kind: defect
 title: Split package-helpers.R and move the resource inference helpers out of dictionary-helpers.R
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

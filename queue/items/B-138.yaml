@@ -1,7 +1,7 @@
 id: B-138
 kind: defect
 title: The smn:Population definition quoted verbatim in test-term-search.R has drifted
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-562
 kind: defect
 title: 'validate_semantics() of metasalmonpy checks the form of an smn or gcdfo address and not whether the term exists'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

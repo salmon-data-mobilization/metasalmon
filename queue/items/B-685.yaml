@@ -1,7 +1,7 @@
 id: B-685
 kind: defect
 title: 'metasalmonpy offers a concept scheme of smn, such as smn:SalmonOriginScheme, as the constraint of a column'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

@@ -648,6 +648,8 @@ class TestAuthorizationBoundary(QueueTestCase):
     def test_other_states_may_be_claimable(self):
         self.write_item(BASE_DEFECT, state="ready", claimable="true")
         self.assert_accepts()
+        self.write_item(BASE_DEFECT, state="dropped", claimable="true")
+        self.assert_accepts()
 
 
 class TestBlockedBy(QueueTestCase):

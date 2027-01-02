@@ -1,7 +1,7 @@
 id: B-169
 kind: defect
 title: Workshop session 6's gap callout goes stale and its publication chunks become runnable when the closure producer ships
-state: icebox
+state: dropped
 claimable: true
 repo: salmon-data-standards-workshop
 venue: claude-code

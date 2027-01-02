@@ -1,7 +1,7 @@
 id: B-398
 kind: defect
 title: 'metasalmonpy seeds codes.csv rows for a column of time-of-day text that it types temporal, which the specification''s code-list rule refuses'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

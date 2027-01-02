@@ -1,7 +1,7 @@
 id: B-135
 kind: defect
 title: gcdfo CONVENTIONS section 2.5 teaches the contradictory SHACL idiom, and five WARN rows survive the restored ROBOT profile
-state: icebox
+state: dropped
 claimable: true
 repo: dfo-salmon-ontology
 venue: claude-code

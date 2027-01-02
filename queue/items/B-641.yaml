@@ -1,7 +1,7 @@
 id: B-641
 kind: defect
 title: 'deduplicate_proposed_terms() of metasalmon loses the parent and the definition of a term when only the second of two rows with the same label has them'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

@@ -1,7 +1,7 @@
 id: B-616
 kind: defect
 title: 'infer_dictionary() of metasalmonpy types text as date or datetime that apply_salmon_dictionary() then refuses'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

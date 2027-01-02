@@ -1,7 +1,7 @@
 id: B-260
 kind: defect
 title: 'Nothing in metasalmonpy pins that a required IRI field under a selected schema is reported once, the twin of B-211''s test'
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmonpy
 venue: claude-code

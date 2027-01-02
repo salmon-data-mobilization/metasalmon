@@ -1,7 +1,7 @@
 id: B-536
 kind: defect
 title: 'The method and statistical-modifier searches of metasalmon lead with a concept scheme, which validation refuses'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

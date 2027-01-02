@@ -28,10 +28,11 @@ own `AGENTS.md` adoption. The contracts below still apply to a batch.
   stream or with the reason logged in the roadmap card.
   - **Parity is behavioural, not literal** (Brett, 2026-08-15): no forced API
     mimicry where it is unintuitive in Python, and language differences that
-    change no behaviour or capability are fine. Every deliberate difference is
-    recorded in `knowledge/parity-deviations.md` here and `PARITY.md` there, in
-    the PR that introduces it; an undocumented difference is a violation even
-    when the difference itself is fine.
+    change no behaviour or capability are fine. A deliberate difference that a
+    user would notice (a different result, file, function, or message they must
+    act on) is recorded in `knowledge/parity-deviations.md` here and `PARITY.md`
+    there, in the PR that introduces it, and an undocumented one is a violation.
+    Any other difference needs no row (Brett, 2027-01-01).
   - **Functionality and release numbers stay in lockstep**: metasalmonpy's
     version is a parity claim, bumped only when the mirrored behaviour lands.
     **Both packages read 0.6.4 for the joint patch** (metasalmon's
@@ -269,9 +270,9 @@ offline run is not full coverage.
   the cross-repo release index. Undated, edited in place, the single
   sequencing authority for the ecosystem. Start here.
 - **`knowledge/sequences/`**: one card per stream.
-- **`knowledge/backlog.md`**: every known defect with evidence. Severity lives
-  in the queue item's `severity` field (Brett, 2026-09-25, Q-52), ordering in
-  the roadmap.
+- **`knowledge/backlog.md`**: closed to new entries (Brett, 2027-01-01), kept
+  because older items and cards cite it. A new defect's evidence goes where
+  `HUB.md` § *The queue and the states* says; its severity is in the item.
 - **`knowledge/plans/*.md`**: dated execplans, linked from the sequence card
   before implementation starts.
 

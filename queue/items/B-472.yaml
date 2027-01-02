@@ -1,7 +1,7 @@
 id: B-472
 kind: defect
 title: 'metasalmonpy gives an OWL datatype property such as smn:catchYear no resource kind, the mirror half of B-471'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

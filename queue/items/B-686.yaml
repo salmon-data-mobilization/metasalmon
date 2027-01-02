@@ -1,7 +1,7 @@
 id: B-686
 kind: defect
 title: 'suggest_semantics() of metasalmonpy stops with a pandas error for a code whose column is not in the dictionary'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

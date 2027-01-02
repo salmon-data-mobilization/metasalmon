@@ -12,7 +12,8 @@ Important is anything that should stop a merge:
 - a bug: wrong output, a crash, a regression, or a test that passes for the
   wrong reason;
 - a broken `AGENTS.md` contract, especially the non-negotiable ones: R and
-  metasalmonpy diverging without a `knowledge/parity-deviations.md` row,
+  metasalmonpy diverging, where a user would notice, without a
+  `knowledge/parity-deviations.md` row,
   an LLM or network call reachable without `llm_assess = TRUE`, a renamed or
   reordered frozen column, a semantic role missing one of its seven surfaces,
   locale-dependent ordering in anything hashed, written or returned, external
@@ -58,10 +59,10 @@ line each, and give the rest as a count.
 
 ## Re-review rounds
 
-A PR gets at most five review rounds. In round 2 or later, do not repeat a
+A PR gets one review and one re-check. In the re-check, do not repeat a
 finding an earlier round already raised unless the new head still has it and
 the earlier comment is unresolved; then say so in one line in the summary.
-New nits in a later round go in the summary count only.
+New nits in the re-check go in the summary count only.
 
 ## Summary shape
 

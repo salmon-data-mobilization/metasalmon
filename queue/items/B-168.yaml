@@ -1,7 +1,7 @@
 id: B-168
 kind: defect
 title: .pytest_cache is in no ignore file in the ecosystem, and a stray one adds an R CMD check NOTE that muddies a baseline
-state: icebox
+state: dropped
 claimable: true
 repo: metasalmon
 venue: claude-code

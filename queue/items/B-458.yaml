@@ -1,7 +1,7 @@
 id: B-458
 kind: defect
 title: 'metasalmonpy''s SSSOM gap rules recognise sssom:NoTermFound only as that CURIE, the mirror half of B-457'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmonpy
 venue: claude-code

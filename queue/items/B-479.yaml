@@ -1,7 +1,7 @@
 id: B-479
 kind: defect
 title: 'Columns named spawner_abundance_trend and relative_spawner_abundance draft gcdfo:SpawnerAbundance in R, not the class of their own name'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code

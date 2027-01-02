@@ -1,7 +1,7 @@
 id: B-643
 kind: defect
 title: 'No test checks that the copied conformance set is the file at the commit that its manifest names'
-state: icebox
+state: dropped
 claimable: false
 repo: metasalmon
 venue: claude-code
