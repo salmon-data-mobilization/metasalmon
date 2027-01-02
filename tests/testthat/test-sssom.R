@@ -3531,3 +3531,45 @@ test_that("a set that stays and that the reader refuses gets the remedy for its 
   expect_no_match(message, "in the same call", fixed = TRUE)
   expect_match(message, "To take a mapping set out of the package", fixed = TRUE)
 })
+
+test_that("the file names of mapping sets are compared without the case rule of the locale (B-589)", {
+  # `tolower()` follows the locale: in a Turkish locale it does not map "I" to
+  # "i", so `gear-I.sssom.tsv` and `gear-i.sssom.tsv` were two names, and on a
+  # disk that ignores case the new set replaced the set that stays.
+  # THE GUARD THAT RUNS EVERYWHERE reads the code, because the Turkish locale
+  # is not installed where CI runs.
+  comparers <- list(write_sdp_sssom, .ms_sssom_kept_entries)
+  code <- unlist(lapply(comparers, deparse))
+  expect_false(any(grepl("ignore.case|tolower|toupper|casefold", code)))
+  # POSITIVE CONTROL: the scan reads the two comparisons, and would see a folding.
+  expect_identical(vapply(comparers, function(fn) any(grepl(".ms_ascii_lower", deparse(fn), fixed = TRUE)), logical(1)), c(TRUE, TRUE))
+  expect_true(any(grepl("tolower", deparse(function(x) tolower(x)))))
+  expect_identical(.ms_ascii_lower("Gear-I.SSSOM.tsv"), "gear-i.sssom.tsv")
+})
+
+test_that("names that differ only in the case of I are one file in a Turkish locale (B-589)", {
+  # The test above reads the code. This one runs it where the locale exists,
+  # which is every macOS and few Linux machines.
+  # THE SKIP RETIRES WHEN the machines that run the suite have tr_TR.UTF-8.
+  turkish <- tryCatch(
+    withr::with_locale(c(LC_CTYPE = "tr_TR.UTF-8"), tolower("I")),
+    warning = function(cnd) NA_character_, error = function(cnd) NA_character_
+  )
+  testthat::skip_if(
+    is.na(turkish) || identical(turkish, "i"),
+    "the tr_TR.UTF-8 locale is not installed; the test before this one reads the code instead"
+  )
+  withr::local_locale(c(LC_CTYPE = "tr_TR.UTF-8"))
+  # POSITIVE CONTROL: this locale is the one that folds "I" another way.
+  expect_false(identical(tolower("I"), "i"))
+  # One folder for each source, so that a disk that ignores case has the two.
+  kept <- file.path(withr::local_tempdir(), "gear-I.sssom.tsv")
+  other <- file.path(withr::local_tempdir(), "gear-i.sssom.tsv")
+  sssom_test_write_raw(kept, sssom_test_text(mapping_set_id = "https://example.org/mappings/gear"))
+  sssom_test_write_raw(other, sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
+  sdp <- withr::local_tempdir()
+  write_sdp_sssom(sdp, kept)
+  sssom_test_expect_kept_stop(sdp, other, "no file was changed.*to the same file.*differ only in case")
+  empty <- withr::local_tempdir()
+  sssom_test_expect_kept_stop(empty, c(kept, other), "duplicate output filenames.*differ only in case", overwrite = FALSE)
+})

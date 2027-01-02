@@ -1981,8 +1981,11 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     )
   }
   # Two names that differ only in case are one file on a disk that ignores
-  # case, so they are one name here on every system.
-  same_file <- duplicated(tolower(filenames)) | duplicated(tolower(filenames), fromLast = TRUE)
+  # case, so they are one name here on every system. `.ms_ascii_lower()` and
+  # not `tolower()`, which follows the locale: in a Turkish locale it does not
+  # map "I" to "i", and the two names would stay two.
+  folded <- .ms_ascii_lower(filenames)
+  same_file <- duplicated(folded) | duplicated(folded, fromLast = TRUE)
   if (any(same_file)) {
     .ms_sssom_abort(c(
       "{.arg mapping_sets} resolves to duplicate output filenames; use distinct safe source filenames.",
@@ -2188,9 +2191,10 @@ write_sdp_sssom <- function(path, mapping_sets = NULL, overwrite = FALSE) {
     # to another file of the package, and without case, because a disk that
     # ignores case has one file for two names that differ only in case. The
     # stage cannot find this: it is another folder, on a disk with its own rule.
+    # `.ms_ascii_lower()` folds the same way in every locale.
     kept_file <- file.path(root, entry$path)
     resolved <- normalizePath(kept_file, winslash = "/", mustWork = TRUE)
-    taken <- tolower(new_files) == tolower(resolved)
+    taken <- .ms_ascii_lower(new_files) == .ms_ascii_lower(resolved)
     if (any(taken)) {
       new_file <- new_files[taken][[1]]
       how <- if (identical(new_paths[taken][[1]], entry$path)) {
