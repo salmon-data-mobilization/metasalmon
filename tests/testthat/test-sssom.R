@@ -3426,7 +3426,9 @@ test_that("the text of a kept set's identifier is not a cli template (B-589)", {
 })
 
 # A package whose set `gear` has the file `Gear.sssom.tsv`, and the folder
-# with its source.
+# with its source. A test that needs a source with the name `gear.sssom.tsv`
+# puts it in a folder of its own: on a disk that ignores case, the two names
+# are one file in one folder, and the second source would replace the first.
 sssom_test_gear_sdp <- function(envir = parent.frame()) {
   source_root <- withr::local_tempdir(.local_envir = envir)
   sssom_test_write_raw(
@@ -3454,7 +3456,7 @@ test_that("names that differ only in case are one file for a set that stays (B-5
   # This runs on a disk that respects case, where the two names are two files.
   # On a disk that ignores case, the new set would replace the set that stays.
   package <- sssom_test_gear_sdp()
-  other <- file.path(package$source_root, "gear.sssom.tsv")
+  other <- file.path(withr::local_tempdir(), "gear.sssom.tsv")
   sssom_test_write_raw(other, sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
   message <- sssom_test_expect_kept_stop(
     package$sdp, other,
@@ -3465,8 +3467,11 @@ test_that("names that differ only in case are one file for a set that stays (B-5
 })
 
 test_that("two sets of one call cannot have names that differ only in case (B-589)", {
-  source_root <- withr::local_tempdir()
-  sources <- file.path(source_root, c("Gear.sssom.tsv", "gear.sssom.tsv"))
+  # One folder for each source, so that a disk that ignores case has the two.
+  sources <- c(
+    file.path(withr::local_tempdir(), "Gear.sssom.tsv"),
+    file.path(withr::local_tempdir(), "gear.sssom.tsv")
+  )
   sssom_test_write_raw(sources[[1]], sssom_test_text(mapping_set_id = "https://example.org/mappings/gear"))
   sssom_test_write_raw(sources[[2]], sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
   sdp <- withr::local_tempdir()
@@ -3480,8 +3485,8 @@ test_that("two sets of one call cannot have names that differ only in case (B-58
 
 test_that("a set of the call replaces itself under a name that differs in case (B-589)", {
   package <- sssom_test_gear_sdp()
-  renamed <- file.path(package$source_root, "gear.sssom.tsv")
-  file.rename(file.path(package$source_root, "Gear.sssom.tsv"), renamed)
+  renamed <- file.path(withr::local_tempdir(), "gear.sssom.tsv")
+  file.copy(file.path(package$source_root, "Gear.sssom.tsv"), renamed)
   expect_no_message(write_sdp_sssom(package$sdp, renamed, overwrite = TRUE))
   manifest <- sssom_test_manifest(file.path(package$semantic, "mapping-sets.json"))
   expect_identical(manifest$mapping_sets[[1]]$path, "metadata/semantic/gear.sssom.tsv")
@@ -3493,10 +3498,11 @@ test_that("a set that stays as a link is not written over through the file of th
   skip_on_os("windows")
   package <- sssom_test_two_set_sdp()
   # The file of `a-approved` becomes a link to another file of the package.
-  withr::with_dir(package$semantic, {
+  linked <- withr::with_dir(package$semantic, {
     file.rename("a-approved.sssom.tsv", "target.sssom.tsv")
-    file.symlink("target.sssom.tsv", "a-approved.sssom.tsv")
+    suppressWarnings(file.symlink("target.sssom.tsv", "a-approved.sssom.tsv"))
   })
+  skip_if_not(linked, "this disk cannot hold a symbolic link")
   expect_true(validate_sdp_sssom(package$sdp))
   other <- file.path(package$source_root, "target.sssom.tsv")
   sssom_test_write_raw(other, sssom_test_text(mapping_set_id = "https://example.org/mappings/other"))
